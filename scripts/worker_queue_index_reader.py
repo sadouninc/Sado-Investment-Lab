@@ -158,13 +158,31 @@ def validate_index(payload: Any, allowed_authorities: Iterable[str]) -> list[str
 
 
 def _issue_conflicts(workers: Mapping[str, Any]) -> list[str]:
+    """Report duplicate / cross-worker issue assignments.
+
+    Callers pass only payloads that already passed ``validate_index``. The
+    shape guards below are defensive: if a malformed entry ever reaches this
+    function it is reported as a conflict (fail-closed) instead of raising, so
+    ``build_report`` keeps its never-raise contract.
+    """
+
     conflicts: list[str] = []
     owners: dict[int, set[str]] = {}
     for name, table in sorted(workers.items()):
+        if not isinstance(table, Mapping):
+            conflicts.append(f"worker {name}: malformed worker entry")
+            continue
         seen: set[int] = set()
         for lane in QUEUE_LANES:
-            for item in table.get(lane, []):
-                issue = item["issue"]
+            items = table.get(lane, [])
+            if not isinstance(items, list):
+                conflicts.append(f"worker {name}: malformed {lane} lane")
+                continue
+            for pos, item in enumerate(items):
+                issue = item.get("issue") if isinstance(item, Mapping) else None
+                if not _is_int(issue) or issue <= 0:
+                    conflicts.append(f"worker {name}: {lane}[{pos}] has no valid issue number")
+                    continue
                 if issue in seen:
                     conflicts.append(f"worker {name}: issue #{issue} listed more than once")
                 seen.add(issue)

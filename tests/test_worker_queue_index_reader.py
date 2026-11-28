@@ -8,6 +8,7 @@ import pytest
 from scripts.worker_queue_index_reader import (
     STATUS_UNVERIFIED,
     STATUS_VERIFIED,
+    _issue_conflicts,
     build_report,
     extract_index_payloads,
     main,
@@ -338,3 +339,26 @@ def test_cli_runs_as_module(tmp_path):
     )
     assert proc.returncode == 0, proc.stderr
     assert json.loads(proc.stdout)["queue"]["now"][0]["issue"] == 201
+
+
+def test_issue_conflicts_is_defensive_on_malformed_entries():
+    # build_report only passes validated payloads; this guards the never-raise
+    # contract if that ordering ever changes (review thread PRRT_kwDOTp4gls69Fye_).
+    workers = {
+        "A": {"now": [{"state": "READY"}], "next": [{"issue": True, "state": "READY"}]},
+        "B": "not-an-object",
+        "C": {"now": "not-a-list", "next": ["not-a-dict"]},
+        "D": {"now": [{"issue": 7, "state": "READY"}]},
+    }
+    conflicts = _issue_conflicts(workers)
+    assert "worker A: now[0] has no valid issue number" in conflicts
+    assert "worker A: next[0] has no valid issue number" in conflicts
+    assert "worker B: malformed worker entry" in conflicts
+    assert "worker C: malformed now lane" in conflicts
+    assert "worker C: next[0] has no valid issue number" in conflicts
+    assert not any("worker D" in c for c in conflicts)
+
+
+def test_item_without_issue_never_reaches_conflict_check_unguarded():
+    bad = index(workers={"SORA_SCHEDULED": {"review_prs": [], "now": [{"state": "READY"}], "next": [], "reserve": []}})
+    assert any(".issue must be a positive integer" in p for p in validate_index(bad, ["LUNA"]))
