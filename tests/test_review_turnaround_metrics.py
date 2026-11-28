@@ -170,6 +170,24 @@ class ReiAndAmazonQDeltaTests(unittest.TestCase):
         entry = by_name(rt.compute_turnaround(timeline), "revision_to_rereview")[0]
         self.assertEqual((entry["status"], entry["reason"]), ("UNKNOWN", "matching event not observed"))
 
+    def test_rereview_of_superseded_revision_is_unknown(self):
+        # Luna/Rei #1014: push A -> push B -> review A must not measure A's re-review.
+        timeline = [
+            ev("opened", "2026-11-28T10:00:00Z", head_sha=H1, draft=False),
+            ev("review", "2026-11-28T10:30:00Z", state="CHANGES_REQUESTED", commit_id=H1),
+            ev("push", "2026-11-28T11:00:00Z", head_sha=H2),
+            ev("push", "2026-11-28T11:10:00Z", head_sha=H3),
+            ev("review", "2026-11-28T11:30:00Z", state="COMMENTED", commit_id=H2),
+        ]
+        result = rt.compute_turnaround(timeline)
+        entries = by_name(result, "revision_to_rereview")
+        self.assertEqual(len(entries), 1)
+        entry = entries[0]
+        self.assertEqual(entry["head_sha"], H2)
+        self.assertEqual(entry["status"], "UNKNOWN")
+        self.assertIsNone(entry["seconds"])
+        self.assertEqual(entry["reason"], "re-review names a head that was not current at that time")
+
     def test_merge_wait_requires_review_current_at_its_time_and_head_at_merge(self):
         stale = full_cycle()[:4] + [
             ev("review", "2026-11-28T11:10:00Z", state="COMMENTED", commit_id=H2),  # before H2 pushed

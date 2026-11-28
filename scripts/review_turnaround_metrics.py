@@ -178,6 +178,11 @@ def compute_turnaround(timeline: Any) -> dict[str, Any]:
         if rereview is not None and rereview["commit_id"] != push["head_sha"]:
             intervals.append(_interval("revision_to_rereview", push, rereview, head=push["head_sha"],
                                        reason="re-review names a different head than the revision"))
+        elif rereview is not None and not head_ok(rereview):
+            # e.g. push A -> push B -> review A: the review names the revision
+            # but that revision was no longer the current head when reviewed.
+            intervals.append(_interval("revision_to_rereview", push, rereview, head=push["head_sha"],
+                                       reason="re-review names a head that was not current at that time"))
         else:
             intervals.append(_interval("revision_to_rereview", push, rereview, head=push["head_sha"]))
 
