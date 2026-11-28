@@ -183,6 +183,30 @@ class ReiAndAmazonQDeltaTests(unittest.TestCase):
         self.assertEqual(plan["reasons"], before)
 
 
+class ReiSecondDeltaTests(unittest.TestCase):
+    """❤️レイ 6100387176."""
+
+    def test_distinct_trigger_in_same_second_as_last_collection_refreshes_once(self):
+        events = [pr("opened"), review(at="2026-11-28T12:01:00Z")]  # same second as collected_at
+        first = rp.plan_refresh(events, prev(at="2026-11-28T12:01:00Z", key="old-key"))
+        self.assertEqual(first["decision"], "REFRESH")
+        again = rp.plan_refresh(events, prev(at="2026-11-28T12:01:00Z", key=first["refresh_key"], count=2))
+        self.assertEqual(again["decision"], "WAIT")
+
+    def test_unrecognised_or_missing_pull_request_action_fails_closed(self):
+        for action in (None, ["synchronize"], "sync", 7):
+            bad = {"kind": "pull_request", "action": action, "head_sha": H2, "at": "2026-11-28T12:30:00Z"}
+            self.assertEqual(rp.plan_refresh([pr("opened"), bad], prev())["decision"], "UNKNOWN", action)
+        labeled = {"kind": "pull_request", "action": "labeled", "head_sha": H1, "at": "2026-11-28T12:30:00Z"}
+        self.assertNotEqual(rp.plan_refresh([pr("opened"), labeled], prev())["decision"], "UNKNOWN")
+
+    def test_present_but_invalid_previous_is_not_treated_as_absent(self):
+        for broken in ("prev", ["x"], 5, prev(head="zz"), {**prev(), "head_sha": None}):
+            plan = rp.plan_refresh([pr("opened"), review()], broken)
+            self.assertEqual(plan["decision"], "UNKNOWN", broken)
+        self.assertEqual(rp.plan_refresh([pr("opened")], None)["decision"], "REFRESH")
+
+
 class RunSelectionTests(unittest.TestCase):
     def test_latest_run_by_time_not_attempt_number(self):
         events = [pr("opened"),

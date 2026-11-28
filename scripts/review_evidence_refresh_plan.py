@@ -27,6 +27,13 @@ DEFAULT_MAX_REFRESHES_PER_HEAD = 6
 _SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 _UTC_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
 HEAD_EVENTS = {"opened", "synchronize", "reopened", "ready_for_review"}
+LIFECYCLE_ACTIONS = HEAD_EVENTS | {"closed"}
+# pull_request actions that neither move the head nor end the PR.
+IRRELEVANT_PR_ACTIONS = {
+    "edited", "labeled", "unlabeled", "assigned", "unassigned", "review_requested",
+    "review_request_removed", "converted_to_draft", "auto_merge_enabled", "auto_merge_disabled",
+    "locked", "unlocked", "milestoned", "demilestoned",
+}
 OBSERVATION_KINDS = {"workflow_run", "check_suite", "check_run", "review", "review_comment", "review_thread"}
 KINDS = OBSERVATION_KINDS | {"pull_request"}
 EVIDENCE_STATUSES = {"EVIDENCE_COLLECTED", "BLOCKED", "PENDING", "STALE", "UNKNOWN"}
@@ -73,6 +80,13 @@ def normalize_events(events: Any) -> tuple[list[dict[str, Any]], int, int, int]:
         if at is None or head is None:
             malformed += 1
             malformed_lifecycle += kind == "pull_request"
+            continue
+        action = raw.get("action")
+        if kind == "pull_request" and not (isinstance(action, str)
+                                           and action in LIFECYCLE_ACTIONS | IRRELEVANT_PR_ACTIONS):
+            # An unrecognised or missing action could be a hidden synchronize/close.
+            malformed += 1
+            malformed_lifecycle += 1
             continue
         event = {
             "kind": raw["kind"],
@@ -124,6 +138,7 @@ def plan_refresh(events: Any, previous: Any = None, *,
                  max_refreshes_per_head: int = DEFAULT_MAX_REFRESHES_PER_HEAD) -> dict[str, Any]:
     """Decide whether review evidence should be collected again. Pure; no I/O."""
     normalized, malformed, duplicates, malformed_lifecycle = normalize_events(events)
+    previous_invalid = previous is not None and not isinstance(previous, dict)
     previous = previous if isinstance(previous, dict) else None
     reasons: list[str] = []
 
@@ -152,6 +167,11 @@ def plan_refresh(events: Any, previous: Any = None, *,
         reasons.append(f"{malformed} malformed event(s) ignored")
     if malformed_lifecycle:
         reasons.append(f"{malformed_lifecycle} malformed lifecycle event(s) may hide the current head or a close")
+        return result("UNKNOWN")
+    if previous_invalid or (previous is not None and _sha(previous.get("head_sha")) is None):
+        # Absent previous evidence is fine; present-but-invalid evidence must be
+        # reconciled by the caller (it could otherwise bypass the per-head bound).
+        reasons.append("previous evidence record malformed; caller must reconcile before refreshing")
         return result("UNKNOWN")
 
     closes = [e for e in normalized if e["kind"] == "pull_request" and e["action"] == "closed"]
@@ -211,6 +231,13 @@ def plan_refresh(events: Any, previous: Any = None, *,
         return result("WAIT", head=head, runs=runs, key=key)
 
     newer = [e for e in relevant if e["at"] > prev_at]
+    same_second = [e for e in relevant if e["at"] == prev_at]
+    if not newer and same_second and key != prev_key:
+        # An observation in the same second as the last collection may or may
+        # not have been included; the trigger set changed, so refresh once
+        # (the new key then suppresses repeats).
+        reasons.append("observation in the same second as last evidence and trigger set changed; refreshing once")
+        return result("REFRESH", head=head, runs=runs, key=key)
     if not newer:
         reasons.append("no new CI or review observation since last evidence")
         return result("WAIT", head=head, runs=runs, key=key)
