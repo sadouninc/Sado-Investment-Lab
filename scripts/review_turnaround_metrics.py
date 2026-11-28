@@ -13,7 +13,16 @@ normalized PR timeline it computes, per cycle:
 
 Fail closed: missing/invalid timestamps, order contradictions and reviews
 that do not name the head current at that time make the affected interval
-UNKNOWN (never a guessed duration). Identical events are counted once.
+UNKNOWN (never a guessed duration). Any malformed event may hide a head
+change, so it makes every interval UNKNOWN. Identical events are counted
+once. Same-second events are ordered by their position in the timeline.
+
+``changes_to_revision`` is measured **per revision**: from the first change
+request after the previous revision to the push that answers it; further
+change requests answered by the same push are folded into that cycle.
+
+UNKNOWN entries keep the observed ``start``/``end`` (when known) for
+diagnosis; ``seconds`` is always ``None`` for them.
 Review bodies are never read; a team verdict such as a COMMENTED review that
 requires changes must be passed as the normalized field
 ``verdict: "CHANGES_REQUIRED"``.
@@ -49,34 +58,40 @@ def _sha(value: Any) -> str | None:
 
 def normalize(timeline: Any) -> tuple[list[dict[str, Any]], int, int]:
     if not isinstance(timeline, list):
-        return [], 1, 0
+        return [], 0, 0
     seen: set[str] = set()
     events: list[dict[str, Any]] = []
     malformed = duplicates = 0
     for index, raw in enumerate(timeline):
-        if not isinstance(raw, dict) or raw.get("type") not in EVENT_TYPES:
+        kind = raw.get("type") if isinstance(raw, dict) else None
+        if not isinstance(kind, str) or kind not in EVENT_TYPES:
             malformed += 1
             continue
         at = _time(raw.get("at"))
         if at is None:
             malformed += 1
             continue
-        event = {"type": raw["type"], "at": at, "_index": index}
-        if raw["type"] in {"opened", "push", "merged"}:
+        event: dict[str, Any] = {"type": kind, "at": at, "_index": index}
+        if kind in {"opened", "push", "merged"}:
             event["head_sha"] = _sha(raw.get("head_sha"))
             if event["head_sha"] is None:
                 malformed += 1
                 continue
-        if raw["type"] == "opened":
-            event["draft"] = raw.get("draft") is True
-        if raw["type"] == "review":
-            state, commit = raw.get("state"), _sha(raw.get("commit_id"))
-            if state not in REVIEW_STATES or commit is None:
+        if kind == "opened":
+            draft = raw.get("draft")
+            if not isinstance(draft, bool):
+                malformed += 1  # unknown draft state must not be read as "ready"
+                continue
+            event["draft"] = draft
+        if kind == "review":
+            state, commit, verdict = raw.get("state"), _sha(raw.get("commit_id")), raw.get("verdict")
+            if not isinstance(state, str) or state not in REVIEW_STATES or commit is None \
+                    or not (verdict is None or isinstance(verdict, str)):
                 malformed += 1
                 continue
             event["state"] = state
             event["commit_id"] = commit
-            event["changes"] = state == "CHANGES_REQUESTED" or raw.get("verdict") == "CHANGES_REQUIRED"
+            event["changes"] = state == "CHANGES_REQUESTED" or verdict == "CHANGES_REQUIRED"
         key = json.dumps({k: (v.isoformat() if isinstance(v, datetime) else v)
                           for k, v in event.items() if k != "_index"}, sort_keys=True)
         if key in seen:
@@ -85,6 +100,8 @@ def normalize(timeline: Any) -> tuple[list[dict[str, Any]], int, int]:
         seen.add(key)
         events.append(event)
     events.sort(key=lambda e: (e["at"], e["_index"]))
+    for position, event in enumerate(events):
+        event["_pos"] = position
     return events, malformed, duplicates
 
 
@@ -98,7 +115,7 @@ def _interval(name: str, start: dict | None, end: dict | None, *, head: str | No
         entry["end"] = end["at"].strftime("%Y-%m-%dT%H:%M:%SZ")
     if reason is None and start is not None and end is not None:
         seconds = int((end["at"] - start["at"]).total_seconds())
-        if seconds < 0:
+        if seconds < 0 or end["_pos"] < start["_pos"]:
             entry["reason"] = "order contradiction (end before start)"
         else:
             entry.update(seconds=seconds, status="OK")
@@ -107,38 +124,42 @@ def _interval(name: str, start: dict | None, end: dict | None, *, head: str | No
     return entry
 
 
+def _after(events: list[dict[str, Any]], anchor: dict[str, Any], predicate) -> dict[str, Any] | None:
+    """First event strictly after ``anchor`` in timeline order matching predicate."""
+    return next((e for e in events if e["_pos"] > anchor["_pos"] and predicate(e)), None)
+
+
 def compute_turnaround(timeline: Any) -> dict[str, Any]:
     """Pure computation over a normalized PR timeline."""
     events, malformed, duplicates = normalize(timeline)
     intervals: list[dict[str, Any]] = []
     head: str | None = None
-    head_known = True
-
-    # Track head over time: opened/push set the current head.
-    for event in events:
+    for event in events:  # head current at each event (opened/push set it)
         if event["type"] in {"opened", "push"}:
             head = event["head_sha"]
         event["_head"] = head
-    if not any(e["type"] in {"opened", "push"} for e in events):
-        head_known = False
 
     def head_ok(review: dict[str, Any]) -> bool:
-        return head_known and review["commit_id"] == review["_head"]
+        return review["_head"] is not None and review["commit_id"] == review["_head"]
 
     reviews = [e for e in events if e["type"] == "review"]
 
-    # ready_to_review: explicit ready_for_review, or opened non-draft.
+    # ready_to_review: explicit ready_for_review, or opened with draft=False.
     ready = next((e for e in events if e["type"] == "ready_for_review"
-                  or (e["type"] == "opened" and not e.get("draft"))), None)
-    if ready is not None:
-        first = next((r for r in reviews if r["at"] >= ready["at"]), None)
+                  or (e["type"] == "opened" and e["draft"] is False)), None)
+    if ready is None:
+        intervals.append(_interval("ready_to_review", None, None, head=None,
+                                   reason="ready lifecycle not observed"))
+    else:
+        first = _after(events, ready, lambda e: e["type"] == "review")
         if first is not None and not head_ok(first):
             intervals.append(_interval("ready_to_review", ready, first, head=first["_head"],
                                        reason="review does not name the head current at that time"))
         else:
-            intervals.append(_interval("ready_to_review", ready, first, head=ready.get("_head")))
+            intervals.append(_interval("ready_to_review", ready, first, head=ready["_head"]))
 
-    # Revision cycles.
+    # Revision cycles, measured per revision (push).
+    answered_pushes: set[int] = set()
     for review in reviews:
         if not review["changes"]:
             continue
@@ -146,12 +167,14 @@ def compute_turnaround(timeline: Any) -> dict[str, Any]:
             intervals.append(_interval("changes_to_revision", review, None, head=review["_head"],
                                        reason="change request does not name the head current at that time"))
             continue
-        push = next((e for e in events if e["type"] == "push" and e["at"] >= review["at"]
-                     and e["head_sha"] != review["commit_id"]), None)
+        push = _after(events, review, lambda e: e["type"] == "push" and e["head_sha"] != review["commit_id"])
+        if push is not None and push["_pos"] in answered_pushes:
+            continue  # folded into the cycle of the earlier request answered by this push
         intervals.append(_interval("changes_to_revision", review, push, head=review["commit_id"]))
         if push is None:
             continue
-        rereview = next((r for r in reviews if r["at"] >= push["at"]), None)
+        answered_pushes.add(push["_pos"])
+        rereview = _after(events, push, lambda e: e["type"] == "review")
         if rereview is not None and rereview["commit_id"] != push["head_sha"]:
             intervals.append(_interval("revision_to_rereview", push, rereview, head=push["head_sha"],
                                        reason="re-review names a different head than the revision"))
@@ -159,14 +182,26 @@ def compute_turnaround(timeline: Any) -> dict[str, Any]:
             intervals.append(_interval("revision_to_rereview", push, rereview, head=push["head_sha"]))
 
     merged = next((e for e in events if e["type"] == "merged"), None)
+    closed = next((e for e in events if e["type"] == "closed"), None)
     if merged is not None:
-        on_head = [r for r in reviews if r["at"] <= merged["at"] and r["commit_id"] == merged["head_sha"]]
-        if not on_head:
+        if merged["_head"] is not None and merged["head_sha"] != merged["_head"]:
             intervals.append(_interval("merge_wait", None, merged, head=merged["head_sha"],
-                                       reason="no review on the merged head before merge"))
+                                       reason="merged head differs from the head observed at merge time"))
         else:
-            intervals.append(_interval("merge_wait", on_head[-1], merged, head=merged["head_sha"]))
+            on_head = [r for r in reviews if r["_pos"] < merged["_pos"]
+                       and r["commit_id"] == merged["head_sha"] and head_ok(r)]
+            if not on_head:
+                intervals.append(_interval("merge_wait", None, merged, head=merged["head_sha"],
+                                           reason="no review on the merged head (current at review time) before merge"))
+            else:
+                intervals.append(_interval("merge_wait", on_head[-1], merged, head=merged["head_sha"]))
 
+    if malformed:
+        for entry in intervals:
+            entry.update(status="UNKNOWN", seconds=None,
+                         reason=f"timeline contains {malformed} malformed event(s) that may hide a head change")
+
+    lifecycle = "merged" if merged is not None else "closed_unmerged" if closed is not None else "open"
     summary = {}
     for name in INTERVALS:
         values = [i["seconds"] for i in intervals if i["interval"] == name and i["status"] == "OK"]
@@ -178,12 +213,14 @@ def compute_turnaround(timeline: Any) -> dict[str, Any]:
         }
     return {
         "schema_version": SCHEMA_VERSION,
+        "lifecycle": {"terminal": lifecycle, "ready_observed": ready is not None},
         "intervals": intervals,
         "summary": summary,
         "event_counts": {"accepted": len(events), "malformed": malformed, "duplicates": duplicates},
         "limits": [
             "synthetic/normalized timeline only; no GitHub API access",
             "review bodies are not parsed; team verdicts must be normalized by the caller",
+            "changes_to_revision is per revision (requests answered by the same push are folded)",
             "independent helper; not wired into existing KPI collectors",
         ],
     }
