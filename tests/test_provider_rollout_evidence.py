@@ -340,3 +340,17 @@ def test_ancestry_limit_is_documented():
     r = build_report(snapshot())
     assert any("ancestry" in limit for limit in r["evidence_limits"])
     assert r["merge_authorized"] is False
+
+
+def test_cli_deeply_nested_json_is_input_error_not_crash(tmp_path):
+    # CPython's json.loads raises RecursionError (not a ValueError subclass)
+    # for very deep nesting, so main() must keep catching it (review thread
+    # PRRT_kwDOTp4gls69F1Ls). The exact exception type is asserted so a
+    # future interpreter change is noticed instead of silently relied upon.
+    depth = 100_000
+    raw = "[" * depth + "]" * depth
+    with pytest.raises(RecursionError):
+        json.loads(raw)
+    deep = tmp_path / "deep.json"
+    deep.write_text(raw, encoding="utf-8")
+    assert main(["--snapshot", str(deep)]) == 2
