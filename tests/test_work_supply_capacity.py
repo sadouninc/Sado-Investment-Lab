@@ -389,6 +389,53 @@ class WorkSupplyCapacityTests(unittest.TestCase):
         self.assertFalse(complete["diagnostics"]["active_conflict_inventory_unknown"])
         self.assertEqual(1, complete["verified_ready_count"])
 
+    def test_standalone_active_pr_same_owner_blocks_disjoint_candidate(self):
+        candidate = _ready_item(
+            3671, owner_slice="kai", allowed_paths=["scripts/candidate.py"]
+        )
+        pr = {
+            "number": 967,
+            "paths": ["scripts/unrelated.py"],
+            "linked_issues": [],
+            "wait_state": "REVISION_REQUIRED",
+            "owner_slice": "kai",
+        }
+        result = classify_work_supply_capacity(
+            _snapshot([candidate], open_prs={"complete": True, "prs": [pr]})
+        )
+        self.assertEqual([3671], result["issues_by_bucket"]["dependency_path_blocked"])
+        self.assertIn("OWNER_CONFLICT", result["item_classifications"][0]["reasons"])
+        self.assertEqual(0, result["verified_ready_count"])
+
+    def test_linked_item_and_pr_owner_contradiction_suppresses_verified_ready(self):
+        linked = _ready_item(
+            3681, state="REVIEW_WAIT", owner_slice="kai", allowed_paths=["scripts/a.py"]
+        )
+        candidate = _ready_item(3682, allowed_paths=["scripts/b.py"])
+        pr = {
+            "number": 968,
+            "paths": ["scripts/a.py"],
+            "linked_issues": [3681],
+            "wait_state": "REVISION_REQUIRED",
+            "owner_slice": "sora",
+        }
+        result = classify_work_supply_capacity(
+            _snapshot([linked, candidate], open_prs={"complete": True, "prs": [pr]})
+        )
+        self.assertTrue(result["diagnostics"]["active_conflict_inventory_unknown"])
+        self.assertEqual([3681, 3682], result["issues_by_bucket"]["unknown"])
+        self.assertIsNone(result["verified_ready_count"])
+        self.assertEqual(
+            ["CONFLICTING_OWNER_EVIDENCE"], result["item_classifications"][0]["reasons"]
+        )
+
+    def test_ambiguous_owner_whitespace_is_not_normalized_into_identity(self):
+        item = _ready_item(3691, owner_slice=" kai ")
+        result = classify_work_supply_capacity(_snapshot([item]))
+        self.assertEqual([3691], result["issues_by_bucket"]["unknown"])
+        self.assertIn("AMBIGUOUS_OWNER_EVIDENCE", result["item_classifications"][0]["reasons"])
+        self.assertIsNone(result["verified_ready_count"])
+
     def test_dependency_and_path_conflicts_block_ready_but_keep_prepared_count(self):
         dep_blocked = _ready_item(4001, dependencies_satisfied=False)
         pr_path_conflict = _ready_item(4002, allowed_paths=["scripts/shared.py"])
@@ -483,4 +530,5 @@ class WorkSupplyCapacityTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
 
