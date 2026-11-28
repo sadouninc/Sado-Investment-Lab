@@ -286,3 +286,49 @@ def test_cli_module(tmp_path):
     )
     assert proc.returncode == 1, proc.stderr
     assert json.loads(proc.stdout)["primary"] == "PAGE_NOT_BUILT"
+
+
+@pytest.mark.parametrize(
+    "manifest, excluded",
+    [
+        ({}, 0),  # empty manifest: nothing compared
+        ({"CCC": "2099-01-09"}, 1),  # every manifest symbol excluded
+    ],
+)
+def test_zero_comparisons_is_unknown_not_verified(tmp_path, manifest, excluded):
+    r = diagnose(artifact_text=json.dumps(artifact()), page_text=full_page(), price_manifest=manifest)
+    assert r["freshness"] == "unknown"
+    assert codes(r) == ["FRESHNESS_UNKNOWN"]
+    assert "no non-excluded manifest symbol could be compared" in r["findings"][0]["detail"]
+    assert r["freshness_coverage"] == {
+        "manifest_symbols": len(manifest), "compared": 0, "excluded": excluded, "missing": 0, "unknown": 0,
+    }
+    art = tmp_path / "a.json"
+    page = tmp_path / "index.md"
+    man = tmp_path / "m.json"
+    art.write_text(json.dumps(artifact()), encoding="utf-8")
+    page.write_text(full_page(), encoding="utf-8")
+    man.write_text(json.dumps(manifest), encoding="utf-8")
+    assert main(["--artifact", str(art), "--page", str(page), "--price-manifest", str(man)]) == 1
+
+
+@pytest.mark.parametrize("bad", ["not-a-date", "2099-01-09junk", None])
+def test_invalid_date_for_absent_symbol_is_unknown_not_stale(bad):
+    r = diagnose(artifact_text=json.dumps(artifact()), page_text=full_page(),
+                 price_manifest={"AAA": "2099-01-09", "ZZZ": bad})
+    assert codes(r) == ["FRESHNESS_UNKNOWN"]
+    assert r["findings"][0]["detail"].startswith("ZZZ: manifest date")
+    assert r["freshness"] == "unknown"
+    assert r["freshness_coverage"]["missing"] == 0
+    assert r["freshness_coverage"]["unknown"] == 1
+
+
+def test_coverage_counts_and_not_checked_coverage():
+    r = diagnose(artifact_text=json.dumps(artifact()), page_text=full_page(),
+                 price_manifest={"AAA": "2099-01-09", "BBB": "2099-01-08", "CCC": "2099-01-09", "DDD": "2099-01-01"})
+    assert r["freshness"] == "stale"
+    assert r["freshness_coverage"] == {
+        "manifest_symbols": 4, "compared": 2, "excluded": 1, "missing": 1, "unknown": 0,
+    }
+    assert diagnose(artifact_text=json.dumps(artifact()), page_text=full_page())["freshness_coverage"] is None
+    assert any("manifest completeness is not checked" in x for x in r["evidence_limits"])

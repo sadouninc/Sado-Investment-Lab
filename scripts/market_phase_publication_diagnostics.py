@@ -18,10 +18,12 @@ without changing the build, the test, any workflow or any published output:
 * ``ARTIFACT_MALFORMED`` – artifact not JSON or missing fields build_site reads
 * ``ARTIFACT_SCHEMA_MISMATCH`` – unexpected ``schema_version``
 * ``ARTIFACT_STALE`` – proven stale: a valid manifest date is newer than a
-  valid artifact end date, or a manifest symbol is absent from the artifact
+  valid artifact end date, or a manifest symbol with a valid date is absent
+  from the artifact
 * ``FRESHNESS_UNKNOWN`` – freshness could not be decided (manifest not an
-  object, or a manifest / artifact date that is not a strict ISO date).  This is
-  never reported as stale.
+  object, a manifest / artifact date that is not a strict ISO date, or no
+  non-excluded manifest symbol could be compared at all).  This is never
+  reported as stale.
 * ``PAGE_PLACEHOLDER_WITH_ARTIFACT`` – page still placeholder although a valid
   artifact exists (build ran before generation, or page is from an old build)
 * ``PAGE_SECTIONS_MISSING`` – non-placeholder page lacks expected sections
@@ -33,9 +35,12 @@ inputs, not the root cause of a failure observed elsewhere.
 
 Scope of a passing result: ``structurally_ready: true`` only means the supplied
 artifact and page are structurally consistent with what ``build_site`` reads and
-writes.  ``freshness`` is ``verified`` only when a price manifest was supplied
-and every symbol in it was checked; otherwise it is ``not_checked`` /
-``unknown`` / ``stale``.  ``publication_verified`` is always ``false``: this
+writes.  ``freshness`` is ``verified`` only when a price manifest was supplied,
+at least one non-excluded symbol in it was actually compared, and every
+non-excluded symbol in it was checked; otherwise it is ``not_checked`` /
+``unknown`` / ``stale``.  ``freshness_coverage`` reports how many manifest
+symbols were compared / excluded / missing / unknown.  ``verified`` covers only
+the symbols the caller listed: manifest completeness is not checked.  ``publication_verified`` is always ``false``: this
 module never observes the deployed site.
 """
 
@@ -77,6 +82,7 @@ EVIDENCE_LIMITS = (
     "no build, pipeline, network or workflow was executed",
     "findings do not establish the root cause of failures observed in other environments",
     "structurally_ready is not verified freshness and not verified publication",
+    "freshness covers only symbols listed in the supplied price manifest; manifest completeness is not checked",
 )
 
 _PERMALINK_RE = re.compile(r"^permalink:\s*(\S+)\s*$", re.MULTILINE)
@@ -169,31 +175,52 @@ def check_artifact(text: str) -> tuple[dict[str, Any] | None, list[str]]:
     return (report if not problems else None), problems
 
 
-def _freshness(report: Mapping[str, Any], manifest: Mapping[str, Any]) -> tuple[list[str], list[str]]:
-    """Return (proven stale, unknown) details.  ``report`` is already validated."""
+def _freshness(
+    report: Mapping[str, Any], manifest: Mapping[str, Any]
+) -> tuple[list[str], list[str], dict[str, int]]:
+    """Return (proven stale, unknown, coverage).  ``report`` is already validated.
+
+    The manifest date is validated first: an invalid manifest date is always
+    ``unknown``, even when the symbol is also absent from the artifact.
+    ``coverage["compared"]`` counts symbols whose valid manifest date was
+    compared against a valid artifact end date.
+    """
 
     quality = report["data_quality"]
     seen = quality.get("symbols", {})
     excluded = {row["code"] for row in quality["excluded"]}
     stale: list[str] = []
     unknown: list[str] = []
+    coverage = {"manifest_symbols": len(manifest), "compared": 0, "excluded": 0, "missing": 0, "unknown": 0}
     for code in sorted(manifest, key=str):
         if not isinstance(code, str):
             unknown.append(f"{code!r}: manifest key is not a string")
+            coverage["unknown"] += 1
             continue
         if code in excluded:
+            coverage["excluded"] += 1
             continue
         latest = _parse_date(manifest[code])
         entry = seen.get(code)
-        if entry is None:
-            stale.append(f"{code}: in price manifest but not in artifact")
-        elif latest is None:
+        if latest is None:
             unknown.append(f"{code}: manifest date {manifest[code]!r} is not a strict ISO date")
+            coverage["unknown"] += 1
+        elif entry is None:
+            stale.append(f"{code}: in price manifest but not in artifact")
+            coverage["missing"] += 1
         elif (end := _parse_date(entry.get("end"))) is None:
             unknown.append(f"{code}: artifact end {entry.get('end')!r} is not a strict ISO date")
-        elif end < latest:
-            stale.append(f"{code}: artifact end {entry['end']!r} < manifest {manifest[code]!r}")
-    return stale, unknown
+            coverage["unknown"] += 1
+        else:
+            coverage["compared"] += 1
+            if end < latest:
+                stale.append(f"{code}: artifact end {entry['end']!r} < manifest {manifest[code]!r}")
+    if coverage["compared"] == 0 and not stale and not unknown:
+        unknown.append(
+            "no non-excluded manifest symbol could be compared"
+            f" ({coverage['manifest_symbols']} listed, {coverage['excluded']} excluded)"
+        )
+    return stale, unknown, coverage
 
 
 def diagnose(
@@ -210,6 +237,7 @@ def diagnose(
         findings.append({"code": code, "detail": detail})
 
     report: dict[str, Any] | None = None
+    coverage: dict[str, int] | None = None
     if artifact_text is None:
         add("ARTIFACT_NOT_GENERATED", "market-phase artifact absent; run scripts.market_phase.pipeline before build")
     else:
@@ -223,7 +251,7 @@ def diagnose(
             if not isinstance(price_manifest, Mapping):
                 add("FRESHNESS_UNKNOWN", "price manifest is not an object")
             else:
-                stale, unknown = _freshness(report, price_manifest)
+                stale, unknown, coverage = _freshness(report, price_manifest)
                 for item in stale:
                     add("ARTIFACT_STALE", item)
                 for item in unknown:
@@ -266,6 +294,7 @@ def diagnose(
         "primary": primary,
         "structurally_ready": structural,
         "freshness": freshness,
+        "freshness_coverage": coverage,
         "publication_verified": False,
         "artifact_state": "absent" if artifact_text is None else ("valid" if report is not None else "invalid"),
         "page_state": page_state,
