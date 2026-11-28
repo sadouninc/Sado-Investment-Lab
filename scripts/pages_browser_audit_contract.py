@@ -84,6 +84,12 @@ def _overflow(route: str, vp: int, obs: dict[str, Any], shot: Any) -> dict[str, 
             or not (vp - CLIENT_WIDTH_TOLERANCE <= client <= vp):
         return _finding(route, vp, "horizontal_overflow", "UNKNOWN", values, expected, shot,
                         f"client width {client} not consistent with a {vp}px viewport (no real measurement)")
+    # scrollWidth can never be smaller than clientWidth in a real layout.
+    for part in ("document", "body"):
+        scroll, width = values[f"{part}_scroll_width"], values[f"{part}_client_width"]
+        if scroll <= 0 or scroll + 1 < width:
+            return _finding(route, vp, "horizontal_overflow", "UNKNOWN", values, expected, shot,
+                            f"{part} scrollWidth {scroll} < clientWidth {width} is not a real measurement")
     elements = obs.get("overflow_elements", [])
     if not isinstance(elements, list) or not all(isinstance(e, dict) and isinstance(e.get("selector"), str) for e in elements):
         return _finding(route, vp, "horizontal_overflow", "UNKNOWN", values, expected, shot, "overflow element list malformed")
@@ -143,13 +149,16 @@ def _details(route: str, vp: int, obs: dict[str, Any], shot: Any) -> list[dict[s
         closed, opened = item.get("content_visible_closed"), item.get("content_visible_open")
         observed = {"selector": item["selector"][:120], "content_visible_closed": _diag(closed),
                     "content_visible_open": _diag(opened)}
-        if not isinstance(closed, bool) or not isinstance(opened, bool):
-            out.append(_finding(route, vp, "details", "UNKNOWN", observed, expected, shot, "visibility not measured"))
-        elif opened and not closed:
+        # Same precedence as anchors: a measured contradiction is a FAIL even
+        # when the other flag is missing.
+        if closed is True:
+            out.append(_finding(route, vp, "details", "FAIL", observed, expected, shot, "content visible while closed"))
+        elif opened is False:
+            out.append(_finding(route, vp, "details", "FAIL", observed, expected, shot, "content not visible after opening"))
+        elif closed is False and opened is True:
             out.append(_finding(route, vp, "details", "PASS", observed, expected, shot))
         else:
-            out.append(_finding(route, vp, "details", "FAIL", observed, expected, shot,
-                                "content not visible after opening" if not opened else "content visible while closed"))
+            out.append(_finding(route, vp, "details", "UNKNOWN", observed, expected, shot, "visibility not measured"))
     return out
 
 
@@ -229,8 +238,15 @@ def evaluate(audit: Any) -> dict[str, Any]:
     return _report(audit, findings, observed_rows=len(index), provenance_ok=provenance_ok)
 
 
+def input_origin(audit: dict[str, Any]) -> str:
+    claim = audit.get("captured_by")
+    return {"browser": "browser_claim", "fixture": "synthetic"}.get(claim, "unknown") if isinstance(claim, str) else "unknown"
+
+
 def _report(audit: dict[str, Any], findings: list[dict[str, Any]], *, observed_rows: int,
             provenance_ok: bool = False) -> dict[str, Any]:
+    # Rows that actually rendered a manifest route at a mandatory/declared viewport.
+    measured_rows = sum(1 for f in findings if f["rule"] == "route_presence" and f["status"] == "PASS")
     checked = [f for f in findings if f["rule"] != "provenance" and f["status"] in {"PASS", "FAIL"}]
     # NOT_APPLICABLE has the lowest rank, so it never decides the verdict on
     # its own; the worst remaining status does.
@@ -246,11 +262,13 @@ def _report(audit: dict[str, Any], findings: list[dict[str, Any]], *, observed_r
         "counts": counts,
         "findings": findings,
         "coverage": {
-            # A caller's claim alone is not verification: it counts only with
-            # valid provenance and at least one actual observation row.
-            "caller_claims_browser_capture": audit.get("captured_by") == "browser",
-            "observations_from_real_browser": (audit.get("captured_by") == "browser" and provenance_ok
-                                               and observed_rows > 0),
+            # Caller-supplied metadata cannot prove a real browser run, so this
+            # judge never sets a "verified" flag; it only reports the claim and
+            # whether structural evidence accompanies it.
+            "input_origin": input_origin(audit),
+            "caller_claim_with_structural_evidence": (audit.get("captured_by") == "browser" and provenance_ok
+                                                      and measured_rows > 0),
+            "real_browser_verified": False,
             "semantic_ux_review": False,
             "public_http_verified": False,
         },
@@ -261,17 +279,48 @@ def _report(audit: dict[str, Any], findings: list[dict[str, Any]], *, observed_r
     }
 
 
+RULE_JA = {
+    "route_presence": "ページの存在",
+    "horizontal_overflow": "横はみ出し",
+    "anchor": "ページ内リンク",
+    "details": "折りたたみ（details）",
+    "provenance": "観測の出所",
+}
+ORIGIN_JA = {
+    "browser_claim": "実ブラウザで取得したと申告された観測（この判定器では真偽を検証していません）",
+    "synthetic": "合成fixture（テスト用の作られた観測）",
+    "unknown": "出所不明の観測",
+}
+NEXT_JA = {
+    "PASS": "実ブラウザ実行・公開URLでの確認と、⭐️ミナの意味的UXレビュー",
+    "FAIL": "不合格の項目を修正し、同じ条件で観測を取り直す",
+    "UNKNOWN": "判定不能の理由（出所・計測値・行の不正）を解消して観測を取り直す",
+    "NOT_RUN": "320px と 390px の両方で、manifest の全ページを観測する",
+}
+
+
 def render_summary_ja(report: dict[str, Any]) -> str:
-    lines = [f"## モバイルブラウザ監査（#998）: {report['verdict']}", "", f"**判定: {report['verdict_ja']}**", ""]
-    lines.append("> 与えられた観測データに対する判定です。意味的なUXレビュー（30秒で理解できるか・日本語の自然さ）は含みません。")
-    lines.append("")
+    origin = report.get("coverage", {}).get("input_origin", "unknown")
+    lines = [
+        f"## モバイルブラウザ監査（#998）: {report['verdict']}",
+        "",
+        f"**判定: {report['verdict_ja']}**（供給された観測データの範囲のみ）",
+        "",
+        f"- 入力の出所: {ORIGIN_JA.get(origin, ORIGIN_JA['unknown'])}",
+        "- **実ブラウザ実行・公開HTTP・意味的UX（30秒で理解できるか・日本語の自然さ）は、この判定器では未検証です。**",
+        f"- 次に確認すること: {NEXT_JA[report['verdict']]}",
+        "",
+    ]
+    reported = False
     for f in report["findings"]:
         if f["status"] in {"FAIL", "UNKNOWN", "NOT_RUN"}:
             where = f"{f['route']} @ {f['viewport']}px" if f["viewport"] is not None else "全体"
-            lines.append(f"- [{f['severity']}] {where} {f['rule']}: "
+            rule = f"{RULE_JA.get(f['rule'], f['rule'])}（{f['rule']}）"
+            lines.append(f"- [{f['severity']}] {where} {rule}: "
                          f"{STATUS_JA[f['status']]}（{f['status']}）" + (f" — {f['reason']}" if f.get("reason") else ""))
-    if lines[-1] == "":
-        lines.append("- 問題として報告する項目はありません。")
+            reported = True
+    if not reported:
+        lines.append("- 供給された観測の範囲では、問題として報告する項目はありません。")
     return "\n".join(lines) + "\n"
 
 

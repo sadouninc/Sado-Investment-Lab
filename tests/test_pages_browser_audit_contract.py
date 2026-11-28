@@ -54,11 +54,15 @@ class VerdictTests(unittest.TestCase):
         report = bac.evaluate(audit())
         self.assertEqual(report["verdict"], "PASS", report["findings"])
         self.assertFalse(report["coverage"]["semantic_ux_review"])
-        self.assertTrue(report["coverage"]["observations_from_real_browser"])
+        self.assertFalse(report["coverage"]["real_browser_verified"])
+        self.assertTrue(report["coverage"]["caller_claim_with_structural_evidence"])
+        self.assertEqual(report["coverage"]["input_origin"], "browser_claim")
 
     def test_synthetic_observations_are_not_labelled_real_browser(self):
         report = bac.evaluate(audit(captured_by="fixture"))
-        self.assertFalse(report["coverage"]["observations_from_real_browser"])
+        self.assertEqual(report["coverage"]["input_origin"], "synthetic")
+        self.assertFalse(report["coverage"]["caller_claim_with_structural_evidence"])
+        self.assertFalse(report["coverage"]["real_browser_verified"])
 
     def test_nothing_measured_is_never_pass(self):
         self.assertEqual(bac.evaluate(audit(observations=[]))["verdict"], "NOT_RUN")
@@ -190,11 +194,12 @@ class ReiCounterexampleTests(unittest.TestCase):
 
     def test_browser_claim_alone_is_not_real_browser_coverage(self):
         empty = bac.evaluate(audit(observations=[]))
-        self.assertTrue(empty["coverage"]["caller_claims_browser_capture"])
-        self.assertFalse(empty["coverage"]["observations_from_real_browser"])
+        self.assertEqual(empty["coverage"]["input_origin"], "browser_claim")
+        self.assertFalse(empty["coverage"]["caller_claim_with_structural_evidence"])
         bad_provenance = bac.evaluate(audit(source_sha="x"))
-        self.assertFalse(bad_provenance["coverage"]["observations_from_real_browser"])
-        self.assertTrue(bac.evaluate(audit())["coverage"]["observations_from_real_browser"])
+        self.assertFalse(bad_provenance["coverage"]["caller_claim_with_structural_evidence"])
+        for report in (empty, bad_provenance, bac.evaluate(audit())):
+            self.assertFalse(report["coverage"]["real_browser_verified"])
 
     def test_known_false_anchor_flag_is_fail_even_with_missing_flags(self):
         observations = audit()["observations"]
@@ -216,6 +221,42 @@ class ReiCounterexampleTests(unittest.TestCase):
         self.assertLessEqual(len(next(f for f in long["findings"] if f["rule"] == "provenance")["observed"]["artifact_sha"]), 200)
 
 
+class ReiMinaDeltaTests(unittest.TestCase):
+    """❤️レイ 6099093297 / ⭐️ミナ 6099405720."""
+
+    def test_off_manifest_or_timeout_rows_are_not_structural_evidence(self):
+        for rows in ([obs("/not-in-manifest", 320)], [obs("/", 320, status="TIMEOUT")]):
+            report = bac.evaluate(audit(rows))
+            self.assertFalse(report["coverage"]["caller_claim_with_structural_evidence"], rows)
+            self.assertFalse(report["coverage"]["real_browser_verified"])
+
+    def test_scroll_width_below_client_width_is_impossible(self):
+        observations = audit()["observations"]
+        observations[0] = obs("/", 320, document_scroll_width=0, body_scroll_width=0)
+        self.assertEqual(bac.evaluate(audit(observations))["verdict"], "UNKNOWN")
+        observations[0] = obs("/", 320, body_scroll_width=200)
+        self.assertEqual(bac.evaluate(audit(observations))["verdict"], "UNKNOWN")
+
+    def test_details_known_contradiction_is_fail_with_missing_flag(self):
+        for item in ({"selector": "d", "content_visible_closed": True},
+                     {"selector": "d", "content_visible_open": False}):
+            observations = audit()["observations"]
+            observations[0] = obs("/", 320, details=[item])
+            self.assertEqual(bac.evaluate(audit(observations))["verdict"], "FAIL", item)
+
+    def test_summary_distinguishes_synthetic_from_browser_claim(self):
+        claim = bac.render_summary_ja(bac.evaluate(audit()))
+        synthetic = bac.render_summary_ja(bac.evaluate(audit(captured_by="fixture")))
+        self.assertNotEqual(claim, synthetic)
+        self.assertIn("実ブラウザで取得したと申告された観測", claim)
+        self.assertIn("合成fixture", synthetic)
+        for summary in (claim, synthetic):
+            self.assertIn("実ブラウザ実行・公開HTTP・意味的UX", summary)
+            self.assertIn("未検証です", summary)
+            self.assertIn("次に確認すること", summary)
+            self.assertIn("供給された観測の範囲では", summary)
+
+
 class OutputTests(unittest.TestCase):
     def test_finding_fields_and_japanese_summary(self):
         observations = audit()["observations"]
@@ -225,14 +266,14 @@ class OutputTests(unittest.TestCase):
             self.assertTrue({"route", "viewport", "rule", "severity", "status", "observed", "expected", "screenshot"} <= f.keys())
         summary = bac.render_summary_ja(report)
         self.assertIn("不合格", summary)
-        self.assertIn("[P1] / @ 390px horizontal_overflow", summary)
-        self.assertIn("意味的なUXレビュー", summary)
+        self.assertIn("[P1] / @ 390px 横はみ出し（horizontal_overflow）", summary)
+        self.assertIn("意味的UX", summary)
         json.dumps(report, ensure_ascii=False)
 
     def test_summary_formats_findings_without_viewport(self):
         report = bac.evaluate(audit(source_sha="bad"))
         summary = bac.render_summary_ja(report)
-        self.assertIn("[P1] 全体 provenance: 判定不能（UNKNOWN）", summary)
+        self.assertIn("[P1] 全体 観測の出所（provenance）: 判定不能（UNKNOWN）", summary)
         self.assertNotIn("Nonepx", summary)
         broken = bac.render_summary_ja(bac.evaluate(audit(required_routes=[])))
         self.assertNotIn("Nonepx", broken)
@@ -243,7 +284,7 @@ class OutputTests(unittest.TestCase):
             (root / "obs.json").write_text(json.dumps(audit()), encoding="utf-8")
             bac.main([str(root / "obs.json"), "--output", str(root / "r.json"), "--summary", str(root / "s.md")])
             self.assertEqual(json.loads((root / "r.json").read_text())["verdict"], "PASS")
-            self.assertIn("問題として報告する項目はありません", (root / "s.md").read_text(encoding="utf-8"))
+            self.assertIn("供給された観測の範囲では、問題として報告する項目はありません", (root / "s.md").read_text(encoding="utf-8"))
             (root / "bad.json").write_text("{", encoding="utf-8")
             bac.main([str(root / "bad.json"), "--output", str(root / "b.json")])
             self.assertIn(json.loads((root / "b.json").read_text())["verdict"], {"UNKNOWN", "NOT_RUN"})
