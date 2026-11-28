@@ -342,15 +342,26 @@ def test_ancestry_limit_is_documented():
     assert r["merge_authorized"] is False
 
 
-def test_cli_deeply_nested_json_is_input_error_not_crash(tmp_path):
-    # CPython's json.loads raises RecursionError (not a ValueError subclass)
-    # for very deep nesting, so main() must keep catching it (review thread
-    # PRRT_kwDOTp4gls69F1Ls). The exact exception type is asserted so a
-    # future interpreter change is noticed instead of silently relied upon.
+
+def test_cli_recursion_error_from_json_is_input_error(tmp_path, monkeypatch):
+    # Whether json.loads raises RecursionError on deep nesting depends on the
+    # interpreter (CPython 3.12/3.13 raise it and it is not a ValueError;
+    # 3.14 parses deep input). main() keeps catching it either way (review
+    # thread PRRT_kwDOTp4gls69F1Ls), so force the error deterministically.
+    import scripts.provider_rollout_evidence as mod
+
+    def boom(*_args, **_kwargs):
+        raise RecursionError("maximum recursion depth exceeded")
+
+    monkeypatch.setattr(mod.json, "loads", boom)
+    snap = tmp_path / "s.json"
+    snap.write_text("[]", encoding="utf-8")
+    assert main(["--snapshot", str(snap)]) == 2
+
+
+def test_cli_deeply_nested_json_never_crashes(tmp_path):
     depth = 100_000
-    raw = "[" * depth + "]" * depth
-    with pytest.raises(RecursionError):
-        json.loads(raw)
     deep = tmp_path / "deep.json"
-    deep.write_text(raw, encoding="utf-8")
-    assert main(["--snapshot", str(deep)]) == 2
+    deep.write_text("[" * depth + "]" * depth, encoding="utf-8")
+    # 2 where the interpreter raises RecursionError, 1 (HOLD) where it parses.
+    assert main(["--snapshot", str(deep)]) in (1, 2)
