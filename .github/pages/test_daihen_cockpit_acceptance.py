@@ -223,6 +223,65 @@ class DaihenCockpitMachineAcceptanceTests(unittest.TestCase):
         self.assertNotIn("推奨: BUY", page)
         self.assertNotIn("推奨: SELL", page)
 
+    def test_attention_summary_explains_partial_state_in_japanese(self):
+        section = self.page.split("## ⚠ 先に確認する注意点", 1)[1].split("## 1.", 1)[0]
+        visible = section.split("<details", 1)[0]
+        self.assertIn("エラーではなく、未確認情報を隠さないための注意", visible)
+        self.assertIn("売買条件が未入力", visible)
+        self.assertIn("利益予想を説明する事業別の根拠が一部不足", visible)
+        self.assertIn("市場予想は二次情報を使った参考値", visible)
+        self.assertIn("市場全体の確定的な期待値ではありません", visible)
+        for code in (
+            "portfolio_preflight",
+            "DRIVER_COVERAGE_PARTIAL",
+            "SECONDARY_SOURCE",
+            "CONSENSUS_IS_PROXY_NOT_TRUTH",
+        ):
+            self.assertNotIn(code, visible)
+            self.assertIn(code, section)
+        self.assertIn("内部状態コードを見る", section)
+
+    def test_unknown_attention_codes_fail_closed_with_generic_japanese_message(self):
+        model = copy.deepcopy(self.model)
+        model["freshness"]["unknown_components"] = ["new_component"]
+        model["expectations"]["warnings"] = ["NEW_WARNING_CODE"]
+        summary = BUILDER._attention_summary(model)
+        visible = summary.split("<details", 1)[0]
+        self.assertIn("情報鮮度を確認できない項目があります", visible)
+        self.assertIn("追加の未確認事項があります", visible)
+        self.assertNotIn("new_component", visible)
+        self.assertNotIn("NEW_WARNING_CODE", visible)
+        self.assertIn("NEW_WARNING_CODE", summary)
+
+    def test_healthy_model_does_not_claim_partial_or_error(self):
+        model = copy.deepcopy(self.model)
+        model["overall_status"] = "OK"
+        model["freshness"].update({
+            "overall": "CURRENT",
+            "unknown_components": [],
+            "stale_components": [],
+        })
+        for name in ("earnings_driver", "valuation", "expectations"):
+            model[name]["warnings"] = []
+        summary = BUILDER._attention_summary(model)
+        self.assertIn("現在、重要な未確認事項はありません", summary)
+        self.assertNotIn("一部の情報が不足", summary)
+        self.assertNotIn("エラーではなく", summary)
+
+    def test_unknown_or_unavailable_state_is_not_blanket_labeled_non_error(self):
+        model = copy.deepcopy(self.model)
+        model["overall_status"] = "UNAVAILABLE"
+        model["freshness"].update({
+            "overall": "UNKNOWN",
+            "unknown_components": [],
+            "stale_components": [],
+        })
+        for name in ("earnings_driver", "valuation", "expectations"):
+            model[name]["warnings"] = []
+        summary = BUILDER._attention_summary(model)
+        self.assertIn("取得状態に確認が必要な項目があります", summary)
+        self.assertNotIn("エラーではなく", summary)
+
     def test_portfolio_not_run_is_not_presented_as_safe(self):
         self.assertEqual(self.model["portfolio_preflight"]["status"], "NOT_RUN")
         self.assertIn("まだ確認を実行していません", self.page)
@@ -234,6 +293,28 @@ class DaihenCockpitMachineAcceptanceTests(unittest.TestCase):
         self.assertIn(history["historical_snapshot_ref"], self.page)
         self.assertIn(history["comparison_ref"], self.page)
         self.assertIn("過去snapshotを現在のResearch / Valuationで書き換えません", self.page)
+
+    def test_section_six_prioritizes_japanese_decision_summary_before_refs(self):
+        section = self.page.split("## 6. 前回判断と現在を分けて確認", 1)[1].split("## 7.", 1)[0]
+        previous = section.index("前回の判断")
+        change = section.index("今回変わった点")
+        next_check = section.index("次に確認すること")
+        evidence = section.index("判断履歴の根拠IDを見る")
+        self.assertLess(previous, change)
+        self.assertLess(change, next_check)
+        self.assertLess(next_check, evidence)
+        self.assertIn("2026-08-09時点のBase判断", section)
+        self.assertIn("Base維持", section)
+        self.assertIn("EPSは 144.02→144.02円", section)
+        self.assertIn("Forward PERは 16.53→16.68倍（+0.15倍）", section)
+
+    def test_section_six_missing_history_fails_closed_without_reconstruction(self):
+        model = copy.deepcopy(self.model)
+        model["decision_history"].pop("previous_snapshot")
+        section = BUILDER._decision_history_summary(model)
+        self.assertIn("同一条件で比較できる前回判断を取得できません", section)
+        self.assertIn("現在値から過去値を推測しません", section)
+        self.assertNotIn("16.53→16.68", section)
 
     def test_no_trade_recommendation_is_generated(self):
         self.assertIn("この画面は売買指示を生成しません", self.page)
@@ -256,3 +337,4 @@ class DaihenCockpitMachineAcceptanceTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
