@@ -50,21 +50,29 @@ def _pos_int(value: Any) -> int | None:
     return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else None
 
 
-def normalize_events(events: Any) -> tuple[list[dict[str, Any]], int, int]:
-    """Validate and de-duplicate observed events. Returns (events, malformed, duplicates)."""
+def normalize_events(events: Any) -> tuple[list[dict[str, Any]], int, int, int]:
+    """Validate and de-duplicate observed events.
+
+    Returns (events, malformed, duplicates, malformed_lifecycle). A malformed
+    lifecycle event (pull_request kind, or an unreadable kind) may hide the
+    current head or a close, so callers must fail closed on it.
+    """
     if not isinstance(events, list):
-        return [], 1, 0
+        return [], 0, 0, 0
     seen: set[str] = set()
     out: list[dict[str, Any]] = []
-    malformed = duplicates = 0
+    malformed = duplicates = malformed_lifecycle = 0
     for index, raw in enumerate(events):
-        if not isinstance(raw, dict) or raw.get("kind") not in KINDS:
+        kind = raw.get("kind") if isinstance(raw, dict) else None
+        if not isinstance(kind, str) or kind not in KINDS:
             malformed += 1
+            malformed_lifecycle += 1  # unknown kind could have been a lifecycle event
             continue
         at = _utc(raw.get("at"))
         head = _sha(raw.get("head_sha"))
         if at is None or head is None:
             malformed += 1
+            malformed_lifecycle += kind == "pull_request"
             continue
         event = {
             "kind": raw["kind"],
@@ -87,9 +95,12 @@ def normalize_events(events: Any) -> tuple[list[dict[str, Any]], int, int]:
             duplicates += 1
             continue
         seen.add(key)
+        event["_identity"] = key
         out.append(event)
     out.sort(key=lambda e: (e["at"], e["_index"]))
-    return out, malformed, duplicates
+    for position, event in enumerate(out):
+        event["_pos"] = position  # total order used for same-second comparisons
+    return out, malformed, duplicates, malformed_lifecycle
 
 
 def latest_runs(events: Iterable[dict[str, Any]], head: str) -> list[dict[str, Any]]:
@@ -112,7 +123,7 @@ def latest_runs(events: Iterable[dict[str, Any]], head: str) -> list[dict[str, A
 def plan_refresh(events: Any, previous: Any = None, *,
                  max_refreshes_per_head: int = DEFAULT_MAX_REFRESHES_PER_HEAD) -> dict[str, Any]:
     """Decide whether review evidence should be collected again. Pure; no I/O."""
-    normalized, malformed, duplicates = normalize_events(events)
+    normalized, malformed, duplicates, malformed_lifecycle = normalize_events(events)
     previous = previous if isinstance(previous, dict) else None
     reasons: list[str] = []
 
@@ -125,21 +136,36 @@ def plan_refresh(events: Any, previous: Any = None, *,
             "latest_head": head,
             "refresh_key": key,
             "latest_runs": runs or [],
-            "reasons": reasons,
+            "reasons": list(reasons),
             "event_counts": {"accepted": len(normalized), "malformed": malformed, "duplicates": duplicates},
             "side_effects": "none (plan only; no scheduling, API call, dispatch or approval)",
         }
 
+    if not isinstance(events, list):
+        reasons.append("events input is not a list")
+        return result("UNKNOWN")
+    if (not isinstance(max_refreshes_per_head, int) or isinstance(max_refreshes_per_head, bool)
+            or max_refreshes_per_head < 1):
+        reasons.append("max_refreshes_per_head must be a positive integer")
+        return result("UNKNOWN")
     if malformed:
         reasons.append(f"{malformed} malformed event(s) ignored")
+    if malformed_lifecycle:
+        reasons.append(f"{malformed_lifecycle} malformed lifecycle event(s) may hide the current head or a close")
+        return result("UNKNOWN")
 
     closes = [e for e in normalized if e["kind"] == "pull_request" and e["action"] == "closed"]
     reopens = [e for e in normalized if e["kind"] == "pull_request" and e["action"] == "reopened"]
-    if closes and (not reopens or closes[-1]["at"] >= reopens[-1]["at"]):
+    if closes and (not reopens or closes[-1]["_pos"] > reopens[-1]["_pos"]):
         reasons.append("pull request merged" if closes[-1]["merged"] else "pull request closed")
         return result("DONE", head=closes[-1]["head_sha"], terminal=True)
 
     head_events = [e for e in normalized if e["kind"] == "pull_request" and e["action"] in HEAD_EVENTS]
+    if head_events:
+        newest_at = head_events[-1]["at"]
+        if len({e["head_sha"] for e in head_events if e["at"] == newest_at}) > 1:
+            reasons.append("conflicting heads reported in the same second; current head is ambiguous")
+            return result("UNKNOWN")
     head = head_events[-1]["head_sha"] if head_events else _sha(previous.get("head_sha")) if previous else None
     if head is None:
         reasons.append("latest head cannot be determined from events or previous evidence")
@@ -152,19 +178,27 @@ def plan_refresh(events: Any, previous: Any = None, *,
     runs = latest_runs(normalized, head)
     pending = [r["name"] for r in runs if r["status"] != "completed"]
 
-    trigger_at = max([e["at"] for e in relevant] + [e["at"] for e in head_events if e["head_sha"] == head] or [""])
-    key = hashlib.sha256(f"{head}|{trigger_at}".encode()).hexdigest()[:16] if trigger_at else None
+    # The refresh key covers the identity of every observation on this head,
+    # so distinct CI/review events in the same second are never collapsed.
+    trigger_events = sorted(e["_identity"] for e in relevant + [e for e in head_events if e["head_sha"] == head])
+    key = (hashlib.sha256((head + "|" + "\n".join(trigger_events)).encode()).hexdigest()[:16]
+           if trigger_events else None)
 
     prev_head = _sha(previous.get("head_sha")) if previous else None
     prev_at = _utc(previous.get("collected_at")) if previous else None
     prev_status = previous.get("status") if previous else None
+    prev_status = prev_status if isinstance(prev_status, str) else None
     prev_key = previous.get("refresh_key") if previous else None
+    prev_key = prev_key if isinstance(prev_key, str) or prev_key is None else False
     prev_count = previous.get("refresh_count") if previous else 0
     prev_count = prev_count if isinstance(prev_count, int) and not isinstance(prev_count, bool) and prev_count >= 0 else None
 
-    if previous is not None and (prev_at is None or prev_status not in EVIDENCE_STATUSES or prev_count is None):
-        reasons.append("previous evidence record malformed; collecting fresh evidence")
-        return result("REFRESH", head=head, runs=runs, key=key)
+    if previous is not None and (prev_at is None or prev_status not in EVIDENCE_STATUSES
+                                 or prev_count is None or prev_key is False):
+        # Do not bypass the per-head bound on a corrupted record; the caller
+        # must reconcile it.
+        reasons.append("previous evidence record malformed; caller must reconcile before refreshing")
+        return result("UNKNOWN", head=head, runs=runs, key=key)
     if previous is None or prev_head != head:
         reasons.append("no evidence for the latest head yet" if previous is None else "head changed since last evidence")
         return result("REFRESH", head=head, runs=runs, key=key)

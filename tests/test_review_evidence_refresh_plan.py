@@ -109,21 +109,78 @@ class MalformedInputTests(unittest.TestCase):
         self.assertEqual(rp.plan_refresh("events")["decision"], "UNKNOWN")
         self.assertEqual(rp.plan_refresh([review()])["decision"], "UNKNOWN")  # no head event, no previous
 
-    def test_malformed_events_are_counted_and_ignored(self):
-        bad = [None, {"kind": "push"}, {"kind": "review", "head_sha": "zz", "at": "2026-11-28T12:00:00Z"},
+    def test_malformed_observation_events_are_counted_and_ignored(self):
+        bad = [{"kind": "review", "head_sha": "zz", "at": "2026-11-28T12:00:00Z"},
                {"kind": "review", "head_sha": H1, "at": "2026-02-30T00:00:00Z"},
                {"kind": "workflow_run", "head_sha": H1, "at": "2026-11-28T12:00:00Z", "run_id": True, "name": "x"}]
         plan = rp.plan_refresh([pr("opened"), *bad], prev(status="EVIDENCE_COLLECTED"))
-        self.assertEqual(plan["event_counts"]["malformed"], 5)
+        self.assertEqual(plan["event_counts"]["malformed"], 3)
         self.assertEqual(plan["decision"], "WAIT")
 
-    def test_malformed_previous_record_refreshes(self):
-        for broken in (prev(at="yesterday"), prev(status="PASS"), prev(count=-1), prev(count=True)):
-            self.assertEqual(rp.plan_refresh([pr("opened")], broken)["decision"], "REFRESH", broken)
+    def test_malformed_or_unreadable_lifecycle_events_fail_closed(self):
+        for bad in (None, {"kind": "push"}, {"kind": ["pull_request"]}, {"kind": {"x": 1}},
+                    {"kind": "pull_request", "action": "synchronize", "head_sha": "zz", "at": "2026-11-28T12:30:00Z"},
+                    {"kind": "pull_request", "action": "closed", "head_sha": H1, "at": "bad"}):
+            plan = rp.plan_refresh([pr("opened"), review(), bad], prev())
+            self.assertEqual(plan["decision"], "UNKNOWN", bad)
+
+    def test_malformed_previous_record_requires_reconciliation(self):
+        for broken in (prev(at="yesterday"), prev(status="PASS"), prev(status=["PENDING"]), prev(status={"s": 1}),
+                       prev(count=-1), prev(count=True), prev(key=["k"])):
+            plan = rp.plan_refresh([pr("opened"), review()], broken)
+            self.assertEqual(plan["decision"], "UNKNOWN", broken)
 
     def test_previous_head_used_when_no_head_event_observed(self):
         plan = rp.plan_refresh([review()], prev())
         self.assertEqual((plan["decision"], plan["latest_head"]), ("REFRESH", H1))
+
+
+class ReiAndAmazonQDeltaTests(unittest.TestCase):
+    """❤️レイ 6099071870 / Amazon Q 6099051151."""
+
+    def test_same_second_conflicting_heads_are_ambiguous(self):
+        events = [pr("opened"), pr("synchronize", head=H2, at="2026-11-28T12:20:00Z"),
+                  pr("synchronize", head="c" * 40, at="2026-11-28T12:20:00Z")]
+        self.assertEqual(rp.plan_refresh(events)["decision"], "UNKNOWN")
+
+    def test_distinct_same_second_observations_are_not_suppressed(self):
+        base = [pr("opened"), run("PR Preflight", 1, at="2026-11-28T12:05:00Z")]
+        first = rp.plan_refresh(base, prev())
+        more = base + [review(at="2026-11-28T12:05:00Z")]  # same second, new evidence
+        second = rp.plan_refresh(more, prev(at="2026-11-28T12:04:59Z", key=first["refresh_key"], count=2))
+        self.assertNotEqual(first["refresh_key"], second["refresh_key"])
+        self.assertEqual(second["decision"], "REFRESH")
+
+    def test_max_refreshes_must_be_positive_integer(self):
+        for bad in (0, -1, True, 1.5, "6", None):
+            self.assertEqual(rp.plan_refresh([pr("opened")], max_refreshes_per_head=bad)["decision"], "UNKNOWN", bad)
+
+    def test_same_second_close_and_reopen_use_event_order(self):
+        reopened_last = [pr("opened"), pr("closed", at="2026-11-28T13:00:00Z"), pr("reopened", at="2026-11-28T13:00:00Z")]
+        self.assertEqual(rp.plan_refresh(reopened_last)["decision"], "REFRESH")
+        closed_last = [pr("opened"), pr("reopened", at="2026-11-28T13:00:00Z"), pr("closed", at="2026-11-28T13:00:00Z")]
+        self.assertEqual(rp.plan_refresh(closed_last)["decision"], "DONE")
+
+    def test_non_list_input_reports_zero_malformed(self):
+        plan = rp.plan_refresh("events")
+        self.assertEqual(plan["decision"], "UNKNOWN")
+        self.assertEqual(plan["event_counts"], {"accepted": 0, "malformed": 0, "duplicates": 0})
+        self.assertIn("events input is not a list", plan["reasons"])
+
+    def test_key_none_steady_state_waits(self):
+        # Head only from previous evidence, no events on it: key is None and the
+        # planner keeps waiting instead of suppressing or refreshing.
+        plan = rp.plan_refresh([], prev(status="EVIDENCE_COLLECTED", key=None))
+        self.assertIsNone(plan["refresh_key"])
+        self.assertEqual(plan["decision"], "WAIT")
+        again = rp.plan_refresh([], prev(status="EVIDENCE_COLLECTED", key=plan["refresh_key"]))
+        self.assertEqual(again["decision"], "WAIT")
+
+    def test_returned_reasons_are_a_snapshot(self):
+        plan = rp.plan_refresh([pr("opened")])
+        before = list(plan["reasons"])
+        rp.plan_refresh([pr("opened"), review()], prev())
+        self.assertEqual(plan["reasons"], before)
 
 
 class RunSelectionTests(unittest.TestCase):
