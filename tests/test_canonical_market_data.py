@@ -264,3 +264,105 @@ def test_ai_dc_price_fixture_v1_fail_closed_behavior(symbol: str) -> None:
     assert fake_res.provider_status == PROVIDER_CREDENTIAL_MISSING
     assert fake_res.not_market_truth is True
     assert fake_res.usable_for_current_valuation is False
+
+
+# --- #1030: price value and price_as_of / source timestamp integrity ---------
+
+def _fresh_record():
+    return _canonical(_sony_daily())
+
+
+@pytest.mark.parametrize("price,reason", [
+    (0.0, "PRICE_NON_POSITIVE"),
+    (-1.0, "PRICE_NON_POSITIVE"),
+    (float("nan"), "PRICE_NON_FINITE"),
+    (float("inf"), "PRICE_NON_FINITE"),
+    (float("-inf"), "PRICE_NON_FINITE"),
+    (True, "PRICE_INVALID_TYPE"),
+    (False, "PRICE_INVALID_TYPE"),
+    ("4030", "PRICE_INVALID_TYPE"),
+    (None, "PRICE_INVALID_TYPE"),
+])
+def test_invalid_price_is_not_usable(price, reason) -> None:
+    result = evaluate_price_identity_gate(replace(_fresh_record(), price=price), expected=_expected())
+    assert reason in result.validation_reasons
+    assert result.usable_for_current_valuation is False
+    # identity fields still match: value problems are reported separately from identity
+    assert result.identity_status == IDENTITY_VERIFIED
+
+
+def test_positive_integer_price_is_accepted() -> None:
+    result = evaluate_price_identity_gate(replace(_fresh_record(), price=4030), expected=_expected())
+    assert result.usable_for_current_valuation is True
+
+
+@pytest.mark.parametrize("price_as_of,reason", [
+    ("2026-08-14 15:30", "PRICE_AS_OF_NAIVE"),
+    ("2026-08-14 15:30:00+09:00", "PRICE_AS_OF_NOT_JST_CONTRACT"),
+    ("not-a-time", "PRICE_AS_OF_INVALID"),
+    ("2026-02-30T15:30:00+09:00", "PRICE_AS_OF_INVALID"),
+    (None, "PRICE_AS_OF_INVALID"),
+    (20260814, "PRICE_AS_OF_INVALID"),
+    ("2026-08-14T15:30:00", "PRICE_AS_OF_NAIVE"),
+    ("2026-08-14T06:30:00+00:00", "PRICE_AS_OF_NOT_JST_CONTRACT"),
+    ("2026-08-14T06:30:00Z", "PRICE_AS_OF_NOT_JST_CONTRACT"),
+    ("2026-08-14T15:30:00.123+09:00", "PRICE_AS_OF_NOT_JST_CONTRACT"),
+    ("2026-08-13T15:30:00+09:00", "PRICE_AS_OF_TRADING_DATE_MISMATCH"),
+    ("2026-08-15T09:00:00+09:00", "PRICE_AS_OF_TRADING_DATE_MISMATCH"),
+])
+def test_invalid_or_inconsistent_price_as_of_is_not_usable(price_as_of, reason) -> None:
+    result = evaluate_price_identity_gate(replace(_fresh_record(), price_as_of=price_as_of), expected=_expected())
+    assert reason in result.validation_reasons
+    assert result.usable_for_current_valuation is False
+
+
+def test_utc_instant_on_previous_utc_day_is_still_rejected_not_reinterpreted() -> None:
+    # 2026-08-13T23:00:00Z is 2026-08-14 08:00 JST, but the contract requires the JST form
+    result = evaluate_price_identity_gate(replace(_fresh_record(), price_as_of="2026-08-13T23:00:00+00:00"),
+                                          expected=_expected())
+    assert "PRICE_AS_OF_NOT_JST_CONTRACT" in result.validation_reasons
+    assert result.usable_for_current_valuation is False
+
+
+def test_price_as_of_after_source_observation_is_not_usable() -> None:
+    record = replace(_fresh_record(), price_as_of="2026-08-14T15:30:00+09:00",
+                     source_observed_at="2026-08-14T15:00:00+09:00")
+    result = evaluate_price_identity_gate(record, expected=_expected())
+    assert "PRICE_AS_OF_AFTER_SOURCE_OBSERVATION" in result.validation_reasons
+    assert result.usable_for_current_valuation is False
+
+
+def test_intraday_price_with_any_jst_time_on_trading_date_is_usable_without_session_hours() -> None:
+    expected = replace(_expected(), price_type=PRICE_INTRADAY)
+    record = replace(_fresh_record(), price_type=PRICE_INTRADAY, price_as_of="2026-08-14T20:45:00+09:00")
+    result = evaluate_price_identity_gate(record, expected=expected)
+    assert result.validation_reasons == ()
+    assert result.usable_for_current_valuation is True
+
+
+def test_unsupported_price_type_is_not_usable_even_if_expected_matches() -> None:
+    expected = replace(_expected(), price_type="vwap")
+    result = evaluate_price_identity_gate(replace(_fresh_record(), price_type="vwap"), expected=expected)
+    assert "PRICE_TYPE_UNSUPPORTED" in result.validation_reasons
+    assert result.usable_for_current_valuation is False
+
+
+@pytest.mark.parametrize("observed", [None, 20260815, b"2026-08-15T08:00:00+09:00", ["2026-08-15T08:00:00+09:00"]])
+def test_non_string_source_timestamp_fails_closed_without_raising(observed) -> None:
+    result = evaluate_price_identity_gate(replace(_fresh_record(), source_observed_at=observed), expected=_expected())
+    assert result.freshness_status == CANONICAL_UNKNOWN
+    assert "SOURCE_TIMESTAMP_INVALID" in result.validation_reasons
+    assert result.usable_for_current_valuation is False
+
+
+def test_datetime_trading_date_is_not_treated_as_a_date() -> None:
+    from datetime import datetime as _dt
+    record = replace(_fresh_record(), trading_date=_dt(2026, 8, 14, 15, 30))
+    result = evaluate_price_identity_gate(record, expected=_expected())
+    assert result.usable_for_current_valuation is False
+
+
+def test_valid_fixture_reasons_unchanged() -> None:
+    result = evaluate_price_identity_gate(_fresh_record(), expected=_expected())
+    assert result.validation_reasons == ()
+    assert result.usable_for_current_valuation is True

@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
+from math import isfinite
+import re
 
 from scripts.boj_market_data import (
     FRESHNESS_STALE_SOURCE,
@@ -23,6 +25,11 @@ CANONICAL_STALE = "STALE"
 CANONICAL_UNKNOWN = "UNKNOWN"
 PRICE_CLOSE = "close"
 PRICE_INTRADAY = "intraday"
+PRICE_TYPES = frozenset({PRICE_CLOSE, PRICE_INTRADAY})
+# #633 contract: price_as_of is ``YYYY-MM-DDTHH:MM:SS+09:00`` (JST). Trading
+# hours are not part of the contract, so no session window is enforced.
+_PRICE_AS_OF_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+09:00$")
+_JST_OFFSET = timedelta(hours=9)
 
 
 @dataclass(frozen=True)
@@ -95,7 +102,58 @@ def canonical_from_daily_record(
     )
 
 
+def _price_reasons(price: object) -> list[str]:
+    """Usable prices are real, finite and positive numbers (never bool)."""
+    if isinstance(price, bool) or not isinstance(price, (int, float)):
+        return ["PRICE_INVALID_TYPE"]
+    if not isfinite(price):
+        return ["PRICE_NON_FINITE"]
+    if price <= 0:
+        return ["PRICE_NON_POSITIVE"]
+    return []
+
+
+def _parse_aware(value: object) -> datetime | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo is not None and parsed.utcoffset() is not None else None
+
+
+def _price_as_of_reasons(record: CanonicalMarketDataRecord) -> list[str]:
+    """``price_as_of`` must follow the documented JST format and belong to the trading date.
+
+    It also must not be later than ``source_observed_at`` (a price cannot be
+    observed before the moment it describes). No trading-session hours are
+    assumed for close or intraday prices.
+    """
+    value = record.price_as_of
+    if not isinstance(value, str):
+        return ["PRICE_AS_OF_INVALID"]
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError:
+        return ["PRICE_AS_OF_INVALID"]
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        return ["PRICE_AS_OF_NAIVE"]
+    if parsed.utcoffset() != _JST_OFFSET or not _PRICE_AS_OF_RE.fullmatch(value):
+        return ["PRICE_AS_OF_NOT_JST_CONTRACT"]
+    reasons = []
+    if not isinstance(record.trading_date, date) or isinstance(record.trading_date, datetime) \
+            or parsed.date() != record.trading_date:
+        reasons.append("PRICE_AS_OF_TRADING_DATE_MISMATCH")
+    observed = _parse_aware(record.source_observed_at)
+    if observed is not None and parsed > observed:
+        reasons.append("PRICE_AS_OF_AFTER_SOURCE_OBSERVATION")
+    return reasons
+
+
 def _freshness(record: CanonicalMarketDataRecord) -> tuple[str, str | None]:
+    if not isinstance(record.source_observed_at, str):
+        return CANONICAL_UNKNOWN, "SOURCE_TIMESTAMP_INVALID"
     try:
         observed = datetime.fromisoformat(record.source_observed_at)
     except ValueError:
@@ -148,6 +206,11 @@ def evaluate_price_identity_gate(
             identity_failed = True
             reasons.append(reason)
 
+    if record.price_type not in PRICE_TYPES:
+        reasons.append("PRICE_TYPE_UNSUPPORTED")
+    value_reasons = _price_reasons(record.price) + _price_as_of_reasons(record)
+    reasons.extend(value_reasons)
+
     freshness_status, freshness_reason = _freshness(record)
     if freshness_reason:
         reasons.append(freshness_reason)
@@ -168,6 +231,8 @@ def evaluate_price_identity_gate(
         and freshness_status == CANONICAL_FRESH
         and record.provider_status == PROVIDER_OK
         and not record.not_market_truth
+        and not value_reasons
+        and record.price_type in PRICE_TYPES
     )
     return PriceIdentityGateResult(
         identity_status=identity_status,
