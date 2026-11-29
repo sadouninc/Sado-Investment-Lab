@@ -1,0 +1,346 @@
+from __future__ import annotations
+
+import copy
+import unittest
+
+from scripts.catalyst_calendar import deterministic_event_id
+from scripts.event_schedule_revision import (
+    ADDED,
+    CANCELLED,
+    CHANGES,
+    EARLIER,
+    EVENT_INVALID,
+    ID_CONFLICT,
+    LATER,
+    LIFECYCLE_CONFLICT,
+    NARROWED,
+    NOT_OBSERVED,
+    NOT_OBSERVED_NOTE,
+    NOT_OBSERVED_WITH_INVALID_NOTE,
+    OVERLAPPING,
+    POSTPONED,
+    SAME,
+    SCHEDULE_CHANGED,
+    SCHEDULE_SPECIFIED,
+    SCHEDULE_WITHDRAWN,
+    SNAPSHOT_INVALID,
+    SNAPSHOT_ORDER_INVALID,
+    SNAPSHOT_UNVERIFIED,
+    STATUS_CHANGED,
+    STATUS_OK,
+    STATUS_PARTIAL,
+    STATUS_UNKNOWN,
+    UNCHANGED,
+    WIDENED,
+    compare_event_schedules,
+)
+
+
+def event(key: str = "fy2026q3", *, status: str = "SCHEDULED", **schedule) -> dict:
+    """Synthetic canonical EventRecord mapping (no real company data)."""
+
+    if not schedule:
+        schedule = {"date_precision": "DATE", "scheduled_date": "2026-12-10"}
+    return {
+        "event_key": key,
+        "event_type": "EARNINGS",
+        "entity_type": "COMPANY",
+        "entity_id": "SYNTH-0001",
+        "title": f"合成決算 {key}",
+        "authority": "PRIMARY",
+        "status": status,
+        **schedule,
+    }
+
+
+def snapshot(events: list, *, as_of: str = "2026-11-28T09:00:00+09:00", verification: str = "VERIFIED") -> dict:
+    return {"as_of": as_of, "verification": verification, "events": events}
+
+
+def later(events: list, **kwargs) -> dict:
+    kwargs.setdefault("as_of", "2026-11-29T09:00:00+09:00")
+    return snapshot(events, **kwargs)
+
+
+def eid(key: str = "fy2026q3") -> str:
+    return deterministic_event_id(entity_type="COMPANY", entity_id="SYNTH-0001", event_type="EARNINGS", event_key=key)
+
+
+class CompareEventSchedulesTest(unittest.TestCase):
+    def only(self, result: dict) -> dict:
+        self.assertEqual(1, len(result["events"]), result)
+        return result["events"][0]
+
+    # --- normal cases -------------------------------------------------
+
+    def test_unchanged_event(self):
+        result = compare_event_schedules(snapshot([event()]), later([event()]))
+        self.assertEqual(STATUS_OK, result["comparison_status"])
+        entry = self.only(result)
+        self.assertEqual(UNCHANGED, entry["change"])
+        self.assertEqual(SAME, entry["schedule_direction"])
+        self.assertEqual(eid(), entry["event_id"])
+        self.assertNotIn("recorded_in_history", entry)
+        self.assertTrue(result["display_only"])
+        self.assertIn("売買判断の基準ではありません", result["disclaimer"])
+
+    def test_date_moved_later_keeps_identity(self):
+        after = event(date_precision="DATE", scheduled_date="2026-12-15")
+        entry = self.only(compare_event_schedules(snapshot([event()]), later([after])))
+        self.assertEqual(SCHEDULE_CHANGED, entry["change"])
+        self.assertEqual(LATER, entry["schedule_direction"])
+        self.assertEqual("2026-12-10", entry["before"]["scheduled_date"])
+        self.assertEqual("2026-12-15", entry["after"]["scheduled_date"])
+        self.assertFalse(entry["recorded_in_history"])
+
+    def test_date_moved_earlier(self):
+        after = event(date_precision="DATE", scheduled_date="2026-12-01")
+        entry = self.only(compare_event_schedules(snapshot([event()]), later([after])))
+        self.assertEqual(EARLIER, entry["schedule_direction"])
+
+    def test_change_recorded_in_source_history(self):
+        after = event(date_precision="DATE", scheduled_date="2026-12-15")
+        after["schedule_history"] = [
+            {
+                "date_precision": "DATE",
+                "scheduled_date": "2026-12-10",
+                "status": "DELAYED",
+                "changed_at": "2026-11-28T18:00:00+09:00",
+                "reason": "合成: 会社発表",
+            }
+        ]
+        entry = self.only(compare_event_schedules(snapshot([event()]), later([after])))
+        # Canonical reschedule_event returns to SCHEDULED; the change is a schedule move.
+        self.assertEqual(SCHEDULE_CHANGED, entry["change"])
+        self.assertTrue(entry["recorded_in_history"])
+
+    def test_datetime_instants_compared_across_offsets(self):
+        before = event(date_precision="DATETIME", scheduled_at="2026-12-10T15:00:00+09:00")
+        same = event(date_precision="DATETIME", scheduled_at="2026-12-10T06:00:00Z")
+        earlier = event(date_precision="DATETIME", scheduled_at="2026-12-10T05:00:00Z")
+        self.assertEqual(UNCHANGED, self.only(compare_event_schedules(snapshot([before]), later([same])))["change"])
+        entry = self.only(compare_event_schedules(snapshot([before]), later([earlier])))
+        self.assertEqual(EARLIER, entry["schedule_direction"])
+        self.assertNotIn("datetime_converted_to_jst", entry)
+
+    def test_month_narrowed_to_date(self):
+        before = event(date_precision="MONTH", scheduled_month="2026-12")
+        after = event(date_precision="DATE", scheduled_date="2026-12-10")
+        entry = self.only(compare_event_schedules(snapshot([before]), later([after])))
+        self.assertEqual(SCHEDULE_CHANGED, entry["change"])
+        self.assertEqual(NARROWED, entry["schedule_direction"])
+
+    def test_date_widened_to_window(self):
+        before = event(date_precision="DATE", scheduled_date="2026-12-10")
+        after = event(date_precision="WINDOW", window_start="2026-12-08", window_end="2026-12-12")
+        self.assertEqual(WIDENED, self.only(compare_event_schedules(snapshot([before]), later([after])))["schedule_direction"])
+
+    def test_windows_partially_overlapping(self):
+        before = event(date_precision="WINDOW", window_start="2026-12-01", window_end="2026-12-10")
+        after = event(date_precision="WINDOW", window_start="2026-12-05", window_end="2026-12-15")
+        self.assertEqual(OVERLAPPING, self.only(compare_event_schedules(snapshot([before]), later([after])))["schedule_direction"])
+
+    def test_window_boundary_touching_is_overlap_not_move(self):
+        before = event(date_precision="WINDOW", window_start="2026-12-01", window_end="2026-12-10")
+        after = event(date_precision="WINDOW", window_start="2026-12-10", window_end="2026-12-20")
+        self.assertEqual(OVERLAPPING, self.only(compare_event_schedules(snapshot([before]), later([after])))["schedule_direction"])
+        next_day = event(date_precision="WINDOW", window_start="2026-12-11", window_end="2026-12-20")
+        self.assertEqual(LATER, self.only(compare_event_schedules(snapshot([before]), later([next_day])))["schedule_direction"])
+
+    def test_datetime_against_date_uses_jst_date(self):
+        before = event(date_precision="DATE", scheduled_date="2026-12-10")
+        # 2026-12-09T16:00Z is 2026-12-10 01:00 JST: same JST date, refined to a time.
+        after = event(date_precision="DATETIME", scheduled_at="2026-12-09T16:00:00Z")
+        entry = self.only(compare_event_schedules(snapshot([before]), later([after])))
+        self.assertEqual(SCHEDULE_CHANGED, entry["change"])
+        self.assertEqual(NARROWED, entry["schedule_direction"])
+        self.assertTrue(entry["datetime_converted_to_jst"])
+        # The reverse relaxes an exact time back to a date.
+        relaxed = self.only(compare_event_schedules(snapshot([after]), later([before])))
+        self.assertEqual(WIDENED, relaxed["schedule_direction"])
+
+    def test_datetime_crossing_jst_midnight_is_later(self):
+        before = event(date_precision="DATE", scheduled_date="2026-12-10")
+        # 2026-12-10T16:00Z is 2026-12-11 01:00 JST.
+        after = event(date_precision="DATETIME", scheduled_at="2026-12-10T16:00:00Z")
+        entry = self.only(compare_event_schedules(snapshot([before]), later([after])))
+        self.assertEqual(LATER, entry["schedule_direction"])
+        self.assertTrue(entry["datetime_converted_to_jst"])
+
+    def test_one_day_window_equals_date_is_representation_only(self):
+        before = event(date_precision="DATE", scheduled_date="2026-12-10")
+        after = event(date_precision="WINDOW", window_start="2026-12-10", window_end="2026-12-10")
+        entry = self.only(compare_event_schedules(snapshot([before]), later([after])))
+        self.assertEqual(SAME, entry["schedule_direction"])
+        self.assertEqual(UNCHANGED, entry["change"])
+
+    def test_unknown_schedule_specified_and_withdrawn(self):
+        unknown = event(date_precision="UNKNOWN")
+        known = event(date_precision="DATE", scheduled_date="2026-12-10")
+        specified = self.only(compare_event_schedules(snapshot([unknown]), later([known])))
+        self.assertEqual(SCHEDULE_CHANGED, specified["change"])
+        self.assertEqual(SCHEDULE_SPECIFIED, specified["schedule_direction"])
+        withdrawn = self.only(compare_event_schedules(snapshot([known]), later([unknown])))
+        self.assertEqual(SCHEDULE_CHANGED, withdrawn["change"])
+        self.assertEqual(SCHEDULE_WITHDRAWN, withdrawn["schedule_direction"])
+
+    def test_explicit_delayed_is_postponed(self):
+        after = event(status="DELAYED")
+        self.assertEqual(POSTPONED, self.only(compare_event_schedules(snapshot([event()]), later([after])))["change"])
+
+    def test_explicit_cancelled_is_cancelled(self):
+        after = event(status="CANCELLED")
+        entry = self.only(compare_event_schedules(snapshot([event()]), later([after])))
+        self.assertEqual(CANCELLED, entry["change"])
+        self.assertEqual("CANCELLED", entry["after"]["status"])
+
+    def test_cancellation_with_date_change_is_still_cancellation(self):
+        after = event(status="CANCELLED", date_precision="UNKNOWN")
+        entry = self.only(compare_event_schedules(snapshot([event()]), later([after])))
+        self.assertEqual(CANCELLED, entry["change"])
+        self.assertEqual(SCHEDULE_WITHDRAWN, entry["schedule_direction"])
+
+    def test_other_status_change(self):
+        entry = self.only(compare_event_schedules(snapshot([event()]), later([event(status="OCCURRED")])))
+        self.assertEqual(STATUS_CHANGED, entry["change"])
+        handled = self.only(
+            compare_event_schedules(snapshot([event(status="OCCURRED")]), later([event(status="HANDLED")]))
+        )
+        self.assertEqual(STATUS_CHANGED, handled["change"])
+
+    def test_added_event(self):
+        result = compare_event_schedules(snapshot([]), later([event()]))
+        self.assertEqual(STATUS_OK, result["comparison_status"])
+        entry = self.only(result)
+        self.assertEqual(ADDED, entry["change"])
+        self.assertIsNone(entry["before"])
+
+    # --- missing / absence -------------------------------------------
+
+    def test_missing_event_is_not_inferred_cancelled(self):
+        result = compare_event_schedules(snapshot([event()]), later([]))
+        entry = self.only(result)
+        self.assertEqual(NOT_OBSERVED, entry["change"])
+        self.assertIsNone(entry["after"])
+        self.assertEqual(NOT_OBSERVED_NOTE, entry["detail"])
+        self.assertEqual(0, result["counts"][CANCELLED])
+        self.assertEqual(STATUS_OK, result["comparison_status"])
+
+    def test_missing_event_with_invalid_after_records_is_explained(self):
+        broken = event()
+        broken["event_type"] = "NOT_A_TYPE"
+        result = compare_event_schedules(snapshot([event()]), later([broken]))
+        self.assertEqual(STATUS_PARTIAL, result["comparison_status"])
+        entry = self.only(result)
+        self.assertEqual(NOT_OBSERVED, entry["change"])
+        self.assertEqual(NOT_OBSERVED_WITH_INVALID_NOTE, entry["detail"])
+        self.assertEqual([("after", 0, EVENT_INVALID)], [(p["snapshot"], p["index"], p["problem"]) for p in result["problems"]])
+
+    # --- contradictions ----------------------------------------------
+
+    def test_reopened_cancelled_event_is_conflict(self):
+        entry = self.only(
+            compare_event_schedules(snapshot([event(status="CANCELLED")]), later([event(status="SCHEDULED")]))
+        )
+        self.assertEqual(LIFECYCLE_CONFLICT, entry["change"])
+
+    def test_handled_back_to_occurred_is_conflict(self):
+        entry = self.only(
+            compare_event_schedules(snapshot([event(status="HANDLED")]), later([event(status="OCCURRED")]))
+        )
+        self.assertEqual(LIFECYCLE_CONFLICT, entry["change"])
+
+    def test_occurred_event_with_moved_date_is_conflict(self):
+        after = event(status="OCCURRED", date_precision="DATE", scheduled_date="2026-12-11")
+        entry = self.only(compare_event_schedules(snapshot([event(status="OCCURRED")]), later([after])))
+        self.assertEqual(LIFECYCLE_CONFLICT, entry["change"])
+        self.assertEqual(LATER, entry["schedule_direction"])
+
+    def test_duplicate_identity_is_conflict_and_not_compared(self):
+        moved = event(date_precision="DATE", scheduled_date="2026-12-11")
+        result = compare_event_schedules(snapshot([event()]), later([event(), moved]))
+        self.assertEqual(STATUS_PARTIAL, result["comparison_status"])
+        entry = self.only(result)
+        self.assertEqual(ID_CONFLICT, entry["change"])
+        self.assertEqual(["after"], entry["duplicated_in"])
+
+    def test_triplicate_identity_reported_once(self):
+        result = compare_event_schedules(snapshot([event(), event(), event()]), later([event()]))
+        entry = self.only(result)
+        self.assertEqual(ID_CONFLICT, entry["change"])
+        self.assertEqual(["before"], entry["duplicated_in"])
+
+    def test_supplied_event_id_must_match_identity(self):
+        forged = event()
+        forged["event_id"] = "event:000000000000000000000000"
+        result = compare_event_schedules(snapshot([event()]), later([forged]))
+        self.assertEqual(STATUS_PARTIAL, result["comparison_status"])
+        self.assertEqual(EVENT_INVALID, result["problems"][0]["problem"])
+        self.assertEqual(NOT_OBSERVED, self.only(result)["change"])
+
+    def test_malformed_records_reported_without_crash(self):
+        bad_history = event()
+        bad_history["schedule_history"] = ["not-a-mapping"]
+        bad_refs = event("other")
+        bad_refs["related_refs"] = None
+        result = compare_event_schedules(snapshot([]), later(["text", 7, None, bad_history, bad_refs]))
+        self.assertEqual(STATUS_PARTIAL, result["comparison_status"])
+        self.assertEqual([0, 1, 2, 3, 4], [p["index"] for p in result["problems"]])
+        self.assertEqual([], result["events"])
+
+    # --- snapshot-level fail-closed ----------------------------------
+
+    def test_unverified_snapshot_is_unknown(self):
+        result = compare_event_schedules(snapshot([event()]), later([event()], verification="DRAFT"))
+        self.assertEqual(STATUS_UNKNOWN, result["comparison_status"])
+        self.assertEqual([SNAPSHOT_UNVERIFIED], [p["problem"] for p in result["problems"]])
+        self.assertEqual([], result["events"])
+        self.assertEqual({change: 0 for change in CHANGES}, result["counts"])
+
+    def test_naive_or_missing_as_of_is_unknown(self):
+        naive = compare_event_schedules(snapshot([], as_of="2026-11-28T09:00:00"), later([]))
+        self.assertEqual(STATUS_UNKNOWN, naive["comparison_status"])
+        self.assertEqual(SNAPSHOT_INVALID, naive["problems"][0]["problem"])
+        missing = snapshot([])
+        del missing["as_of"]
+        self.assertEqual(STATUS_UNKNOWN, compare_event_schedules(missing, later([]))["comparison_status"])
+
+    def test_after_not_later_than_before_is_unknown(self):
+        same_time = compare_event_schedules(snapshot([]), snapshot([]))
+        self.assertEqual(STATUS_UNKNOWN, same_time["comparison_status"])
+        self.assertEqual(SNAPSHOT_ORDER_INVALID, same_time["problems"][0]["problem"])
+        reversed_ = compare_event_schedules(later([]), snapshot([]))
+        self.assertEqual(SNAPSHOT_ORDER_INVALID, reversed_["problems"][0]["problem"])
+
+    def test_non_mapping_snapshot_and_events_type(self):
+        self.assertEqual(STATUS_UNKNOWN, compare_event_schedules(None, later([]))["comparison_status"])
+        bad_events = later([])
+        bad_events["events"] = {"a": 1}
+        result = compare_event_schedules(snapshot([]), bad_events)
+        self.assertEqual(STATUS_UNKNOWN, result["comparison_status"])
+        self.assertEqual(SNAPSHOT_INVALID, result["problems"][0]["problem"])
+
+    # --- contract properties -----------------------------------------
+
+    def test_inputs_not_mutated_and_output_deterministic(self):
+        before = snapshot([event("b"), event("a")])
+        after = later([event("a", status="DELAYED"), event("c")])
+        frozen = (copy.deepcopy(before), copy.deepcopy(after))
+        first = compare_event_schedules(before, after)
+        second = compare_event_schedules(before, after)
+        self.assertEqual((before, after), frozen)
+        self.assertEqual(first, second)
+        self.assertEqual(sorted(e["event_id"] for e in first["events"]), [e["event_id"] for e in first["events"]])
+        self.assertEqual(1, first["counts"][POSTPONED])
+        self.assertEqual(1, first["counts"][NOT_OBSERVED])
+        self.assertEqual(1, first["counts"][ADDED])
+
+    def test_no_trade_signal_fields(self):
+        result = compare_event_schedules(snapshot([event()]), later([event(status="CANCELLED")]))
+        flat = repr(result).lower()
+        for forbidden in ("buy", "sell", "signal", "threshold", "avoid"):
+            self.assertNotIn(forbidden, flat)
+
+
+if __name__ == "__main__":
+    unittest.main()
