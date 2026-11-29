@@ -174,3 +174,56 @@ def test_none_and_tuple_records_are_accepted():
     assert build_revision_delta(None)["unknown_reason"] is None
     result = build_revision_delta((_rec({"eps": 1}),))
     assert result["unknown_reason"] is None and result["counts"][SINGLE] == 1
+
+
+def test_single_content_under_several_revisions_is_unknown_without_latest():
+    entry = _entry(build_revision_delta([_rec({"eps": 10}, revision=1), _rec({"eps": 10}, revision=2)]))
+    assert entry["status"] == REVISION_ORDER_UNKNOWN
+    assert entry["latest_version_fingerprint"] is None
+    assert entry["version_count"] == 1
+
+
+def test_single_content_with_one_revision_and_missing_revision_stays_single():
+    entry = _entry(build_revision_delta([_rec({"eps": 10}, revision=1), _rec({"eps": 10})]))
+    assert entry["status"] == SINGLE
+
+
+@pytest.mark.parametrize(
+    "observed_at", ["0001-01-01T00:00:00+09:00", "9999-12-31T23:59:59-12:00"]
+)
+def test_observed_at_overflow_is_invalid_not_crash(observed_at):
+    entry = _entry(build_revision_delta([_rec({"eps": 10}, observed_at=observed_at)]))
+    assert entry["versions"][0]["observed_at"] == []
+    assert entry["versions"][0]["observed_at_invalid_count"] == 1
+
+
+def _circular():
+    item: dict = {}
+    item["self"] = item
+    return item
+
+
+def _deep():
+    root: list = []
+    cursor = root
+    for _ in range(50000):  # deep enough to exceed the json encoder's recursion guard
+        nxt: list = []
+        cursor.append(nxt)
+        cursor = nxt
+    return root
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        lambda: {"v": float("inf")},
+        lambda: {1: "a", "b": 2},
+        _circular,
+        _deep,
+        lambda: {"note": "\ud800"},
+    ],
+)
+def test_unserializable_content_is_content_invalid(content):
+    result = build_revision_delta([_rec(content())])
+    assert result["invalid_records"] == [{"index": 0, "reason": CONTENT_INVALID}]
+    assert result["entries"] == []

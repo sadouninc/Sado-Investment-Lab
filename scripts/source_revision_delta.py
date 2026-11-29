@@ -10,6 +10,8 @@ Contract:
   numbers (integers, not bools) when every distinct version has its own
   distinct revision. ``observed_at`` gives observation order only and is never
   used as source revision order.
+- One content seen under several revision numbers is also
+  ``REVISION_ORDER_UNKNOWN`` (no latest version is chosen).
 - Missing or incomparable revision order is ``REVISION_ORDER_UNKNOWN``; the
   same revision with different content is ``CONFLICT``. In both cases all
   versions are retained and no latest version is chosen.
@@ -61,7 +63,10 @@ def _observed_at(value: Any) -> tuple[str | None, bool]:
         return None, True
     if parsed.tzinfo is None:
         return None, True  # observation order needs an explicit time zone
-    return parsed.astimezone(timezone.utc).isoformat(), False
+    try:
+        return parsed.astimezone(timezone.utc).isoformat(), False
+    except OverflowError:  # e.g. year-1 / year-9999 boundaries cannot be shifted to UTC
+        return None, True
 
 
 def _revision(value: Any) -> int | None:
@@ -79,9 +84,11 @@ def _text(value: Any) -> str | None:
 def _fingerprint(content: Any) -> str | None:
     try:
         encoded = json.dumps(content, sort_keys=True, ensure_ascii=False, allow_nan=False)
-    except (TypeError, ValueError):
+        return hashlib.sha256(encoded.encode("utf-8")).hexdigest()[:16]
+    except (TypeError, ValueError, RecursionError, UnicodeEncodeError):
+        # non-JSON values, NaN/Infinity, mixed-type keys, circular or overly deep
+        # structures and lone surrogates are not comparable content
         return None
-    return hashlib.sha256(encoded.encode("utf-8")).hexdigest()[:16]
 
 
 def _record_list(raw: Any) -> list[Any] | None:
@@ -199,6 +206,10 @@ def build_revision_delta(records: Iterable[Any]) -> dict[str, Any]:
 
 def _classify(versions: list[dict[str, Any]]) -> tuple[str, str | None]:
     if len(versions) == 1:
+        if len(versions[0]["revisions"]) > 1:
+            # One content under several revision numbers: the source revision order
+            # is not established by content, so no latest version is chosen.
+            return REVISION_ORDER_UNKNOWN, None
         return SINGLE, versions[0]["fingerprint"]
     revision_owner: dict[int, str] = {}
     for version in versions:
