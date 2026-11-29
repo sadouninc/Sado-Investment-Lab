@@ -238,7 +238,7 @@ def _paths(value: str) -> tuple[list[str], list[dict[str, str]]]:
         # A path names a file (last segment has an extension) or a directory
         # (trailing slash); prose such as "owner/path" is not a path.
         last = token.rstrip("/").rsplit("/", 1)[-1]
-        is_dir = token.endswith("/") and "/" in token.rstrip("/")
+        is_dir = token.endswith("/") and bool(token.rstrip("/"))
         file_re = _SEGMENT_FILE_RE if "/" in token else _FILE_LIKE_RE
         if not (is_dir or file_re.match(last) or _GLOB_SEGMENT_RE.search(last)):
             continue
@@ -445,6 +445,10 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps({"result_status": RESULT_UNKNOWN, "error": str(exc)}, ensure_ascii=False))
         return 2
     handoffs = payload.get("handoffs") if isinstance(payload, Mapping) else payload
+    if not isinstance(handoffs, list):
+        # Missing or non-array handoffs: the input itself is unreadable, not a gap.
+        print(json.dumps({"result_status": RESULT_UNKNOWN, "error": "handoffs must be an array"}, ensure_ascii=False))
+        return 2
     report = audit_handoffs(handoffs, expected_worker=args.worker)
     print(json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True))
     return 0 if report["result_status"] == RESULT_OK else 1
