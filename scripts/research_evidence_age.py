@@ -46,6 +46,7 @@ PUBLISHED_IN_FUTURE = "PUBLISHED_IN_FUTURE"
 CHECKED_IN_FUTURE = "CHECKED_IN_FUTURE"
 CHECKED_BEFORE_PUBLISHED = "CHECKED_BEFORE_PUBLISHED"
 CHECK_CONFLICT = "CHECK_CONFLICT"
+TIMESTAMP_UNPARSEABLE = "TIMESTAMP_UNPARSEABLE"
 
 DISCLAIMER = "根拠の経過日数は表示用の文脈であり、根拠の有効期限や売買判断の基準ではありません"
 
@@ -76,51 +77,61 @@ def _base(record: SourceRecord) -> dict[str, Any]:
     }
 
 
+def _utc_key(moment: datetime) -> str:
+    return moment.astimezone(timezone.utc).isoformat()
+
+
+def _unknown(entry: dict[str, Any], reasons: list[str]) -> dict[str, Any]:
+    entry.update(
+        {
+            "status": STATUS_UNKNOWN,
+            "reasons": reasons,
+            "published_age_days": None,
+            "last_checked_at": None,
+            "checked_age_days": None,
+            "check_state": None,
+        }
+    )
+    return entry
+
+
 def _summarize(records: list[SourceRecord], as_of: datetime) -> dict[str, Any]:
     first = records[0]
     entry = _base(first)
     published = _aware(first.published_at)
-    checks = sorted({(r.observed_at, r.status, r.authority) for r in records})
-    observed = {at for at, _, _ in checks}
-    entry["check_count"] = len(observed)
-    assert published is not None  # canonicalized by SourceRecord
+    # Normalize instants here as well, so equal instants written with different
+    # offsets fold into one check even if the upstream canonical form changes.
+    parsed = [(_aware(r.observed_at), r.status, r.authority) for r in records]
+    if published is None or any(moment is None for moment, _, _ in parsed):
+        entry["check_count"] = None
+        return _unknown(entry, [TIMESTAMP_UNPARSEABLE])
+
+    moments = {_utc_key(moment): moment for moment, _, _ in parsed if moment is not None}
+    checks = sorted({(_utc_key(moment), status, authority) for moment, status, authority in parsed if moment is not None})
+    entry["check_count"] = len(moments)
 
     reasons: list[str] = []
     if published > as_of:
         reasons.append(PUBLISHED_IN_FUTURE)
-    moments = {at: _aware(at) for at in observed}
-    if any(moment is not None and moment > as_of for moment in moments.values()):
+    if any(moment > as_of for moment in moments.values()):
         reasons.append(CHECKED_IN_FUTURE)
-    if any(moment is not None and moment < published for moment in moments.values()):
+    if any(moment < published for moment in moments.values()):
         reasons.append(CHECKED_BEFORE_PUBLISHED)
     per_instant = Counter(at for at, _, _ in checks)
     conflicted = sorted(at for at, count in per_instant.items() if count > 1)
     if conflicted:
         reasons.append(CHECK_CONFLICT)
         entry["conflicting_checks"] = conflicted
-
     if reasons:
-        entry.update(
-            {
-                "status": STATUS_UNKNOWN,
-                "reasons": reasons,
-                "published_age_days": None,
-                "last_checked_at": None,
-                "checked_age_days": None,
-                "check_state": None,
-            }
-        )
-        return entry
+        return _unknown(entry, reasons)
 
     last_at, last_status, last_authority = max(checks, key=lambda c: moments[c[0]])
-    last_moment = moments[last_at]
-    assert last_moment is not None
     entry.update(
         {
             "status": STATUS_OK,
             "published_age_days": _jst_days(published, as_of),
             "last_checked_at": last_at,
-            "checked_age_days": _jst_days(last_moment, as_of),
+            "checked_age_days": _jst_days(moments[last_at], as_of),
             "check_state": last_status,
             "authority": last_authority,
         }
@@ -142,10 +153,9 @@ def compute_evidence_age(*, as_of: Any, sources: Any) -> dict[str, Any]:
         problems.append({"problem": AS_OF_INVALID, "detail": "as_of must be an offset-aware ISO datetime"})
     if not isinstance(sources, (list, tuple)):
         problems.append({"problem": SOURCES_INVALID, "detail": "sources must be an array"})
-    if problems:
+    if problems or as_of_dt is None:
         result.update({"status": STATUS_UNKNOWN, "problems": problems, "sources": [], "counts": {STATUS_OK: 0, STATUS_UNKNOWN: 0}})
         return result
-    assert as_of_dt is not None
 
     grouped: dict[str, list[SourceRecord]] = {}
     for index, item in enumerate(sources):

@@ -1,10 +1,15 @@
 from __future__ import annotations
 
 import copy
+import dataclasses
 import unittest
 
-from scripts.evidence_provenance import deterministic_source_id
+from datetime import datetime
+
+from scripts.evidence_provenance import SourceRecord, deterministic_source_id
 from scripts.research_evidence_age import (
+    TIMESTAMP_UNPARSEABLE,
+    _summarize,
     AS_OF_INVALID,
     CHECK_CONFLICT,
     CHECKED_BEFORE_PUBLISHED,
@@ -201,6 +206,25 @@ class ComputeEvidenceAgeTest(unittest.TestCase):
         result = compute_evidence_age(as_of=AS_OF, sources=[])
         self.assertEqual(STATUS_OK, result["status"])
         self.assertEqual([], result["sources"])
+
+    def test_folding_does_not_rely_on_upstream_canonical_form(self):
+        # Bypass SourceRecord canonicalization to guard the local normalization.
+        record = SourceRecord.from_mapping(source())
+        jst = dataclasses.replace(record, observed_at="2026-11-20T10:00:00+09:00")
+        utc = dataclasses.replace(record, observed_at="2026-11-20T01:00:00Z")
+        entry = _summarize([jst, utc], datetime.fromisoformat(AS_OF))
+        self.assertEqual(STATUS_OK, entry["status"])
+        self.assertEqual(1, entry["check_count"])
+        self.assertEqual("2026-11-20T01:00:00+00:00", entry["last_checked_at"])
+
+    def test_unparseable_timestamp_is_unknown_not_crash(self):
+        record = SourceRecord.from_mapping(source())
+        broken = dataclasses.replace(record, observed_at="not-a-time")
+        entry = _summarize([record, broken], datetime.fromisoformat(AS_OF))
+        self.assertEqual(STATUS_UNKNOWN, entry["status"])
+        self.assertEqual([TIMESTAMP_UNPARSEABLE], entry["reasons"])
+        bad_pub = dataclasses.replace(record, published_at="2026-11-01T15:00:00")
+        self.assertEqual([TIMESTAMP_UNPARSEABLE], _summarize([bad_pub], datetime.fromisoformat(AS_OF))["reasons"])
 
     # --- contract properties -----------------------------------------
 
