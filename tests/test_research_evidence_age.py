@@ -226,6 +226,27 @@ class ComputeEvidenceAgeTest(unittest.TestCase):
         bad_pub = dataclasses.replace(record, published_at="2026-11-01T15:00:00")
         self.assertEqual([TIMESTAMP_UNPARSEABLE], _summarize([bad_pub], datetime.fromisoformat(AS_OF))["reasons"])
 
+    def test_unconvertible_as_of_is_unknown(self):
+        for edge in ("9999-12-31T23:59:59Z", "0001-01-01T00:00:00+09:00"):
+            result = compute_evidence_age(as_of=edge, sources=[source()])
+            self.assertEqual(STATUS_UNKNOWN, result["status"], edge)
+            self.assertEqual(AS_OF_INVALID, result["problems"][0]["problem"])
+            self.assertEqual([], result["sources"])
+
+    def test_unconvertible_source_timestamps_are_unknown_or_invalid(self):
+        # Accepted by SourceRecord, but cannot be placed in JST: UNKNOWN, no crash.
+        entry = self.only(compute_evidence_age(as_of=AS_OF, sources=[source(observed_at="9999-12-31T23:59:59Z")]))
+        self.assertEqual(STATUS_UNKNOWN, entry["status"])
+        self.assertEqual([TIMESTAMP_UNPARSEABLE], entry["reasons"])
+        # Rejected while normalizing: reported as an invalid source, no crash.
+        result = compute_evidence_age(
+            as_of=AS_OF, sources=[source(published_at="0001-01-01T00:00:00+09:00"), source("synthetic://ok")]
+        )
+        self.assertEqual(STATUS_PARTIAL, result["status"])
+        self.assertEqual(SOURCE_INVALID, result["problems"][0]["problem"])
+        self.assertEqual(1, len(result["sources"]))
+        self.assertEqual(STATUS_OK, result["sources"][0]["status"])
+
     # --- contract properties -----------------------------------------
 
     def test_inputs_not_mutated_and_deterministic(self):

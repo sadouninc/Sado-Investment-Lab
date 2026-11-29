@@ -13,6 +13,9 @@ Contract:
   excludes ``observed_at``, so repeated checks of one source share one id.
 - ``as_of`` must be an offset-aware ISO datetime; otherwise the whole result is
   ``UNKNOWN``. Ages are whole days between JST (UTC+9, no DST) calendar dates.
+  A datetime that cannot be converted to UTC/JST (e.g. ``9999-12-31T23:59:59Z``)
+  is never guessed: as ``as_of`` it makes the result ``UNKNOWN``; inside a
+  source it makes that source ``UNKNOWN`` or invalid.
 - Repeated checks of the same source are folded into ``check_count`` and the
   latest check. Two checks at the same instant that disagree (status or
   authority) are ``CHECK_CONFLICT``.
@@ -59,6 +62,13 @@ def _aware(value: Any) -> datetime | None:
     except ValueError:
         return None
     if parsed.tzinfo is None or parsed.utcoffset() is None:
+        return None
+    try:
+        # Reject values that cannot be placed on the UTC/JST timeline (e.g. the
+        # year-9999 / year-1 edges) instead of crashing later.
+        parsed.astimezone(timezone.utc)
+        parsed.astimezone(JST)
+    except (OverflowError, ValueError):
         return None
     return parsed
 
@@ -164,7 +174,7 @@ def compute_evidence_age(*, as_of: Any, sources: Any) -> dict[str, Any]:
             continue
         try:
             record = SourceRecord.from_mapping(item)
-        except (ProvenanceValidationError, TypeError, AttributeError, ValueError) as exc:
+        except (ProvenanceValidationError, TypeError, AttributeError, ValueError, OverflowError) as exc:
             problems.append({"index": index, "problem": SOURCE_INVALID, "detail": str(exc)})
             continue
         grouped.setdefault(record.source_id, []).append(record)
