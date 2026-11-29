@@ -85,6 +85,8 @@ _OPEN_FENCE_RE = re.compile(r"```json[ \t]*\r?\n")
 _CLOSE_FENCE_RE = re.compile(r"^[ \t]*```[ \t]*\r?$", re.MULTILINE)
 # An explicit publication header: the marker plus a revision at the start of a line.
 _HEADER_RE = re.compile(rf"^[ \t]*{MARKER} revision (\d+)\b", re.MULTILINE)
+# Header revisions longer than this are malformed (never converted with int()).
+MAX_HEADER_REVISION_DIGITS = 9
 MALFORMED = "<malformed>"
 UNCLOSED = "<unclosed>"
 
@@ -179,12 +181,22 @@ def publication_markers(body: str) -> dict[str, Any]:
     the schema name.
     """
 
-    headers = [int(m.group(1)) for m in _HEADER_RE.finditer(body)]
+    headers: list[int] = []
+    malformed_headers = 0
+    for match in _HEADER_RE.finditer(body):
+        digits = match.group(1)
+        # Bound before converting: an unbounded digit run would hit Python's
+        # int-conversion limit (ValueError) instead of failing closed.
+        if len(digits) > MAX_HEADER_REVISION_DIGITS:
+            malformed_headers += 1
+        else:
+            headers.append(int(digits))
     has_fence = _OPEN_FENCE_RE.search(body) is not None
     has_schema = SCHEMA in body
     return {
-        "is_publication": bool(headers) or has_fence or has_schema,
+        "is_publication": bool(headers) or malformed_headers > 0 or has_fence or has_schema,
         "header_revisions": headers,
+        "malformed_headers": malformed_headers,
     }
 
 
@@ -321,6 +333,13 @@ def build_report(
             continue  # neither the marker nor the schema name: not index-related
         payloads = extract_index_payloads(body)
         markers = publication_markers(body)
+        if markers["malformed_headers"]:
+            warnings.append(
+                f"comment {comment.get('id')}: publication header revision exceeds"
+                f" {MAX_HEADER_REVISION_DIGITS} digits (malformed explicit publication)"
+            )
+            invalid_publications.append((position, comment.get("id")))
+            continue
         if not payloads:
             if not markers["is_publication"]:
                 warnings.append(f"comment {comment.get('id')}: marker without {SCHEMA} JSON block")

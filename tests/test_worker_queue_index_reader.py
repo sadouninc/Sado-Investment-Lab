@@ -485,3 +485,34 @@ def test_cli_rejects_duplicate_keys_and_non_finite_input(tmp_path, text):
     path = tmp_path / "c.json"
     path.write_text(text, encoding="utf-8")
     assert main(["--comments", str(path), "--worker", "ALPHA", "--expected-comment-count", "1"]) == 2
+
+
+# --- Rei #1028: unbounded header revision must fail closed, not raise ----------
+
+OVERLONG = "9" * 5000
+
+
+def test_overlong_header_revision_alone_is_unverified_not_raised():
+    r = report([plain(1, f"WORKER_QUEUE_INDEX_V1 revision {OVERLONG}")])
+    assert r["status"] == STATUS_UNVERIFIED
+    assert any("exceeds 9 digits" in w for w in r["warnings"])
+
+
+def test_later_overlong_header_revision_fails_closed():
+    bad = plain(3, f"WORKER_QUEUE_INDEX_V1 revision {OVERLONG}\n```json\n{json.dumps(index(2))}\n```\n")
+    r = report([comment(2, index(1)), bad])
+    assert r["status"] == STATUS_UNVERIFIED
+    assert r["queue"] is None
+    assert any("failed validation: 3" in b for b in r["blockers"])
+
+
+def test_header_revision_at_digit_bound_is_accepted():
+    r = report([comment(2, index(1)), comment(3, index(999999999))])
+    assert r["status"] == STATUS_VERIFIED
+    assert r["source"]["index_revision"] == 999999999
+
+
+def test_cli_overlong_header_revision_exits_unverified(tmp_path):
+    path = tmp_path / "c.json"
+    path.write_text(json.dumps([plain(1, f"WORKER_QUEUE_INDEX_V1 revision {OVERLONG}")]), encoding="utf-8")
+    assert main(["--comments", str(path), "--worker", "ALPHA", "--expected-comment-count", "1"]) == 1
