@@ -7,7 +7,14 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from scripts.candidate_selector import CandidateSelectorError, build_selector, load_config, validate_config
+from scripts.candidate_selector import (
+    MAX_WEIGHT,
+    MIN_POSITIVE_WEIGHT,
+    CandidateSelectorError,
+    build_selector,
+    load_config,
+    validate_config,
+)
 
 
 CONFIG = {
@@ -172,10 +179,65 @@ class CandidateSelectorConfigGuardTest(unittest.TestCase):
                 with self.assertRaises(CandidateSelectorError):
                     build_selector([row(signals=scores)], config=CONFIG, as_of=date(2026, 8, 9))
 
+    def test_rejects_extreme_finite_weights_outside_contract(self):
+        # Rei review 6101217077: 1e308 is finite alone and in total, but 100 * 1e308 is inf.
+        cases = {
+            "huge_single": {key: 0 for key in CONFIG["weights"]} | {"investment_relevance": 1e308},
+            "above_max": config_with(change_signal=MAX_WEIGHT * 10)["weights"],
+            "below_min": config_with(change_signal=MIN_POSITIVE_WEIGHT / 10)["weights"],
+            "subnormal": config_with(change_signal=5e-324)["weights"],
+        }
+        for name, weights in cases.items():
+            with self.subTest(case=name):
+                with self.assertRaises(CandidateSelectorError):
+                    build_selector([row(signals={key: 100 for key in CONFIG["weights"]})],
+                                   config=config_with(weights=weights), as_of=date(2026, 8, 9))
+
+    def test_contract_boundary_weights_give_finite_strict_json(self):
+        scores = {key: 100 for key in CONFIG["weights"]}
+        for weight in (MAX_WEIGHT, MIN_POSITIVE_WEIGHT):
+            with self.subTest(weight=weight):
+                config = config_with(**{key: weight for key in CONFIG["weights"]})
+                result = build_selector([row(signals=scores), row("4063", "信越化学")], config=config, as_of=date(2026, 8, 9))
+                self.assertEqual(100.0, result["ranked_candidates"][0]["total_priority"])
+                self.assertEqual(50.0, result["ranked_candidates"][1]["total_priority"])
+                json.dumps(result, ensure_ascii=False, allow_nan=False)
+        mixed = config_with(investment_relevance=MAX_WEIGHT, change_signal=MIN_POSITIVE_WEIGHT,
+                            research_gap=0, theme_relevance=0, valuation_interest=0)
+        result = build_selector([row(signals=scores)], config=mixed, as_of=date(2026, 8, 9))
+        self.assertEqual(100.0, result["candidates"][0]["total_priority"])
+        self.assertTrue(result["candidates"][0]["selection_reason"].startswith("investment_relevance 100"))
+        json.dumps(result, ensure_ascii=False, allow_nan=False)
+
+    def test_huge_integers_raise_selector_error_not_overflow(self):
+        huge = 10**400
+        direct = {
+            "weight": config_with(investment_relevance=huge),
+            "threshold": config_with(major_change_threshold=huge),
+        }
+        for name, config in direct.items():
+            with self.subTest(direct=name):
+                with self.assertRaises(CandidateSelectorError):
+                    build_selector([row()], config=config, as_of=date(2026, 8, 9))
+        scores = {key: 50 for key in CONFIG["weights"]}
+        scores["research_gap"] = huge
+        with self.assertRaises(CandidateSelectorError):
+            build_selector([row(signals=scores)], config=CONFIG, as_of=date(2026, 8, 9))
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "config.json"
+            for field in ("investment_relevance", "major_change_threshold"):
+                with self.subTest(file=field):
+                    text = json.dumps(config_with(**{field: 7}))
+                    text = text.replace(f'"{field}": 7', f'"{field}": 1{"0" * 400}')
+                    path.write_text(text, encoding="utf-8")
+                    with self.assertRaises(CandidateSelectorError):
+                        load_config(path)
+
     def test_priority_is_always_finite_for_valid_input(self):
         edge = {key: 100 for key in CONFIG["weights"]}
         result = build_selector([row(signals=edge)], config=config_with(change_signal=0), as_of=date(2026, 8, 9))
         self.assertEqual(100.0, result["candidates"][0]["total_priority"])
+        json.dumps(result, ensure_ascii=False, allow_nan=False)
 
 
 class OwnerPickAuthorityTest(unittest.TestCase):

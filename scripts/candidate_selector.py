@@ -22,8 +22,27 @@ class CandidateSelectorError(ValueError):
     pass
 
 
+# Explicit weight contract (#1035): a positive weight must lie within
+# [MIN_POSITIVE_WEIGHT, MAX_WEIGHT] so score * weight and their sums stay finite
+# and well above subnormal range. 0 still disables a signal. Existing scoring
+# arithmetic is unchanged for every weight inside this range.
+MIN_POSITIVE_WEIGHT = 1e-6
+MAX_WEIGHT = 1e6
+
+
 def _is_number(value: Any) -> bool:
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
+        return False
+    try:
+        return math.isfinite(float(value))
+    except OverflowError:
+        return False
+
+
+def _is_valid_weight(value: Any) -> bool:
+    if not _is_number(value):
+        return False
+    return value == 0 or MIN_POSITIVE_WEIGHT <= value <= MAX_WEIGHT
 
 
 def validate_config(payload: Any) -> dict[str, Any]:
@@ -32,8 +51,10 @@ def validate_config(payload: Any) -> dict[str, Any]:
     weights = payload.get("weights")
     if not isinstance(weights, dict) or set(weights) != set(SIGNAL_KEYS):
         raise CandidateSelectorError("config weights must define every signal key exactly once")
-    if any(not _is_number(weights[key]) or weights[key] < 0 for key in SIGNAL_KEYS):
-        raise CandidateSelectorError("signal weights must be finite non-negative numbers")
+    if any(not _is_valid_weight(weights[key]) for key in SIGNAL_KEYS):
+        raise CandidateSelectorError(
+            f"signal weights must be 0 or finite numbers within {MIN_POSITIVE_WEIGHT:g}..{MAX_WEIGHT:g}"
+        )
     total = sum(float(weights[key]) for key in SIGNAL_KEYS)
     if not math.isfinite(total) or total <= 0:
         raise CandidateSelectorError("signal weights must have a finite positive total")
@@ -190,10 +211,13 @@ def calculate_priority(candidate: dict[str, Any], weights: dict[str, float]) -> 
     if not available:
         return None
     total_weight = sum(float(weights[key]) for key in available)
-    return round(
+    priority = round(
         sum(float(candidate["signals"][key]) * float(weights[key]) for key in available) / total_weight,
         2,
     )
+    if not math.isfinite(priority):
+        raise CandidateSelectorError("total_priority must be finite")
+    return priority
 
 
 def selection_reason(candidate: dict[str, Any], weights: dict[str, float], *, top_n: int = 3) -> str:
