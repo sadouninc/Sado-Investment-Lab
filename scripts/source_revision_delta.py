@@ -81,7 +81,26 @@ def _text(value: Any) -> str | None:
     return None
 
 
+MAX_NESTING_DEPTH = 64
+
+
+def _within_depth(value: Any, limit: int = MAX_NESTING_DEPTH) -> bool:
+    """Iteratively check container nesting so rejection never depends on the
+    interpreter's recursion limit (circular structures exceed any limit)."""
+    stack = [(value, 0)]
+    while stack:
+        item, depth = stack.pop()
+        if isinstance(item, (dict, list, tuple)):
+            if depth >= limit:
+                return False
+            children = item.values() if isinstance(item, dict) else item
+            stack.extend((child, depth + 1) for child in children)
+    return True
+
+
 def _fingerprint(content: Any) -> str | None:
+    if not _within_depth(content):
+        return None
     try:
         encoded = json.dumps(content, sort_keys=True, ensure_ascii=False, allow_nan=False)
         return hashlib.sha256(encoded.encode("utf-8")).hexdigest()[:16]

@@ -206,7 +206,7 @@ def _circular():
 def _deep():
     root: list = []
     cursor = root
-    for _ in range(50000):  # deep enough to exceed the json encoder's recursion guard
+    for _ in range(100):  # beyond MAX_NESTING_DEPTH; rejection must not depend on the interpreter
         nxt: list = []
         cursor.append(nxt)
         cursor = nxt
@@ -227,3 +227,9 @@ def test_unserializable_content_is_content_invalid(content):
     result = build_revision_delta([_rec(content())])
     assert result["invalid_records"] == [{"index": 0, "reason": CONTENT_INVALID}]
     assert result["entries"] == []
+
+
+def test_moderately_nested_content_is_valid():
+    result = build_revision_delta([_rec({"v": [[[{"a": [1, 2]}]]]})])
+    assert result["invalid_records"] == []
+    assert result["counts"][SINGLE] == 1
