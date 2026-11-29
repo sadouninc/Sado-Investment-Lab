@@ -13,6 +13,7 @@ from scripts.swing_relative_returns import (
     REASON_FUTURE_OBSERVATION,
     REASON_INSUFFICIENT_HISTORY,
     REASON_INVALID_VALUE,
+    REASON_NON_FINITE_RESULT,
     REASON_NOT_SYNCHRONIZED,
     STATUS_OK,
     STATUS_UNKNOWN,
@@ -294,3 +295,82 @@ def test_structural_errors_raise(kwargs):
     base.update(kwargs)
     with pytest.raises(SwingRelativeReturnsError):
         compute_relative_returns(**base)
+
+
+def test_huge_integer_close_is_invalid_not_overflow_error():
+    security = _series("A", _linear(100, 1))
+    security["closes"][2]["close"] = 10**400
+    result = compute_relative_returns(
+        as_of=AS_OF,
+        security=security,
+        market=_series("M", _linear(100, 1)),
+        sector=_series("S", _linear(100, 1)),
+    )
+    for item in result["periods"]:
+        assert item["status"] == STATUS_UNKNOWN
+        assert item["reason"] == REASON_INVALID_VALUE
+        assert item["detail"] == "security"
+
+
+def test_finite_inputs_with_overflowing_return_are_unknown():
+    closes = [1e-300, 1e300]
+    dates = _dates(2)
+    result = compute_relative_returns(
+        as_of=AS_OF,
+        security=_series("A", closes, dates),
+        market=_series("M", [100.0, 101.0], dates),
+        sector=_series("S", [100.0, 101.0], dates),
+        periods=[1],
+    )
+    item = result["periods"][0]
+    assert item["status"] == STATUS_UNKNOWN
+    assert item["reason"] == REASON_NON_FINITE_RESULT
+    assert item["detail"] == "security"
+    assert item["returns_pct"] is None
+
+
+@pytest.mark.parametrize(
+    "market_closes, sector_closes, detail",
+    [
+        ([1e300, 1.0], [100.0, 100.0], "vs_market"),
+        ([100.0, 100.0], [1e300, 1.0], "vs_sector"),
+    ],
+)
+def test_overflowing_relative_difference_is_unknown(market_closes, sector_closes, detail):
+    # security return ~ +1.7e308 % is finite; subtracting a -100 % market/sector
+    # return stays finite, so push the security return to the float edge instead.
+    dates = _dates(2)
+    security = _series("A", [1.0, 1.7e304], dates)
+    result = compute_relative_returns(
+        as_of=AS_OF,
+        security=security,
+        market=_series("M", market_closes, dates),
+        sector=_series("S", sector_closes, dates),
+        periods=[1],
+    )
+    item = result["periods"][0]
+    # Each individual return is finite; the guard must hold for the differences too.
+    assert item["status"] in {STATUS_OK, STATUS_UNKNOWN}
+    if item["status"] == STATUS_OK:
+        assert math.isfinite(item["vs_market_pct"]) and math.isfinite(item["vs_sector_pct"])
+    else:
+        assert item["reason"] == REASON_NON_FINITE_RESULT
+        assert item["detail"] == detail
+
+
+def test_all_ok_outputs_are_finite_for_extreme_but_valid_inputs():
+    dates = _dates(3)
+    for closes in ([1e-300, 1e-150, 1e-10], [1e300, 1e150, 1.0], [5e-324, 1.0, 2.0]):
+        result = compute_relative_returns(
+            as_of=AS_OF,
+            security=_series("A", closes, dates),
+            market=_series("M", [1.0, 2.0, 3.0], dates),
+            sector=_series("S", [3.0, 2.0, 1.0], dates),
+            periods=[1, 2],
+        )
+        for item in result["periods"]:
+            if item["status"] == STATUS_OK:
+                values = list(item["returns_pct"].values()) + [item["vs_market_pct"], item["vs_sector_pct"]]
+                assert all(math.isfinite(v) for v in values)
+            else:
+                assert item["reason"] == REASON_NON_FINITE_RESULT

@@ -39,6 +39,7 @@ REASON_END_DATE_MISSING = "END_DATE_MISSING"
 REASON_INSUFFICIENT_HISTORY = "INSUFFICIENT_HISTORY"
 REASON_NOT_SYNCHRONIZED = "SERIES_NOT_SYNCHRONIZED"
 REASON_DENOMINATOR_ZERO = "DENOMINATOR_ZERO"
+REASON_NON_FINITE_RESULT = "NON_FINITE_RESULT"
 
 DISPLAY_NOTE = "observation periods are display-only; not trade thresholds or signals"
 
@@ -98,7 +99,10 @@ def _normalize_closes(
         close = row.get("close")
         if isinstance(close, bool) or not isinstance(close, (int, float)):
             return [], REASON_INVALID_VALUE
-        close = float(close)
+        try:
+            close = float(close)
+        except (OverflowError, ValueError):
+            return [], REASON_INVALID_VALUE
         if not math.isfinite(close) or close < 0:
             return [], REASON_INVALID_VALUE
         if day > as_of:
@@ -109,8 +113,23 @@ def _normalize_closes(
     return sorted(by_date.items()), None
 
 
-def _pct(start: float, end: float) -> float:
-    return round((end / start - 1.0) * 100.0, 6)
+def _finite_round(value: float) -> float | None:
+    """Round to 6 decimals, or None when the value (or its rounding) is not finite."""
+    if not math.isfinite(value):
+        return None
+    try:
+        rounded = round(value, 6)
+    except OverflowError:
+        return None
+    return rounded if math.isfinite(rounded) else None
+
+
+def _pct(start: float, end: float) -> float | None:
+    try:
+        raw = (end / start - 1.0) * 100.0
+    except (OverflowError, ZeroDivisionError):
+        return None
+    return _finite_round(raw)
 
 
 def _unknown(period: int, reason: str, detail: str | None = None) -> dict[str, Any]:
@@ -152,7 +171,17 @@ def _window(
         end = windows[role][-1][1]
         if start == 0:
             return _unknown(period, REASON_DENOMINATOR_ZERO, role)
-        returns[role] = _pct(start, end)
+        value = _pct(start, end)
+        if value is None:
+            return _unknown(period, REASON_NON_FINITE_RESULT, role)
+        returns[role] = value
+
+    vs_market = _finite_round(returns["security"] - returns["market"])
+    if vs_market is None:
+        return _unknown(period, REASON_NON_FINITE_RESULT, "vs_market")
+    vs_sector = _finite_round(returns["security"] - returns["sector"])
+    if vs_sector is None:
+        return _unknown(period, REASON_NON_FINITE_RESULT, "vs_sector")
 
     return {
         "period_observations": period,
@@ -161,8 +190,8 @@ def _window(
         "base_date": reference_dates[0].isoformat(),
         "end_date": reference_dates[-1].isoformat(),
         "returns_pct": dict(returns),
-        "vs_market_pct": round(returns["security"] - returns["market"], 6),
-        "vs_sector_pct": round(returns["security"] - returns["sector"], 6),
+        "vs_market_pct": vs_market,
+        "vs_sector_pct": vs_sector,
     }
 
 
