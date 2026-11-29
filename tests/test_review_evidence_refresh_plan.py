@@ -207,6 +207,115 @@ class ReiSecondDeltaTests(unittest.TestCase):
         self.assertEqual(rp.plan_refresh([pr("opened")], None)["decision"], "REFRESH")
 
 
+def with_id(event, event_id):
+    return {**event, "event_id": event_id}
+
+
+class StableEventIdTests(unittest.TestCase):
+    """#1018: optional stable source event identity."""
+
+    def test_distinct_ids_same_second_identical_content_are_both_kept(self):
+        events = [pr("opened"), with_id(review(), "r-1"), with_id(review(), "r-2")]
+        plan = rp.plan_refresh(events, prev())
+        self.assertEqual(plan["event_counts"]["duplicates"], 0)
+        self.assertEqual(plan["event_counts"]["accepted"], 3)
+        self.assertEqual(plan["event_identity"]["with_event_id"], 2)
+
+    def test_distinct_ids_change_refresh_key_where_legacy_collapses(self):
+        one = [pr("opened"), with_id(review(), "r-1")]
+        two = one + [with_id(review(), "r-2")]
+        first = rp.plan_refresh(one, prev())
+        second = rp.plan_refresh(two, prev(at="2026-11-28T12:10:00Z", key=first["refresh_key"], count=2))
+        self.assertNotEqual(first["refresh_key"], second["refresh_key"])
+        self.assertEqual(second["decision"], "REFRESH")
+        # Legacy (no id): the second identical review is collapsed and suppressed.
+        legacy_first = rp.plan_refresh([pr("opened"), review()], prev())
+        legacy_second = rp.plan_refresh([pr("opened"), review(), review()],
+                                        prev(at="2026-11-28T12:10:00Z", key=legacy_first["refresh_key"], count=2))
+        self.assertEqual(legacy_first["refresh_key"], legacy_second["refresh_key"])
+        self.assertEqual(legacy_second["decision"], "WAIT")
+
+    def test_same_id_identical_content_is_deduplicated(self):
+        events = [pr("opened"), with_id(review(), "r-1"), with_id(review(), "r-1")]
+        plan = rp.plan_refresh(events, prev())
+        self.assertEqual(plan["event_counts"]["duplicates"], 1)
+        self.assertEqual(plan["event_identity"]["id_conflicts"], 0)
+        self.assertEqual(plan["decision"], "REFRESH")
+        self.assertEqual(plan["refresh_key"], rp.plan_refresh(events[:2], prev())["refresh_key"])
+
+    def test_same_id_conflicting_content_is_unknown(self):
+        for other in (with_id(review(at="2026-11-28T12:11:00Z"), "r-1"),
+                      with_id(review(head=H2), "r-1"),
+                      with_id({**review(), "action": "dismissed"}, "r-1")):
+            events = [pr("opened"), with_id(review(), "r-1"), other]
+            plan = rp.plan_refresh(events, prev())
+            self.assertEqual(plan["decision"], "UNKNOWN", other)
+            self.assertEqual(plan["event_identity"]["id_conflicts"], 1)
+            self.assertIn("conflicting content", plan["reasons"][-1])
+
+    def test_conflict_is_order_independent(self):
+        a, b = with_id(review(), "r-1"), with_id(review(at="2026-11-28T12:11:00Z"), "r-1")
+        for events in ([pr("opened"), a, b], [pr("opened"), b, a], [b, pr("opened"), a, a]):
+            self.assertEqual(rp.plan_refresh(events, prev())["decision"], "UNKNOWN")
+
+    def test_conflicting_lifecycle_id_is_unknown(self):
+        events = [with_id(pr("opened"), "d-1"), with_id(pr("closed", at="2026-11-28T13:00:00Z"), "d-1")]
+        self.assertEqual(rp.plan_refresh(events)["decision"], "UNKNOWN")
+
+    def test_id_is_scoped_by_kind(self):
+        events = [pr("opened"), with_id(review(), "5"), with_id({**review(), "kind": "review_comment"}, "5")]
+        plan = rp.plan_refresh(events, prev())
+        self.assertEqual(plan["event_identity"]["id_conflicts"], 0)
+        self.assertEqual(plan["decision"], "REFRESH")
+
+    def test_positive_int_id_accepted(self):
+        plan = rp.plan_refresh([pr("opened"), with_id(review(), 6100526679)], prev())
+        self.assertEqual(plan["event_identity"]["with_event_id"], 1)
+
+    def test_invalid_present_id_is_malformed(self):
+        for bad in ("", " ", "a b", "x" * 129, 0, -3, True, 1.5, ["r"], {"id": 1}, "r\n1"):
+            obs = rp.plan_refresh([pr("opened"), with_id(review(), bad)], prev(status="EVIDENCE_COLLECTED"))
+            self.assertEqual(obs["event_counts"]["malformed"], 1, bad)
+            self.assertEqual(obs["decision"], "WAIT", bad)  # bad observation ignored, not trusted
+            life = rp.plan_refresh([pr("opened"), with_id(pr("synchronize", head=H2, at="2026-11-28T12:30:00Z"), bad)],
+                                   prev())
+            self.assertEqual(life["decision"], "UNKNOWN", bad)  # could hide the current head
+
+    def test_null_id_is_legacy(self):
+        plan = rp.plan_refresh([pr("opened"), with_id(review(), None)], prev())
+        self.assertEqual(plan["event_identity"]["without_event_id"], 2)
+        self.assertEqual(plan["refresh_key"], rp.plan_refresh([pr("opened"), review()], prev())["refresh_key"])
+
+    def test_legacy_limitation_is_explicit(self):
+        plan = rp.plan_refresh([pr("opened"), review(), review()], prev())
+        self.assertIsNotNone(plan["event_identity"]["limitation"])
+        self.assertEqual(plan["event_identity"]["legacy_content_duplicates"], 1)
+        self.assertTrue(any("evidence limitation" in r for r in plan["reasons"]))
+        all_ids = rp.plan_refresh([with_id(pr("opened"), "d-1"), with_id(review(), "r-1")], prev())
+        self.assertIsNone(all_ids["event_identity"]["limitation"])
+        self.assertFalse(any("evidence limitation" in r for r in all_ids["reasons"]))
+
+    def test_legacy_refresh_key_unchanged_by_feature(self):
+        # Keys for id-less inputs must not depend on the new identity code path.
+        events = [pr("opened"), run("PR Preflight", 1), review()]
+        plan = rp.plan_refresh(events, prev())
+        self.assertEqual(plan["refresh_key"], rp.plan_refresh(copy.deepcopy(events), prev())["refresh_key"])
+        self.assertTrue(all(e["event_id"] is None for e in rp.normalize_events(events)[0]))
+
+    def test_normalize_events_signature_is_preserved(self):
+        out = rp.normalize_events([pr("opened"), with_id(review(), "r-1"), with_id(review(), "r-1")])
+        self.assertEqual(len(out), 4)
+        self.assertEqual(out[2], 1)
+
+    def test_id_events_stay_pure(self):
+        events = [pr("opened"), with_id(review(), "r-1"), with_id(review(at="2026-11-28T12:11:00Z"), "r-1")]
+        snapshot = copy.deepcopy(events)
+        plan = rp.plan_refresh(events, prev())
+        json.dumps(plan)
+        self.assertEqual(events, snapshot)
+        self.assertIn("no scheduling", plan["side_effects"])
+
+
 class RunSelectionTests(unittest.TestCase):
     def test_latest_run_by_time_not_attempt_number(self):
         events = [pr("opened"),

@@ -13,6 +13,20 @@ Decisions:
 * ``WAIT``     - nothing new since the last evidence, or runs still in progress.
 * ``DONE``     - the PR is closed/merged, or the per-head refresh bound is reached.
 * ``UNKNOWN``  - inputs malformed or the latest head cannot be determined.
+
+Stable source event identity (#1018):
+* An event may carry an optional ``event_id`` (e.g. the source review /
+  check-run / delivery id). It must be a string of 1-128 characters from
+  ``[A-Za-z0-9._:/-]`` or a positive int; anything else present is malformed.
+* Identity is scoped by ``kind``: ``(kind, event_id)``.
+* Same identity + identical normalized content -> one duplicate (deduplicated).
+* Same identity + different content -> conflict -> decision ``UNKNOWN``.
+* Distinct ids are distinct events even when their content and second match.
+* Legacy events without ``event_id`` keep content-based de-duplication, so two
+  genuinely distinct but normalized-identical events in the same second are
+  collapsed. That is reported as an explicit evidence limitation, never
+  silently. Id-bearing and legacy events are not merged with each other; the
+  worst case is one extra (still bounded) refresh.
 """
 from __future__ import annotations
 
@@ -26,6 +40,8 @@ SCHEMA_VERSION = 1
 DEFAULT_MAX_REFRESHES_PER_HEAD = 6
 _SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 _UTC_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
+_EVENT_ID_RE = re.compile(r"^[A-Za-z0-9._:/-]{1,128}$")
+_ABSENT = object()
 HEAD_EVENTS = {"opened", "synchronize", "reopened", "ready_for_review"}
 LIFECYCLE_ACTIONS = HEAD_EVENTS | {"closed"}
 # pull_request actions that neither move the head nor end the PR.
@@ -57,36 +73,45 @@ def _pos_int(value: Any) -> int | None:
     return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else None
 
 
-def normalize_events(events: Any) -> tuple[list[dict[str, Any]], int, int, int]:
-    """Validate and de-duplicate observed events.
+def _event_id(value: Any) -> str | None | object:
+    """Validated stable id as a string; ``None`` when absent; ``_ABSENT`` when present but invalid."""
+    if value is None:
+        return None
+    if isinstance(value, int) and not isinstance(value, bool):
+        return str(value) if value > 0 else _ABSENT
+    if isinstance(value, str) and _EVENT_ID_RE.fullmatch(value):
+        return value
+    return _ABSENT  # present but invalid
 
-    Returns (events, malformed, duplicates, malformed_lifecycle). A malformed
-    lifecycle event (pull_request kind, or an unreadable kind) may hide the
-    current head or a close, so callers must fail closed on it.
-    """
+
+def _normalize(events: Any) -> tuple[list[dict[str, Any]], dict[str, int]]:
+    stats = {"malformed": 0, "duplicates": 0, "malformed_lifecycle": 0,
+             "with_id": 0, "without_id": 0, "id_conflicts": 0, "legacy_duplicates": 0}
     if not isinstance(events, list):
-        return [], 0, 0, 0
+        return [], stats
     seen: set[str] = set()
+    by_id: dict[tuple[str, str], str] = {}
+    conflicted: set[tuple[str, str]] = set()
     out: list[dict[str, Any]] = []
-    malformed = duplicates = malformed_lifecycle = 0
     for index, raw in enumerate(events):
         kind = raw.get("kind") if isinstance(raw, dict) else None
         if not isinstance(kind, str) or kind not in KINDS:
-            malformed += 1
-            malformed_lifecycle += 1  # unknown kind could have been a lifecycle event
+            stats["malformed"] += 1
+            stats["malformed_lifecycle"] += 1  # unknown kind could have been a lifecycle event
             continue
         at = _utc(raw.get("at"))
         head = _sha(raw.get("head_sha"))
-        if at is None or head is None:
-            malformed += 1
-            malformed_lifecycle += kind == "pull_request"
+        event_id = _event_id(raw.get("event_id"))
+        if at is None or head is None or event_id is _ABSENT:
+            stats["malformed"] += 1
+            stats["malformed_lifecycle"] += kind == "pull_request"
             continue
         action = raw.get("action")
         if kind == "pull_request" and not (isinstance(action, str)
                                            and action in LIFECYCLE_ACTIONS | IRRELEVANT_PR_ACTIONS):
             # An unrecognised or missing action could be a hidden synchronize/close.
-            malformed += 1
-            malformed_lifecycle += 1
+            stats["malformed"] += 1
+            stats["malformed_lifecycle"] += 1
             continue
         event = {
             "kind": raw["kind"],
@@ -102,19 +127,51 @@ def normalize_events(events: Any) -> tuple[list[dict[str, Any]], int, int, int]:
             "_index": index,
         }
         if event["kind"] == "workflow_run" and (event["run_id"] is None or event["name"] is None):
-            malformed += 1
+            stats["malformed"] += 1
             continue
-        key = json.dumps({k: v for k, v in event.items() if k != "_index"}, sort_keys=True)
-        if key in seen:
-            duplicates += 1
-            continue
-        seen.add(key)
+        content = json.dumps({k: v for k, v in event.items() if k != "_index"}, sort_keys=True)
+        event["event_id"] = event_id
+        if event_id is not None:
+            slot = (kind, event_id)
+            if slot in by_id:
+                if by_id[slot] == content:
+                    stats["duplicates"] += 1
+                elif slot not in conflicted:
+                    conflicted.add(slot)
+                    stats["id_conflicts"] += 1
+                continue
+            by_id[slot] = content
+            stats["with_id"] += 1
+            key = json.dumps({"kind": kind, "event_id": event_id, "content": content}, sort_keys=True)
+        else:
+            key = content
+            if key in seen:
+                stats["duplicates"] += 1
+                stats["legacy_duplicates"] += 1
+                continue
+            seen.add(key)
+            stats["without_id"] += 1
         event["_identity"] = key
         out.append(event)
+    if conflicted:
+        # Keep no event for a conflicting identity: which content is true is unknown.
+        out = [e for e in out if e["event_id"] is None or (e["kind"], e["event_id"]) not in conflicted]
     out.sort(key=lambda e: (e["at"], e["_index"]))
     for position, event in enumerate(out):
         event["_pos"] = position  # total order used for same-second comparisons
-    return out, malformed, duplicates, malformed_lifecycle
+    return out, stats
+
+
+def normalize_events(events: Any) -> tuple[list[dict[str, Any]], int, int, int]:
+    """Validate and de-duplicate observed events.
+
+    Returns (events, malformed, duplicates, malformed_lifecycle). A malformed
+    lifecycle event (pull_request kind, or an unreadable kind) may hide the
+    current head or a close, so callers must fail closed on it. Identity
+    conflicts are only reported by :func:`plan_refresh` (see module docstring).
+    """
+    out, stats = _normalize(events)
+    return out, stats["malformed"], stats["duplicates"], stats["malformed_lifecycle"]
 
 
 def latest_runs(events: Iterable[dict[str, Any]], head: str) -> list[dict[str, Any]]:
@@ -137,7 +194,18 @@ def latest_runs(events: Iterable[dict[str, Any]], head: str) -> list[dict[str, A
 def plan_refresh(events: Any, previous: Any = None, *,
                  max_refreshes_per_head: int = DEFAULT_MAX_REFRESHES_PER_HEAD) -> dict[str, Any]:
     """Decide whether review evidence should be collected again. Pure; no I/O."""
-    normalized, malformed, duplicates, malformed_lifecycle = normalize_events(events)
+    normalized, stats = _normalize(events)
+    malformed, duplicates, malformed_lifecycle = stats["malformed"], stats["duplicates"], stats["malformed_lifecycle"]
+    identity = {
+        "with_event_id": stats["with_id"],
+        "without_event_id": stats["without_id"],
+        "id_conflicts": stats["id_conflicts"],
+        "legacy_content_duplicates": stats["legacy_duplicates"],
+        "limitation": (
+            "events without event_id are de-duplicated by content; distinct but "
+            "normalized-identical events in the same second cannot be distinguished"
+            if stats["without_id"] else None),
+    }
     previous_invalid = previous is not None and not isinstance(previous, dict)
     previous = previous if isinstance(previous, dict) else None
     reasons: list[str] = []
@@ -153,6 +221,7 @@ def plan_refresh(events: Any, previous: Any = None, *,
             "latest_runs": runs or [],
             "reasons": list(reasons),
             "event_counts": {"accepted": len(normalized), "malformed": malformed, "duplicates": duplicates},
+            "event_identity": dict(identity),
             "side_effects": "none (plan only; no scheduling, API call, dispatch or approval)",
         }
 
@@ -168,6 +237,13 @@ def plan_refresh(events: Any, previous: Any = None, *,
     if malformed_lifecycle:
         reasons.append(f"{malformed_lifecycle} malformed lifecycle event(s) may hide the current head or a close")
         return result("UNKNOWN")
+    if stats["id_conflicts"]:
+        reasons.append(f"{stats['id_conflicts']} event_id(s) reported with conflicting content; "
+                       "which observation is true is unknown")
+        return result("UNKNOWN")
+    if stats["legacy_duplicates"]:
+        reasons.append(f"{stats['legacy_duplicates']} event(s) without event_id collapsed by content "
+                       "(evidence limitation: distinct identical events cannot be told apart)")
     if previous_invalid or (previous is not None and _sha(previous.get("head_sha")) is None):
         # Absent previous evidence is fine; present-but-invalid evidence must be
         # reconciled by the caller (it could otherwise bypass the per-head bound).
