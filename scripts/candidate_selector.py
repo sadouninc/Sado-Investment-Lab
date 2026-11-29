@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import math
 from copy import deepcopy
 from datetime import date, datetime
 from pathlib import Path
@@ -21,29 +22,61 @@ class CandidateSelectorError(ValueError):
     pass
 
 
-def load_config(path: Path) -> dict[str, Any]:
-    payload = json.loads(path.read_text(encoding="utf-8"))
+# Explicit weight contract (#1035): a positive weight must lie within
+# [MIN_POSITIVE_WEIGHT, MAX_WEIGHT] so score * weight and their sums stay finite
+# and well above subnormal range. 0 still disables a signal. Existing scoring
+# arithmetic is unchanged for every weight inside this range.
+MIN_POSITIVE_WEIGHT = 1e-6
+MAX_WEIGHT = 1e6
+
+
+def _is_number(value: Any) -> bool:
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
+        return False
+    try:
+        return math.isfinite(float(value))
+    except OverflowError:
+        return False
+
+
+def _is_valid_weight(value: Any) -> bool:
+    if not _is_number(value):
+        return False
+    return value == 0 or MIN_POSITIVE_WEIGHT <= value <= MAX_WEIGHT
+
+
+def validate_config(payload: Any) -> dict[str, Any]:
+    if not isinstance(payload, dict):
+        raise CandidateSelectorError("config must be an object")
     weights = payload.get("weights")
     if not isinstance(weights, dict) or set(weights) != set(SIGNAL_KEYS):
         raise CandidateSelectorError("config weights must define every signal key exactly once")
-    if any(not isinstance(weights[key], (int, float)) or weights[key] < 0 for key in SIGNAL_KEYS):
-        raise CandidateSelectorError("signal weights must be non-negative numbers")
-    if sum(float(weights[key]) for key in SIGNAL_KEYS) <= 0:
-        raise CandidateSelectorError("signal weights must have a positive total")
+    if any(not _is_valid_weight(weights[key]) for key in SIGNAL_KEYS):
+        raise CandidateSelectorError(
+            f"signal weights must be 0 or finite numbers within {MIN_POSITIVE_WEIGHT:g}..{MAX_WEIGHT:g}"
+        )
+    total = sum(float(weights[key]) for key in SIGNAL_KEYS)
+    if not math.isfinite(total) or total <= 0:
+        raise CandidateSelectorError("signal weights must have a finite positive total")
     freshness_days = payload.get("freshness_days")
     major_change_threshold = payload.get("major_change_threshold")
-    if not isinstance(freshness_days, int) or freshness_days < 1:
+    if not isinstance(freshness_days, int) or isinstance(freshness_days, bool) or freshness_days < 1:
         raise CandidateSelectorError("freshness_days must be a positive integer")
-    if not isinstance(major_change_threshold, (int, float)) or not 0 <= major_change_threshold <= 100:
+    if not _is_number(major_change_threshold) or not 0 <= major_change_threshold <= 100:
         raise CandidateSelectorError("major_change_threshold must be within 0..100")
     return payload
+
+
+def load_config(path: Path) -> dict[str, Any]:
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    return validate_config(payload)
 
 
 def _validate_score(value: Any, key: str) -> float | None:
     if value is None:
         return None
-    if not isinstance(value, (int, float)) or not 0 <= value <= 100:
-        raise CandidateSelectorError(f"{key} must be null or within 0..100")
+    if not _is_number(value) or not 0 <= value <= 100:
+        raise CandidateSelectorError(f"{key} must be null or a finite number within 0..100")
     return float(value)
 
 
@@ -79,7 +112,12 @@ def normalize_candidate(candidate: dict[str, Any]) -> dict[str, Any]:
         for key in SIGNAL_KEYS
     }
 
-    row["owner_pick"] = bool(row.get("owner_pick"))
+    owner_pick = row.get("owner_pick")
+    if owner_pick is None:
+        owner_pick = False
+    if not isinstance(owner_pick, bool):
+        raise CandidateSelectorError("owner_pick must be a boolean true/false or null")
+    row["owner_pick"] = owner_pick
     note = row.get("owner_pick_note")
     row["owner_pick_note"] = str(note).strip() if note not in (None, "") else None
     status = str(row.get("research_status") or "NOT_STARTED")
@@ -173,10 +211,13 @@ def calculate_priority(candidate: dict[str, Any], weights: dict[str, float]) -> 
     if not available:
         return None
     total_weight = sum(float(weights[key]) for key in available)
-    return round(
+    priority = round(
         sum(float(candidate["signals"][key]) * float(weights[key]) for key in available) / total_weight,
         2,
     )
+    if not math.isfinite(priority):
+        raise CandidateSelectorError("total_priority must be finite")
+    return priority
 
 
 def selection_reason(candidate: dict[str, Any], weights: dict[str, float], *, top_n: int = 3) -> str:
@@ -204,6 +245,7 @@ def selection_reason(candidate: dict[str, Any], weights: dict[str, float], *, to
 def build_selector(
     candidates: Iterable[dict[str, Any]], *, config: dict[str, Any], as_of: date
 ) -> dict[str, Any]:
+    validate_config(config)
     merged = merge_candidates(candidates)
     weights = {key: float(config["weights"][key]) for key in SIGNAL_KEYS}
     for row in merged:
