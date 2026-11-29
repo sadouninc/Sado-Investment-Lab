@@ -197,15 +197,17 @@ def _classify(
     *,
     previous: Any,
     current: Any,
-    prev_v: Mapping[str, Any],
-    cur_v: Mapping[str, Any],
     prev_ev: Mapping[str, dict[str, Any] | None],
     cur_ev: Mapping[str, dict[str, Any] | None],
+    prev_names: Mapping[str, str],
+    cur_names: Mapping[str, str],
+    prev_row_codes: set[str],
+    cur_row_codes: set[str],
+    conflicting: set[str],
 ) -> dict[str, Any]:
-    prev_names, cur_names = _names(prev_v), _names(cur_v)
     in_prev, in_cur = code in prev_names, code in cur_names
 
-    if code in set(prev_v.get("conflicting_security_codes") or []) | set(cur_v.get("conflicting_security_codes") or []):
+    if code in conflicting:
         return _entry(code, UNKNOWN, unknown_reason=IDENTITY_CONFLICT)
 
     names = _row_names(previous, code) | _row_names(current, code)
@@ -231,14 +233,14 @@ def _classify(
         )
 
     if in_cur:
-        if code in _codes_with_rows(previous):
+        if code in prev_row_codes:
             return _entry(code, UNKNOWN, unknown_reason=NOT_VERIFIED_PREVIOUS, company_name=name)
         c = cur_ev.get(code)
         current_evidence = c if c is not None and not c.get("ambiguous") else None
         return _entry(code, ADDED, company_name=name, current_evidence=current_evidence)
 
     # verified previously only
-    if code in _codes_with_rows(current):
+    if code in cur_row_codes:
         return _entry(code, UNKNOWN, unknown_reason=NOT_VERIFIED_CURRENT, company_name=name)
     p = prev_ev.get(code)
     previous_evidence = p if p is not None and not p.get("ambiguous") else None
@@ -276,9 +278,25 @@ def build_focus_delta(previous: Any, current: Any) -> dict[str, Any]:
 
     prev_ev = _evidence_by_code(previous, prev_v)
     cur_ev = _evidence_by_code(current, cur_v)
-    codes = sorted(set(_names(prev_v)) | set(_names(cur_v)))
+    prev_names, cur_names = _names(prev_v), _names(cur_v)
+    prev_row_codes, cur_row_codes = _codes_with_rows(previous), _codes_with_rows(current)
+    conflicting = set(prev_v.get("conflicting_security_codes") or []) | set(
+        cur_v.get("conflicting_security_codes") or []
+    )
+    codes = sorted(set(prev_names) | set(cur_names))
     securities = [
-        _classify(code, previous=previous, current=current, prev_v=prev_v, cur_v=cur_v, prev_ev=prev_ev, cur_ev=cur_ev)
+        _classify(
+            code,
+            previous=previous,
+            current=current,
+            prev_ev=prev_ev,
+            cur_ev=cur_ev,
+            prev_names=prev_names,
+            cur_names=cur_names,
+            prev_row_codes=prev_row_codes,
+            cur_row_codes=cur_row_codes,
+            conflicting=conflicting,
+        )
         for code in codes
     ]
     counts = {key: 0 for key in (ADDED, REMOVED, CONTINUED, EVIDENCE_CHANGED, UNKNOWN)}
