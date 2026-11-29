@@ -14,6 +14,7 @@ from scripts.event_proximity_context import (
     DATE_INVALID,
     DATE_MISSING,
     EVENT_INVALID,
+    EVENTS_INVALID,
     OUTSIDE_CALENDAR_COVERAGE,
     SCHEDULED,
     STATUS_OK,
@@ -182,3 +183,32 @@ def test_no_signal_or_threshold_and_inputs_not_mutated():
         assert forbidden not in serialized
     assert result["display_only"] is True
     assert result["calendar_coverage"] == {"start": "2026-11-20", "end": "2026-12-02", "session_count": 8}
+
+
+def test_datetime_overflow_on_jst_shift_is_date_invalid():
+    item = _one({"title": "x", "timestamp": "9999-12-31T23:59:59Z"})
+    assert item["status"] == STATUS_UNKNOWN
+    assert item["unknown_reason"] == DATE_INVALID
+
+
+@pytest.mark.parametrize(
+    "value", ["0001-01-01T00:00:00+09:00", "0001-01-01T00:00:00+10:00", "0001-01-01T00:00:00-05:00", "9999-12-31T23:59:59-12:00"]
+)
+def test_extreme_datetimes_never_crash_and_stay_unknown(value):
+    item = _one({"title": "x", "timestamp": value})
+    assert item["status"] == STATUS_UNKNOWN
+    assert item["unknown_reason"] in {DATE_INVALID, OUTSIDE_CALENDAR_COVERAGE}
+
+
+@pytest.mark.parametrize("events", [123, "event", b"x", {"title": "x", "date": "2026-11-30"}])
+def test_non_list_events_container_is_unknown(events):
+    result = _run(events)
+    assert result["status"] == STATUS_UNKNOWN
+    assert result["unknown_reason"] == EVENTS_INVALID
+    assert result["events"] == []
+
+
+def test_none_and_tuple_events_are_accepted():
+    assert _run(None)["events"] == []
+    result = _run(({"title": "x", "date": "2026-11-30"},))
+    assert result["events"][0]["status"] == STATUS_OK

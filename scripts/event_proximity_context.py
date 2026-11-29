@@ -16,6 +16,11 @@ Contract:
   ``UNKNOWN``. Disagreeing date fields are ``DATE_CONFLICT``.
 - ``confirmation`` distinguishes CONFIRMED / SCHEDULED; anything else is
   UNKNOWN. ``rescheduled_from`` is surfaced when supplied.
+- ``events`` must be a list-like container of event objects (not a string,
+  bytes or a single mapping); otherwise the result is ``EVENTS_INVALID``.
+- Calendar completeness (that ``sessions`` lists every trading session inside
+  the declared coverage) is guaranteed by the caller; this module only checks
+  that the calendar is well-formed and does not fill gaps.
 - Display-only context: no avoid/trade threshold, label or signal.
 - Pure function: no fetch, no file IO, inputs are not mutated.
 """
@@ -48,6 +53,7 @@ DATE_INVALID = "DATE_INVALID"
 DATE_CONFLICT = "DATE_CONFLICT"
 TIMEZONE_UNKNOWN = "TIMEZONE_UNKNOWN"
 OUTSIDE_CALENDAR_COVERAGE = "OUTSIDE_CALENDAR_COVERAGE"
+EVENTS_INVALID = "EVENTS_INVALID"
 
 DISCLAIMER = "イベントまでの営業日数は表示用の文脈であり、売買回避の基準ではありません"
 
@@ -80,7 +86,10 @@ def _when(value: Any) -> tuple[date | None, str | None, bool]:
         return None, DATE_INVALID, False
     if parsed.tzinfo is None:
         return None, TIMEZONE_UNKNOWN, False
-    local = parsed.astimezone(JST)
+    try:
+        local = parsed.astimezone(JST)
+    except OverflowError:  # e.g. 9999-12-31T23:59:59Z cannot be shifted to JST
+        return None, DATE_INVALID, False
     return local.date(), None, local.utcoffset() != parsed.utcoffset()
 
 
@@ -208,12 +217,23 @@ def _event(
     }
 
 
+def _event_list(raw: Any) -> list[Any] | None:
+    if raw is None:
+        return []
+    if isinstance(raw, (str, bytes, Mapping)):
+        return None
+    try:
+        return list(raw)
+    except TypeError:
+        return None
+
+
 def compute_event_proximity(
     *, as_of: Any, calendar: Any, events: Iterable[Any]
 ) -> dict[str, Any]:
     """Count supplied-calendar sessions between ``as_of`` and each event."""
 
-    event_list = list(events) if events is not None else []
+    event_list = _event_list(events)
     result: dict[str, Any] = {
         "schema": "event_proximity_context_v1",
         "as_of": None,
@@ -227,6 +247,11 @@ def compute_event_proximity(
     as_of_date = _strict_date(as_of)
     parsed_calendar = _calendar(calendar)
     reason = None
+    if event_list is None:
+        result.update(status=STATUS_UNKNOWN, unknown_reason=EVENTS_INVALID)
+        if as_of_date is not None:
+            result["as_of"] = as_of_date.isoformat()
+        return result
     if as_of_date is None:
         reason = AS_OF_INVALID
     elif parsed_calendar is None:
