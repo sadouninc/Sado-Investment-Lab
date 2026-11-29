@@ -262,6 +262,35 @@ class SymlinkAndRobustnessTests(unittest.TestCase):
         report = check(expected_pr=0)
         self.assertEqual(statuses(report, "metadata.namespace"), ["UNKNOWN"])
 
+    def test_strict_metadata_rejects_duplicate_nonfinite_and_huge_numbers(self):
+        cases = (
+            '{"head_sha":"' + HEAD + '","head_sha":"' + OLD + '"}',
+            '{"value":NaN}',
+            '{"value":Infinity}',
+            '{"value":1e9999}',
+            '{"value":' + "9" * 65 + '}',
+        )
+        for raw in cases:
+            with self.subTest(raw=raw[:30]), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                (root / "preview-metadata.json").write_text(raw, encoding="utf-8")
+                self.assertIsNone(pac.read_metadata(root))
+
+    def test_output_write_failure_returns_nonzero_without_raw_data(self):
+        import io
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._artifact(root)
+            output = root / "missing" / "report.json"
+            with unittest.mock.patch.object(sys, "stderr", io.StringIO()) as stderr:
+                rc = pac.main(["--root", str(root), "--expected-pr", "986",
+                               "--expected-head", HEAD, "--output", str(output)])
+            self.assertEqual(2, rc)
+            diagnostic = json.loads(stderr.getvalue())
+            self.assertEqual("OUTPUT_UNAVAILABLE", diagnostic["result"])
+            self.assertEqual("FileNotFoundError", diagnostic["error_type"])
+
 
 if __name__ == "__main__":
     unittest.main()
+
