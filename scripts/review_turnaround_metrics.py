@@ -21,6 +21,15 @@ once. Same-second events are ordered by their position in the timeline.
 request after the previous revision to the push that answers it; further
 change requests answered by the same push are folded into that cycle.
 
+Lifecycle (#1019): ``opened`` / ``closed`` / ``reopened`` / ``merged`` are
+replayed in timeline order as a state machine (open -> closed -> reopened ->
+... -> merged). An invalid transition (reopen of an open PR, close or merge
+of a closed PR, anything lifecycle-related after merge, a second ``opened``)
+makes every interval UNKNOWN. No interval is measured across a closed period:
+if a close/reopen lies between its start and end, or it starts while the PR
+is closed, it is UNKNOWN. The reported terminal state is the state after the
+last lifecycle event (a closed-then-reopened PR is ``open``).
+
 UNKNOWN entries keep the observed ``start``/``end`` (when known) for
 diagnosis; ``seconds`` is always ``None`` for them.
 Review bodies are never read; a team verdict such as a COMMENTED review that
@@ -38,7 +47,8 @@ from typing import Any
 SCHEMA_VERSION = 1
 _SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 _UTC_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
-EVENT_TYPES = {"opened", "ready_for_review", "push", "review", "merged", "closed"}
+EVENT_TYPES = {"opened", "ready_for_review", "push", "review", "merged", "closed", "reopened"}
+LIFECYCLE_TYPES = {"opened", "closed", "reopened", "merged"}
 REVIEW_STATES = {"APPROVED", "CHANGES_REQUESTED", "COMMENTED"}
 INTERVALS = ("ready_to_review", "changes_to_revision", "revision_to_rereview", "merge_wait")
 
@@ -77,6 +87,12 @@ def normalize(timeline: Any) -> tuple[list[dict[str, Any]], int, int]:
             if event["head_sha"] is None:
                 malformed += 1
                 continue
+        if kind == "reopened" and raw.get("head_sha") is not None:
+            # optional: the head GitHub reports on reopen; when given it must be valid
+            event["head_sha"] = _sha(raw.get("head_sha"))
+            if event["head_sha"] is None:
+                malformed += 1
+                continue
         if kind == "opened":
             draft = raw.get("draft")
             if not isinstance(draft, bool):
@@ -105,8 +121,8 @@ def normalize(timeline: Any) -> tuple[list[dict[str, Any]], int, int]:
     return events, malformed, duplicates
 
 
-def _interval(name: str, start: dict | None, end: dict | None, *, head: str | None,
-              reason: str | None = None) -> dict[str, Any]:
+def _base_interval(name: str, start: dict | None, end: dict | None, *, head: str | None,
+                   reason: str | None = None) -> dict[str, Any]:
     entry = {"interval": name, "head_sha": head, "start": None, "end": None, "seconds": None,
              "status": "UNKNOWN", "reason": reason}
     if start is not None:
@@ -129,15 +145,60 @@ def _after(events: list[dict[str, Any]], anchor: dict[str, Any], predicate) -> d
     return next((e for e in events if e["_pos"] > anchor["_pos"] and predicate(e)), None)
 
 
+def _replay_lifecycle(events: list[dict[str, Any]]) -> tuple[str, str | None]:
+    """Annotate ``_life`` (state at each event) and return (terminal, invalid reason).
+
+    States: ``unobserved`` (no ``opened`` seen: partial timeline, treated as
+    open for close/merge), ``open``, ``closed``, ``merged``.
+    """
+    state = "unobserved"
+    invalid: str | None = None
+    for event in events:
+        kind = event["type"]
+        if invalid is None and kind in LIFECYCLE_TYPES | {"push"}:
+            if state == "merged":
+                invalid = f"{kind} after the pull request was merged"
+            elif kind == "opened" and state != "unobserved":
+                invalid = "opened observed more than once or after other lifecycle events"
+            elif kind == "closed" and state == "closed":
+                invalid = "closed while already closed (missing reopen)"
+            elif kind == "reopened" and state != "closed":
+                invalid = "reopened without a preceding close"
+            elif kind == "merged" and state == "closed":
+                invalid = "merged while closed (missing reopen)"
+        if kind == "opened":
+            state = "open"
+        elif kind == "closed":
+            state = "closed"
+        elif kind == "reopened":
+            state = "open"
+        elif kind == "merged":
+            state = "merged"
+        event["_life"] = state
+    terminal = {"merged": "merged", "closed": "closed_unmerged"}.get(state, "open")
+    return terminal, invalid
+
+
 def compute_turnaround(timeline: Any) -> dict[str, Any]:
     """Pure computation over a normalized PR timeline."""
     events, malformed, duplicates = normalize(timeline)
     intervals: list[dict[str, Any]] = []
     head: str | None = None
-    for event in events:  # head current at each event (opened/push set it)
-        if event["type"] in {"opened", "push"}:
+    for event in events:  # head current at each event (opened/push/reopen-with-head set it)
+        if event["type"] in {"opened", "push"} or (event["type"] == "reopened" and "head_sha" in event):
             head = event["head_sha"]
         event["_head"] = head
+    terminal, lifecycle_invalid = _replay_lifecycle(events)
+    boundaries = [e["_pos"] for e in events if e["type"] in {"closed", "reopened"}]
+
+    def _interval(name: str, start: dict | None, end: dict | None, *, head: str | None,
+                  reason: str | None = None) -> dict[str, Any]:
+        if reason is None and start is not None and start["_life"] == "closed":
+            reason = "interval starts while the pull request is closed"
+        if reason is None and start is not None and end is not None \
+                and any(start["_pos"] < b < end["_pos"] for b in boundaries):
+            reason = "interval spans a close/reopen; duration across a closed period is not measured"
+        return _base_interval(name, start, end, head=head, reason=reason)
 
     def head_ok(review: dict[str, Any]) -> bool:
         return review["_head"] is not None and review["commit_id"] == review["_head"]
@@ -187,7 +248,6 @@ def compute_turnaround(timeline: Any) -> dict[str, Any]:
             intervals.append(_interval("revision_to_rereview", push, rereview, head=push["head_sha"]))
 
     merged = next((e for e in events if e["type"] == "merged"), None)
-    closed = next((e for e in events if e["type"] == "closed"), None)
     if merged is not None:
         if merged["_head"] is not None and merged["head_sha"] != merged["_head"]:
             intervals.append(_interval("merge_wait", None, merged, head=merged["head_sha"],
@@ -205,8 +265,12 @@ def compute_turnaround(timeline: Any) -> dict[str, Any]:
         for entry in intervals:
             entry.update(status="UNKNOWN", seconds=None,
                          reason=f"timeline contains {malformed} malformed event(s) that may hide a head change")
+    elif lifecycle_invalid is not None:
+        for entry in intervals:
+            entry.update(status="UNKNOWN", seconds=None,
+                         reason=f"invalid lifecycle transition: {lifecycle_invalid}")
 
-    lifecycle = "merged" if merged is not None else "closed_unmerged" if closed is not None else "open"
+    lifecycle = terminal
     summary = {}
     for name in INTERVALS:
         values = [i["seconds"] for i in intervals if i["interval"] == name and i["status"] == "OK"]
@@ -218,7 +282,13 @@ def compute_turnaround(timeline: Any) -> dict[str, Any]:
         }
     return {
         "schema_version": SCHEMA_VERSION,
-        "lifecycle": {"terminal": lifecycle, "ready_observed": ready is not None},
+        "lifecycle": {
+            "terminal": lifecycle,
+            "ready_observed": ready is not None,
+            "valid": malformed == 0 and lifecycle_invalid is None,
+            "invalid_reason": lifecycle_invalid,
+            "close_reopen_events": len(boundaries),
+        },
         "intervals": intervals,
         "summary": summary,
         "event_counts": {"accepted": len(events), "malformed": malformed, "duplicates": duplicates},

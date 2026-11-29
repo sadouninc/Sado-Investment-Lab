@@ -223,3 +223,147 @@ class ReiAndAmazonQDeltaTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CloseReopenLifecycleTests(unittest.TestCase):
+    """#1019: explicit reopen lifecycle, chronological terminal, no duration across closed periods."""
+
+    def base(self):
+        return [
+            ev("opened", "2026-11-28T10:00:00Z", head_sha=H1, draft=False),
+            ev("review", "2026-11-28T10:30:00Z", state="CHANGES_REQUESTED", commit_id=H1),
+        ]
+
+    def test_close_reopen_merge_terminal_is_merged_and_valid(self):
+        timeline = self.base() + [
+            ev("push", "2026-11-28T11:00:00Z", head_sha=H2),
+            ev("review", "2026-11-28T11:30:00Z", state="APPROVED", commit_id=H2),
+            ev("closed", "2026-11-28T12:00:00Z"),
+            ev("reopened", "2026-11-28T13:00:00Z"),
+            ev("review", "2026-11-28T13:10:00Z", state="APPROVED", commit_id=H2),
+            ev("merged", "2026-11-28T13:20:00Z", head_sha=H2),
+        ]
+        result = rt.compute_turnaround(timeline)
+        self.assertEqual(result["lifecycle"]["terminal"], "merged")
+        self.assertTrue(result["lifecycle"]["valid"])
+        self.assertEqual(result["lifecycle"]["close_reopen_events"], 2)
+        # intervals entirely before the close stay measurable
+        self.assertEqual(by_name(result, "changes_to_revision")[0]["seconds"], 1800)
+        self.assertEqual(by_name(result, "revision_to_rereview")[0]["seconds"], 1800)
+        # merge_wait uses the post-reopen review, so it does not span the closed period
+        self.assertEqual(by_name(result, "merge_wait")[0]["seconds"], 600)
+
+    def test_closed_then_reopened_is_open_not_closed(self):
+        timeline = self.base() + [ev("closed", "2026-11-28T11:00:00Z"), ev("reopened", "2026-11-28T12:00:00Z")]
+        self.assertEqual(rt.compute_turnaround(timeline)["lifecycle"]["terminal"], "open")
+
+    def test_reopened_then_closed_again_is_closed_unmerged(self):
+        timeline = self.base() + [
+            ev("closed", "2026-11-28T11:00:00Z"), ev("reopened", "2026-11-28T12:00:00Z"),
+            ev("closed", "2026-11-28T13:00:00Z"),
+        ]
+        result = rt.compute_turnaround(timeline)
+        self.assertEqual(result["lifecycle"]["terminal"], "closed_unmerged")
+        self.assertTrue(result["lifecycle"]["valid"])
+
+    def test_interval_spanning_closed_period_is_unknown(self):
+        timeline = self.base() + [
+            ev("closed", "2026-11-28T11:00:00Z"),
+            ev("reopened", "2026-11-28T15:00:00Z"),
+            ev("push", "2026-11-28T15:10:00Z", head_sha=H2),
+        ]
+        entry = by_name(rt.compute_turnaround(timeline), "changes_to_revision")[0]
+        self.assertEqual(entry["status"], "UNKNOWN")
+        self.assertIsNone(entry["seconds"])
+        self.assertIn("close/reopen", entry["reason"])
+
+    def test_merge_wait_across_closed_period_is_unknown(self):
+        timeline = [
+            ev("opened", "2026-11-28T10:00:00Z", head_sha=H1, draft=False),
+            ev("review", "2026-11-28T10:30:00Z", state="APPROVED", commit_id=H1),
+            ev("closed", "2026-11-28T11:00:00Z"),
+            ev("reopened", "2026-11-28T12:00:00Z"),
+            ev("merged", "2026-11-28T12:05:00Z", head_sha=H1),
+        ]
+        entry = by_name(rt.compute_turnaround(timeline), "merge_wait")[0]
+        self.assertEqual(entry["status"], "UNKNOWN")
+        self.assertIn("close/reopen", entry["reason"])
+
+    def test_interval_starting_while_closed_is_unknown(self):
+        timeline = [
+            ev("opened", "2026-11-28T10:00:00Z", head_sha=H1, draft=False),
+            ev("closed", "2026-11-28T10:10:00Z"),
+            ev("review", "2026-11-28T10:20:00Z", state="CHANGES_REQUESTED", commit_id=H1),
+            ev("reopened", "2026-11-28T10:30:00Z"),
+            ev("push", "2026-11-28T10:40:00Z", head_sha=H2),
+        ]
+        entry = by_name(rt.compute_turnaround(timeline), "changes_to_revision")[0]
+        self.assertEqual(entry["status"], "UNKNOWN")
+        self.assertIn("closed", entry["reason"])
+
+    def test_invalid_transitions_make_everything_unknown(self):
+        cases = {
+            "reopened without a preceding close": [ev("reopened", "2026-11-28T11:00:00Z")],
+            "closed while already closed": [ev("closed", "2026-11-28T11:00:00Z"), ev("closed", "2026-11-28T11:05:00Z")],
+            "merged while closed": [ev("closed", "2026-11-28T11:00:00Z"),
+                                    ev("merged", "2026-11-28T11:05:00Z", head_sha=H1)],
+            "after the pull request was merged": [ev("merged", "2026-11-28T11:00:00Z", head_sha=H1),
+                                                  ev("reopened", "2026-11-28T11:05:00Z")],
+            "opened observed more than once": [ev("opened", "2026-11-28T11:00:00Z", head_sha=H1, draft=False)],
+        }
+        for expected, tail in cases.items():
+            with self.subTest(expected):
+                result = rt.compute_turnaround(self.base() + tail)
+                self.assertFalse(result["lifecycle"]["valid"])
+                self.assertIn(expected, result["lifecycle"]["invalid_reason"])
+                self.assertTrue(result["intervals"])
+                for entry in result["intervals"]:
+                    self.assertEqual(entry["status"], "UNKNOWN")
+                    self.assertIsNone(entry["seconds"])
+                    self.assertIn("invalid lifecycle transition", entry["reason"])
+
+    def test_push_after_merge_is_invalid(self):
+        timeline = full_cycle() + [ev("push", "2026-11-28T12:20:00Z", head_sha=H3)]
+        result = rt.compute_turnaround(timeline)
+        self.assertFalse(result["lifecycle"]["valid"])
+        self.assertTrue(all(e["status"] == "UNKNOWN" for e in result["intervals"]))
+
+    def test_review_after_merge_is_allowed(self):
+        timeline = full_cycle() + [ev("review", "2026-11-28T12:30:00Z", state="COMMENTED", commit_id=H2)]
+        result = rt.compute_turnaround(timeline)
+        self.assertTrue(result["lifecycle"]["valid"])
+        self.assertEqual(by_name(result, "merge_wait")[0]["status"], "OK")
+
+    def test_duplicate_close_reopen_events_are_counted_once(self):
+        close, reopen = ev("closed", "2026-11-28T11:00:00Z"), ev("reopened", "2026-11-28T12:00:00Z")
+        timeline = self.base() + [close, dict(close), reopen, dict(reopen)]
+        result = rt.compute_turnaround(timeline)
+        self.assertEqual(result["event_counts"]["duplicates"], 2)
+        self.assertTrue(result["lifecycle"]["valid"])
+        self.assertEqual(result["lifecycle"]["terminal"], "open")
+
+    def test_missing_or_bad_reopen_timestamp_is_malformed(self):
+        for bad in ({"type": "reopened"}, {"type": "reopened", "at": "2026-11-28 12:00:00"},
+                    {"type": "reopened", "at": "2026-02-30T12:00:00Z"},
+                    {"type": "reopened", "at": "2026-11-28T12:00:00Z", "head_sha": "nope"}):
+            with self.subTest(bad):
+                result = rt.compute_turnaround(self.base() + [ev("closed", "2026-11-28T11:00:00Z"), bad])
+                self.assertEqual(result["event_counts"]["malformed"], 1)
+                self.assertFalse(result["lifecycle"]["valid"])
+                self.assertTrue(all(e["status"] == "UNKNOWN" for e in result["intervals"]))
+
+    def test_reopen_with_head_updates_current_head(self):
+        timeline = self.base() + [
+            ev("closed", "2026-11-28T11:00:00Z"),
+            ev("reopened", "2026-11-28T12:00:00Z", head_sha=H2),
+            ev("review", "2026-11-28T12:30:00Z", state="APPROVED", commit_id=H2),
+            ev("merged", "2026-11-28T12:40:00Z", head_sha=H2),
+        ]
+        result = rt.compute_turnaround(timeline)
+        self.assertTrue(result["lifecycle"]["valid"])
+        self.assertEqual(by_name(result, "merge_wait")[0]["seconds"], 600)
+
+    def test_same_second_close_and_reopen_keep_timeline_order(self):
+        timeline = self.base() + [ev("reopened", "2026-11-28T11:00:00Z"), ev("closed", "2026-11-28T11:00:00Z")]
+        result = rt.compute_turnaround(timeline)
+        self.assertFalse(result["lifecycle"]["valid"])  # reopen listed before close in the same second
