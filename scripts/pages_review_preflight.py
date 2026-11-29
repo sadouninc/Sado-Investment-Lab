@@ -113,7 +113,7 @@ def inspect(root: Path) -> dict:
             )
             if invalid_evidence:
                 findings.append(finding("MORNING_EVIDENCE_INCOMPLETE", "P0", "/",
-                    "missing or invalid required fields: " + ", ".join(invalid_evidence),
+                    "鮮度・入力証跡が未確認（欠損または不正）: " + ", ".join(invalid_evidence),
                     "必須証跡を再生成し、欠損状態を正常とみなさない"))
             manifest["morning_as_of"] = data.get("as_of")
             manifest["generated_at"] = data.get("generated_at")
