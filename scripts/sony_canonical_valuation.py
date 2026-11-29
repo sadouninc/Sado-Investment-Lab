@@ -210,8 +210,10 @@ def build_sony_canonical_valuation(
         )
         return SonyValuationConsumers(valuation, valuation)
 
+    # _scenario_values already validated EPS; re-check explicitly (not via assert,
+    # which -O strips) so a future change to that guard cannot reach a None division.
     eps = _finite_number(scenario.scenario_eps)
-    current_per = _finite_or_none(record.price / eps)
+    current_per = _finite_or_none(record.price / eps) if eps is not None and eps > 0 else None
     gap_low = _finite_or_none((fair_low - record.price) / record.price)
     gap_high = _finite_or_none((fair_high - record.price) / record.price)
     if current_per is None or gap_low is None or gap_high is None:
