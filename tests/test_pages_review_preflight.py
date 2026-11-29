@@ -241,6 +241,18 @@ class PagesReviewPreflightTests(unittest.TestCase):
                                 if f["rule"] == "MORNING_EVIDENCE_INCOMPLETE")
                 self.assertIn(field, evidence)
 
+    def test_invalid_generated_at_is_unverified_freshness_in_markdown(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = self.fixture(Path(td), status="OK", with_teaser=False)
+            dataset = root / "data/generated/public/morning-dataset.json"
+            data = json.loads(dataset.read_text(encoding="utf-8"))
+            data["generated_at"] = None
+            dataset.write_text(json.dumps(data), encoding="utf-8")
+            markdown = render_markdown(inspect(root))
+            self.assertIn("generated_at", markdown)
+            self.assertIn("鮮度・入力証跡が未確認", markdown)
+            self.assertIn("欠損状態を正常とみなさない", markdown)
+
 
 if __name__ == "__main__":
     unittest.main()
