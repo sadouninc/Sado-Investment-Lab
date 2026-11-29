@@ -366,3 +366,42 @@ def test_valid_fixture_reasons_unchanged() -> None:
     result = evaluate_price_identity_gate(_fresh_record(), expected=_expected())
     assert result.validation_reasons == ()
     assert result.usable_for_current_valuation is True
+
+
+# --- Rei #1055 (b750882): overflow and type guards ---------------------------
+
+def test_integer_price_too_large_for_float_is_out_of_range_not_raised() -> None:
+    result = evaluate_price_identity_gate(replace(_fresh_record(), price=10**400), expected=_expected())
+    assert "PRICE_OUT_OF_RANGE" in result.validation_reasons
+    assert result.usable_for_current_valuation is False
+
+
+@pytest.mark.parametrize("price_type", [[], {}, None, 1, ("close",)])
+def test_non_string_price_type_fails_closed_without_raising(price_type) -> None:
+    result = evaluate_price_identity_gate(replace(_fresh_record(), price_type=price_type), expected=_expected())
+    assert "PRICE_TYPE_UNSUPPORTED" in result.validation_reasons
+    assert result.usable_for_current_valuation is False
+
+
+@pytest.mark.parametrize("trading_date", [None, "2026-08-14", 20260814])
+def test_malformed_trading_date_fails_closed_without_raising(trading_date) -> None:
+    result = evaluate_price_identity_gate(replace(_fresh_record(), trading_date=trading_date), expected=_expected())
+    assert result.freshness_status == CANONICAL_UNKNOWN
+    assert "TRADING_DATE_INVALID" in result.validation_reasons
+    assert result.usable_for_current_valuation is False
+
+
+def test_max_trading_date_is_invalid_even_when_expected_matches() -> None:
+    record = replace(_fresh_record(), trading_date=date.max, price_as_of="9999-12-31T15:30:00+09:00",
+                     source_observed_at="9999-12-31T16:00:00+09:00")
+    result = evaluate_price_identity_gate(record, expected=replace(_expected(), trading_date=date.max))
+    assert "TRADING_DATE_INVALID" in result.validation_reasons
+    assert result.usable_for_current_valuation is False
+
+
+@pytest.mark.parametrize("observed", ["9999-12-31T23:59:59-23:59", "0001-01-01T00:00:00+23:59"])
+def test_extreme_offset_source_timestamp_fails_closed_without_raising(observed) -> None:
+    result = evaluate_price_identity_gate(replace(_fresh_record(), source_observed_at=observed), expected=_expected())
+    assert result.freshness_status == CANONICAL_UNKNOWN
+    assert "SOURCE_TIMESTAMP_INVALID" in result.validation_reasons
+    assert result.usable_for_current_valuation is False

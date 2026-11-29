@@ -106,7 +106,11 @@ def _price_reasons(price: object) -> list[str]:
     """Usable prices are real, finite and positive numbers (never bool)."""
     if isinstance(price, bool) or not isinstance(price, (int, float)):
         return ["PRICE_INVALID_TYPE"]
-    if not isfinite(price):
+    try:
+        finite = isfinite(price)
+    except OverflowError:  # an int too large for a float is not a usable price
+        return ["PRICE_OUT_OF_RANGE"]
+    if not finite:
         return ["PRICE_NON_FINITE"]
     if price <= 0:
         return ["PRICE_NON_POSITIVE"]
@@ -121,6 +125,17 @@ def _parse_aware(value: object) -> datetime | None:
     except ValueError:
         return None
     return parsed if parsed.tzinfo is not None and parsed.utcoffset() is not None else None
+
+
+def _valid_trading_date(value: object) -> bool:
+    """A plain ``date`` (not a ``datetime``) whose next day is representable."""
+    if not isinstance(value, date) or isinstance(value, datetime):
+        return False
+    try:
+        value + timedelta(days=1)
+    except OverflowError:
+        return False
+    return True
 
 
 def _price_as_of_reasons(record: CanonicalMarketDataRecord) -> list[str]:
@@ -142,16 +157,23 @@ def _price_as_of_reasons(record: CanonicalMarketDataRecord) -> list[str]:
     if parsed.utcoffset() != _JST_OFFSET or not _PRICE_AS_OF_RE.fullmatch(value):
         return ["PRICE_AS_OF_NOT_JST_CONTRACT"]
     reasons = []
-    if not isinstance(record.trading_date, date) or isinstance(record.trading_date, datetime) \
-            or parsed.date() != record.trading_date:
+    if not _valid_trading_date(record.trading_date) or parsed.date() != record.trading_date:
         reasons.append("PRICE_AS_OF_TRADING_DATE_MISMATCH")
     observed = _parse_aware(record.source_observed_at)
-    if observed is not None and parsed > observed:
-        reasons.append("PRICE_AS_OF_AFTER_SOURCE_OBSERVATION")
+    if observed is not None:
+        try:
+            after = parsed > observed  # aware comparison converts offsets and can overflow
+        except OverflowError:
+            reasons.append("PRICE_AS_OF_ORDER_UNKNOWN")
+        else:
+            if after:
+                reasons.append("PRICE_AS_OF_AFTER_SOURCE_OBSERVATION")
     return reasons
 
 
 def _freshness(record: CanonicalMarketDataRecord) -> tuple[str, str | None]:
+    if not _valid_trading_date(record.trading_date):
+        return CANONICAL_UNKNOWN, "TRADING_DATE_INVALID"
     if not isinstance(record.source_observed_at, str):
         return CANONICAL_UNKNOWN, "SOURCE_TIMESTAMP_INVALID"
     try:
@@ -174,7 +196,10 @@ def _freshness(record: CanonicalMarketDataRecord) -> tuple[str, str | None]:
         volume=None,
         adjustment_basis=record.adjustment_basis,
     )
-    state = _observation_freshness(probe, record.trading_date)
+    try:
+        state = _observation_freshness(probe, record.trading_date)
+    except OverflowError:  # extreme offsets near the date range cannot be converted to JST
+        return CANONICAL_UNKNOWN, "SOURCE_TIMESTAMP_INVALID"
     if state in {FRESHNESS_VERIFIED_SAME_DAY, FRESHNESS_VERIFIED_T_PLUS_1}:
         return CANONICAL_FRESH, None
     if state == FRESHNESS_STALE_SOURCE:
@@ -206,7 +231,8 @@ def evaluate_price_identity_gate(
             identity_failed = True
             reasons.append(reason)
 
-    if record.price_type not in PRICE_TYPES:
+    price_type_ok = isinstance(record.price_type, str) and record.price_type in PRICE_TYPES
+    if not price_type_ok:
         reasons.append("PRICE_TYPE_UNSUPPORTED")
     value_reasons = _price_reasons(record.price) + _price_as_of_reasons(record)
     reasons.extend(value_reasons)
@@ -232,7 +258,7 @@ def evaluate_price_identity_gate(
         and record.provider_status == PROVIDER_OK
         and not record.not_market_truth
         and not value_reasons
-        and record.price_type in PRICE_TYPES
+        and price_type_ok
     )
     return PriceIdentityGateResult(
         identity_status=identity_status,
