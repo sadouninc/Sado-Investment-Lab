@@ -12,6 +12,7 @@ import json
 from pathlib import Path
 import sys
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -59,6 +60,23 @@ class ExistingLimitTests(unittest.TestCase):
             for ref in entry["references"]:
                 self.assertTrue(ref.startswith("scripts/morning_dataset/providers/"), ref)
 
+    def test_limit_table_is_a_copy_and_has_no_conflicts_today(self):
+        first = existing_freshness_limits()
+        first["candidates"]["max_age_days"] = 99
+        self.assertNotEqual(existing_freshness_limits()["candidates"]["max_age_days"], 99)
+        self.assertEqual(_one([_rec(observed="2026-11-24")])["observation_freshness"], "STALE")
+        self.assertFalse(any(entry["conflict"] for entry in existing_freshness_limits().values()))
+
+    def test_conflicting_provider_limits_are_reported_separately(self):
+        # 既存 provider 同士の値が食い違った場合を合成で再現する（閾値を新設するものではない）。
+        table = {"candidates": {"max_age_days": None, "conflict": True, "references": ["a", "b"]}}
+        with mock.patch("scripts.source_generation_lag._load_freshness_limits", return_value=table):
+            source = _one([_rec()])
+        self.assertIn("FRESHNESS_LIMIT_CONFLICT", source["issues"])
+        self.assertNotIn("FRESHNESS_LIMIT_UNKNOWN", source["issues"])
+        self.assertEqual(source["observation_freshness"], "UNKNOWN")
+        self.assertEqual(source["freshness_limit_references"], ["a", "b"])
+
     def test_api_does_not_accept_a_caller_threshold(self):
         with self.assertRaises(TypeError):
             analyze_generation_lag([_rec()], as_of=AS_OF, limits={"candidates": {"max_age_days": 99}})
@@ -70,7 +88,7 @@ class ExistingLimitTests(unittest.TestCase):
         self.assertEqual(source["generation_freshness"], "UNKNOWN")
         self.assertIn("FRESHNESS_LIMIT_UNKNOWN", source["issues"])
         # 遅延そのものは閾値がなくても算出する。
-        self.assertEqual(source["lag_seconds"], 14.5 * 3600)
+        self.assertEqual(source["lag_seconds"], int(14.5 * 3600))
 
 
 class NormalLagTests(unittest.TestCase):
@@ -280,6 +298,21 @@ class ContradictionTests(unittest.TestCase):
         self.assertIn("GENERATED_BEFORE_OBSERVATION", source["issues"])
         self.assertIsNone(source["lag_seconds"])
         self.assertIsNone(source["lag_days"])
+        self.assertEqual(source["observation_freshness"], "UNKNOWN")
+        self.assertEqual(source["observation_count"], 0)
+
+    def test_contradictory_records_are_not_counted_as_observations_or_regenerations(self):
+        records = [
+            _rec(observed="2026-11-27", generated="2026-11-27T21:00:00+09:00"),
+            _rec(observed="2026-11-29", generated="2026-11-28T05:00:00+09:00"),  # 生成より後の観測
+            _rec(observed="2026-11-29", generated="2026-11-28T06:00:00+09:00"),  # 同じ矛盾の再生成
+        ]
+        source = _one(records)
+        self.assertIn("GENERATED_BEFORE_OBSERVATION", source["issues"])
+        self.assertEqual(source["observation_count"], 1)
+        self.assertEqual(source["regeneration_count"], 0)
+        self.assertEqual(source["newest_observed_at"], "2026-11-27")
+        # 最新の出力は矛盾した記録なので、観測側の鮮度は判定しない。
         self.assertEqual(source["observation_freshness"], "UNKNOWN")
 
     def test_session_date_after_generation_day_is_a_contradiction(self):

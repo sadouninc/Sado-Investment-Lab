@@ -23,7 +23,9 @@ provider と同じ比較（基準日との日数差が負なら未来、上限�
 """
 from __future__ import annotations
 
+import copy
 import dataclasses
+import functools
 from datetime import date, datetime, timedelta, timezone
 import re
 from typing import Any, Iterable, Mapping
@@ -92,11 +94,17 @@ def _strict_date(value: Any) -> date | None:
 def existing_freshness_limits() -> dict[str, dict[str, Any]]:
     """Read ``max_age_days`` defaults from the existing Morning providers.
 
-    Returns ``{source_name: {"max_age_days": int | None, "references": [...]}}``.
-    When two providers share a source name with different limits, the limit is
-    ``None`` (ambiguous, never guessed).
+    Returns ``{source_name: {"max_age_days": int | None, "conflict": bool,
+    "references": [...]}}``. When two providers share a source name with
+    different limits, ``conflict`` is true and the limit is ``None`` (ambiguous,
+    never guessed). The table is read once per process; callers get a copy.
     """
 
+    return copy.deepcopy(_load_freshness_limits())
+
+
+@functools.lru_cache(maxsize=1)
+def _load_freshness_limits() -> dict[str, dict[str, Any]]:
     import importlib
 
     found: dict[str, dict[str, Any]] = {}
@@ -118,6 +126,7 @@ def existing_freshness_limits() -> dict[str, dict[str, Any]]:
     return {
         name: {
             "max_age_days": next(iter(entry["values"])) if len(entry["values"]) == 1 else None,
+            "conflict": len(entry["values"]) > 1,
             "references": sorted(entry["references"]),
         }
         for name, entry in found.items()
@@ -158,7 +167,6 @@ def analyze_generation_lag(
     """
 
     evaluation_day = _strict_date(as_of)
-    limit_table = existing_freshness_limits()
     raw_records = _record_list(records)
     result: dict[str, Any] = {
         "as_of": evaluation_day.isoformat() if evaluation_day else None,
@@ -173,6 +181,7 @@ def analyze_generation_lag(
         result["summary"] = _summary([])
         return result
 
+    limit_table = _load_freshness_limits()  # read-only use; never mutated here
     grouped: dict[str, list[dict[str, Any]]] = {}
     for index, raw in enumerate(raw_records):
         if not isinstance(raw, Mapping):
@@ -224,7 +233,9 @@ def _analyze_source(
     if isinstance(limit, bool) or not isinstance(limit, int) or limit < 0:
         limit = None
     references = list(limit_entry.get("references", [])) if isinstance(limit_entry, Mapping) else []
-    if limit is None:
+    if isinstance(limit_entry, Mapping) and limit_entry.get("conflict") is True:
+        issues.add("FRESHNESS_LIMIT_CONFLICT")
+    elif limit is None:
         issues.add("FRESHNESS_LIMIT_UNKNOWN")
 
     for entry in entries:
@@ -265,10 +276,12 @@ def _analyze_source(
         observed = entry["observed"]
         if observed is None:
             continue
-        if observed.instant is not None and observed.instant > entry["generated"].instant:
+        if (observed.instant is not None and observed.instant > entry["generated"].instant) or (
+            observed.instant is None and observed.jst_date > entry["generated"].jst_date
+        ):
+            # A contradictory pair is reported but never counted as an observation.
             issues.add("GENERATED_BEFORE_OBSERVATION")
-        elif observed.instant is None and observed.jst_date > entry["generated"].jst_date:
-            issues.add("GENERATED_BEFORE_OBSERVATION")
+            continue
         key = _observed_key(observed)
         if key in seen_observations:
             regeneration_count += 1
