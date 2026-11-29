@@ -34,6 +34,7 @@ CONFLICT = "CONFLICT"
 
 RECORD_INVALID = "RECORD_INVALID"
 CONTENT_INVALID = "CONTENT_INVALID"
+RECORDS_INVALID = "RECORDS_INVALID"
 
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
@@ -83,10 +84,31 @@ def _fingerprint(content: Any) -> str | None:
     return hashlib.sha256(encoded.encode("utf-8")).hexdigest()[:16]
 
 
+def _record_list(raw: Any) -> list[Any] | None:
+    if raw is None:
+        return []
+    if isinstance(raw, (str, bytes, dict)):
+        return None
+    try:
+        return list(raw)
+    except TypeError:
+        return None
+
+
 def build_revision_delta(records: Iterable[Any]) -> dict[str, Any]:
     """Group records by (source, id, as_of) and classify their correction history."""
 
-    record_list = list(records) if records is not None else []
+    record_list = _record_list(records)
+    if record_list is None:
+        # Not a list of records: fail closed instead of reporting an empty, clean history.
+        return {
+            "schema": "source_revision_delta_v1",
+            "unknown_reason": RECORDS_INVALID,
+            "entries": [],
+            "latest_as_of": [],
+            "invalid_records": [],
+            "counts": None,
+        }
     invalid: list[dict[str, Any]] = []
     groups: dict[tuple[str, str, date], dict[str, dict[str, Any]]] = {}
 
@@ -165,6 +187,7 @@ def build_revision_delta(records: Iterable[Any]) -> dict[str, Any]:
         counts[entry["status"]] += 1
     return {
         "schema": "source_revision_delta_v1",
+        "unknown_reason": None,
         "entries": entries,
         "latest_as_of": [
             {"source": s, "id": i, "as_of": d.isoformat()} for (s, i), d in sorted(latest_as_of.items())

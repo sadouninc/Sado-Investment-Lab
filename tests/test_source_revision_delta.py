@@ -8,6 +8,7 @@ from scripts.source_revision_delta import (
     CONFLICT,
     CONTENT_INVALID,
     RECORD_INVALID,
+    RECORDS_INVALID,
     REVISED,
     REVISION_ORDER_UNKNOWN,
     SINGLE,
@@ -160,3 +161,16 @@ def test_inputs_not_mutated_and_counts():
     result["entries"][0]["versions"][0]["content"]["eps"].append(9)
     assert records[0]["content"]["eps"] == [1, 2]
     assert result["counts"] == {SINGLE: 0, REVISED: 1, REVISION_ORDER_UNKNOWN: 0, CONFLICT: 0}
+
+
+@pytest.mark.parametrize("records", [5, "text", b"x", {"source": "x"}])
+def test_non_list_records_are_unknown_not_crash_or_clean(records):
+    result = build_revision_delta(records)
+    assert result["unknown_reason"] == RECORDS_INVALID
+    assert result["entries"] == [] and result["counts"] is None
+
+
+def test_none_and_tuple_records_are_accepted():
+    assert build_revision_delta(None)["unknown_reason"] is None
+    result = build_revision_delta((_rec({"eps": 1}),))
+    assert result["unknown_reason"] is None and result["counts"][SINGLE] == 1
