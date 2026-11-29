@@ -182,3 +182,11 @@ def test_no_signal_output_and_json_serialisable():
     for word in ('"BUY"', '"SELL"', '"HOLD"', "threshold_"):
         assert word not in text
     assert "not a threshold" in r["disclaimer"]
+
+
+@pytest.mark.parametrize("basis", [None, "", "  ", 1])
+def test_missing_or_non_string_basis_on_both_sessions_is_unknown(basis):
+    records = [replace(r, adjustment_basis=basis) for r in pair()]
+    r = run(records)
+    assert r["status"] == STATUS_UNKNOWN
+    assert any("adjustment basis is missing" in x for x in r["unknown_reasons"])

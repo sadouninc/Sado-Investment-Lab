@@ -107,7 +107,7 @@ def build_swing_gap_context(
     reasons: list[str] = []
 
     def unknown(extra: str | None = None, **facts: Any) -> dict[str, Any]:
-        if extra:
+        if extra is not None:
             reasons.append(extra)
         return {
             "schema": SCHEMA, "status": STATUS_UNKNOWN, "security_code": security_code,
@@ -156,7 +156,10 @@ def build_swing_gap_context(
             reasons.append(f"{label} source_timestamp is not a valid timezone-aware instant")
         elif observed > cutoff:
             reasons.append(f"{label} source_timestamp is after as_of (not yet confirmed at that point)")
-    if prev.adjustment_basis != cur.adjustment_basis or not isinstance(cur.adjustment_basis, str):
+    bases = (prev.adjustment_basis, cur.adjustment_basis)
+    if not all(isinstance(b, str) and b.strip() for b in bases):
+        reasons.append("adjustment basis is missing or not a non-empty string")
+    elif bases[0] != bases[1]:
         reasons.append("adjustment basis differs between the two sessions")
     elif expected_adjustment_basis is not None and cur.adjustment_basis != expected_adjustment_basis:
         reasons.append(f"adjustment basis {cur.adjustment_basis!r} differs from expected {expected_adjustment_basis!r}")
