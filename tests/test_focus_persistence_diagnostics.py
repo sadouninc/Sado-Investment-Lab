@@ -36,7 +36,9 @@ def week(**kw):
 
 
 def focus(result, code="6758"):
-    return next(f for f in result["focuses"] if f["security_code"] == code)
+    matches = [f for f in result["focuses"] if f["security_code"] == code]
+    assert matches, f"{code} not among focuses: {[f['security_code'] for f in result['focuses']]}"
+    return matches[0]
 
 
 def test_same_focus_every_session_with_calendar_is_exact_run():
@@ -182,9 +184,28 @@ def test_non_list_input_is_safe():
 
 def test_ambiguous_evidence_date_for_one_code_is_none():
     data = week(rows=[row(last="2026-11-20"), row(last="2026-11-21")])
-    f = focus(build(data, sessions=SESSIONS))
+    r = build(data, sessions=SESSIONS)
+    f = focus(r)
     assert f["evidence_last_researched_at"] is None
     assert f["evidence_unchanged_since_observation"] is None
+    assert any(a["code"] == "EVIDENCE_DATE_UNAVAILABLE" for a in r["anomalies"])
+
+
+def test_evidence_date_comes_only_from_the_row_that_verified_the_code():
+    # a STALE duplicate row for the same code (same name) must not make the date ambiguous
+    data = week(rows=[row(last="2026-11-20"), row(last="2026-11-10", status="STALE", rank=None, priority=None)])
+    r = build(data, sessions=SESSIONS)
+    assert focus(r)["evidence_last_researched_at"] == "2026-11-20"
+    assert not any(a["code"] == "EVIDENCE_DATE_UNAVAILABLE" for a in r["anomalies"])
+
+
+def test_multiple_codes_have_independent_run_status():
+    data = week(rows=[row(), row(code="7203", name="トヨタ自動車")])
+    data[1]["candidates"] = [row()]  # 7203 not selected on 11-25 -> exact break for 7203 only
+    r = build(data, sessions=SESSIONS)
+    assert focus(r)["consecutive_sessions"] == 5
+    assert focus(r, "7203")["consecutive_sessions"] == 3
+    assert focus(r, "7203")["consecutive_sessions_status"] == "EXACT"
 
 
 def test_no_ranking_or_replacement_output_and_deterministic():

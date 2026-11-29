@@ -30,7 +30,7 @@ import json
 import re
 from typing import Any, Iterable
 
-from scripts.ai_morning_analyst import candidate_focus_verification
+from scripts.ai_morning_analyst import _verified_row_code, candidate_focus_verification
 
 SCHEMA = "focus_persistence_diagnostics_v1"
 DAY_OK, DAY_MISSING, DAY_SOURCE_NOT_OK, DAY_MALFORMED, DAY_CONFLICT = (
@@ -58,16 +58,22 @@ def _canonical(value: Any) -> str | None:
         return None
 
 
-def _evidence_dates(dataset: dict[str, Any], codes: Iterable[str]) -> dict[str, date | None]:
-    """``last_researched_at`` of each verified code's row (rows are already verified)."""
+def _evidence_dates(dataset: dict[str, Any], codes: Iterable[str], as_of: date) -> dict[str, date | None]:
+    """``last_researched_at`` of the rows that the #949 row contract itself verifies.
+
+    Uses the same ``_verified_row_code`` predicate as ``candidate_focus_verification``
+    so the evidence date always comes from a row that made the code verified.
+    """
     wanted = set(codes)
     found: dict[str, set[date]] = {}
     rows = dataset.get("candidates") if isinstance(dataset.get("candidates"), list) else []
     for row in rows:
-        if isinstance(row, dict) and row.get("security_code") in wanted:
-            day = _date(row.get("last_researched_at"))
-            if day is not None and row.get("status") == "CURRENT":
-                found.setdefault(row["security_code"], set()).add(day)
+        if not isinstance(row, dict):
+            continue
+        code = _verified_row_code(row, as_of)
+        day = _date(row.get("last_researched_at"))
+        if code in wanted and day is not None:
+            found.setdefault(code, set()).add(day)
     # several verified rows for one code with different evidence dates: ambiguous
     return {code: (next(iter(found[code])) if len(found.get(code, ())) == 1 else None) for code in wanted}
 
@@ -119,8 +125,11 @@ def build_focus_persistence(datasets: Any, *, sessions: Any = None) -> dict[str,
             days[day] = {"status": DAY_SOURCE_NOT_OK, "verified": None, "evidence": {}}
         else:
             codes = list(result.get("verified_security_codes") or [])
-            days[day] = {"status": DAY_OK, "verified": set(codes),
-                         "evidence": _evidence_dates(raw_by_day[day], codes)}
+            evidence = _evidence_dates(raw_by_day[day], codes, day)
+            days[day] = {"status": DAY_OK, "verified": set(codes), "evidence": evidence}
+            for code in sorted(c for c, v in evidence.items() if v is None):
+                anomalies.append({"code": "EVIDENCE_DATE_UNAVAILABLE", "as_of": day.isoformat(),
+                                  "security_code": code})
 
     timeline = calendar if calendar is not None else sorted(days)
     if calendar is not None:
