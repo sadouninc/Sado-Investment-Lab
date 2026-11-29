@@ -33,6 +33,7 @@ def _run(exits=None, price=None, **changes):
     options = {
         "as_of": "2026-11-27T06:30:00Z",
         "exit_group_complete": True,
+        "trading_calendar_complete": True,
         "holidays": [],
     }
     options.update(changes)
@@ -101,12 +102,15 @@ def test_requires_complete_unique_exit_group_and_trading_calendar():
     duplicate = [_exit(), _exit()]
     assert _run(exits=duplicate)["reason"] == "INVALID_OR_DUPLICATE_FILL"
     assert _run(holidays=None)["reason"] == "TRADING_CALENDAR_REQUIRED"
+    assert _run(trading_calendar_complete=False)["reason"] == "TRADING_CALENDAR_INCOMPLETE"
 
 
 def test_rejects_invalid_shapes_policy_bool_and_unhashable_code():
     assert _run(exits=[None])["reason"] == "INVALID_EXIT_GROUP"
     assert _run(exits=[_exit(security_code=["6702"])])["reason"] == "INVALID_SECURITY_CODE"
+    assert _run(exits=[_exit(asset_type=[])])["reason"] == "INVALID_ASSET_TYPE"
     assert _run(max_price_age_seconds=True)["reason"] == "INVALID_FRESHNESS_POLICY"
+    assert _run(holidays=1)["reason"] == "INVALID_HOLIDAY"
 
 
 def test_numeric_overflow_fails_closed():
@@ -122,4 +126,12 @@ def test_observed_day_uses_japan_exchange_date():
     )
     assert result["status"] == "AVAILABLE"
     assert result["elapsed_business_days"] == 0
+
+
+def test_datetime_year_boundary_overflow_fails_closed():
+    result = _run(
+        price=_price(observed_at="0001-01-01T00:00:00+14:00"),
+        as_of="2026-11-27T06:30:00Z",
+    )
+    assert result["reason"] == "INVALID_PRICE_TIMESTAMP"
 
