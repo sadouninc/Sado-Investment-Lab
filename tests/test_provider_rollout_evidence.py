@@ -561,3 +561,66 @@ def test_cli_success_still_writes_and_prints(tmp_path, capsys):
     printed = json.loads(capsys.readouterr().out)
     assert printed == json.loads(out.read_text(encoding="utf-8"))
     assert printed["merge_authorized"] is False
+
+
+# --- review 6101057650: unbounded Python ints in the pure API ----------------------
+
+HUGE = 10**5000  # str() of this raises ValueError under the default int digit limit
+
+
+@pytest.mark.parametrize(
+    "mutate",
+    [
+        lambda s: (s["target"].__setitem__("pr", HUGE), s.__setitem__("prs", [])),
+        lambda s: s["dependencies"][0].__setitem__("pr", HUGE),
+        lambda s: s["prs"][0].__setitem__("number", HUGE),
+        lambda s: s["integration"]["refs"][0].__setitem__("pr", HUGE),
+        lambda s: s["integration"].__setitem__("failed", HUGE),
+        lambda s: s["integration"].__setitem__("passed", HUGE),
+        lambda s: s["prs"][0].__setitem__("state", HUGE),
+        lambda s: s["prs"][1].__setitem__("state", -HUGE),
+    ],
+    ids=["target_pr", "dependency_pr", "snapshot_number", "integration_ref_pr",
+         "failed_count", "passed_count", "dependency_state", "target_state"],
+)
+def test_oversized_python_ints_hold_without_raising(mutate):
+    s = snapshot()
+    mutate(s)
+    r = build_report(s)
+    assert r["status"] == STATUS_HOLD
+    text = json.dumps(r, allow_nan=False)
+    assert len(text) < 20_000
+    assert "9" * 100 not in text and "0" * 100 not in text
+
+
+def test_int_bound_edges():
+    from scripts.provider_rollout_evidence import MAX_INT_DIGITS, _is_count, _is_pr
+
+    assert _is_pr(10**MAX_INT_DIGITS - 1)
+    assert not _is_pr(10**MAX_INT_DIGITS)
+    assert _is_count(0) and not _is_count(10**MAX_INT_DIGITS)
+    assert not _is_pr(True) and not _is_count(False)
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        (HUGE, "<int>"),
+        (-HUGE, "<int>"),
+        (12, "12"),
+        (None, "None"),
+        (True, "True"),
+        (float("nan"), "nan"),
+        ("x" * 10_000, None),
+        ({"a": 1}, "<dict>"),
+        (b"closed", "<bytes>"),
+    ],
+    ids=["huge", "neg_huge", "int", "none", "bool", "nan", "long_str", "dict", "bytes"],
+)
+def test_label_is_bounded_for_malformed_scalars(value, expected):
+    from scripts.provider_rollout_evidence import _label
+
+    got = _label(value)
+    assert len(got) <= 80
+    if expected is not None:
+        assert got == expected

@@ -75,6 +75,7 @@ _SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 #: treated as hostile or broken input rather than walked recursively.
 MAX_DEPTH = 64
 MAX_INT_DIGITS = 32
+_INT_LIMIT = 10**MAX_INT_DIGITS
 
 EVIDENCE_LIMITS = (
     "input is a caller-supplied snapshot; live PR/CI state was not fetched",
@@ -88,12 +89,23 @@ def _is_sha(value: Any) -> bool:
     return isinstance(value, str) and _SHA_RE.fullmatch(value) is not None
 
 
+def _is_bounded_int(value: Any) -> bool:
+    """A real int (not bool) of at most MAX_INT_DIGITS digits.
+
+    Python ints are unbounded; formatting one with thousands of digits raises
+    ValueError (int max str digits), so oversized values are never accepted,
+    interpolated or echoed (review 6101057650).
+    """
+
+    return isinstance(value, int) and not isinstance(value, bool) and -_INT_LIMIT < value < _INT_LIMIT
+
+
 def _is_pr(value: Any) -> bool:
-    return isinstance(value, int) and not isinstance(value, bool) and value > 0
+    return _is_bounded_int(value) and value > 0
 
 
 def _is_count(value: Any) -> bool:
-    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
+    return _is_bounded_int(value) and value >= 0
 
 
 class StrictJSONError(ValueError):
@@ -160,10 +172,12 @@ def loads_strict(text: str) -> Any:
 
 
 def _label(value: Any) -> str:
-    """Bounded repr for hold details: only scalars are echoed, never containers."""
+    """Bounded repr for hold details: only bounded scalars are echoed, never containers."""
 
-    if value is None or isinstance(value, (str, bool, int, float)):
+    if value is None or isinstance(value, (bool, float)) or _is_bounded_int(value):
         return repr(value)[:80]
+    if isinstance(value, str):
+        return repr(value[:80])[:80]
     return f"<{type(value).__name__}>"
 
 
