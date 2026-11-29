@@ -433,5 +433,61 @@ class ReiLifecycleBoundaryTests(unittest.TestCase):
                 self.assertFalse(result["lifecycle"]["valid"])
 
 
+class ReiStableIdTests(unittest.TestCase):
+    """Rei #1039 (3bce7a6): bounded ids and contradictory same-id evidence."""
+
+    OPENED = ev("opened", "2026-11-28T10:00:00Z", head_sha=H1, draft=False)
+
+    def test_huge_integer_id_is_malformed_not_raised(self):
+        for big in (10**5000, 2**63):
+            with self.subTest(digits=len(str(big)) if big < 10**100 else "5001"):
+                result = rt.compute_turnaround([self.OPENED, ev("closed", "2026-11-28T11:00:00Z", id=big)])
+                self.assertEqual(result["event_counts"]["malformed"], 1)
+                self.assertFalse(result["lifecycle"]["valid"])
+
+    def test_id_at_bounds_is_accepted(self):
+        for ident in (2**63 - 1, "x" * 256):
+            with self.subTest(ident=str(ident)[:10]):
+                result = rt.compute_turnaround([self.OPENED, ev("closed", "2026-11-28T11:00:00Z", id=ident)])
+                self.assertEqual(result["event_counts"]["malformed"], 0)
+                self.assertTrue(result["lifecycle"]["valid"])
+
+    def test_overlong_string_id_is_malformed(self):
+        result = rt.compute_turnaround([self.OPENED, ev("closed", "2026-11-28T11:00:00Z", id="x" * 257)])
+        self.assertEqual(result["event_counts"]["malformed"], 1)
+
+    def test_same_id_on_different_events_fails_closed(self):
+        timeline = [self.OPENED, ev("closed", "2026-11-28T11:00:00Z", id=7),
+                    ev("reopened", "2026-11-28T12:00:00Z", id=7)]
+        result = rt.compute_turnaround(timeline)
+        self.assertFalse(result["lifecycle"]["valid"])
+        self.assertIn("contradictory identity", result["lifecycle"]["invalid_reason"])
+        self.assertEqual(result["event_counts"]["conflicting_ids"], 1)
+        self.assertTrue(all(i["status"] == "UNKNOWN" for i in result["intervals"]))
+
+    def test_same_id_with_different_time_fails_closed(self):
+        timeline = [self.OPENED, ev("closed", "2026-11-28T11:00:00Z", id="c"),
+                    ev("closed", "2026-11-28T11:05:00Z", id="c")]
+        self.assertEqual(rt.compute_turnaround(timeline)["event_counts"]["conflicting_ids"], 1)
+
+    def test_int_and_string_ids_are_different_identities(self):
+        timeline = [self.OPENED, ev("closed", "2026-11-28T11:00:00Z", id=7),
+                    ev("reopened", "2026-11-28T12:00:00Z", id="7")]
+        result = rt.compute_turnaround(timeline)
+        self.assertEqual(result["event_counts"]["conflicting_ids"], 0)
+        self.assertTrue(result["lifecycle"]["valid"])
+
+    def test_exact_duplicate_and_distinct_ids_still_behave(self):
+        dup = [self.OPENED, ev("closed", "2026-11-28T11:00:00Z", id=7), ev("closed", "2026-11-28T11:00:00Z", id=7)]
+        result = rt.compute_turnaround(dup)
+        self.assertEqual((result["event_counts"]["duplicates"], result["event_counts"]["conflicting_ids"]), (1, 0))
+        self.assertTrue(result["lifecycle"]["valid"])
+        distinct = [self.OPENED, ev("closed", "2026-11-28T11:00:00Z", id=1),
+                    ev("reopened", "2026-11-28T11:00:00Z", id=2), ev("closed", "2026-11-28T11:00:00Z", id=3)]
+        result = rt.compute_turnaround(distinct)
+        self.assertTrue(result["lifecycle"]["valid"])
+        self.assertEqual(result["lifecycle"]["terminal"], "closed_unmerged")
+
+
 if __name__ == "__main__":
     unittest.main()

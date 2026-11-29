@@ -70,21 +70,32 @@ def _sha(value: Any) -> str | None:
     return value if isinstance(value, str) and _SHA_RE.fullmatch(value) else None
 
 
+MAX_EVENT_ID = 2**63 - 1  # GitHub ids fit in a signed 64-bit integer
+MAX_EVENT_ID_LENGTH = 256
+
+
 def _event_id(value: Any) -> Any:
-    """Optional stable event id: positive int or non-empty string; ``False`` if invalid."""
+    """Optional stable event id: bounded positive int or non-empty bounded string; ``False`` if invalid.
+
+    Bounded before any serialization, so a huge integer can never reach
+    ``json.dumps`` (Python's int-to-str digit limit would raise).
+    """
     if value is None:
         return None
-    if isinstance(value, int) and not isinstance(value, bool) and value > 0:
-        return value
-    if isinstance(value, str) and value.strip():
+    if isinstance(value, int) and not isinstance(value, bool):
+        return value if 0 < value <= MAX_EVENT_ID else False
+    if isinstance(value, str) and value.strip() and len(value) <= MAX_EVENT_ID_LENGTH:
         return value
     return False
 
 
-def normalize(timeline: Any) -> tuple[list[dict[str, Any]], int, int, int]:
+def normalize(timeline: Any) -> tuple[list[dict[str, Any]], int, int, int, int]:
     """Validate, order and de-duplicate events.
 
-    Returns (events, malformed, duplicates, ambiguous_lifecycle). Identical
+    Returns (events, malformed, duplicates, ambiguous_lifecycle,
+    conflicting_ids). The same stable ``id`` on events whose content differs
+    is contradictory identity evidence and is counted in ``conflicting_ids``.
+    Identical
     events are counted once, except a lifecycle event whose identical copy is
     separated from it by another lifecycle transition (e.g. same-second
     close -> reopen -> close without stable ids): that cannot be told apart
@@ -93,7 +104,7 @@ def normalize(timeline: Any) -> tuple[list[dict[str, Any]], int, int, int]:
     distinct.
     """
     if not isinstance(timeline, list):
-        return [], 0, 0, 0
+        return [], 0, 0, 0, 0
     candidates: list[tuple[str, dict[str, Any]]] = []
     malformed = duplicates = ambiguous = 0
     for index, raw in enumerate(timeline):
@@ -159,9 +170,15 @@ def normalize(timeline: Any) -> tuple[list[dict[str, Any]], int, int, int]:
         if is_lifecycle:
             lifecycle_seq += 1
             last_lifecycle_seq[key] = lifecycle_seq
+    payloads_by_id: dict[str, set[str]] = {}
+    for key, event in candidates:
+        if "event_id" in event:
+            ident = json.dumps([type(event["event_id"]).__name__, event["event_id"]])
+            payloads_by_id.setdefault(ident, set()).add(key)
+    conflicting_ids = sum(1 for keys in payloads_by_id.values() if len(keys) > 1)
     for position, event in enumerate(events):
         event["_pos"] = position
-    return events, malformed, duplicates, ambiguous
+    return events, malformed, duplicates, ambiguous, conflicting_ids
 
 
 def _base_interval(name: str, start: dict | None, end: dict | None, *, head: str | None,
@@ -224,7 +241,7 @@ def _replay_lifecycle(events: list[dict[str, Any]]) -> tuple[str, str | None]:
 
 def compute_turnaround(timeline: Any) -> dict[str, Any]:
     """Pure computation over a normalized PR timeline."""
-    events, malformed, duplicates, ambiguous = normalize(timeline)
+    events, malformed, duplicates, ambiguous, conflicting_ids = normalize(timeline)
     intervals: list[dict[str, Any]] = []
     head: str | None = None
     for event in events:  # head current at each event (opened/push/reopen-with-head set it)
@@ -234,6 +251,9 @@ def compute_turnaround(timeline: Any) -> dict[str, Any]:
     terminal, lifecycle_invalid = _replay_lifecycle(events)
     if not isinstance(timeline, list):
         lifecycle_invalid = "timeline input is not a list"
+    elif conflicting_ids:
+        lifecycle_invalid = (f"{conflicting_ids} stable event id(s) used for events with different content"
+                             " (contradictory identity evidence)")
     elif ambiguous:
         lifecycle_invalid = (f"{ambiguous} repeated lifecycle observation(s) separated by another"
                              " transition cannot be told from duplicates (no stable event id)")
@@ -340,7 +360,7 @@ def compute_turnaround(timeline: Any) -> dict[str, Any]:
         "intervals": intervals,
         "summary": summary,
         "event_counts": {"accepted": len(events), "malformed": malformed, "duplicates": duplicates,
-                         "ambiguous_lifecycle": ambiguous},
+                         "ambiguous_lifecycle": ambiguous, "conflicting_ids": conflicting_ids},
         "limits": [
             "synthetic/normalized timeline only; no GitHub API access",
             "review bodies are not parsed; team verdicts must be normalized by the caller",
