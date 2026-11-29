@@ -11,6 +11,7 @@ def _exit(**changes):
         "quantity": "100",
         "traded_on": "2026-11-20",
         "split_factor": 1,
+        "fill_id": "fill-1",
     }
     row.update(changes)
     return row
@@ -29,19 +30,24 @@ def _price(**changes):
 
 
 def _run(exits=None, price=None, **changes):
+    options = {
+        "as_of": "2026-11-27T06:30:00Z",
+        "exit_group_complete": True,
+        "holidays": [],
+    }
+    options.update(changes)
     return build_reentry_exit_price_context(
         [_exit()] if exits is None else exits,
         _price() if price is None else price,
-        as_of="2026-11-27T06:30:00Z",
-        **changes,
+        **options,
     )
 
 
 def test_compares_weighted_exit_price_and_counts_business_days():
     result = _run(
         exits=[
-            _exit(price="1000", quantity="100", traded_on="2026-11-19"),
-            _exit(price="1100", quantity="100", traded_on="2026-11-20"),
+            _exit(fill_id="fill-1", price="1000", quantity="100", traded_on="2026-11-19"),
+            _exit(fill_id="fill-2", price="1100", quantity="100", traded_on="2026-11-20"),
         ],
         holidays=["2026-11-23"],
     )
@@ -73,6 +79,7 @@ def test_rejects_unconfirmed_exit_and_security_mismatch():
 def test_rejects_credit_cash_mix_and_stock_split():
     assert _run(exits=[_exit(asset_type="MARGIN_EQUITY")])["reason"] == "CREDIT_CASH_MIXED_OR_UNSUPPORTED"
     assert _run(exits=[_exit(split_factor="2")])["reason"] == "STOCK_SPLIT_UNSUPPORTED"
+    assert _run(exits=[_exit(split_factor="1.00")])["status"] == "AVAILABLE"
 
 
 def test_invalid_values_and_missing_exit_fail_closed():
@@ -87,4 +94,32 @@ def test_does_not_mutate_inputs():
     before = (exits[0].copy(), price.copy())
     _run(exits=exits, price=price)
     assert (exits[0], price) == before
+
+
+def test_requires_complete_unique_exit_group_and_trading_calendar():
+    assert _run(exit_group_complete=False)["reason"] == "EXIT_GROUP_NOT_COMPLETE"
+    duplicate = [_exit(), _exit()]
+    assert _run(exits=duplicate)["reason"] == "INVALID_OR_DUPLICATE_FILL"
+    assert _run(holidays=None)["reason"] == "TRADING_CALENDAR_REQUIRED"
+
+
+def test_rejects_invalid_shapes_policy_bool_and_unhashable_code():
+    assert _run(exits=[None])["reason"] == "INVALID_EXIT_GROUP"
+    assert _run(exits=[_exit(security_code=["6702"])])["reason"] == "INVALID_SECURITY_CODE"
+    assert _run(max_price_age_seconds=True)["reason"] == "INVALID_FRESHNESS_POLICY"
+
+
+def test_numeric_overflow_fails_closed():
+    assert _run(exits=[_exit(price="1e1000000")])["reason"] == "NUMERIC_OUT_OF_RANGE"
+    assert _run(price=_price(price="1e400"))["reason"] == "NUMERIC_OUT_OF_RANGE"
+
+
+def test_observed_day_uses_japan_exchange_date():
+    result = _run(
+        exits=[_exit(traded_on="2026-11-28")],
+        price=_price(observed_at="2026-11-27T15:30:00Z"),
+        as_of="2026-11-27T16:00:00Z",
+    )
+    assert result["status"] == "AVAILABLE"
+    assert result["elapsed_business_days"] == 0
 
