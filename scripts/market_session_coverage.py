@@ -62,12 +62,31 @@ def _strict_date(value: Any) -> date | None:
         return None
 
 
+MAX_NESTING_DEPTH = 64
+
+
+def _within_depth(value: Any, limit: int = MAX_NESTING_DEPTH) -> bool:
+    """Iteratively check container nesting so rejection never depends on the
+    interpreter's recursion limit (circular structures exceed any limit)."""
+    stack = [(value, 0)]
+    while stack:
+        item, depth = stack.pop()
+        if isinstance(item, (dict, list, tuple)):
+            if depth >= limit:
+                return False
+            children = item.values() if isinstance(item, dict) else item
+            stack.extend((child, depth + 1) for child in children)
+    return True
+
+
 def _fingerprint(observation: dict[str, Any]) -> str | None:
     """Strict JSON identity of an observation, or None when it is not valid JSON content.
 
     NaN/Infinity, non-JSON values, mixed-type keys, circular or excessively deep
     structures and unencodable strings are rejected instead of being stringified.
     """
+    if not _within_depth(observation):
+        return None
     try:
         encoded = json.dumps(observation, sort_keys=True, ensure_ascii=False, allow_nan=False)
         encoded.encode("utf-8")

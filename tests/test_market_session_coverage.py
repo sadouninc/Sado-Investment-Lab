@@ -179,7 +179,7 @@ def _circular():
 def _deep():
     item = {"date": "2026-11-24", "v": []}
     cursor = item["v"]
-    for _ in range(50000):  # deep enough to exceed the json encoder's recursion guard
+    for _ in range(100):  # beyond MAX_NESTING_DEPTH; rejection must not depend on the interpreter
         nxt: list = []
         cursor.append(nxt)
         cursor = nxt
@@ -212,3 +212,9 @@ def test_invalid_copy_does_not_turn_valid_observation_into_duplicate():
     result = _run(observations)
     assert _states(result)["2026-11-24"] == OBSERVED
     assert result["counts"][INVALID_OBSERVATION] == 1
+
+
+def test_moderately_nested_observation_is_still_observed():
+    item = {"date": "2026-11-24", "v": [[[{"a": [1, 2]}]]]}
+    observations = [_obs(d) for d in EXPECTED[:5] if d != "2026-11-24"] + [item]
+    assert _states(_run(observations))["2026-11-24"] == OBSERVED
