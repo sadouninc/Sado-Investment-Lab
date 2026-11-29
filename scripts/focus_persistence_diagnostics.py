@@ -118,7 +118,14 @@ def build_focus_persistence(datasets: Any, *, sessions: Any = None) -> dict[str,
             days[day] = {"status": DAY_CONFLICT, "verified": None, "evidence": {}}
             anomalies.append({"code": "CONFLICTING_DATASETS", "as_of": day.isoformat()})
             continue
-        result = candidate_focus_verification(raw_by_day[day])
+        raw = raw_by_day[day]
+        candidates = raw.get("candidates")
+        if not isinstance(candidates, list) or not all(isinstance(r, dict) for r in candidates):
+            # a missing or broken candidate list is a data gap, never "nothing selected"
+            days[day] = {"status": DAY_MALFORMED, "verified": None, "evidence": {}}
+            anomalies.append({"code": "MALFORMED_CANDIDATES", "as_of": day.isoformat()})
+            continue
+        result = candidate_focus_verification(raw)
         if result.get("as_of") != day.isoformat():
             days[day] = {"status": DAY_MALFORMED, "verified": None, "evidence": {}}
         elif result.get("candidate_source_status") != "OK":

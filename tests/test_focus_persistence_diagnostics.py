@@ -219,3 +219,48 @@ def test_no_ranking_or_replacement_output_and_deterministic():
     for word in ("BUY", "SELL", "replace", "rerank"):
         assert word not in text.split("disclaimer")[0]
     assert "not evidence of poor quality" in a["disclaimer"]
+
+
+
+# --- Rei #1075 (7e7548a): malformed codes, unverified same-code rows, broken candidates ---
+
+@pytest.mark.parametrize("bad_code", [["6758"], {"c": 1}, None, 6758])
+def test_malformed_code_row_does_not_raise_or_hide_valid_focus(bad_code):
+    data = week(rows=[row(), {**row(), "security_code": bad_code}])
+    r = build(data, sessions=SESSIONS)
+    f = focus(r)
+    assert f["evidence_last_researched_at"] == "2026-11-20"
+    assert f["consecutive_sessions"] == 5
+
+
+@pytest.mark.parametrize("unverified", [
+    dict(rank=None), dict(priority=None), dict(name=""), dict(status="IN_PROGRESS"), dict(last="2026-12-31"),
+])
+def test_unverified_same_code_row_does_not_contaminate_evidence(unverified):
+    data = week(rows=[row(), row(**{"last": "2026-11-01", **unverified})])
+    r = build(data, sessions=SESSIONS)
+    assert focus(r)["evidence_last_researched_at"] == "2026-11-20"
+    assert not any(a["code"] == "EVIDENCE_DATE_UNAVAILABLE" for a in r["anomalies"])
+
+
+@pytest.mark.parametrize("candidates", ["__missing__", None, {}, "x", 3, [row(), "junk"], [row(), None]])
+def test_missing_or_broken_candidates_is_malformed_gap_not_non_selection(candidates):
+    data = week()
+    if candidates == "__missing__":
+        del data[2]["candidates"]
+    else:
+        data[2]["candidates"] = candidates
+    r = build(data, sessions=SESSIONS)
+    assert next(d for d in r["days"] if d["as_of"] == "2026-11-26")["status"] == DAY_MALFORMED
+    assert "2026-11-26" in r["data_gap_days"]
+    f = focus(r)
+    assert f["consecutive_sessions"] == 2
+    assert f["consecutive_sessions_status"] == "LOWER_BOUND_DATA_GAP"
+
+
+def test_empty_candidate_list_is_a_valid_no_selection_day():
+    data = week()
+    data[2]["candidates"] = []
+    r = build(data, sessions=SESSIONS)
+    assert next(d for d in r["days"] if d["as_of"] == "2026-11-26")["status"] == DAY_OK
+    assert focus(r)["consecutive_sessions_status"] == "EXACT"
