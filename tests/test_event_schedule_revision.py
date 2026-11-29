@@ -7,6 +7,7 @@ import unittest
 from scripts.catalyst_calendar import EventRecord, deterministic_event_id
 from scripts.event_schedule_revision import (
     ADDED,
+    ADDED_WITH_INVALID_NOTE,
     INCOMPARABLE,
     _direction,
     CANCELLED,
@@ -407,6 +408,40 @@ class CompareEventSchedulesTest(unittest.TestCase):
         self.assertEqual((INCOMPARABLE, False), _direction(broken, good))
         dated = EventRecord.from_mapping(event())
         self.assertEqual((INCOMPARABLE, False), _direction(dated, broken))
+
+    # --- unconvertible datetimes (year edges) ------------------------
+
+    def test_unconvertible_datetime_vs_date_is_incomparable(self):
+        edge = event(date_precision="DATETIME", scheduled_at="9999-12-31T23:59:59Z")
+        dated = event(date_precision="DATE", scheduled_date="9999-12-31")
+        for before_event, after_event in ((dated, edge), (edge, dated)):
+            result = compare_event_schedules(snapshot([before_event]), later([after_event]))
+            entry = self.only(result)
+            self.assertEqual(INCOMPARABLE, entry["schedule_direction"])
+            self.assertEqual(SCHEDULE_CHANGED, entry["change"])
+            self.assertNotIn("datetime_converted_to_jst", entry)
+
+    def test_unconvertible_datetime_pair_is_incomparable(self):
+        low = event(date_precision="DATETIME", scheduled_at="0001-01-01T00:00:00+09:00")
+        high = event(date_precision="DATETIME", scheduled_at="9999-12-31T23:59:59Z")
+        entry = self.only(compare_event_schedules(snapshot([low]), later([high])))
+        self.assertEqual(INCOMPARABLE, entry["schedule_direction"])
+
+    def test_unconvertible_as_of_is_unknown(self):
+        result = compare_event_schedules(
+            snapshot([event()]), later([event()], as_of="9999-12-31T23:59:59Z")
+        )
+        self.assertEqual(STATUS_UNKNOWN, result["comparison_status"])
+        self.assertEqual(SNAPSHOT_INVALID, result["problems"][0]["problem"])
+
+    def test_added_after_unidentifiable_before_invalid_is_observed_only(self):
+        before = snapshot([{"title": "識別できない不正行"}])
+        after = later([event()])
+        entry = self.only(compare_event_schedules(before, after))
+        self.assertEqual(ADDED, entry["change"])
+        self.assertEqual(ADDED_WITH_INVALID_NOTE, entry["detail"])
+        clean = self.only(compare_event_schedules(snapshot([]), after))
+        self.assertNotIn("detail", clean)
 
     # --- contract properties -----------------------------------------
 

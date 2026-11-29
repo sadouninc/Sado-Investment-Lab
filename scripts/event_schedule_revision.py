@@ -27,7 +27,12 @@ Contract:
 - A finished event (``OCCURRED`` / ``HANDLED`` / ``CANCELLED``) that is
   reopened, or whose schedule changes, is ``LIFECYCLE_CONFLICT``.
 - Offset-aware datetimes compared against date-only schedules are converted to
-  JST dates (UTC+9, no DST) and the conversion is reported.
+  JST dates (UTC+9, no DST) and the conversion is reported. A datetime that
+  cannot be converted to UTC/JST (e.g. ``9999-12-31T23:59:59Z``) is never
+  guessed: as a snapshot ``as_of`` it makes the comparison ``UNKNOWN``, and as
+  a schedule its direction is ``INCOMPARABLE``.
+- ``ADDED`` / ``NOT_OBSERVED`` are observed differences only. When the other
+  snapshot contains invalid records they carry a note saying so.
 - Display-only context: no trade/avoid threshold, label or signal.
 - Pure function: no fetch, no file IO, inputs are not mutated.
 """
@@ -108,6 +113,9 @@ UNVERIFIED_NOTE = "同じイベントIDの記録が検証できないため、�
 NOT_OBSERVED_WITH_INVALID_NOTE = (
     "後のスナップショットに検証できない記録があるため、未観測の理由は特定できない"
 )
+ADDED_WITH_INVALID_NOTE = (
+    "前のスナップショットに検証できない記録があるため、観測上の追加に限り、新規イベントとは確定しない"
+)
 
 
 def _aware_datetime(value: Any) -> datetime | None:
@@ -118,6 +126,13 @@ def _aware_datetime(value: Any) -> datetime | None:
     except ValueError:
         return None
     if parsed.tzinfo is None or parsed.utcoffset() is None:
+        return None
+    try:
+        # Reject values that cannot be placed on the UTC/JST timeline (e.g. the
+        # year-9999 / year-1 edges): never guess their position.
+        parsed.astimezone(timezone.utc)
+        parsed.astimezone(JST)
+    except (OverflowError, ValueError):
         return None
     return parsed
 
@@ -369,6 +384,7 @@ def compare_event_schedules(before: Any, after: Any) -> dict[str, Any]:
     old_records, old_dupes, old_invalid, old_problems = _records(before_raw, "before")
     new_records, new_dupes, new_invalid, new_problems = _records(after_raw, "after")
     problems = old_problems + new_problems
+    before_has_invalid = bool(old_problems)
     after_has_invalid = bool(new_problems)
 
     # Within one snapshot, a valid and an invalid record with the same identity
@@ -423,15 +439,16 @@ def compare_event_schedules(before: Any, after: Any) -> dict[str, Any]:
                 }
             )
         elif new is not None:
-            entries.append(
-                {
-                    "event_id": event_id,
-                    "title": new.title,
-                    "change": ADDED,
-                    "before": None,
-                    "after": _schedule_view(new),
-                }
-            )
+            added: dict[str, Any] = {
+                "event_id": event_id,
+                "title": new.title,
+                "change": ADDED,
+                "before": None,
+                "after": _schedule_view(new),
+            }
+            if before_has_invalid:
+                added["detail"] = ADDED_WITH_INVALID_NOTE
+            entries.append(added)
 
     entries.sort(key=lambda entry: entry["event_id"])
     counts = Counter(entry["change"] for entry in entries)
