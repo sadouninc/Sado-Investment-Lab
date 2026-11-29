@@ -9,6 +9,36 @@ import re
 from datetime import date
 from pathlib import Path
 
+MAX_JSON_INTEGER_DIGITS = 64
+REQUIRED_MORNING_EVIDENCE = frozenset({"as_of", "generated_at", "source_status", "candidates"})
+
+
+def _strict_json(text: str):
+    def parse_int(raw: str) -> int:
+        if len(raw.lstrip("-")) > MAX_JSON_INTEGER_DIGITS:
+            raise ValueError("JSON integer exceeds bounded precision")
+        return int(raw)
+
+    def parse_float(raw: str) -> float:
+        value = float(raw)
+        if not math.isfinite(value):
+            raise ValueError("non-finite JSON number")
+        return value
+
+    def reject_constant(_raw: str):
+        raise ValueError("non-finite JSON constant")
+
+    def unique_object(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError("duplicate JSON key")
+            result[key] = value
+        return result
+
+    return json.loads(text, parse_int=parse_int, parse_float=parse_float,
+                      parse_constant=reject_constant, object_pairs_hook=unique_object)
+
 
 def finding(rule: str, severity: str, route: str, evidence: str, recommendation: str) -> dict:
     return {"rule": rule, "severity": severity, "route": route,
@@ -61,7 +91,14 @@ def inspect(root: Path) -> dict:
                                 str(dataset_file.relative_to(root)), "生成済みDatasetの入力元を確認"))
     else:
         try:
-            data = json.loads(dataset_file.read_text(encoding="utf-8"))
+            data = _strict_json(dataset_file.read_text(encoding="utf-8"))
+            if not isinstance(data, dict):
+                raise ValueError("morning dataset root must be an object")
+            missing_evidence = sorted(REQUIRED_MORNING_EVIDENCE - data.keys())
+            if missing_evidence:
+                findings.append(finding("MORNING_EVIDENCE_INCOMPLETE", "P0", "/",
+                    "missing required fields: " + ", ".join(missing_evidence),
+                    "必須証跡を再生成し、欠損状態を正常とみなさない"))
             manifest["morning_as_of"] = data.get("as_of")
             manifest["generated_at"] = data.get("generated_at")
             statuses = {x.get("name"): x for x in data.get("source_status", []) if isinstance(x, dict)}
@@ -90,6 +127,9 @@ def inspect(root: Path) -> dict:
         except (OSError, ValueError, TypeError, AttributeError) as ex:
             findings.append(finding("MORNING_DATA_UNREADABLE", "P0", "/",
                 type(ex).__name__, "データ生成・JSON構造を確認。欠損を正常とみなさない"))
+            findings.append(finding("NO_VERIFIED_FOCUS", "P0", "/",
+                "candidate evidence unavailable because morning dataset is invalid",
+                "今日の検証済み注目候補は未確定と表示し、入力修復後に再確認"))
     cockpit_file = root / ".github/pages/build_daihen_cockpit.py"
     if not cockpit_file.is_file():
         findings.append(finding("DAIHEN_SOURCE_MISSING", "P0", "/decision-cockpit/daihen/",
@@ -165,3 +205,4 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
