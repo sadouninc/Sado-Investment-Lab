@@ -6,7 +6,7 @@ import argparse
 import json
 import math
 import re
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 MAX_JSON_INTEGER_DIGITS = 64
@@ -54,6 +54,16 @@ def _iso_date(value):
         return None
 
 
+def _iso_datetime(value):
+    if not isinstance(value, str) or not value.strip():
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo is not None else None
+
+
 def _finite_number(value):
     if not isinstance(value, (int, float)) or isinstance(value, bool):
         return False
@@ -94,10 +104,16 @@ def inspect(root: Path) -> dict:
             data = _strict_json(dataset_file.read_text(encoding="utf-8"))
             if not isinstance(data, dict):
                 raise ValueError("morning dataset root must be an object")
-            missing_evidence = sorted(REQUIRED_MORNING_EVIDENCE - data.keys())
-            if missing_evidence:
+            invalid_evidence = sorted(
+                (REQUIRED_MORNING_EVIDENCE - data.keys())
+                | ({"as_of"} if _iso_date(data.get("as_of")) is None else set())
+                | ({"generated_at"} if _iso_datetime(data.get("generated_at")) is None else set())
+                | ({"source_status"} if not isinstance(data.get("source_status"), list) else set())
+                | ({"candidates"} if not isinstance(data.get("candidates"), list) else set())
+            )
+            if invalid_evidence:
                 findings.append(finding("MORNING_EVIDENCE_INCOMPLETE", "P0", "/",
-                    "missing required fields: " + ", ".join(missing_evidence),
+                    "missing or invalid required fields: " + ", ".join(invalid_evidence),
                     "必須証跡を再生成し、欠損状態を正常とみなさない"))
             manifest["morning_as_of"] = data.get("as_of")
             manifest["generated_at"] = data.get("generated_at")
@@ -124,7 +140,7 @@ def inspect(root: Path) -> dict:
                     findings.append(finding("NO_VERIFIED_FOCUS", "P0", "/",
                         f"candidates={len(candidates)}; no verified CURRENT row with valid identity, priority, rank and research date under an OK candidate source",
                         "今日の検証済み注目候補は未確定と表示。過去の保有/Researchを新情報として昇格しない"))
-        except (OSError, ValueError, TypeError, AttributeError) as ex:
+        except (OSError, ValueError, TypeError, AttributeError, RecursionError) as ex:
             findings.append(finding("MORNING_DATA_UNREADABLE", "P0", "/",
                 type(ex).__name__, "データ生成・JSON構造を確認。欠損を正常とみなさない"))
             findings.append(finding("NO_VERIFIED_FOCUS", "P0", "/",
