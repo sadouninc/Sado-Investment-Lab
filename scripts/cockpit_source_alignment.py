@@ -20,7 +20,15 @@ Contract:
 - Sources are not required to share one date. Different dates are explained as
   date groups with the calendar-day lag behind the dataset date. Trading days
   are not inferred, and no lag threshold or judgement is defined.
-- Duplicate source names with differing rows are ``SOURCE_CONFLICT``.
+- A datetime that cannot be converted to the JST date (e.g.
+  ``9999-12-31T23:59:59Z``) is ``AS_OF_OUT_OF_RANGE`` and not comparable.
+- Duplicate source names are checked before anything else: differing rows
+  under one name, including a valid row next to an invalid one, are
+  ``SOURCE_CONFLICT``. A named row whose ``status`` is not a supported string
+  is reported and its source is ``NOT_COMPARABLE`` (``SOURCE_ROW_INVALID``); it
+  is never dropped in a way that lets a same-name row look clean.
+- An empty source set (no named source rows at all) is ``UNKNOWN`` with
+  ``SOURCES_MISSING``: missing sources are never reported as OK.
 - Display-only context: no trade threshold, label or signal.
 - Pure function: no fetch, no file IO, inputs are not mutated.
 """
@@ -58,6 +66,8 @@ AS_OF_MISSING = "AS_OF_MISSING"
 AS_OF_INVALID = "AS_OF_INVALID"
 AS_OF_TIMEZONE_UNKNOWN = "AS_OF_TIMEZONE_UNKNOWN"
 AS_OF_AFTER_DATASET = "AS_OF_AFTER_DATASET"
+AS_OF_OUT_OF_RANGE = "AS_OF_OUT_OF_RANGE"
+SOURCES_MISSING = "SOURCES_MISSING"
 
 DISCLAIMER = "ソースごとの基準日の違いは表示用の説明であり、売買判断の基準ではありません"
 
@@ -92,7 +102,11 @@ def _source_date(value: Any) -> tuple[date | None, str | None, bool]:
         return None, AS_OF_INVALID, False
     if parsed.tzinfo is None or parsed.utcoffset() is None:
         return None, AS_OF_TIMEZONE_UNKNOWN, False
-    return parsed.astimezone(JST).date(), None, True
+    try:
+        return parsed.astimezone(JST).date(), None, True
+    except (OverflowError, ValueError):
+        # Cannot be placed on the JST calendar (year-9999 / year-1 edges).
+        return None, AS_OF_OUT_OF_RANGE, False
 
 
 def _row_key(row: Mapping[str, Any]) -> tuple[Any, ...]:
@@ -155,6 +169,7 @@ def explain_source_alignment(dataset: Any) -> dict[str, Any]:
         return result
 
     by_name: dict[str, list[Mapping[str, Any]]] = {}
+    invalid_names: set[str] = set()
     for index, row in enumerate(rows):
         if not isinstance(row, Mapping):
             problems.append({"index": index, "problem": SOURCE_ROW_INVALID, "detail": "row must be an object"})
@@ -163,21 +178,25 @@ def explain_source_alignment(dataset: Any) -> dict[str, Any]:
         if not isinstance(name, str) or not name.strip():
             problems.append({"index": index, "problem": SOURCE_ROW_INVALID, "detail": "name is required"})
             continue
-        if row.get("status") not in STATUS_VALUES:
+        status = row.get("status")
+        if not isinstance(status, str) or status not in STATUS_VALUES:
             problems.append(
                 {
                     "index": index,
                     "problem": SOURCE_ROW_INVALID,
-                    "detail": f"unsupported status: {row.get('status')!r}; allowed={sorted(STATUS_VALUES)}",
+                    "name": name,
+                    "detail": f"unsupported status: {status!r}; allowed={sorted(STATUS_VALUES)}",
                 }
             )
-            continue
+            # Keep the row under its name so a same-name valid row is a conflict.
+            invalid_names.add(name)
         by_name.setdefault(name, []).append(row)
 
     entries: list[dict[str, Any]] = []
     for name in sorted(by_name):
         group = by_name[name]
-        if len({_row_key(row) for row in group}) > 1:
+        conflict = len({_row_key(row) for row in group}) > 1
+        if conflict or name in invalid_names:
             entries.append(
                 {
                     "name": name,
@@ -187,11 +206,26 @@ def explain_source_alignment(dataset: Any) -> dict[str, Any]:
                     "base_date": None,
                     "alignment": NOT_COMPARABLE,
                     "lag_days": None,
-                    "not_comparable_reasons": [SOURCE_CONFLICT],
+                    "not_comparable_reasons": [SOURCE_CONFLICT if conflict else SOURCE_ROW_INVALID],
                 }
             )
             continue
         entries.append(_assess(group[0], dataset_day))
+
+    if not entries:
+        problems.append({"problem": SOURCES_MISSING, "detail": "no named source rows"})
+        result.update(
+            {
+                "result_status": RESULT_UNKNOWN,
+                "alignment": NONE_COMPARABLE,
+                "problems": problems,
+                "sources": [],
+                "date_groups": [],
+                "comparable_sources": [],
+                "not_comparable_sources": [],
+            }
+        )
+        return result
 
     comparable = [entry for entry in entries if entry["alignment"] != NOT_COMPARABLE]
     groups: dict[str, list[str]] = {}

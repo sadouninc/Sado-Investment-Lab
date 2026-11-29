@@ -8,6 +8,7 @@ from scripts.cockpit_source_alignment import (
     AS_OF_AFTER_DATASET,
     AS_OF_INVALID,
     AS_OF_MISSING,
+    AS_OF_OUT_OF_RANGE,
     AS_OF_TIMEZONE_UNKNOWN,
     BEHIND,
     DATASET_AS_OF_INVALID,
@@ -21,6 +22,7 @@ from scripts.cockpit_source_alignment import (
     SOURCE_CONFLICT,
     SOURCE_ROW_INVALID,
     SOURCE_STATUS_INVALID,
+    SOURCES_MISSING,
     STATUS_NOT_OK,
     explain_source_alignment,
 )
@@ -127,9 +129,15 @@ class ExplainSourceAlignmentTest(unittest.TestCase):
         result = explain_source_alignment(dataset([row("a", status="MISSING", reason="x")]))
         self.assertEqual(NONE_COMPARABLE, result["alignment"])
         self.assertEqual([], result["date_groups"])
-        empty = explain_source_alignment(dataset([]))
-        self.assertEqual(NONE_COMPARABLE, empty["alignment"])
-        self.assertEqual(RESULT_OK, empty["result_status"])
+
+    def test_empty_source_set_is_unknown_missing(self):
+        for rows in ([], ["x", {"status": "OK"}]):
+            empty = explain_source_alignment(dataset(rows))
+            self.assertEqual(RESULT_UNKNOWN, empty["result_status"], rows)
+            self.assertEqual(NONE_COMPARABLE, empty["alignment"])
+            self.assertEqual(SOURCES_MISSING, empty["problems"][-1]["problem"])
+            self.assertEqual([], empty["sources"])
+            self.assertEqual(set(explain_source_alignment(dataset([row("a")])).keys()), set(empty.keys()))
 
     # --- contradictions ----------------------------------------------
 
@@ -155,7 +163,27 @@ class ExplainSourceAlignmentTest(unittest.TestCase):
         self.assertEqual(RESULT_PARTIAL, result["result_status"])
         self.assertEqual([0, 1, 2, 3], [p["index"] for p in result["problems"]])
         self.assertTrue(all(p["problem"] == SOURCE_ROW_INVALID for p in result["problems"]))
-        self.assertEqual(["ok"], [e["name"] for e in result["sources"]])
+        entries = self.by_name(result)
+        self.assertEqual(["m", "ok"], sorted(entries))
+        self.assertEqual([SOURCE_ROW_INVALID], entries["m"]["not_comparable_reasons"])
+        self.assertEqual(SAME_DAY, entries["ok"]["alignment"])
+
+    def test_valid_and_invalid_rows_with_same_name_conflict(self):
+        for bad_status in ("GOOD", None, ["OK"], {"v": "OK"}, 1):
+            result = explain_source_alignment(dataset([row("market"), row("market", status=bad_status), row("ok")]))
+            entries = self.by_name(result)
+            self.assertEqual(NOT_COMPARABLE, entries["market"]["alignment"], bad_status)
+            self.assertEqual([SOURCE_CONFLICT], entries["market"]["not_comparable_reasons"])
+            self.assertEqual(["ok"], result["comparable_sources"])
+            self.assertEqual(RESULT_PARTIAL, result["result_status"])
+            self.assertEqual([1], [p["index"] for p in result["problems"]])
+
+    def test_unconvertible_datetime_is_out_of_range(self):
+        for edge in ("9999-12-31T23:59:59Z", "0001-01-01T00:00:00+09:00"):
+            entry = self.by_name(explain_source_alignment(dataset([row("market", edge)])))["market"]
+            self.assertEqual(NOT_COMPARABLE, entry["alignment"], edge)
+            self.assertEqual([AS_OF_OUT_OF_RANGE], entry["not_comparable_reasons"])
+            self.assertIsNone(entry["base_date"])
 
     # --- dataset-level fail-closed -----------------------------------
 
