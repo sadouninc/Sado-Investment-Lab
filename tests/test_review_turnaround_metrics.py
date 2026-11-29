@@ -221,9 +221,6 @@ class ReiAndAmazonQDeltaTests(unittest.TestCase):
                 self.assertIsNone(entry["seconds"])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class CloseReopenLifecycleTests(unittest.TestCase):
     """#1019: explicit reopen lifecycle, chronological terminal, no duration across closed periods."""
@@ -367,3 +364,7 @@ class CloseReopenLifecycleTests(unittest.TestCase):
         timeline = self.base() + [ev("reopened", "2026-11-28T11:00:00Z"), ev("closed", "2026-11-28T11:00:00Z")]
         result = rt.compute_turnaround(timeline)
         self.assertFalse(result["lifecycle"]["valid"])  # reopen listed before close in the same second
+
+
+if __name__ == "__main__":
+    unittest.main()
