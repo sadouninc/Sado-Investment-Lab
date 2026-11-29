@@ -168,3 +168,47 @@ def test_non_list_observations_are_unknown_not_crash_or_all_missing(observations
 def test_none_and_tuple_observations_are_accepted():
     assert _run(None)["counts"][MISSING] == 5
     assert _run(tuple(_obs(d) for d in EXPECTED[:5]))["status"] == STATUS_COMPLETE
+
+
+def _circular():
+    item = {"date": "2026-11-24"}
+    item["self"] = item
+    return item
+
+
+def _deep():
+    item = {"date": "2026-11-24", "v": []}
+    cursor = item["v"]
+    for _ in range(50000):  # deep enough to exceed the json encoder's recursion guard
+        nxt: list = []
+        cursor.append(nxt)
+        cursor = nxt
+    return item
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        lambda: {"date": "2026-11-24", "close": float("nan")},
+        lambda: {"date": "2026-11-24", "close": float("inf")},
+        lambda: {"date": "2026-11-24", "close": object()},
+        lambda: {"date": "2026-11-24", 1: "mixed", "x": "keys"},
+        _circular,
+        _deep,
+        lambda: {"date": "2026-11-24", "note": "\ud800"},
+    ],
+)
+def test_non_strict_json_observation_is_invalid_not_observed(bad):
+    observations = [_obs(d) for d in EXPECTED[:5] if d != "2026-11-24"] + [bad()]
+    result = _run(observations)
+    assert _states(result)["2026-11-24"] == MISSING
+    assert [e["kind"] for e in result["extra_observations"]] == [INVALID_OBSERVATION]
+    assert result["extra_observations"][0]["date"] == "2026-11-24"
+    assert result["status"] == STATUS_INCOMPLETE
+
+
+def test_invalid_copy_does_not_turn_valid_observation_into_duplicate():
+    observations = [_obs(d) for d in EXPECTED[:5]] + [{"date": "2026-11-24", "close": float("nan")}]
+    result = _run(observations)
+    assert _states(result)["2026-11-24"] == OBSERVED
+    assert result["counts"][INVALID_OBSERVATION] == 1

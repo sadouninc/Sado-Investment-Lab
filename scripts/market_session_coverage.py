@@ -62,8 +62,18 @@ def _strict_date(value: Any) -> date | None:
         return None
 
 
-def _fingerprint(observation: dict[str, Any]) -> str:
-    return json.dumps(observation, sort_keys=True, ensure_ascii=False, default=repr)
+def _fingerprint(observation: dict[str, Any]) -> str | None:
+    """Strict JSON identity of an observation, or None when it is not valid JSON content.
+
+    NaN/Infinity, non-JSON values, mixed-type keys, circular or excessively deep
+    structures and unencodable strings are rejected instead of being stringified.
+    """
+    try:
+        encoded = json.dumps(observation, sort_keys=True, ensure_ascii=False, allow_nan=False)
+        encoded.encode("utf-8")
+    except (TypeError, ValueError, RecursionError, UnicodeEncodeError):
+        return None
+    return encoded
 
 
 def _expected(raw: Any) -> list[date] | None:
@@ -141,7 +151,11 @@ def compute_session_coverage(
         elif day not in expected_set:
             kind = NON_SESSION_OBSERVATION
         else:
-            by_session[day].append(_fingerprint(raw))
+            fingerprint = _fingerprint(raw)
+            if fingerprint is None:
+                extras.append({"index": index, "date": day.isoformat(), "kind": INVALID_OBSERVATION})
+                continue
+            by_session[day].append(fingerprint)
             continue
         extras.append({"index": index, "date": day.isoformat(), "kind": kind})
 
