@@ -176,3 +176,69 @@ def test_non_positive_price_fails_closed() -> None:
     assert result.current_price is None
     assert result.current_per is None
     assert "PRICE_NON_POSITIVE" in result.validation_reasons
+
+
+# --- #1032: malformed / extreme scenario values and non-finite arithmetic ----
+
+def _scen(**kw) -> SonyValuationScenario:
+    return replace(_scenario(), **kw)
+
+
+@pytest.mark.parametrize("field", ["scenario_eps", "fair_per_low", "fair_per_high"])
+@pytest.mark.parametrize("value", [True, False, "200", b"200", [200.0], {"v": 200.0}, 10**400,
+                                   float("nan"), float("inf"), float("-inf")])
+def test_malformed_or_nonfinite_scenario_value_is_invalid_without_raising(field, value) -> None:
+    run = _run(scenario=_scen(**{field: value}))
+    board = run.decision_board
+    assert run.decision_board is run.fair_per_consumer
+    assert board.current_valuation_status == CURRENT_VALUATION_UNKNOWN
+    assert "SCENARIO_INPUT_INVALID" in board.validation_reasons
+    assert board.fair_value_low is None and board.fair_value_high is None
+    assert board.current_per is None and board.gap_to_fair_low is None
+    # canonical price evidence is preserved separately from the unavailable valuation
+    assert board.current_price == 4030.0
+    assert board.price_as_of == "2026-08-14T15:30:00+09:00"
+
+
+def test_integer_scenario_values_are_still_accepted() -> None:
+    board = _run(scenario=_scen(scenario_eps=200, fair_per_low=18, fair_per_high=20)).decision_board
+    assert board.current_valuation_status == CURRENT_VALUATION_AVAILABLE
+    assert board.fair_value_low == 3600.0
+
+
+def test_finite_inputs_whose_fair_value_overflows_are_not_inf() -> None:
+    board = _run(scenario=_scen(scenario_eps=1e200, fair_per_low=1e200, fair_per_high=2e200)).decision_board
+    assert board.current_valuation_status == CURRENT_VALUATION_UNKNOWN
+    assert "SCENARIO_DERIVED_NONFINITE" in board.validation_reasons
+    assert board.fair_value_low is None and board.fair_value_high is None
+    assert board.current_price == 4030.0
+
+
+def test_nonfinite_current_per_keeps_price_evidence_and_fair_range() -> None:
+    record = replace(_canonical(), price=1e300)
+    board = _run(record, scenario=_scen(scenario_eps=1e-10, fair_per_low=18.0, fair_per_high=20.0)).decision_board
+    assert board.current_valuation_status == CURRENT_VALUATION_UNKNOWN
+    assert "VALUATION_ARITHMETIC_NONFINITE" in board.validation_reasons
+    assert board.current_per is None
+    assert board.gap_to_fair_low is None and board.gap_to_fair_high is None
+    assert board.current_price == 1e300
+    assert board.fair_value_low == pytest.approx(1.8e-9)
+
+
+def test_all_numeric_outputs_are_finite_or_none_for_extreme_valid_inputs() -> None:
+    from math import isfinite
+    for eps, low, high, price in ((1e-300, 1e-5, 2e-5, 4030.0), (1e150, 1e150, 1e151, 1e-300),
+                                  (5e-324, 1.0, 2.0, 1e308)):
+        board = _run(replace(_canonical(), price=price),
+                     scenario=_scen(scenario_eps=eps, fair_per_low=low, fair_per_high=high)).decision_board
+        for value in (board.current_per, board.fair_value_low, board.fair_value_high,
+                      board.gap_to_fair_low, board.gap_to_fair_high):
+            assert value is None or isfinite(value)
+
+
+def test_valid_output_unchanged_and_no_trading_fields() -> None:
+    board = _run().decision_board
+    assert board.current_valuation_status == CURRENT_VALUATION_AVAILABLE
+    assert board.gap_to_fair_low == pytest.approx((3600.0 - 4030.0) / 4030.0)
+    assert board.entry_zone is None and board.decision_action is None
+    assert board.validation_reasons == ()

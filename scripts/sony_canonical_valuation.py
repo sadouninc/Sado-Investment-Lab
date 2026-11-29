@@ -86,19 +86,40 @@ def _identity(record: CanonicalMarketDataRecord) -> CanonicalPriceIdentity:
     )
 
 
+def _finite_number(value: object) -> float | None:
+    """A real (non-bool) int/float that converts to a finite float; otherwise None.
+
+    Strings, bools and other types are rejected rather than coerced, and an
+    int too large for a float is rejected instead of raising OverflowError.
+    """
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    try:
+        number = float(value)
+    except OverflowError:
+        return None
+    return number if isfinite(number) else None
+
+
+def _finite_or_none(value: float) -> float | None:
+    return value if isfinite(value) else None
+
+
 def _scenario_values(scenario: SonyValuationScenario) -> tuple[float | None, float | None, tuple[str, ...]]:
     values = (scenario.scenario_eps, scenario.fair_per_low, scenario.fair_per_high)
     if any(value is None for value in values):
         return None, None, ("SCENARIO_INPUT_UNKNOWN",)
 
-    eps = float(scenario.scenario_eps)
-    low = float(scenario.fair_per_low)
-    high = float(scenario.fair_per_high)
-    if not all(isfinite(value) for value in (eps, low, high)):
+    eps, low, high = (_finite_number(value) for value in values)
+    if eps is None or low is None or high is None:
         return None, None, ("SCENARIO_INPUT_INVALID",)
     if eps <= 0 or low <= 0 or high <= 0 or low > high:
         return None, None, ("SCENARIO_INPUT_INVALID",)
-    return eps * low, eps * high, ()
+    fair_low, fair_high = _finite_or_none(eps * low), _finite_or_none(eps * high)
+    if fair_low is None or fair_high is None:
+        # finite inputs whose product overflows: no Fair Value Range rather than inf
+        return None, None, ("SCENARIO_DERIVED_NONFINITE",)
+    return fair_low, fair_high, ()
 
 
 def build_sony_canonical_valuation(
@@ -189,16 +210,38 @@ def build_sony_canonical_valuation(
         )
         return SonyValuationConsumers(valuation, valuation)
 
-    eps = float(scenario.scenario_eps)
-    current_per = record.price / eps
+    # _scenario_values already validated EPS; re-check explicitly (not via assert,
+    # which -O strips) so a future change to that guard cannot reach a None division.
+    eps = _finite_number(scenario.scenario_eps)
+    current_per = _finite_or_none(record.price / eps) if eps is not None and eps > 0 else None
+    gap_low = _finite_or_none((fair_low - record.price) / record.price)
+    gap_high = _finite_or_none((fair_high - record.price) / record.price)
+    if current_per is None or gap_low is None or gap_high is None:
+        # The canonical price evidence stays available; only the derived valuation is UNKNOWN.
+        reasons.append("VALUATION_ARITHMETIC_NONFINITE")
+        valuation = SonyCanonicalValuation(
+            current_valuation_status=CURRENT_VALUATION_UNKNOWN,
+            current_price=record.price,
+            current_per=None,
+            fair_value_low=fair_low,
+            fair_value_high=fair_high,
+            gap_to_fair_low=None,
+            gap_to_fair_high=None,
+            price_as_of=record.price_as_of,
+            scenario_as_of=scenario.scenario_as_of,
+            canonical_identity=identity,
+            validation_reasons=tuple(reasons),
+        )
+        return SonyValuationConsumers(valuation, valuation)
+
     valuation = SonyCanonicalValuation(
         current_valuation_status=CURRENT_VALUATION_AVAILABLE,
         current_price=record.price,
         current_per=current_per,
         fair_value_low=fair_low,
         fair_value_high=fair_high,
-        gap_to_fair_low=(fair_low - record.price) / record.price,
-        gap_to_fair_high=(fair_high - record.price) / record.price,
+        gap_to_fair_low=gap_low,
+        gap_to_fair_high=gap_high,
         price_as_of=record.price_as_of,
         scenario_as_of=scenario.scenario_as_of,
         canonical_identity=identity,
