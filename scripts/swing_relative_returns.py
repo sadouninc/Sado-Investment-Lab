@@ -124,7 +124,7 @@ def _unknown(period: int, reason: str, detail: str | None = None) -> dict[str, A
         "vs_market_pct": None,
         "vs_sector_pct": None,
     }
-    if detail:
+    if detail is not None:
         item["detail"] = detail
     return item
 
