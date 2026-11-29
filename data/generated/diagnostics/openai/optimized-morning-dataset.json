@@ -1,34 +1,35 @@
 {
   "schema_version": "1.0",
-  "generated_at": "2026-11-26T23:47:06+00:00",
-  "as_of": "2026-11-27",
+  "generated_at": "2026-11-29T23:47:33+00:00",
+  "as_of": "2026-11-30",
   "data_quality": {
     "status": "PARTIAL",
-    "completeness": 0.5,
-    "available_sources": 4,
-    "ok_sources": 4,
+    "completeness": 0.375,
+    "available_sources": 3,
+    "ok_sources": 3,
     "usable_sources": 6,
     "total_sources": 8,
-    "completeness_label": "4 / 8",
+    "completeness_label": "3 / 8",
     "source_counts": {
-      "OK": 4,
-      "PARTIAL": 0,
+      "OK": 3,
+      "PARTIAL": 1,
       "STALE": 2,
       "MISSING": 2
     }
   },
   "warnings": [
-    "portfolio source is stale: portfolio snapshot is 111 days old (freshness limit 3)",
+    "portfolio source is stale: portfolio snapshot is 114 days old (freshness limit 3)",
     "capital source is missing: capital_snapshots table not found in canonical history database",
-    "events source is missing: event calendar contains no events and does not explicitly confirm complete empty coverage",
-    "watchlist source is stale: watchlist snapshot is 108 days old (freshness limit 3)"
+    "candidates source is partial: Candidate Selector snapshot has no scored priorities; candidate order is not a verified ranking",
+    "events source is missing: event calendar contains no valid events and is not a verified empty day: empty_confirmed is not true; coverage is not explicitly complete",
+    "watchlist source is stale: watchlist snapshot is 111 days old (freshness limit 3)"
   ],
   "source_status": [
     {
       "name": "market",
       "source": "https://query1.finance.yahoo.com/v8/finance/chart/",
       "source_reference": "https://query1.finance.yahoo.com/v8/finance/chart/",
-      "as_of": "2026-11-26T23:37:03+00:00",
+      "as_of": "2026-11-29T23:47:31+00:00",
       "status": "OK",
       "reason": null
     },
@@ -38,7 +39,7 @@
       "source_reference": "data/portfolio/current.json",
       "as_of": "2026-08-08",
       "status": "STALE",
-      "reason": "portfolio snapshot is 111 days old (freshness limit 3)"
+      "reason": "portfolio snapshot is 114 days old (freshness limit 3)"
     },
     {
       "name": "capital",
@@ -52,15 +53,15 @@
       "name": "candidates",
       "source": "data/generated/public/candidate-selector.json",
       "source_reference": "data/generated/public/candidate-selector.json",
-      "as_of": "2026-11-27",
-      "status": "OK",
-      "reason": null
+      "as_of": "2026-11-30",
+      "status": "PARTIAL",
+      "reason": "Candidate Selector snapshot has no scored priorities; candidate order is not a verified ranking"
     },
     {
       "name": "investor_dna",
       "source": "data/generated/public/investor-dna.json",
       "source_reference": "data/generated/public/investor-dna.json",
-      "as_of": "2026-11-26T23:47:00+00:00",
+      "as_of": "2026-11-29T23:47:32+00:00",
       "status": "OK",
       "reason": null
     },
@@ -68,9 +69,9 @@
       "name": "events",
       "source": "data/events/calendar.json",
       "source_reference": "data/events/calendar.json",
-      "as_of": "2026-11-27",
+      "as_of": "2026-11-30",
       "status": "MISSING",
-      "reason": "event calendar contains no events and does not explicitly confirm complete empty coverage"
+      "reason": "event calendar contains no valid events and is not a verified empty day: empty_confirmed is not true; coverage is not explicitly complete"
     },
     {
       "name": "watchlist",
@@ -78,13 +79,13 @@
       "source_reference": "Current_Status.md",
       "as_of": "2026-08-11",
       "status": "STALE",
-      "reason": "watchlist snapshot is 108 days old (freshness limit 3)"
+      "reason": "watchlist snapshot is 111 days old (freshness limit 3)"
     },
     {
       "name": "sector_rotation",
       "source": "data/generated/public/money-flow/sector-history.jsonl",
       "source_reference": "data/generated/public/money-flow/sector-history.jsonl",
-      "as_of": "2026-11-26",
+      "as_of": "2026-11-27",
       "status": "OK",
       "reason": null
     }
@@ -93,83 +94,83 @@
     "phase": null,
     "indices": {
       "nikkei_225": {
-        "value": 57011.62109375,
-        "previous_close": 58644.62890625,
-        "change": -1633.0078125,
-        "change_pct": -2.784582054582604,
-        "as_of": "2026-11-25T00:00:00+00:00",
+        "value": 58711.109375,
+        "previous_close": 57499.16015625,
+        "change": 1211.94921875,
+        "change_pct": 2.1077685577608642,
+        "as_of": "2026-11-27T00:00:00+00:00",
         "symbol": "^N225",
         "kind": "index",
         "source": "Yahoo Finance chart endpoint"
       },
       "topix": {
-        "value": 394.6000061035156,
-        "previous_close": 394.70001220703125,
-        "change": -0.100006103515625,
-        "change_pct": -0.0253372435831517,
-        "as_of": "2026-11-26T00:00:00+00:00",
+        "value": 401.3999938964844,
+        "previous_close": 394.6000061035156,
+        "change": 6.79998779296875,
+        "change_pct": 1.7232609447007725,
+        "as_of": "2026-11-27T00:00:00+00:00",
         "symbol": "1306.T",
         "kind": "etf_proxy",
         "proxy_for": "TOPIX",
         "source": "Yahoo Finance chart endpoint"
       },
       "growth_250_proxy": {
-        "value": 522.0,
-        "previous_close": 510.20001220703125,
-        "change": 11.79998779296875,
-        "change_pct": 2.312816054614381,
-        "as_of": "2026-11-26T00:00:00+00:00",
+        "value": 543.4000244140625,
+        "previous_close": 522.0,
+        "change": 21.4000244140625,
+        "change_pct": 4.099621535261015,
+        "as_of": "2026-11-27T00:00:00+00:00",
         "symbol": "2516.T",
         "kind": "etf_proxy",
         "proxy_for": "TSE Growth Market 250",
         "source": "Yahoo Finance chart endpoint"
       },
       "sp500": {
-        "value": 7182.77978515625,
-        "previous_close": 7201.08984375,
-        "change": -18.31005859375,
-        "change_pct": -0.2542678815435381,
-        "as_of": "2026-11-25T14:30:00+00:00",
+        "value": 7297.490234375,
+        "previous_close": 7182.77978515625,
+        "change": 114.71044921875,
+        "change_pct": 1.5970202713969834,
+        "as_of": "2026-11-27T14:30:00+00:00",
         "symbol": "^GSPC",
         "kind": "index",
         "source": "Yahoo Finance chart endpoint"
       },
       "nasdaq": {
-        "value": 23585.80078125,
-        "previous_close": 23733.5390625,
-        "change": -147.73828125,
-        "change_pct": -0.6224873621289493,
-        "as_of": "2026-11-25T14:30:00+00:00",
+        "value": 24129.5,
+        "previous_close": 23585.80078125,
+        "change": 543.69921875,
+        "change_pct": 2.3051971980625923,
+        "as_of": "2026-11-27T14:30:00+00:00",
         "symbol": "^IXIC",
         "kind": "index",
         "source": "Yahoo Finance chart endpoint"
       },
       "dow": {
-        "value": 50182.94921875,
-        "previous_close": 50018.69921875,
-        "change": 164.25,
-        "change_pct": 0.3283771920610628,
-        "as_of": "2026-11-25T14:30:00+00:00",
+        "value": 50774.94140625,
+        "previous_close": 50182.94921875,
+        "change": 591.9921875,
+        "change_pct": 1.179667988263257,
+        "as_of": "2026-11-27T14:30:00+00:00",
         "symbol": "^DJI",
         "kind": "index",
         "source": "Yahoo Finance chart endpoint"
       },
       "sox": {
-        "value": 8774.8603515625,
-        "previous_close": 8832.5,
-        "change": -57.6396484375,
-        "change_pct": -0.6525858866402491,
-        "as_of": "2026-11-25T14:30:00+00:00",
+        "value": 9186.7099609375,
+        "previous_close": 8774.8603515625,
+        "change": 411.849609375,
+        "change_pct": 4.693517536169836,
+        "as_of": "2026-11-27T14:30:00+00:00",
         "symbol": "^SOX",
         "kind": "index",
         "source": "Yahoo Finance chart endpoint"
       },
       "vix": {
-        "value": 26.799999237060547,
-        "previous_close": 28.290000915527344,
-        "change": -1.4900016784667969,
-        "change_pct": -5.266884518370551,
-        "as_of": "2026-11-26T08:00:00+00:00",
+        "value": 23.809999465942383,
+        "previous_close": 26.799999237060547,
+        "change": -2.989999771118164,
+        "change_pct": -11.156715881481908,
+        "as_of": "2026-11-27T08:00:00+00:00",
         "symbol": "^VIX",
         "kind": "index",
         "source": "Yahoo Finance chart endpoint"
@@ -264,22 +265,9 @@
   },
   "candidates": [
     {
-      "security_code": "2026",
-      "company_name": "データセンター電源・通信インフラ関連3社 比較レビュー",
-      "rank": 1,
-      "status": "STALE",
-      "total_priority": null,
-      "owner_pick": false,
-      "candidate_sources": [
-        "RESEARCH_INDEX"
-      ],
-      "selection_reason": "RESEARCH_INDEX: Company Research exists: 03_Companies/Infrastructure/AI_DC_Strong_Watch.md",
-      "last_researched_at": "2026-08-12"
-    },
-    {
       "security_code": "3110",
       "company_name": "日東紡",
-      "rank": 2,
+      "rank": null,
       "status": "STALE",
       "total_priority": null,
       "owner_pick": false,
@@ -292,7 +280,7 @@
     {
       "security_code": "4063",
       "company_name": "信越化学工業",
-      "rank": 3,
+      "rank": null,
       "status": "STALE",
       "total_priority": null,
       "owner_pick": false,
@@ -300,27 +288,26 @@
         "PORTFOLIO",
         "RESEARCH_INDEX"
       ],
-      "selection_reason": "PORTFOLIO: Current portfolio holding (信用買い100株); RESEARCH_INDEX: Company Research exists: 03_Companies/Semiconductor/4063_ShinEtsu.md",
+      "selection_reason": "PORTFOLIO: Portfolio snapshot holding (as_of=2026-08-08; source_status=PARTIAL; NOT current-position verification) (信用買い100株); RESEARCH_INDEX: Company Research exists: 03_Companies/Semiconductor/4063_ShinEtsu.md",
       "last_researched_at": "2026-08-02"
     },
     {
       "security_code": "6232",
       "company_name": "ACSL",
-      "rank": 4,
-      "status": "STALE",
+      "rank": null,
+      "status": "NOT_STARTED",
       "total_priority": null,
       "owner_pick": true,
       "candidate_sources": [
-        "OWNER_PICK",
-        "RESEARCH_INDEX"
+        "OWNER_PICK"
       ],
-      "selection_reason": "OWNER_PICK: 防衛省の継続受注、SBIR/K Program政府資金、黒字化・資金繰り改善への転換点を重点監視; RESEARCH_INDEX: Company Research exists: 03_Companies/Mobility/6232_ACSL_vs_278A_Terra_Drone.md",
-      "last_researched_at": "2026-08-13"
+      "selection_reason": "OWNER_PICK: 防衛省の継続受注、SBIR/K Program政府資金、黒字化・資金繰り改善への転換点を重点監視",
+      "last_researched_at": null
     },
     {
       "security_code": "6622",
       "company_name": "ダイヘン",
-      "rank": 5,
+      "rank": null,
       "status": "STALE",
       "total_priority": null,
       "owner_pick": false,
@@ -328,13 +315,13 @@
         "PORTFOLIO",
         "RESEARCH_INDEX"
       ],
-      "selection_reason": "PORTFOLIO: Current portfolio holding (信用買い100株); RESEARCH_INDEX: Company Research exists: 03_Companies/Infrastructure/6622_Daihen.md",
+      "selection_reason": "PORTFOLIO: Portfolio snapshot holding (as_of=2026-08-08; source_status=PARTIAL; NOT current-position verification) (信用買い100株); RESEARCH_INDEX: Company Research exists: 03_Companies/Infrastructure/6622_Daihen.md",
       "last_researched_at": "2026-08-08"
     },
     {
       "security_code": "6758",
       "company_name": "Sony Group",
-      "rank": 6,
+      "rank": null,
       "status": "STALE",
       "total_priority": null,
       "owner_pick": false,
