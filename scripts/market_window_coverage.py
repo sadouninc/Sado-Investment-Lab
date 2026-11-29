@@ -1,0 +1,219 @@
+#!/usr/bin/env python3
+"""Read-only trading-day completeness of the 1 / 5 / 20 observation windows (Issue #1087).
+
+騰落率の観測窓（1・5・20営業日）について、窓の始点・終点として必要な営業日と、
+各系列でその窓に欠けている営業日を明示する。騰落率は計算しない。
+
+Contract:
+- 営業日は呼び出し側が渡す ``expected_sessions`` だけを使う。曜日や祝日規則から
+  推測しない（#1066 と同じ）。
+- 営業日ごとの観測・欠損・重複・矛盾は、マージ済みの #1066
+  ``compute_session_coverage`` の結果をそのまま使い、ここで再集計しない。
+- 窓の数え方は #1040 ``compute_relative_returns`` と同じ前提に揃える: 終点は
+  ``as_of``、窓は終点を含む直近 ``period + 1`` 本。ここでは「本」を供給された
+  営業日で数え、必要な始点・終点・途中の営業日を出す。期間は #1040 の
+  ``DEFAULT_PERIODS`` をそのまま使う。
+- ``as_of`` が供給された営業日でない場合は、前の営業日へずらさず UNKNOWN。
+- 供給された営業日が窓に足りない場合も UNKNOWN（暦が短いだけで、欠損とは言えない）。
+- 窓の範囲内にある営業日以外の日付の観測は、#1040 の「本数で数える」窓をずらすので
+  窓の問題として示す。未来日付・不正な観測は系列全体の問題として示す（#1040 は
+  その系列を計算しない）。
+- 表示専用。閾値・売買判断・ランキングはない。入力は書き換えない。
+"""
+from __future__ import annotations
+
+from copy import deepcopy
+from typing import Any, Mapping
+
+from scripts.market_session_coverage import (
+    CONFLICT,
+    DUPLICATE,
+    FUTURE_OBSERVATION,
+    INVALID_OBSERVATION,
+    MISSING,
+    NON_SESSION_OBSERVATION,
+    OBSERVED,
+    STATUS_UNKNOWN as COVERAGE_UNKNOWN,
+    compute_session_coverage,
+)
+from scripts.swing_relative_returns import DEFAULT_PERIODS
+
+SCHEMA = "market_window_coverage_v1"
+
+STATUS_COMPLETE = "COMPLETE"
+STATUS_INCOMPLETE = "INCOMPLETE"
+STATUS_UNKNOWN = "UNKNOWN"
+
+REASON_AS_OF_INVALID = "AS_OF_INVALID"
+REASON_EXPECTED_SESSIONS_INVALID = "EXPECTED_SESSIONS_INVALID"
+REASON_AS_OF_NOT_A_SESSION = "AS_OF_NOT_A_SESSION"
+REASON_INSUFFICIENT_CALENDAR = "INSUFFICIENT_CALENDAR"
+REASON_SERIES_INVALID = "SERIES_INVALID"
+REASON_NO_SERIES = "NO_SERIES"
+
+SERIES_BLOCKING_KINDS = (FUTURE_OBSERVATION, INVALID_OBSERVATION)
+
+DISPLAY_NOTE = "observation windows are display-only; not trade thresholds or signals"
+
+
+def _series_rows(raw: Any) -> list[Any] | None:
+    if not isinstance(raw, Mapping):
+        return None
+    closes = raw.get("closes")
+    return closes if isinstance(closes, list) else None
+
+
+def _symbol(raw: Any) -> str | None:
+    if not isinstance(raw, Mapping):
+        return None
+    symbol = raw.get("symbol")
+    return symbol.strip() if isinstance(symbol, str) and symbol.strip() else None
+
+
+def _unknown_window(period: int, reason: str) -> dict[str, Any]:
+    return {
+        "period_observations": period,
+        "status": STATUS_UNKNOWN,
+        "reason": reason,
+        "required_start": None,
+        "required_end": None,
+        "required_sessions": [],
+        "series": {},
+    }
+
+
+def compute_window_coverage(*, as_of: Any, expected_sessions: Any, series: Any) -> dict[str, Any]:
+    """Show, per observation window, the required sessions and what each series lacks.
+
+    ``series`` is ``{name: {"symbol": str, "closes": [{"date": "YYYY-MM-DD", ...}]}}``,
+    the same per-series shape #1040 takes.
+    """
+
+    result: dict[str, Any] = {
+        "schema": SCHEMA,
+        "as_of": None,
+        "status": STATUS_UNKNOWN,
+        "unknown_reason": None,
+        "periods": [],
+        "series": {},
+        "display_only": True,
+        "note": DISPLAY_NOTE,
+    }
+
+    if not isinstance(series, Mapping) or not series:
+        result["unknown_reason"] = REASON_NO_SERIES
+        result["periods"] = [_unknown_window(p, REASON_NO_SERIES) for p in DEFAULT_PERIODS]
+        return result
+
+    # Calendar-level checks reuse #1066 on an empty observation list.
+    calendar = compute_session_coverage(as_of=as_of, expected_sessions=expected_sessions, observations=[])
+    if calendar["status"] == COVERAGE_UNKNOWN:
+        reason = calendar["unknown_reason"]
+        reason = REASON_AS_OF_INVALID if reason == "AS_OF_INVALID" else REASON_EXPECTED_SESSIONS_INVALID
+        result["as_of"] = calendar["as_of"]
+        result["unknown_reason"] = reason
+        result["periods"] = [_unknown_window(p, reason) for p in DEFAULT_PERIODS]
+        return result
+    as_of_text = calendar["as_of"]
+    result["as_of"] = as_of_text
+    due_sessions = [item["session"] for item in calendar["sessions"] if item["session"] <= as_of_text]
+
+    series_info: dict[str, dict[str, Any]] = {}
+    states: dict[str, dict[str, str]] = {}
+    extras: dict[str, list[dict[str, Any]]] = {}
+    for name in sorted(series, key=str):
+        raw = series[name]
+        key = str(name)
+        rows = _series_rows(raw)
+        if rows is None:
+            series_info[key] = {
+                "symbol": _symbol(raw),
+                "coverage_status": STATUS_UNKNOWN,
+                "coverage_unknown_reason": REASON_SERIES_INVALID,
+                "blocking_issues": [REASON_SERIES_INVALID],
+                "coverage": None,
+            }
+            continue
+        coverage = compute_session_coverage(as_of=as_of, expected_sessions=expected_sessions, observations=rows)
+        blocking = sorted({item["kind"] for item in coverage["extra_observations"] if item["kind"] in SERIES_BLOCKING_KINDS})
+        states[key] = {item["session"]: item["state"] for item in coverage["sessions"]}
+        extras[key] = coverage["extra_observations"]
+        series_info[key] = {
+            "symbol": _symbol(raw),
+            "coverage_status": coverage["status"],
+            "coverage_unknown_reason": coverage["unknown_reason"],
+            "blocking_issues": blocking,
+            # #1066 の結果はそのまま添付する（再解釈しない）。
+            "coverage": deepcopy(coverage),
+        }
+    result["series"] = series_info
+
+    if as_of_text not in due_sessions:
+        result["unknown_reason"] = REASON_AS_OF_NOT_A_SESSION
+        result["periods"] = [_unknown_window(p, REASON_AS_OF_NOT_A_SESSION) for p in DEFAULT_PERIODS]
+        return result
+
+    windows: list[dict[str, Any]] = []
+    for period in DEFAULT_PERIODS:
+        if len(due_sessions) < period + 1:
+            window = _unknown_window(period, REASON_INSUFFICIENT_CALENDAR)
+            window["available_sessions"] = len(due_sessions)
+            windows.append(window)
+            continue
+        required = due_sessions[-(period + 1):]
+        start, end = required[0], required[-1]
+        per_series: dict[str, Any] = {}
+        for key, info in series_info.items():
+            if key not in states:
+                per_series[key] = {"status": STATUS_UNKNOWN, "reason": REASON_SERIES_INVALID}
+                continue
+            session_state = states[key]
+            by_state: dict[str, list[str]] = {MISSING: [], DUPLICATE: [], CONFLICT: []}
+            for day in required:
+                state = session_state.get(day)
+                if state in by_state:
+                    by_state[state].append(day)
+            off_session = sorted(
+                item["date"]
+                for item in extras[key]
+                if item["kind"] == NON_SESSION_OBSERVATION and item["date"] is not None and start <= item["date"] <= end
+            )
+            problems = bool(any(by_state.values()) or off_session or info["blocking_issues"])
+            per_series[key] = {
+                "status": STATUS_INCOMPLETE if problems else STATUS_COMPLETE,
+                "start_observed": session_state.get(start) == OBSERVED,
+                "end_observed": session_state.get(end) == OBSERVED,
+                "missing_sessions": by_state[MISSING],
+                "duplicate_sessions": by_state[DUPLICATE],
+                "conflict_sessions": by_state[CONFLICT],
+                "non_session_dates_in_window": off_session,
+                "blocking_issues": list(info["blocking_issues"]),
+            }
+        statuses = {item["status"] for item in per_series.values()}
+        if statuses == {STATUS_COMPLETE}:
+            status = STATUS_COMPLETE
+        elif STATUS_INCOMPLETE in statuses:
+            status = STATUS_INCOMPLETE
+        else:
+            status = STATUS_UNKNOWN
+        windows.append(
+            {
+                "period_observations": period,
+                "status": status,
+                "reason": None,
+                "required_start": start,
+                "required_end": end,
+                "required_sessions": list(required),
+                "series": per_series,
+            }
+        )
+    result["periods"] = windows
+
+    window_statuses = {w["status"] for w in windows}
+    if window_statuses == {STATUS_COMPLETE}:
+        result["status"] = STATUS_COMPLETE
+    elif STATUS_INCOMPLETE in window_statuses:
+        result["status"] = STATUS_INCOMPLETE
+    else:
+        result["status"] = STATUS_UNKNOWN
+    return result
