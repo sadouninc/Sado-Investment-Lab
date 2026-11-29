@@ -20,6 +20,7 @@ from scripts.source_identity_provenance import (
     SOURCE_FIELD_INVALID,
     SOURCE_FIELD_MISSING,
     SOURCE_ID_COLLISION,
+    SOURCE_IDENTITY_FIELDS,
     SOURCE_ID_MISMATCH,
     SOURCE_ID_MISSING,
     SOURCE_NOT_REGISTERED,
@@ -46,7 +47,7 @@ SOURCE_B = {
 def with_id(source: dict, **overrides) -> dict:
     row = {**source, **overrides}
     if "source_id" not in overrides:
-        row["source_id"] = deterministic_source_id(**{k: row[k] for k in SOURCE_A}, content_hash=row.get("content_hash"))
+        row["source_id"] = deterministic_source_id(**{k: row[k] for k in SOURCE_IDENTITY_FIELDS}, content_hash=row.get("content_hash"))
     return row
 
 
@@ -221,6 +222,11 @@ class SourceIdentityProvenanceTests(unittest.TestCase):
         result = check(sources=["x", with_id(SOURCE_A)], references=[7, ref()])
         self.assertEqual(INCOMPLETE, result["status"])
         self.assertEqual([ROW_INVALID, ROW_INVALID], codes(result))
+        # Only invalid reference rows: the rows are reported, not "no references".
+        result = check(references=[7, "ev-1"])
+        self.assertEqual(INCOMPLETE, result["status"])
+        self.assertEqual([ROW_INVALID, ROW_INVALID], codes(result))
+        self.assertNotIn(NO_REFERENCES, codes(result))
 
     def test_inputs_not_mutated_and_deterministic(self):
         sources = [with_id(SOURCE_A), dict(SOURCE_B)]

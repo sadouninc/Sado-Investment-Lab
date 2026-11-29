@@ -143,6 +143,9 @@ def check_source_identity_provenance(*, sources: Any, references: Any) -> dict[s
     if not isinstance(references, (list, tuple)):
         reasons.append({"reason": INPUT_INVALID, "detail": "references must be an array"})
         references = []
+        reference_input_invalid = True
+    else:
+        reference_input_invalid = False
 
     # --- sources ---------------------------------------------------------
     source_entries: list[dict[str, Any]] = []
@@ -224,7 +227,7 @@ def check_source_identity_provenance(*, sources: Any, references: Any) -> dict[s
         for reason in entry["reasons"]:
             reasons.append({**reason, "kind": "reference", "index": entry["index"]})
 
-    if not reference_entries and not any(r["reason"] == INPUT_INVALID for r in reasons):
+    if isinstance(references, (list, tuple)) and len(references) == 0 and not reference_input_invalid:
         reasons.append({"reason": NO_REFERENCES})
 
     codes = {reason["reason"] for reason in reasons}
