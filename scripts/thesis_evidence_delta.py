@@ -110,8 +110,12 @@ def build_thesis_evidence_delta(ledger: Any, *, hypothesis_ids: Any, as_of: Any 
     for sid, src in sources.items():
         if src["status"] != "CURRENT":
             excluded[sid] = f"source status {src['status']}"
-        elif cutoff is not None and _instant(src["published_at"]) > cutoff:
-            excluded[sid] = "published after as_of"
+        elif cutoff is not None:
+            published = _instant(src["published_at"])
+            if published is None:  # ledger canonicalises this; never compare None
+                excluded[sid] = "publication time unreadable"
+            elif published > cutoff:
+                excluded[sid] = "published after as_of"
 
     # article key -> stance -> evidence item
     per_hyp: dict[str, dict[tuple[str, str], dict[str, Any]]] = {h: {} for h in wanted}
@@ -146,8 +150,10 @@ def build_thesis_evidence_delta(ledger: Any, *, hypothesis_ids: Any, as_of: Any 
         if edge["from"] in fact_source:
             item["fact_ids"].add(edge["from"])
         item["relations"].add(relation)
-        # earliest publication of the article (re-served copies share the article)
-        if src["published_at"] < item["published_at"]:
+        # earliest publication of the article (re-served copies share the article);
+        # compared as instants, not strings, so offset spellings cannot reorder it
+        current, kept = _instant(src["published_at"]), _instant(item["published_at"])
+        if current is not None and kept is not None and current < kept:
             item["published_at"] = src["published_at"]
 
     def render(item: dict[str, Any]) -> dict[str, Any]:

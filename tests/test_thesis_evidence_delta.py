@@ -202,3 +202,20 @@ def test_deterministic_no_mutation_and_no_recommendation():
     for word in ('"BUY"', '"SELL"', '"HOLD"', "verdict", "thesis_valid"):
         assert word not in text
     assert "does not judge" in x["disclaimer"]
+
+
+
+def test_earliest_publication_is_compared_as_instants_across_offsets():
+    # same article re-served: 09:00 JST (= 00:00 UTC) and 00:30 UTC with fractional seconds
+    early = source("https://ex/a", published="2026-11-20T09:00:00+09:00")
+    late = source("https://ex/a", published="2026-11-20T00:30:00.500000+00:00", content_hash="sha256:b")
+    for order in ([early, late], [late, early]):
+        r = build(ledger(order, [], [edge(s["source_id"], H1, "SUPPORTS") for s in order]), hypothesis_ids=[H1])
+        assert hyp(r)["supporting"][0]["published_at"] == "2026-11-20T00:00:00+00:00"
+
+
+def test_as_of_exclusion_compares_instants_across_offsets():
+    a = source("https://ex/a", published="2026-11-24T08:59:59+09:00")  # 23:59:59 UTC on 11-23
+    r = build(ledger([a], [], [edge(a["source_id"], H1, "SUPPORTS")]), hypothesis_ids=[H1],
+              as_of="2026-11-24T00:00:00+00:00")
+    assert hyp(r)["state"] == STATE_SUPPORTING_ONLY
