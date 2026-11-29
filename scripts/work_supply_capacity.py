@@ -51,6 +51,13 @@ def _is_nonempty_str(value: Any) -> bool:
     return isinstance(value, str) and bool(value.strip())
 
 
+def _normalized_owner(value: Any) -> str | None:
+    """Accept an explicit opaque owner identity only when already normalized."""
+    if not isinstance(value, str) or not value or value != value.strip():
+        return None
+    return value
+
+
 def _is_valid_paths(value: Any) -> bool:
     return (
         isinstance(value, list)
@@ -223,7 +230,7 @@ def _validate_open_prs(
             continue
 
         owner_slice = pr.get("owner_slice")
-        if owner_slice is not None and not _is_nonempty_str(owner_slice):
+        if owner_slice is not None and _normalized_owner(owner_slice) is None:
             errors.append("MALFORMED_OPEN_PR_OWNER")
             continue
 
@@ -232,7 +239,7 @@ def _validate_open_prs(
             "paths": [p.strip() for p in paths],
             "linked_issues": sorted(set(linked_raw)),
             "wait_state": wait_state.strip() if isinstance(wait_state, str) else None,
-            "owner_slice": owner_slice.strip() if isinstance(owner_slice, str) else None,
+            "owner_slice": owner_slice,
             "updated_at": pr.get("updated_at"),
         }
         prs_by_number[pr_num] = pr_record
@@ -303,7 +310,8 @@ def _resolve_item_prs(
     """Reconcile reverse `linked_issues` and explicit item `open_pr` links."""
     linked_prs = list(issue_to_prs.get(issue_num, []))
     if "open_pr" not in item or item["open_pr"] is None:
-        return linked_prs, None
+        owner_error = _linked_owner_error(item, linked_prs)
+        return linked_prs, owner_error
 
     explicit_pr = item["open_pr"]
     if not _is_positive_int(explicit_pr):
@@ -319,7 +327,25 @@ def _resolve_item_prs(
 
     if pr_record not in linked_prs:
         linked_prs.append(pr_record)
-    return linked_prs, None
+    owner_error = _linked_owner_error(item, linked_prs)
+    return linked_prs, owner_error
+
+
+def _linked_owner_error(
+    item: Mapping[str, Any], linked_prs: list[dict[str, Any]]
+) -> str | None:
+    """Detect contradictory explicit owner evidence without resolving identity."""
+    item_owner = _normalized_owner(item.get("owner_slice"))
+    pr_owners = {
+        owner
+        for pr in linked_prs
+        if (owner := _normalized_owner(pr.get("owner_slice"))) is not None
+    }
+    if item_owner is not None and any(owner != item_owner for owner in pr_owners):
+        return "CONFLICTING_OWNER_EVIDENCE"
+    if len(pr_owners) > 1:
+        return "CONFLICTING_OWNER_EVIDENCE"
+    return None
 
 
 def _classify_item(
@@ -355,8 +381,13 @@ def _classify_item(
         return "unknown", False, ["STATE_UNKNOWN_OR_INVALID"]
 
     missing_reasons: list[str] = []
-    if not _is_nonempty_str(item.get("owner_slice")):
-        missing_reasons.append("MISSING_OWNER_EVIDENCE")
+    owner_value = item.get("owner_slice")
+    if _normalized_owner(owner_value) is None:
+        missing_reasons.append(
+            "AMBIGUOUS_OWNER_EVIDENCE"
+            if _is_nonempty_str(owner_value)
+            else "MISSING_OWNER_EVIDENCE"
+        )
     if not _is_valid_paths(item.get("allowed_paths")):
         missing_reasons.append("MISSING_PATH_EVIDENCE")
     if type(item.get("dependencies_satisfied")) is not bool:
@@ -367,7 +398,7 @@ def _classify_item(
     if missing_reasons:
         return "unknown", False, missing_reasons
 
-    owner_slice = str(item["owner_slice"]).strip()
+    owner_slice = str(item["owner_slice"])
     allowed_paths = [p.strip() for p in item["allowed_paths"]]
     dependencies_satisfied = item["dependencies_satisfied"]
     stop_clear = item["stop_clear"]
@@ -494,18 +525,27 @@ def classify_work_supply_capacity(snapshot: Any) -> dict[str, Any]:
         raw_state = item.get("state")
         state = raw_state.strip() if isinstance(raw_state, str) else ""
         linked_prs, pr_link_error = resolved_links_by_issue[item["issue"]]
+        linked_pr_active = any(
+            pr["wait_state"] in ACTIVE_IMPLEMENTATION_STATES for pr in linked_prs
+        )
+        if (
+            pr_link_error == "CONFLICTING_OWNER_EVIDENCE"
+            and (state in ACTIVE_IMPLEMENTATION_STATES or linked_pr_active)
+        ):
+            active_conflict_inventory_unknown = True
         effectively_active = state in ACTIVE_IMPLEMENTATION_STATES or (
             pr_link_error is None
             and bool(linked_prs)
             and _classify_linked_pr_bucket(state or None, linked_prs)[0] == "active_implementation"
         )
         if effectively_active:
-            has_owner = _is_nonempty_str(item.get("owner_slice"))
+            normalized_owner = _normalized_owner(item.get("owner_slice"))
+            has_owner = normalized_owner is not None
             has_paths = _is_valid_paths(item.get("allowed_paths"))
             if not has_owner or not has_paths:
                 active_conflict_inventory_unknown = True
             if has_owner:
-                active_owners.add(str(item["owner_slice"]).strip())
+                active_owners.add(normalized_owner)
             if has_paths:
                 active_paths.extend(p.strip() for p in item["allowed_paths"])
 
@@ -544,10 +584,11 @@ def classify_work_supply_capacity(snapshot: Any) -> dict[str, Any]:
             and pr_num not in represented_pr_numbers
             and pr["wait_state"] in ACTIVE_IMPLEMENTATION_STATES
         ):
-            if not _is_nonempty_str(pr.get("owner_slice")):
+            normalized_owner = _normalized_owner(pr.get("owner_slice"))
+            if normalized_owner is None:
                 active_conflict_inventory_unknown = True
             else:
-                active_owners.add(pr["owner_slice"])
+                active_owners.add(normalized_owner)
 
     issues_by_bucket: dict[str, list[int]] = {
         "verified_ready": [],
@@ -758,4 +799,5 @@ def main(argv: list[str] | None = None) -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
 
