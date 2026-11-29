@@ -17,6 +17,7 @@ from scripts.morning_focus_delta import (
     NOT_VERIFIED_PREVIOUS,
     REMOVED,
     SNAPSHOT_DATE_UNKNOWN,
+    SNAPSHOT_INCOMPLETE,
     SNAPSHOT_NOT_VERIFIED,
     SNAPSHOT_ORDER_INVALID,
     STATUS_OK,
@@ -204,7 +205,16 @@ def test_conflicting_code_on_one_day_is_identity_conflict():
 
 @pytest.mark.parametrize(
     "reasons",
-    [None, "not-a-list", [{"factor_type": "x", "factor_key": "y", "value_numeric": float("nan")}], ["bad"]],
+    [
+        None,
+        "not-a-list",
+        [],
+        [{}],
+        [{"factor_type": "x"}],
+        [{"factor_type": "x", "factor_key": "  "}],
+        [{"factor_type": "x", "factor_key": "y", "value_numeric": float("nan")}],
+        ["bad"],
+    ],
 )
 def test_incomparable_evidence_is_unknown(reasons):
     previous = _dataset(PREV, [_row("8035", "東京エレクトロン")])
@@ -242,3 +252,18 @@ def test_inputs_not_mutated_and_output_order_independent():
     reordered_cur["candidates"].reverse()
     assert build_focus_delta(reordered_prev, reordered_cur) == result
     assert [item["security_code"] for item in result["securities"]] == ["6857", "7735", "8035"]
+
+
+@pytest.mark.parametrize("bad_entry", ["not-a-row", None, {"security_code": "bad", "company_name": "X"}, {}])
+@pytest.mark.parametrize("day", ["previous", "current"])
+def test_malformed_candidate_entry_makes_delta_unknown_not_removed(bad_entry, day):
+    # Rei P1 regression: previous A,B / current A + malformed entry must not report B as REMOVED.
+    previous = _dataset(PREV, [_row("8035", "東京エレクトロン"), _row("6857", "アドバンテスト", rank=2)])
+    current = _dataset(CUR, [_row("8035", "東京エレクトロン")])
+    target = previous if day == "previous" else current
+    target["candidates"].append(bad_entry)
+    result = build_focus_delta(previous, current)
+    assert result["status"] == STATUS_UNKNOWN
+    assert result["unknown_reason"] == SNAPSHOT_INCOMPLETE
+    assert result["securities"] == []
+    assert result["counts"] is None

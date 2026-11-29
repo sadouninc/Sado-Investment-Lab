@@ -16,8 +16,10 @@ Contract:
   CURRENT, ambiguous identity...) is ``UNKNOWN``, not ``REMOVED``. ``REMOVED``
   requires that the current candidate list has no row for that code at all;
   ``ADDED`` symmetrically requires no row on the previous day.
-- Evidence is compared through ``last_researched_at`` and the candidate
-  ``reasons`` (factor and source_reference). Evidence refs are kept in the
+- Every candidate entry on both days must be an object with a parseable
+  security code; otherwise absence cannot be proven and the delta is UNKNOWN.
+- Evidence is compared through ``last_researched_at`` and a non-empty list of
+  candidate ``reasons``; each reason needs ``factor_type`` and ``factor_key``. Evidence refs are kept in the
   output. When evidence cannot be compared the result is ``UNKNOWN``.
 - Pure function: no fetch, no file IO, inputs are not mutated.
 """
@@ -49,6 +51,7 @@ STATUS_UNKNOWN = "UNKNOWN"
 SNAPSHOT_NOT_VERIFIED = "SNAPSHOT_NOT_VERIFIED"
 SNAPSHOT_DATE_UNKNOWN = "SNAPSHOT_DATE_UNKNOWN"
 SNAPSHOT_ORDER_INVALID = "SNAPSHOT_ORDER_INVALID"
+SNAPSHOT_INCOMPLETE = "SNAPSHOT_INCOMPLETE"
 
 IDENTITY_MISMATCH = "IDENTITY_MISMATCH"
 IDENTITY_CONFLICT = "IDENTITY_CONFLICT"
@@ -57,6 +60,7 @@ NOT_VERIFIED_PREVIOUS = "NOT_VERIFIED_PREVIOUS"
 EVIDENCE_UNAVAILABLE = "EVIDENCE_UNAVAILABLE"
 EVIDENCE_AMBIGUOUS = "EVIDENCE_AMBIGUOUS"
 
+REQUIRED_REASON_KEYS = ("factor_type", "factor_key")
 REASON_KEYS = ("factor_type", "factor_key", "value_text", "value_numeric", "polarity", "source_reference")
 
 DISCLAIMER = "注目銘柄の前日比較は観測の差分であり、売買判断や順位付けではありません"
@@ -67,6 +71,22 @@ def _rows(dataset: Any) -> list[dict[str, Any]]:
         return []
     rows = dataset.get("candidates")
     return [row for row in rows if isinstance(row, dict)] if isinstance(rows, list) else []
+
+
+def _snapshot_complete(dataset: Any) -> bool:
+    """Every candidate entry must be an object with a parseable security code.
+
+    A malformed entry could be the row of a security that disappeared from the
+    verified set, so a snapshot containing one cannot prove absence (REMOVED /
+    ADDED) and the whole delta is UNKNOWN instead.
+    """
+
+    if not isinstance(dataset, Mapping):
+        return False
+    rows = dataset.get("candidates")
+    if not isinstance(rows, list):
+        return False
+    return all(isinstance(row, dict) and _row_code(row) is not None for row in rows)
 
 
 def _normalized_reason(raw: Any) -> dict[str, Any] | None:
@@ -91,6 +111,8 @@ def _normalized_reason(raw: Any) -> dict[str, Any] | None:
             item[key] = " ".join(value.split()) or None
         else:
             return None
+    if any(item[key] is None for key in REQUIRED_REASON_KEYS):
+        return None  # an empty or anonymous reason is not comparable evidence
     return item
 
 
@@ -99,7 +121,7 @@ def _evidence(row: Mapping[str, Any]) -> dict[str, Any] | None:
 
     researched = _iso_date(row.get("last_researched_at"))
     raw_reasons = row.get("reasons")
-    if researched is None or not isinstance(raw_reasons, list):
+    if researched is None or not isinstance(raw_reasons, list) or not raw_reasons:
         return None
     reasons: list[dict[str, Any]] = []
     for raw in raw_reasons:
@@ -274,6 +296,9 @@ def build_focus_delta(previous: Any, current: Any) -> dict[str, Any]:
         return result
     if not (prev_v.get("verified_focus_available") and cur_v.get("verified_focus_available")):
         result.update(status=STATUS_UNKNOWN, unknown_reason=SNAPSHOT_NOT_VERIFIED)
+        return result
+    if not (_snapshot_complete(previous) and _snapshot_complete(current)):
+        result.update(status=STATUS_UNKNOWN, unknown_reason=SNAPSHOT_INCOMPLETE)
         return result
 
     prev_ev = _evidence_by_code(previous, prev_v)
