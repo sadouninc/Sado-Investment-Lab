@@ -39,7 +39,10 @@ def _instant(value: Any) -> datetime | None:
         return None
     if parsed.tzinfo is None:
         return None
-    return parsed.astimezone(timezone.utc)
+    try:
+        return parsed.astimezone(timezone.utc)
+    except (OverflowError, OSError, ValueError):
+        return None
 
 
 def _business_days(start: date, end: date, holidays: set[date]) -> int:
@@ -60,6 +63,7 @@ def build_reentry_exit_price_context(
     *,
     as_of: str,
     exit_group_complete: bool = False,
+    trading_calendar_complete: bool = False,
     max_price_age_seconds: int = 86_400,
     holidays: Iterable[str] | None = None,
 ) -> dict[str, Any]:
@@ -67,7 +71,10 @@ def build_reentry_exit_price_context(
 
     Multiple confirmed exit fills are aggregated using quantity-weighted average
     price.  The elapsed period starts at the latest fill, when the position was
-    fully exited.  This function never emits a trade recommendation.
+    fully exited. ``trading_calendar_complete`` is the caller's assertion that
+    ``holidays`` covers the entire exit-to-observation interval (an empty list is
+    valid only when that covered interval has no exchange holidays). This
+    function never emits a trade recommendation.
     """
 
     try:
@@ -78,6 +85,8 @@ def build_reentry_exit_price_context(
         return _unknown("NO_CONFIRMED_EXIT")
     if exit_group_complete is not True:
         return _unknown("EXIT_GROUP_NOT_COMPLETE")
+    if trading_calendar_complete is not True:
+        return _unknown("TRADING_CALENDAR_INCOMPLETE")
     if not isinstance(current_price, Mapping):
         return _unknown("INVALID_CURRENT_PRICE")
     if (
@@ -102,7 +111,10 @@ def build_reentry_exit_price_context(
     if any(not isinstance(code, str) or not code for code in codes):
         return _unknown("INVALID_SECURITY_CODE")
     security_codes = set(codes)
-    asset_types = {row.get("asset_type") for row in rows}
+    asset_type_values = [row.get("asset_type") for row in rows]
+    if any(not isinstance(value, str) for value in asset_type_values):
+        return _unknown("INVALID_ASSET_TYPE")
+    asset_types = set(asset_type_values)
     price_code = current_price.get("security_code")
     if not isinstance(price_code, str) or not price_code:
         return _unknown("INVALID_SECURITY_CODE")
@@ -141,13 +153,19 @@ def build_reentry_exit_price_context(
 
     latest_exit = max(exit_days)
     current = _decimal(current_price.get("price"))
-    observed_day = observed.astimezone(ZoneInfo("Asia/Tokyo")).date()
+    try:
+        observed_day = observed.astimezone(ZoneInfo("Asia/Tokyo")).date()
+    except (OverflowError, OSError, ValueError):
+        return _unknown("INVALID_PRICE_TIMESTAMP")
     if current is None or observed_day < latest_exit:
         return _unknown("INVALID_CURRENT_PRICE")
 
     if holidays is None:
         return _unknown("TRADING_CALENDAR_REQUIRED")
-    parsed_holidays = {_day(value) for value in holidays}
+    try:
+        parsed_holidays = {_day(value) for value in holidays}
+    except TypeError:
+        return _unknown("INVALID_HOLIDAY")
     if None in parsed_holidays:
         return _unknown("INVALID_HOLIDAY")
     try:
