@@ -75,6 +75,7 @@ LATER = "LATER"
 NARROWED = "NARROWED"
 WIDENED = "WIDENED"
 OVERLAPPING = "OVERLAPPING"
+INCOMPARABLE = "INCOMPARABLE"
 SCHEDULE_SPECIFIED = "SCHEDULE_SPECIFIED"
 SCHEDULE_WITHDRAWN = "SCHEDULE_WITHDRAWN"
 
@@ -223,12 +224,14 @@ def _direction(before: EventRecord, after: EventRecord) -> tuple[str, bool]:
                 return LATER, False
             # Same instant written with a different offset.
             return SAME, False
+        return INCOMPARABLE, False
 
     old_range = _interval(before)
     new_range = _interval(after)
     converted = "DATETIME" in (before.date_precision, after.date_precision)
-    if old_range is None or new_range is None:  # pragma: no cover - guarded by EventRecord validation
-        return OVERLAPPING, converted
+    if old_range is None or new_range is None:
+        # EventRecord validation normally prevents this; never guess a direction.
+        return INCOMPARABLE, False
     (old_start, old_end), (new_start, new_end) = old_range, new_range
     if new_end < old_start:
         return EARLIER, converted
@@ -356,8 +359,7 @@ def compare_event_schedules(before: Any, after: Any) -> dict[str, Any]:
                     "detail": NOT_OBSERVED_WITH_INVALID_NOTE if after_has_invalid else NOT_OBSERVED_NOTE,
                 }
             )
-        else:
-            assert new is not None
+        elif new is not None:
             entries.append(
                 {
                     "event_id": event_id,

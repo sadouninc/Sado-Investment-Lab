@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 import copy
+import dataclasses
 import unittest
 
-from scripts.catalyst_calendar import deterministic_event_id
+from scripts.catalyst_calendar import EventRecord, deterministic_event_id
 from scripts.event_schedule_revision import (
     ADDED,
+    INCOMPARABLE,
+    _direction,
     CANCELLED,
     CHANGES,
     EARLIER,
@@ -319,6 +322,15 @@ class CompareEventSchedulesTest(unittest.TestCase):
         result = compare_event_schedules(snapshot([]), bad_events)
         self.assertEqual(STATUS_UNKNOWN, result["comparison_status"])
         self.assertEqual(SNAPSHOT_INVALID, result["problems"][0]["problem"])
+
+    def test_unparseable_schedule_never_guesses_direction(self):
+        # EventRecord validation normally prevents this; guard the invariant directly.
+        good = EventRecord.from_mapping(event(date_precision="DATETIME", scheduled_at="2026-12-10T15:00:00+09:00"))
+        broken = dataclasses.replace(good, scheduled_at="not-a-datetime")
+        self.assertEqual((INCOMPARABLE, False), _direction(good, broken))
+        self.assertEqual((INCOMPARABLE, False), _direction(broken, good))
+        dated = EventRecord.from_mapping(event())
+        self.assertEqual((INCOMPARABLE, False), _direction(dated, broken))
 
     # --- contract properties -----------------------------------------
 
