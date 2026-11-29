@@ -34,6 +34,8 @@ from scripts.event_schedule_revision import (
     STATUS_PARTIAL,
     STATUS_UNKNOWN,
     UNCHANGED,
+    UNVERIFIED_NOTE,
+    UNVERIFIED_RECORD,
     WIDENED,
     compare_event_schedules,
 )
@@ -170,6 +172,19 @@ class CompareEventSchedulesTest(unittest.TestCase):
         self.assertEqual(LATER, entry["schedule_direction"])
         self.assertTrue(entry["datetime_converted_to_jst"])
 
+    def test_jst_conversion_across_year_boundary(self):
+        new_year = event(date_precision="DATE", scheduled_date="2027-01-01")
+        # 2026-12-31T15:00Z is 2027-01-01 00:00 JST; 14:59Z is still 2026-12-31 JST.
+        midnight = event(date_precision="DATETIME", scheduled_at="2026-12-31T15:00:00Z")
+        before_midnight = event(date_precision="DATETIME", scheduled_at="2026-12-31T14:59:00Z")
+        self.assertEqual(NARROWED, self.only(compare_event_schedules(snapshot([new_year]), later([midnight])))["schedule_direction"])
+        self.assertEqual(EARLIER, self.only(compare_event_schedules(snapshot([new_year]), later([before_midnight])))["schedule_direction"])
+        december = event(date_precision="MONTH", scheduled_month="2026-12")
+        self.assertEqual(LATER, self.only(compare_event_schedules(snapshot([december]), later([midnight])))["schedule_direction"])
+        self.assertEqual(NARROWED, self.only(compare_event_schedules(snapshot([december]), later([before_midnight])))["schedule_direction"])
+        window = event(date_precision="WINDOW", window_start="2026-12-29", window_end="2027-01-04")
+        self.assertEqual(NARROWED, self.only(compare_event_schedules(snapshot([window]), later([midnight])))["schedule_direction"])
+
     def test_one_day_window_equals_date_is_representation_only(self):
         before = event(date_precision="DATE", scheduled_date="2026-12-10")
         after = event(date_precision="WINDOW", window_start="2026-12-10", window_end="2026-12-10")
@@ -279,7 +294,66 @@ class CompareEventSchedulesTest(unittest.TestCase):
         result = compare_event_schedules(snapshot([event()]), later([forged]))
         self.assertEqual(STATUS_PARTIAL, result["comparison_status"])
         self.assertEqual(EVENT_INVALID, result["problems"][0]["problem"])
-        self.assertEqual(NOT_OBSERVED, self.only(result)["change"])
+        # The invalid record is still identifiable as the same event, so the
+        # event is unconfirmed rather than NOT_OBSERVED.
+        self.assertEqual(eid(), result["problems"][0]["event_id"])
+        entry = self.only(result)
+        self.assertEqual(UNVERIFIED_RECORD, entry["change"])
+        self.assertEqual(["after"], entry["invalid_in"])
+
+    # --- identifiable invalid records (review 6102821632) --------------
+
+    def test_valid_and_invalid_record_with_same_id_is_conflict(self):
+        broken = event(date_precision="DATE", scheduled_date="2026-12-11")
+        broken["authority"] = "NOT_AN_AUTHORITY"
+        result = compare_event_schedules(snapshot([event()]), later([event(), broken]))
+        self.assertEqual(STATUS_PARTIAL, result["comparison_status"])
+        entry = self.only(result)
+        self.assertEqual(ID_CONFLICT, entry["change"])
+        self.assertEqual(["after"], entry["duplicated_in"])
+        self.assertEqual(["after"], entry["invalid_in"])
+        self.assertEqual(0, result["counts"][UNCHANGED])
+
+    def test_conflict_in_before_snapshot_too(self):
+        broken = event()
+        broken["status"] = "NOT_A_STATUS"
+        entry = self.only(compare_event_schedules(snapshot([broken, event()]), later([event()])))
+        self.assertEqual(ID_CONFLICT, entry["change"])
+        self.assertEqual(["before"], entry["duplicated_in"])
+
+    def test_invalid_before_then_valid_after_is_not_confirmed_added(self):
+        broken = event()
+        broken["title"] = None
+        result = compare_event_schedules(snapshot([broken]), later([event()]))
+        self.assertEqual(STATUS_PARTIAL, result["comparison_status"])
+        entry = self.only(result)
+        self.assertEqual(UNVERIFIED_RECORD, entry["change"])
+        self.assertEqual(["before"], entry["invalid_in"])
+        self.assertIsNone(entry["before"])
+        self.assertEqual("2026-12-10", entry["after"]["scheduled_date"])
+        self.assertEqual(UNVERIFIED_NOTE, entry["detail"])
+        self.assertEqual(0, result["counts"][ADDED])
+
+    def test_valid_before_then_invalid_after_is_not_observed_or_cancelled(self):
+        broken = event(status="CANCELLED")
+        broken["expected_review"] = "not-an-array"
+        result = compare_event_schedules(snapshot([event()]), later([broken]))
+        entry = self.only(result)
+        self.assertEqual(UNVERIFIED_RECORD, entry["change"])
+        self.assertEqual(0, result["counts"][NOT_OBSERVED])
+        self.assertEqual(0, result["counts"][CANCELLED])
+
+    def test_identity_falls_back_to_supplied_event_id(self):
+        broken = {"event_id": eid(), "event_type": "NOT_A_TYPE"}
+        entry = self.only(compare_event_schedules(snapshot([event()]), later([broken])))
+        self.assertEqual(UNVERIFIED_RECORD, entry["change"])
+        self.assertEqual(eid(), entry["event_id"])
+
+    def test_unidentifiable_invalid_record_does_not_create_entries(self):
+        result = compare_event_schedules(snapshot([]), later([{"title": "x"}]))
+        self.assertEqual(STATUS_PARTIAL, result["comparison_status"])
+        self.assertEqual([], result["events"])
+        self.assertNotIn("event_id", result["problems"][0])
 
     def test_malformed_records_reported_without_crash(self):
         bad_history = event()
@@ -289,7 +363,9 @@ class CompareEventSchedulesTest(unittest.TestCase):
         result = compare_event_schedules(snapshot([]), later(["text", 7, None, bad_history, bad_refs]))
         self.assertEqual(STATUS_PARTIAL, result["comparison_status"])
         self.assertEqual([0, 1, 2, 3, 4], [p["index"] for p in result["problems"]])
-        self.assertEqual([], result["events"])
+        # Identifiable invalid records are unconfirmed, never ADDED.
+        self.assertEqual([UNVERIFIED_RECORD, UNVERIFIED_RECORD], [e["change"] for e in result["events"]])
+        self.assertEqual(0, result["counts"][ADDED])
 
     # --- snapshot-level fail-closed ----------------------------------
 

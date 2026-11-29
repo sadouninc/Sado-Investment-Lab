@@ -20,7 +20,10 @@ Contract:
   inferred to be cancelled: only an explicit ``CANCELLED`` status is a
   cancellation, and only an explicit ``DELAYED`` status is a postponement.
 - Duplicate identities inside one snapshot are ``ID_CONFLICT`` and are not
-  compared. Invalid records are reported and make the comparison ``PARTIAL``.
+  compared; an invalid record whose identity can still be derived counts
+  towards this. An event whose record is invalid on one side only is
+  ``UNVERIFIED_RECORD``, never ``ADDED`` / ``NOT_OBSERVED`` / a change. Invalid
+  records are reported and make the comparison ``PARTIAL``.
 - A finished event (``OCCURRED`` / ``HANDLED`` / ``CANCELLED``) that is
   reopened, or whose schedule changes, is ``LIFECYCLE_CONFLICT``.
 - Offset-aware datetimes compared against date-only schedules are converted to
@@ -35,7 +38,7 @@ from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Mapping
 
-from scripts.catalyst_calendar import CalendarValidationError, EventRecord
+from scripts.catalyst_calendar import CalendarValidationError, EventRecord, deterministic_event_id
 
 JST = timezone(timedelta(hours=9))
 
@@ -55,6 +58,7 @@ LIFECYCLE_CONFLICT = "LIFECYCLE_CONFLICT"
 ADDED = "ADDED"
 NOT_OBSERVED = "NOT_OBSERVED"
 ID_CONFLICT = "ID_CONFLICT"
+UNVERIFIED_RECORD = "UNVERIFIED_RECORD"
 
 CHANGES = (
     UNCHANGED,
@@ -66,6 +70,7 @@ CHANGES = (
     ADDED,
     NOT_OBSERVED,
     ID_CONFLICT,
+    UNVERIFIED_RECORD,
 )
 
 # Schedule direction (after relative to before).
@@ -99,6 +104,7 @@ _SCHEDULE_FIELDS = (
 
 DISCLAIMER = "イベント日程の変更は表示用の文脈であり、売買判断の基準ではありません"
 NOT_OBSERVED_NOTE = "後のスナップショットで観測されていないだけで、取消とは判断しない"
+UNVERIFIED_NOTE = "同じイベントIDの記録が検証できないため、追加・未観測・変更を確定しない"
 NOT_OBSERVED_WITH_INVALID_NOTE = (
     "後のスナップショットに検証できない記録があるため、未観測の理由は特定できない"
 )
@@ -138,13 +144,41 @@ def _snapshot(raw: Any, label: str) -> tuple[datetime | None, list[Any], list[di
     return as_of, list(events), problems
 
 
+def _identity(item: Mapping[str, Any]) -> str | None:
+    """Best-effort identity of a record that failed validation.
+
+    The deterministic identity is used whenever its four identity fields are
+    valid (a mismatching supplied ``event_id`` does not hide it). Otherwise a
+    non-empty supplied ``event_id`` is used. ``None`` means unidentifiable.
+    """
+
+    try:
+        return deterministic_event_id(
+            entity_type=item.get("entity_type"),
+            entity_id=item.get("entity_id"),
+            event_type=item.get("event_type"),
+            event_key=item.get("event_key"),
+        )
+    except (CalendarValidationError, TypeError, AttributeError, ValueError):
+        pass
+    supplied = item.get("event_id")
+    if isinstance(supplied, str) and supplied.strip():
+        return supplied.strip()
+    return None
+
+
 def _records(
     raw_events: list[Any], label: str
-) -> tuple[dict[str, EventRecord], set[str], list[dict[str, Any]]]:
-    """Validate records. Returns (unique records by id, duplicate ids, problems)."""
+) -> tuple[dict[str, EventRecord], set[str], set[str], list[dict[str, Any]]]:
+    """Validate records.
+
+    Returns (unique valid records by id, ids duplicated among valid records,
+    ids of identifiable invalid records, problems).
+    """
 
     seen: dict[str, EventRecord] = {}
     duplicates: set[str] = set()
+    invalid_ids: set[str] = set()
     problems: list[dict[str, Any]] = []
     for index, item in enumerate(raw_events):
         if not isinstance(item, Mapping):
@@ -155,14 +189,19 @@ def _records(
         try:
             record = EventRecord.from_mapping(item)
         except (CalendarValidationError, TypeError, AttributeError, ValueError) as exc:
-            problems.append({"snapshot": label, "index": index, "problem": EVENT_INVALID, "detail": str(exc)})
+            problem: dict[str, Any] = {"snapshot": label, "index": index, "problem": EVENT_INVALID, "detail": str(exc)}
+            identity = _identity(item)
+            if identity is not None:
+                invalid_ids.add(identity)
+                problem["event_id"] = identity
+            problems.append(problem)
             continue
         if record.event_id in seen or record.event_id in duplicates:
             duplicates.add(record.event_id)
             seen.pop(record.event_id, None)
             continue
         seen[record.event_id] = record
-    return seen, duplicates, problems
+    return seen, duplicates, invalid_ids, problems
 
 
 def _schedule_key(record: Any) -> tuple[Any, ...]:
@@ -327,21 +366,45 @@ def compare_event_schedules(before: Any, after: Any) -> dict[str, Any]:
         )
         return result
 
-    old_records, old_dupes, old_problems = _records(before_raw, "before")
-    new_records, new_dupes, new_problems = _records(after_raw, "after")
+    old_records, old_dupes, old_invalid, old_problems = _records(before_raw, "before")
+    new_records, new_dupes, new_invalid, new_problems = _records(after_raw, "after")
     problems = old_problems + new_problems
     after_has_invalid = bool(new_problems)
 
-    conflicted = old_dupes | new_dupes
+    # Within one snapshot, a valid and an invalid record with the same identity
+    # is a conflict just like two valid duplicates.
+    old_clash = old_dupes | (old_invalid & set(old_records))
+    new_clash = new_dupes | (new_invalid & set(new_records))
+    conflicted = old_clash | new_clash
     entries: list[dict[str, Any]] = []
     for event_id in sorted(conflicted):
         entries.append(
             {
                 "event_id": event_id,
                 "change": ID_CONFLICT,
-                "duplicated_in": [label for label, dupes in (("before", old_dupes), ("after", new_dupes)) if event_id in dupes],
+                "duplicated_in": [label for label, ids in (("before", old_clash), ("after", new_clash)) if event_id in ids],
+                "invalid_in": [label for label, ids in (("before", old_invalid), ("after", new_invalid)) if event_id in ids],
             }
         )
+
+    # An identifiable invalid record on either side means that side is not
+    # confirmed: never report it as ADDED / NOT_OBSERVED / a schedule change.
+    unverified = (old_invalid | new_invalid) - conflicted
+    for event_id in sorted(unverified):
+        old = old_records.get(event_id)
+        new = new_records.get(event_id)
+        entries.append(
+            {
+                "event_id": event_id,
+                "title": (new.title if new else None) or (old.title if old else None),
+                "change": UNVERIFIED_RECORD,
+                "invalid_in": [label for label, ids in (("before", old_invalid), ("after", new_invalid)) if event_id in ids],
+                "before": _schedule_view(old) if old else None,
+                "after": _schedule_view(new) if new else None,
+                "detail": UNVERIFIED_NOTE,
+            }
+        )
+    conflicted = conflicted | unverified
 
     for event_id in sorted((set(old_records) | set(new_records)) - conflicted):
         old = old_records.get(event_id)
