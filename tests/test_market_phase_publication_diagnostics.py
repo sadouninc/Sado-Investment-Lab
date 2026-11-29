@@ -232,7 +232,10 @@ def test_deterministic():
 
 def _load_build_site(monkeypatch):
     path = ROOT / ".github" / "pages" / "build_site.py"
+    # Fail closed (not skip): a missing builder means the contract cannot be checked.
+    assert path.is_file(), f"build_site.py not found at {path}; contract test cannot run"
     spec = importlib.util.spec_from_file_location("build_site_for_diag", path)
+    assert spec is not None and spec.loader is not None, f"could not load module spec for {path}"
     module = importlib.util.module_from_spec(spec)
     monkeypatch.setitem(sys.modules, spec.name, module)  # dataclasses need the module registered
     spec.loader.exec_module(module)
