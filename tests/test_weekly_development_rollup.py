@@ -177,10 +177,12 @@ def test_snapshots_outside_the_week_are_ignored_and_counted():
     ({"schema": "weekly_merge_metrics_v1", "weeks": []}, "no row for this week"),
     ({"schema": "weekly_merge_metrics_v1", "weeks": "x"}, "no weeks list"),
     ({"schema": "weekly_merge_metrics_v1", "weeks": [
-        {"week_start_jst": "2026-11-23", "count": -1, "prs": [], "status": "VERIFIED"}]}, "malformed"),
+        {"week_start_jst": "2026-11-23", "count": -1, "prs": [], "status": "VERIFIED", "unknown_reasons": []}]},
+     "malformed"),
     ({"schema": "weekly_merge_metrics_v1", "weeks": [
-        {"week_start_jst": "2026-11-23", "count": 1, "prs": [1], "status": "VERIFIED"},
-        {"week_start_jst": "2026-11-23", "count": 1, "prs": [1], "status": "VERIFIED"}]}, "more than one row"),
+        {"week_start_jst": "2026-11-23", "count": 1, "prs": [1], "status": "VERIFIED", "unknown_reasons": []},
+        {"week_start_jst": "2026-11-23", "count": 1, "prs": [1], "status": "VERIFIED", "unknown_reasons": []}]},
+     "more than one row"),
 ])
 def test_missing_or_bad_merge_metrics_is_unknown_never_recomputed(metrics, needle):
     r = wr.build_weekly_rollup(full_week(), iso_week=WEEK, merge_metrics=metrics)
@@ -263,3 +265,61 @@ def test_cli_exit_codes_and_strict_json(tmp_path, capsys):
     for bad in ('[{"a": 1, "a": 2}]', "[NaN]", "[1e999]", "{not json"):
         snaps.write_text(bad, encoding="utf-8")
         assert wr.main(["--snapshots", str(snaps), "--iso-week", WEEK]) == 2
+
+
+# --- Rei #1052 (cc3fb0f): merge-row consistency, week overflow, deep nesting ---
+
+def _row(**kw):
+    row = {"week_start_jst": "2026-11-23", "count": 2, "prs": [101, 102], "status": "VERIFIED", "unknown_reasons": []}
+    row.update(kw)
+    return {"schema": "weekly_merge_metrics_v1", "weeks": [row]}
+
+
+@pytest.mark.parametrize("row,needle", [
+    (dict(count=99), "internally inconsistent"),
+    (dict(count=2, prs=[1, 1]), "internally inconsistent"),
+    (dict(count=2, prs=[102, 101]), "internally inconsistent"),
+    (dict(status="VERIFIED", unknown_reasons=["coverage does not reach week end"]), "internally inconsistent"),
+    (dict(status="UNKNOWN", unknown_reasons=[]), "internally inconsistent"),
+    (dict(unknown_reasons=1), "malformed"),
+    (dict(unknown_reasons="abc"), "malformed"),
+    (dict(unknown_reasons=[1]), "malformed"),
+    (dict(unknown_reasons=None), "malformed"),
+])
+def test_inconsistent_or_malformed_merge_row_fails_closed(row, needle):
+    r = wr.build_weekly_rollup(full_week(), iso_week=WEEK, merge_metrics=_row(**row))
+    assert r["status"] == wr.STATUS_UNKNOWN
+    assert r["merges"]["count"] is None
+    assert any(needle in reason for reason in r["unknown_reasons"])
+
+
+def test_consistent_upstream_row_is_accepted_as_is():
+    r = wr.build_weekly_rollup(full_week(), iso_week=WEEK, merge_metrics=_row())
+    assert r["status"] == wr.STATUS_VERIFIED
+    assert r["merges"]["prs"] == [101, 102]
+
+
+@pytest.mark.parametrize("week", ["9999-W52", "9999-W53"])
+def test_week_whose_window_overflows_is_invalid(week, tmp_path):
+    assert wr.parse_iso_week(week) is None
+    with pytest.raises(ValueError):
+        wr.build_weekly_rollup([], iso_week=week)
+    path = tmp_path / "s.json"
+    path.write_text("[]", encoding="utf-8")
+    assert wr.main(["--snapshots", str(path), "--iso-week", week]) == 2
+
+
+def test_last_representable_week_is_accepted():
+    assert wr.parse_iso_week("9999-W51") == date(9999, 12, 20)
+
+
+def test_deeply_nested_snapshot_is_malformed_not_raised():
+    deep = current = {}
+    for _ in range(100000):
+        current["x"] = {}
+        current = current["x"]
+    snaps = full_week()
+    snaps[0]["factory_capability_changes"] = [deep]
+    r = wr.build_weekly_rollup(snaps, iso_week=WEEK, merge_metrics=merge_metrics())
+    assert r["coverage"]["days"][0]["status"] == wr.DAY_MALFORMED
+    assert r["status"] == wr.STATUS_UNKNOWN

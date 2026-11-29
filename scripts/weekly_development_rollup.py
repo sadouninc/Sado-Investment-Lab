@@ -89,9 +89,11 @@ def parse_iso_week(value: Any) -> date | None:
     if match is None:
         return None
     try:
-        return date.fromisocalendar(int(match.group(1)), int(match.group(2)), 1)
-    except ValueError:
+        monday = date.fromisocalendar(int(match.group(1)), int(match.group(2)), 1)
+        monday + timedelta(days=7)  # the whole half-open week window must be representable
+    except (ValueError, OverflowError):
         return None
+    return monday
 
 
 def _validate(snapshot: Any) -> str | None:
@@ -102,8 +104,8 @@ def _validate(snapshot: Any) -> str | None:
         return "snapshot is not an object"
     try:
         _canonical(snapshot)
-    except (TypeError, ValueError):
-        return "snapshot is not plain finite JSON"
+    except (TypeError, ValueError, RecursionError):
+        return "snapshot is not plain finite JSON (non-finite, unserializable or too deeply nested)"
     try:
         validate_snapshot(snapshot)
     except Exception as exc:  # jsonschema.ValidationError and friends
@@ -150,14 +152,18 @@ def _merge_row(merge_metrics: Any, monday: date) -> tuple[dict[str, Any] | None,
         return None, ("weekly merge metrics has no row for this week" if not rows
                       else "weekly merge metrics has more than one row for this week")
     row = rows[0]
-    count, prs, status = row.get("count"), row.get("prs"), row.get("status")
+    count, prs, status, reasons = row.get("count"), row.get("prs"), row.get("status"), row.get("unknown_reasons")
     if (not isinstance(count, int) or isinstance(count, bool) or count < 0
             or not isinstance(prs, list)
             or not all(isinstance(n, int) and not isinstance(n, bool) and n > 0 for n in prs)
-            or status not in (STATUS_VERIFIED, STATUS_UNKNOWN)):
+            or status not in (STATUS_VERIFIED, STATUS_UNKNOWN)
+            or not isinstance(reasons, list) or not all(isinstance(r, str) for r in reasons)):
         return None, "weekly merge metrics row for this week is malformed"
-    return {"count": count, "prs": list(prs), "status": status,
-            "unknown_reasons": list(row.get("unknown_reasons") or [])}, None
+    # Consistency with what summarize_weeks guarantees (checked, never recomputed):
+    # count == number of unique PRs, PRs sorted and unique, VERIFIED iff no reasons.
+    if prs != sorted(set(prs)) or count != len(prs) or (status == STATUS_VERIFIED) != (not reasons):
+        return None, "weekly merge metrics row for this week is internally inconsistent"
+    return {"count": count, "prs": list(prs), "status": status, "unknown_reasons": list(reasons)}, None
 
 
 def build_weekly_rollup(snapshots: Any, *, iso_week: str, merge_metrics: Any = None) -> dict[str, Any]:
