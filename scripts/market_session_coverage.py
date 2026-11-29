@@ -14,6 +14,8 @@ Contract:
   observation on such a date is reported separately.
 - Sessions after ``as_of`` are ``NOT_YET_DUE`` and observations after
   ``as_of`` are ``FUTURE_OBSERVATION``; neither counts as missing or observed.
+  A future-dated observation is still an integrity anomaly (the data claims a
+  date later than the snapshot), so it makes the status ``INCOMPLETE``.
 - Several identical observations for one session are ``DUPLICATE``; several
   observations with different content are ``CONFLICT``.
 - Display-only counts. No quality threshold or verdict.
@@ -43,6 +45,7 @@ INVALID_OBSERVATION = "INVALID_OBSERVATION"
 
 AS_OF_INVALID = "AS_OF_INVALID"
 EXPECTED_SESSIONS_INVALID = "EXPECTED_SESSIONS_INVALID"
+OBSERVATIONS_INVALID = "OBSERVATIONS_INVALID"
 
 SESSION_STATES = (OBSERVED, MISSING, DUPLICATE, CONFLICT, NOT_YET_DUE)
 EXTRA_KINDS = (NON_SESSION_OBSERVATION, FUTURE_OBSERVATION, OUT_OF_RANGE, INVALID_OBSERVATION)
@@ -78,12 +81,23 @@ def _expected(raw: Any) -> list[date] | None:
     return sorted(sessions)  # type: ignore[arg-type]
 
 
+def _observation_list(raw: Any) -> list[Any] | None:
+    if raw is None:
+        return []
+    if isinstance(raw, (str, bytes, dict)):
+        return None
+    try:
+        return list(raw)
+    except TypeError:
+        return None
+
+
 def compute_session_coverage(
     *, as_of: Any, expected_sessions: Any, observations: Iterable[Any]
 ) -> dict[str, Any]:
     """Classify each expected session and every observation outside the expected set."""
 
-    obs_list = list(observations) if observations is not None else []
+    obs_list = _observation_list(observations)
     result: dict[str, Any] = {
         "schema": "market_session_coverage_v1",
         "as_of": None,
@@ -103,6 +117,10 @@ def compute_session_coverage(
     result["as_of"] = as_of_date.isoformat()
     if expected is None:
         result["unknown_reason"] = EXPECTED_SESSIONS_INVALID
+        return result
+    if obs_list is None:
+        # Not a list of observations at all: fail closed rather than report every session MISSING.
+        result["unknown_reason"] = OBSERVATIONS_INVALID
         return result
 
     first, last = expected[0], expected[-1]

@@ -14,6 +14,7 @@ from scripts.market_session_coverage import (
     MISSING,
     NON_SESSION_OBSERVATION,
     NOT_YET_DUE,
+    OBSERVATIONS_INVALID,
     OBSERVED,
     OUT_OF_RANGE,
     STATUS_COMPLETE,
@@ -91,6 +92,9 @@ def test_future_observation_is_separate_even_on_expected_session():
     assert _states(result)["2026-11-30"] == NOT_YET_DUE
     assert [e["kind"] for e in result["extra_observations"]] == [FUTURE_OBSERVATION, FUTURE_OBSERVATION]
     assert result["counts"][FUTURE_OBSERVATION] == 2
+    assert result["counts"][MISSING] == 0
+    # Future-dated data is an integrity anomaly (fail closed), not a normal prefetch.
+    assert result["status"] == STATUS_INCOMPLETE
 
 
 def test_out_of_range_and_invalid_observations():
@@ -151,3 +155,16 @@ def test_inputs_not_mutated_and_no_verdict():
     for forbidden in ("BUY", "SELL", "HOLD", "threshold", "score"):
         assert forbidden not in serialized
     assert result["display_only"] is True
+
+
+@pytest.mark.parametrize("observations", [5, "2026-11-24", b"x", {"date": "2026-11-24"}])
+def test_non_list_observations_are_unknown_not_crash_or_all_missing(observations):
+    result = _run(observations)
+    assert result["status"] == STATUS_UNKNOWN
+    assert result["unknown_reason"] == OBSERVATIONS_INVALID
+    assert result["sessions"] == [] and result["counts"] is None
+
+
+def test_none_and_tuple_observations_are_accepted():
+    assert _run(None)["counts"][MISSING] == 5
+    assert _run(tuple(_obs(d) for d in EXPECTED[:5]))["status"] == STATUS_COMPLETE
