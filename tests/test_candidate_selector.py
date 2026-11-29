@@ -1,9 +1,13 @@
 from __future__ import annotations
 
+from copy import deepcopy
 from datetime import date
+import json
+from pathlib import Path
+import tempfile
 import unittest
 
-from scripts.candidate_selector import build_selector
+from scripts.candidate_selector import CandidateSelectorError, build_selector, load_config, validate_config
 
 
 CONFIG = {
@@ -91,6 +95,130 @@ class CandidateSelectorTest(unittest.TestCase):
         self.assertEqual(
             [(x["security_code"], x["total_priority"], x["selection_reason"]) for x in first["ranked_candidates"]],
             [(x["security_code"], x["total_priority"], x["selection_reason"]) for x in second["ranked_candidates"]],
+        )
+
+
+def config_with(**changes):
+    config = deepcopy(CONFIG)
+    for key, value in changes.items():
+        if key in config["weights"]:
+            config["weights"][key] = value
+        else:
+            config[key] = value
+    return config
+
+
+class CandidateSelectorConfigGuardTest(unittest.TestCase):
+    """#1035: malformed config must never reach the scoring arithmetic."""
+
+    BAD_WEIGHTS = (True, False, float("nan"), float("inf"), float("-inf"), -0.1, "0.3", None)
+
+    def test_valid_config_still_accepted(self):
+        self.assertIs(CONFIG, validate_config(CONFIG))
+        shipped = load_config(Path("data/config/candidate-selector-v1.json"))
+        self.assertEqual(set(CONFIG["weights"]), set(shipped["weights"]))
+
+    def test_rejects_bool_and_nonfinite_weights_on_direct_call(self):
+        for bad in self.BAD_WEIGHTS:
+            with self.subTest(weight=bad):
+                with self.assertRaises(CandidateSelectorError):
+                    build_selector([row()], config=config_with(change_signal=bad), as_of=date(2026, 8, 9))
+
+    def test_rejects_overflowing_weight_total(self):
+        config = config_with(**{key: 1e308 for key in CONFIG["weights"]})
+        with self.assertRaises(CandidateSelectorError):
+            build_selector([row()], config=config, as_of=date(2026, 8, 9))
+
+    def test_rejects_malformed_config_shape(self):
+        missing = deepcopy(CONFIG)
+        del missing["weights"]["valuation_interest"]
+        extra = deepcopy(CONFIG)
+        extra["weights"]["bonus"] = 0.1
+        cases = {
+            "not_object": [],
+            "missing_weight": missing,
+            "extra_weight": extra,
+            "weights_not_object": config_with(weights=[0.3]),
+            "zero_total": config_with(**{key: 0 for key in CONFIG["weights"]}),
+            "freshness_bool": config_with(freshness_days=True),
+            "freshness_float": config_with(freshness_days=90.0),
+            "freshness_zero": config_with(freshness_days=0),
+            "threshold_bool": config_with(major_change_threshold=True),
+            "threshold_nan": config_with(major_change_threshold=float("nan")),
+            "threshold_inf": config_with(major_change_threshold=float("inf")),
+            "threshold_range": config_with(major_change_threshold=101),
+        }
+        for name, config in cases.items():
+            with self.subTest(case=name):
+                with self.assertRaises(CandidateSelectorError):
+                    build_selector([row()], config=config, as_of=date(2026, 8, 9))
+
+    def test_load_config_rejects_json_nan_and_non_object(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "config.json"
+            path.write_text(json.dumps(config_with(research_gap=float("nan"))), encoding="utf-8")
+            self.assertIn("NaN", path.read_text(encoding="utf-8"))
+            with self.assertRaises(CandidateSelectorError):
+                load_config(path)
+            path.write_text("[1, 2]", encoding="utf-8")
+            with self.assertRaises(CandidateSelectorError):
+                load_config(path)
+
+    def test_rejects_bool_and_nonfinite_signal_scores(self):
+        for bad in (True, False, float("nan"), float("inf")):
+            with self.subTest(score=bad):
+                scores = {key: 50 for key in CONFIG["weights"]}
+                scores["theme_relevance"] = bad
+                with self.assertRaises(CandidateSelectorError):
+                    build_selector([row(signals=scores)], config=CONFIG, as_of=date(2026, 8, 9))
+
+    def test_priority_is_always_finite_for_valid_input(self):
+        edge = {key: 100 for key in CONFIG["weights"]}
+        result = build_selector([row(signals=edge)], config=config_with(change_signal=0), as_of=date(2026, 8, 9))
+        self.assertEqual(100.0, result["candidates"][0]["total_priority"])
+
+
+class OwnerPickAuthorityTest(unittest.TestCase):
+    """#1035: only an explicit boolean true can mark an Owner Pick."""
+
+    def test_malformed_owner_pick_flag_never_promotes(self):
+        for bad in ("false", "False", "true", "0", "", "yes", 1, 0, 1.0, [], {}, ["true"]):
+            with self.subTest(flag=bad):
+                candidate = row()
+                candidate["owner_pick"] = bad
+                with self.assertRaises(CandidateSelectorError):
+                    build_selector([candidate], config=CONFIG, as_of=date(2026, 8, 9))
+
+    def test_malformed_flag_in_duplicate_row_cannot_promote_via_merge(self):
+        bad = row("5803")
+        bad["owner_pick"] = "false"
+        with self.assertRaises(CandidateSelectorError):
+            build_selector([row("5803"), bad], config=CONFIG, as_of=date(2026, 8, 9))
+
+    def test_missing_or_null_flag_is_not_owner_pick(self):
+        missing = row("5801", "古河電工")
+        del missing["owner_pick"]
+        null = row("5803", "フジクラ")
+        null["owner_pick"] = None
+        result = build_selector([missing, null], config=CONFIG, as_of=date(2026, 8, 9))
+        self.assertEqual([], result["owner_picks"])
+        self.assertTrue(all(item["owner_pick"] is False for item in result["candidates"]))
+
+    def test_real_owner_pick_preserved_and_merged(self):
+        result = build_selector(
+            [row("4063", "信越化学", owner=True), row("4063", "信越化学", owner=False, sources=["THEME"])],
+            config=CONFIG,
+            as_of=date(2026, 8, 9),
+        )
+        self.assertEqual(["4063"], [item["security_code"] for item in result["owner_picks"]])
+        self.assertIs(True, result["owner_picks"][0]["owner_pick"])
+
+    def test_selector_output_can_be_fed_back(self):
+        first = build_selector([row("5801", owner=True), row("5803")], config=CONFIG, as_of=date(2026, 8, 9))
+        second = build_selector(first["candidates"], config=CONFIG, as_of=date(2026, 8, 9))
+        self.assertEqual(
+            [(x["security_code"], x["owner_pick"], x["total_priority"]) for x in first["ranked_candidates"]],
+            [(x["security_code"], x["owner_pick"], x["total_priority"]) for x in second["ranked_candidates"]],
         )
 
 
