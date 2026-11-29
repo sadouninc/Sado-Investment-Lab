@@ -45,7 +45,10 @@ def _metric(value: int, label: str) -> str:
 
 @pytest.fixture()
 def build_site(tmp_path, monkeypatch):
-    spec = importlib.util.spec_from_file_location("build_site", ROOT / ".github" / "pages" / "build_site.py")
+    path = ROOT / ".github" / "pages" / "build_site.py"
+    spec = importlib.util.spec_from_file_location("build_site", path)
+    if spec is None or spec.loader is None:
+        pytest.fail(f"build_site.py を読み込めない: {path}")
     module = importlib.util.module_from_spec(spec)
     monkeypatch.setitem(sys.modules, spec.name, module)
     spec.loader.exec_module(module)
