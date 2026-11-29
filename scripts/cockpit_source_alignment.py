@@ -120,10 +120,9 @@ def _assess(row: Mapping[str, Any], dataset_day: date) -> dict[str, Any]:
         entry["datetime_converted_to_jst"] = True
     entry["base_date"] = day.isoformat() if day is not None else None
 
-    if reasons:
-        entry.update({"alignment": NOT_COMPARABLE, "lag_days": None, "not_comparable_reasons": reasons})
+    if reasons or day is None:
+        entry.update({"alignment": NOT_COMPARABLE, "lag_days": None, "not_comparable_reasons": reasons or [AS_OF_INVALID]})
         return entry
-    assert day is not None
     lag = (dataset_day - day).days
     entry.update({"alignment": SAME_DAY if lag == 0 else BEHIND, "lag_days": lag})
     return entry
@@ -141,7 +140,7 @@ def explain_source_alignment(dataset: Any) -> dict[str, Any]:
         problems.append({"problem": DATASET_AS_OF_INVALID, "detail": "dataset as_of must be YYYY-MM-DD"})
     if not isinstance(rows, (list, tuple)):
         problems.append({"problem": SOURCE_STATUS_INVALID, "detail": "source_status must be an array"})
-    if problems:
+    if problems or dataset_day is None or not isinstance(rows, (list, tuple)):
         result.update(
             {
                 "result_status": RESULT_UNKNOWN,
@@ -149,10 +148,11 @@ def explain_source_alignment(dataset: Any) -> dict[str, Any]:
                 "problems": problems,
                 "sources": [],
                 "date_groups": [],
+                "comparable_sources": [],
+                "not_comparable_sources": [],
             }
         )
         return result
-    assert dataset_day is not None and rows is not None
 
     by_name: dict[str, list[Mapping[str, Any]]] = {}
     for index, row in enumerate(rows):

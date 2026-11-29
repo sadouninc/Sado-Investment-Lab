@@ -165,6 +165,10 @@ class ExplainSourceAlignmentTest(unittest.TestCase):
             self.assertEqual(RESULT_UNKNOWN, result["result_status"], bad)
             self.assertIn(DATASET_AS_OF_INVALID, [p["problem"] for p in result["problems"]])
             self.assertIsNone(result["alignment"])
+            # Same keys as the successful path, so callers never hit KeyError.
+            self.assertEqual([], result["comparable_sources"])
+            self.assertEqual([], result["not_comparable_sources"])
+            self.assertEqual(set(explain_source_alignment(dataset([])).keys()), set(result.keys()))
         result = explain_source_alignment({"as_of": "2026-11-27", "source_status": {"market": {}}})
         self.assertEqual([SOURCE_STATUS_INVALID], [p["problem"] for p in result["problems"]])
 
