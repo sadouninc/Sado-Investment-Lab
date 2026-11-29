@@ -221,11 +221,11 @@ class AuditHandoffTest(unittest.TestCase):
         entry = audit_handoff(
             issue=1000,
             body=body(
-                paths="Scope exact paths: `docs/a.md`, scripts/pkg/ (see https://example.invalid/x.py, #738, e.g. 1.5). "
+                paths="Scope exact paths: `docs/a.md`, scripts/pkg/, tests/ (see https://example.invalid/x.py, #738, e.g. 1.5). "
                 "Confirm owner/path and path/overlap conflicts."
             ),
         )
-        self.assertEqual(["docs/a.md", "scripts/pkg/"], entry["allowed_paths"])
+        self.assertEqual(["docs/a.md", "scripts/pkg/", "tests/"], entry["allowed_paths"])
         self.assertEqual([], entry["gaps"])
 
     def test_issue_79_is_hard_deny(self):
@@ -284,10 +284,13 @@ class AuditHandoffsTest(unittest.TestCase):
             gaps.write_text(json.dumps([{"issue": 1000, "body": ""}]), encoding="utf-8")
             dup_key = Path(tmp) / "dup.json"
             dup_key.write_text('{"handoffs": [], "handoffs": []}', encoding="utf-8")
+            no_key = Path(tmp) / "no_key.json"
+            no_key.write_text(json.dumps({"items": []}), encoding="utf-8")
             with unittest.mock.patch("sys.stdout"):
                 self.assertEqual(0, main([str(good), "--worker", WORKER]))
                 self.assertEqual(1, main([str(gaps)]))
                 self.assertEqual(2, main([str(dup_key)]))
+                self.assertEqual(2, main([str(no_key)]))
                 self.assertEqual(2, main([str(Path(tmp) / "missing.json")]))
 
 
