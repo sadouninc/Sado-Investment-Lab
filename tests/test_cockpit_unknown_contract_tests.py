@@ -231,7 +231,10 @@ def _all_outputs() -> list[dict]:
 
 def test_no_output_carries_a_trading_signal():
     for result in _all_outputs():
-        text = json.dumps(result, ensure_ascii=False, allow_nan=False)
+        try:
+            text = json.dumps(result, ensure_ascii=False, allow_nan=False)
+        except ValueError:
+            pytest.fail(f"non-finite number leaked into output: {result.get('schema')}")
         for word in SIGNAL_WORDS:
             assert word not in text
 
