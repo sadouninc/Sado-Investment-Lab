@@ -1,4 +1,11 @@
+import json
+from datetime import date, datetime, timezone, timedelta
+
+import pytest
+
+from scripts.intraday_market_snapshot import SESSION_SLOTS, build_snapshot
 from scripts.intraday_review_candidate import project_review_candidate
+from scripts.morning_dataset.providers.base import ProviderResult
 
 
 def snapshot(*, source_status="OK", meaningful_delta=False, review_reasons=None):
@@ -90,3 +97,120 @@ def test_projection_preserves_delta_evidence_without_recalculation():
     result = project_review_candidate(source)
     assert result["delta_from_previous"] is source["delta_from_previous"]
     assert result["delta_from_morning"] is source["delta_from_morning"]
+
+
+def review_ready(**overrides):
+    source = snapshot(meaningful_delta=True, review_reasons=["existing-threshold-transition"])
+    for key, value in overrides.items():
+        if value is _DROP:
+            source.pop(key, None)
+        else:
+            source[key] = value
+    return source
+
+
+_DROP = object()
+
+
+def assert_blocked(result, reason):
+    assert result["state"] == "DATA_QUALITY_BLOCKED"
+    assert result["review_required"] is False
+    assert result["blocked_reason"] == reason
+    assert result["mutation_performed"] is False
+
+
+def test_valid_identity_has_no_blocked_reason():
+    result = project_review_candidate(review_ready())
+    assert result["state"] == "REVIEW_REQUIRED"
+    assert result["blocked_reason"] is None
+    assert result["snapshot_ref"] == "2026-08-13:MIDDAY"
+
+
+def test_non_ok_source_reports_explicit_blocked_reason():
+    assert_blocked(project_review_candidate(review_ready(source_status="STALE")), "SOURCE_STATUS_NOT_OK")
+    assert_blocked(project_review_candidate(review_ready(source_status=_DROP)), "SOURCE_STATUS_NOT_OK")
+
+
+@pytest.mark.parametrize("identity", [_DROP, None, "", "   ", 20260813, ["2026-08-13:MIDDAY"]])
+def test_missing_identity_cannot_become_review_required(identity):
+    assert_blocked(project_review_candidate(review_ready(identity=identity)), "IDENTITY_MISSING")
+
+
+@pytest.mark.parametrize(
+    "business_date",
+    [_DROP, None, "", "2026-8-13", "20260813", "2026-02-30", "2026-08-13T00:00:00+09:00", date(2026, 8, 13), 20260813],
+)
+def test_malformed_business_date_cannot_become_review_required(business_date):
+    assert_blocked(project_review_candidate(review_ready(business_date=business_date)), "BUSINESS_DATE_INVALID")
+
+
+@pytest.mark.parametrize("slot", [_DROP, None, "", "midday", "LUNCH", " MIDDAY", 1])
+def test_unknown_session_slot_cannot_become_review_required(slot):
+    assert_blocked(project_review_candidate(review_ready(session_slot=slot)), "SESSION_SLOT_INVALID")
+
+
+@pytest.mark.parametrize(
+    "identity",
+    ["2026-08-12:MIDDAY", "2026-08-13:AFTERNOON", "2026-08-13", "2026-08-13:MIDDAY ", "2026-08-13-MIDDAY"],
+)
+def test_contradictory_identity_cannot_become_review_required(identity):
+    assert_blocked(project_review_candidate(review_ready(identity=identity)), "IDENTITY_MISMATCH")
+
+
+def test_identity_consistent_with_other_slot_and_date_is_accepted():
+    result = project_review_candidate(
+        review_ready(identity="2026-08-14:CLOSE", business_date="2026-08-14", session_slot="CLOSE")
+    )
+    assert result["state"] == "REVIEW_REQUIRED"
+    assert result["blocked_reason"] is None
+
+
+@pytest.mark.parametrize(
+    "observed_at",
+    [_DROP, None, "", "   ", "2026-08-13T11:40:00", "2026-08-13", "not-a-time", "2026-08-13T25:00:00+09:00", 1755052800],
+)
+def test_missing_or_naive_observation_cannot_become_review_required(observed_at):
+    assert_blocked(project_review_candidate(review_ready(observed_at=observed_at)), "OBSERVED_AT_INVALID")
+
+
+@pytest.mark.parametrize("observed_at", ["2026-08-13T11:40:00+09:00", "2026-08-13T02:40:00Z", "2026-08-13T02:40:00+00:00"])
+def test_offset_aware_observation_is_accepted(observed_at):
+    result = project_review_candidate(review_ready(observed_at=observed_at))
+    assert result["state"] == "REVIEW_REQUIRED"
+    assert result["blocked_reason"] is None
+
+
+def test_identity_failure_without_trigger_is_still_blocked_not_noop():
+    source = snapshot(meaningful_delta=False)
+    source["identity"] = "2026-08-12:MIDDAY"
+    assert_blocked(project_review_candidate(source), "IDENTITY_MISMATCH")
+
+
+def test_blocked_projection_keeps_delta_evidence_and_reasons_unchanged():
+    source = review_ready(identity="2026-08-12:MIDDAY")
+    result = project_review_candidate(source)
+    assert result["delta_from_previous"] is source["delta_from_previous"]
+    assert result["delta_from_morning"] is source["delta_from_morning"]
+    assert result["review_reasons"] == ["existing-threshold-transition"]
+    assert result["meaningful_delta"] is True
+    assert "trade_action" not in result
+
+
+def test_upstream_build_snapshot_output_passes_identity_check():
+    jst = timezone(timedelta(hours=9))
+    for slot in SESSION_SLOTS:
+        built = build_snapshot(
+            ProviderResult(
+                name="market",
+                status="OK",
+                data={"indices": {"nikkei225": {"value": 40000.0}}},
+                as_of="2026-08-13T11:39:00+09:00",
+            ),
+            business_date=date(2026, 8, 13),
+            session_slot=slot,
+            observed_at=datetime(2026, 8, 13, 11, 40, tzinfo=jst),
+        )
+        result = project_review_candidate(json.loads(json.dumps(built)))
+        assert built["source_status"] == "OK", slot
+        assert result["blocked_reason"] is None, slot
+        assert result["state"] in {"REVIEW_REQUIRED", "NO_REVIEW_REQUIRED"}
