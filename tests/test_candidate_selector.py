@@ -165,7 +165,7 @@ class CandidateSelectorConfigGuardTest(unittest.TestCase):
                 load_config(path)
 
     def test_rejects_bool_and_nonfinite_signal_scores(self):
-        for bad in (True, False, float("nan"), float("inf")):
+        for bad in (True, False, float("nan"), float("inf"), float("-inf")):
             with self.subTest(score=bad):
                 scores = {key: 50 for key in CONFIG["weights"]}
                 scores["theme_relevance"] = bad
