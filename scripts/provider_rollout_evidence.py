@@ -43,13 +43,24 @@ The report always carries ``merge_authorized: false``.  Even
 ``EVIDENCE_COMPLETE`` only means the listed evidence is internally
 consistent; review, Flow Authority gate and GitHub enforcement still decide.
 
-Exit codes: ``0`` = EVIDENCE_COMPLETE, ``1`` = HOLD, ``2`` = unreadable input.
+Input contract (#1021): the CLI reads the snapshot as *strict* JSON.  Duplicate
+object keys (a later ``"merged": true`` silently overriding ``false``),
+``NaN``/``Infinity``, integer literals longer than ``MAX_INT_DIGITS`` digits and
+nesting deeper than ``MAX_DEPTH`` are rejected as unreadable input.
+``build_report`` applies the same depth bound to Python objects and returns a
+HOLD report instead of raising, and never copies an unvalidated nested value
+into the report.
+
+Exit codes: ``0`` = EVIDENCE_COMPLETE, ``1`` = HOLD, ``2`` = unreadable input
+or the ``--output`` file could not be written (an error on stderr, no
+traceback).
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import math
 import re
 import sys
 from pathlib import Path
@@ -59,6 +70,12 @@ STATUS_COMPLETE = "EVIDENCE_COMPLETE"
 STATUS_HOLD = "HOLD"
 
 _SHA_RE = re.compile(r"^[0-9a-f]{40}$")
+
+#: A well-formed snapshot is about four levels deep; anything far deeper is
+#: treated as hostile or broken input rather than walked recursively.
+MAX_DEPTH = 64
+MAX_INT_DIGITS = 32
+_INT_LIMIT = 10**MAX_INT_DIGITS
 
 EVIDENCE_LIMITS = (
     "input is a caller-supplied snapshot; live PR/CI state was not fetched",
@@ -72,12 +89,105 @@ def _is_sha(value: Any) -> bool:
     return isinstance(value, str) and _SHA_RE.fullmatch(value) is not None
 
 
+def _is_bounded_int(value: Any) -> bool:
+    """A real int (not bool) of at most MAX_INT_DIGITS digits.
+
+    Python ints are unbounded; formatting one with thousands of digits raises
+    ValueError (int max str digits), so oversized values are never accepted,
+    interpolated or echoed (review 6101057650).
+    """
+
+    return isinstance(value, int) and not isinstance(value, bool) and -_INT_LIMIT < value < _INT_LIMIT
+
+
 def _is_pr(value: Any) -> bool:
-    return isinstance(value, int) and not isinstance(value, bool) and value > 0
+    return _is_bounded_int(value) and value > 0
 
 
 def _is_count(value: Any) -> bool:
-    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
+    return _is_bounded_int(value) and value >= 0
+
+
+class StrictJSONError(ValueError):
+    """The snapshot is not strict, bounded JSON."""
+
+
+def _reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in out:
+            raise StrictJSONError(f"duplicate object key {key!r}")
+        out[key] = value
+    return out
+
+
+def _reject_constant(name: str) -> Any:
+    raise StrictJSONError(f"non-finite JSON constant {name} is not allowed")
+
+
+def _finite_float(text: str) -> float:
+    value = float(text)
+    if not math.isfinite(value):
+        raise StrictJSONError(f"non-finite JSON number {text[:20]}")
+    return value
+
+
+def _bounded_int(text: str) -> int:
+    if len(text.lstrip("-")) > MAX_INT_DIGITS:
+        raise StrictJSONError(f"integer literal longer than {MAX_INT_DIGITS} digits")
+    return int(text)
+
+
+def exceeds_depth(value: Any, limit: int = MAX_DEPTH) -> bool:
+    """Iteratively check container nesting so deep input cannot overflow the stack."""
+
+    stack: list[tuple[Any, int]] = [(value, 1)]
+    while stack:
+        item, depth = stack.pop()
+        if isinstance(item, dict):
+            children = item.values()
+        elif isinstance(item, (list, tuple)):
+            children = item
+        else:
+            continue
+        if depth > limit:
+            return True
+        stack.extend((child, depth + 1) for child in children)
+    return False
+
+
+def loads_strict(text: str) -> Any:
+    """Parse strict JSON; raise StrictJSONError/ValueError/RecursionError on bad input."""
+
+    doc = json.loads(
+        text,
+        object_pairs_hook=_reject_duplicate_keys,
+        parse_constant=_reject_constant,
+        parse_float=_finite_float,
+        parse_int=_bounded_int,
+    )
+    if exceeds_depth(doc):
+        raise StrictJSONError(f"JSON nesting deeper than {MAX_DEPTH} levels")
+    return doc
+
+
+def _label(value: Any) -> str:
+    """Bounded repr for hold details: only bounded scalars are echoed, never containers."""
+
+    if value is None or isinstance(value, (bool, float)) or _is_bounded_int(value):
+        return repr(value)[:80]
+    if isinstance(value, str):
+        return repr(value[:80])[:80]
+    return f"<{type(value).__name__}>"
+
+
+def _same_json(left: Any, right: Any) -> bool:
+    """Canonical JSON equality (``true`` != ``1``); unserialisable values compare unequal."""
+
+    try:
+        return json.dumps(left, sort_keys=True, allow_nan=False) == json.dumps(right, sort_keys=True, allow_nan=False)
+    except (TypeError, ValueError):
+        return False
 
 
 def _hold(reasons: list[dict[str, Any]], code: str, detail: str, **ref: Any) -> None:
@@ -94,7 +204,10 @@ def build_report(doc: Any) -> dict[str, Any]:
     target_pr: int | None = None
     target_head: str | None = None
 
-    if not isinstance(doc, dict):
+    if exceeds_depth(doc):
+        _hold(reasons, "MALFORMED", f"document nesting deeper than {MAX_DEPTH} levels")
+        doc = {}
+    elif not isinstance(doc, dict):
         _hold(reasons, "MALFORMED", "document must be a JSON object")
         doc = {}
 
@@ -117,7 +230,7 @@ def build_report(doc: Any) -> dict[str, Any]:
             continue
         num = snap["number"]
         if num in snapshots:
-            if json.dumps(snapshots[num], sort_keys=True) != json.dumps(snap, sort_keys=True):
+            if not _same_json(snapshots[num], snap):
                 _hold(reasons, "CONFLICTING_SNAPSHOT", f"PR #{num} has contradictory snapshots", pr=num)
             else:
                 _hold(reasons, "DUPLICATE_SNAPSHOT", f"PR #{num} listed more than once", pr=num)
@@ -143,7 +256,11 @@ def build_report(doc: Any) -> dict[str, Any]:
         if num == target_pr:
             _hold(reasons, "MALFORMED", f"target PR #{num} cannot depend on itself", pr=num)
             continue
-        entry = {"pr": num, "provider": dep.get("provider"), "merged": False, "merge_commit_sha": None}
+        provider = dep.get("provider")
+        if provider is not None and not (isinstance(provider, str) and provider):
+            _hold(reasons, "MALFORMED", f"dependency PR #{num} provider must be a non-empty string", pr=num)
+            provider = None
+        entry = {"pr": num, "provider": provider, "merged": False, "merge_commit_sha": None}
         deps_out.append(entry)
         snap = snapshots.get(num)
         if snap is None:
@@ -158,7 +275,7 @@ def build_report(doc: Any) -> dict[str, Any]:
         if snap.get("state") != "closed":
             _hold(
                 reasons, "CONTRADICTORY_SNAPSHOT",
-                f"dependency PR #{num} merged but state {snap.get('state')!r}", pr=num,
+                f"dependency PR #{num} merged but state {_label(snap.get('state'))}", pr=num,
             )
             continue
         merge_sha = snap.get("merge_commit_sha")
@@ -184,7 +301,7 @@ def build_report(doc: Any) -> dict[str, Any]:
             if tsnap.get("state") != "open":
                 _hold(
                     reasons, "TARGET_NOT_OPEN",
-                    f"target PR #{target_pr} state {tsnap.get('state')!r}", pr=target_pr,
+                    f"target PR #{target_pr} state {_label(tsnap.get('state'))}", pr=target_pr,
                 )
             if not _is_sha(tsnap.get("head_sha")):
                 _hold(reasons, "MALFORMED", f"target PR #{target_pr} snapshot head_sha must be 40-hex", pr=target_pr)
@@ -243,7 +360,8 @@ def build_report(doc: Any) -> dict[str, Any]:
     if not isinstance(ci, dict):
         _hold(reasons, "CI_MISSING", "no CI evidence")
     else:
-        ci_out["head_sha"] = ci.get("head_sha")
+        if _is_sha(ci.get("head_sha")):
+            ci_out["head_sha"] = ci["head_sha"]
         if not _is_sha(ci.get("head_sha")):
             _hold(reasons, "MALFORMED", "ci.head_sha must be 40-hex")
         elif target_head is not None and ci["head_sha"] != target_head:
@@ -302,15 +420,20 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--output", type=Path)
     args = parser.parse_args(argv)
     try:
-        doc: Any = json.loads(args.snapshot.read_text(encoding="utf-8"))
+        doc: Any = loads_strict(args.snapshot.read_text(encoding="utf-8"))
     except (OSError, ValueError, RecursionError) as exc:
         print(f"error: cannot read snapshot: {exc}", file=sys.stderr)
         return 2
     report = build_report(doc)
-    text = json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True)
-    print(text)
+    text = json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True, allow_nan=False)
     if args.output is not None:
-        args.output.write_text(text + "\n", encoding="utf-8")
+        # Write before printing so a failed write never looks like a finished run.
+        try:
+            args.output.write_text(text + "\n", encoding="utf-8")
+        except OSError as exc:
+            print(f"error: cannot write output {args.output}: {exc}", file=sys.stderr)
+            return 2
+    print(text)
     return 0 if report["status"] == STATUS_COMPLETE else 1
 
 

@@ -363,5 +363,264 @@ def test_cli_deeply_nested_json_never_crashes(tmp_path):
     depth = 100_000
     deep = tmp_path / "deep.json"
     deep.write_text("[" * depth + "]" * depth, encoding="utf-8")
-    # 2 where the interpreter raises RecursionError, 1 (HOLD) where it parses.
-    assert main(["--snapshot", str(deep)]) in (1, 2)
+    # RecursionError (3.12/3.13) or the post-parse depth bound (3.14): both exit 2.
+    assert main(["--snapshot", str(deep)]) == 2
+
+
+# --- #1021 input / output error contract -------------------------------------------
+
+
+def _write(tmp_path, text, name="s.json"):
+    path = tmp_path / name
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def test_cli_duplicate_key_cannot_flip_merged_to_true(tmp_path, capsys):
+    # json.loads keeps the last duplicate: "merged": false, "merged": true would
+    # otherwise read as merged and could reach EVIDENCE_COMPLETE.
+    text = json.dumps(snapshot()).replace('"merged": true', '"merged": false, "merged": true', 1)
+    assert '"merged": false, "merged": true' in text
+    out = tmp_path / "out.json"
+    assert main(["--snapshot", str(_write(tmp_path, text)), "--output", str(out)]) == 2
+    captured = capsys.readouterr()
+    assert "duplicate object key 'merged'" in captured.err
+    assert captured.out == ""
+    assert not out.exists()
+
+
+def test_cli_duplicate_top_level_key(tmp_path):
+    text = json.dumps(snapshot())
+    text = text[:-1] + ', "target": {"pr": 20, "head_sha": "' + TARGET_HEAD + '"}}'
+    assert main(["--snapshot", str(_write(tmp_path, text))]) == 2
+
+
+@pytest.mark.parametrize("literal", ["NaN", "Infinity", "-Infinity", "1e999", "-1e999"])
+def test_cli_non_finite_numbers_rejected(tmp_path, capsys, literal):
+    text = json.dumps(snapshot()).replace('"passed": 9', f'"passed": {literal}', 1)
+    assert main(["--snapshot", str(_write(tmp_path, text))]) == 2
+    assert "non-finite" in capsys.readouterr().err
+
+
+def test_cli_oversized_integer_rejected(tmp_path):
+    text = json.dumps(snapshot()).replace('"passed": 9', '"passed": ' + "9" * 5000, 1)
+    assert main(["--snapshot", str(_write(tmp_path, text))]) == 2
+
+
+def test_cli_non_utf8_snapshot_is_input_error(tmp_path):
+    path = tmp_path / "bin.json"
+    path.write_bytes(b"\xff\xfe{}")
+    assert main(["--snapshot", str(path)]) == 2
+
+
+def test_cli_missing_snapshot_is_input_error(tmp_path):
+    assert main(["--snapshot", str(tmp_path / "absent.json")]) == 2
+
+
+@pytest.mark.parametrize("field", ["provider", "state", "ci_head", "snapshot_extra"])
+def test_deep_nesting_in_any_field_cli_exit_2(tmp_path, field):
+    deep = "[" * 5000 + "]" * 5000
+    s = json.dumps(snapshot())
+    if field == "provider":
+        s = s.replace('"provider": "events"', f'"provider": {deep}', 1)
+    elif field == "state":
+        s = s.replace('"state": "closed"', f'"state": {deep}', 1)
+    elif field == "ci_head":
+        s = s.replace('"ci": {"head_sha": "' + TARGET_HEAD + '"', '"ci": {"head_sha": ' + deep, 1)
+    else:
+        s = s.replace('"number": 10,', f'"extra": {deep}, "number": 10,', 1)
+    assert deep in s
+    assert main(["--snapshot", str(_write(tmp_path, s))]) == 2
+
+
+def _nested(depth):
+    value = []
+    for _ in range(depth):
+        value = [value]
+    return value
+
+
+@pytest.mark.parametrize("field", ["provider", "state", "ci_head", "duplicate_snapshot"])
+def test_build_report_deep_python_objects_hold_without_raising(field):
+    deep = _nested(10_000)
+    s = snapshot()
+    if field == "provider":
+        s["dependencies"][0]["provider"] = deep
+    elif field == "state":
+        s["prs"][0]["state"] = deep
+    elif field == "ci_head":
+        s["ci"]["head_sha"] = deep
+    else:
+        dup = copy.deepcopy(s["prs"][0])
+        dup["extra"] = deep
+        s["prs"].append(dup)
+    r = build_report(s)
+    assert r["status"] == STATUS_HOLD
+    assert any(h["code"] == "MALFORMED" and "nesting" in h["detail"] for h in r["hold_reasons"])
+    assert r["dependencies"] == [] and r["ci"]["head_sha"] is None
+    assert r["merge_authorized"] is False
+    json.dumps(r, allow_nan=False)  # report is always serialisable
+
+
+def test_depth_at_limit_is_accepted():
+    from scripts.provider_rollout_evidence import MAX_DEPTH, exceeds_depth
+
+    assert not exceeds_depth(_nested(MAX_DEPTH - 1))
+    assert exceeds_depth(_nested(MAX_DEPTH))
+
+
+@pytest.mark.parametrize("provider", [["events"], {"name": "events"}, 7, True, ""])
+def test_non_string_provider_is_hold_not_copied(provider):
+    s = snapshot()
+    s["dependencies"][0]["provider"] = provider
+    r = build_report(s)
+    assert "MALFORMED" in codes(r)
+    assert r["status"] == STATUS_HOLD
+    assert r["dependencies"][0]["provider"] is None
+
+
+def test_provider_may_be_omitted():
+    s = snapshot()
+    del s["dependencies"][0]["provider"]
+    r = build_report(s)
+    assert r["status"] == STATUS_COMPLETE, r["hold_reasons"]
+    assert r["dependencies"][0]["provider"] is None
+
+
+def test_malformed_ci_head_not_echoed():
+    s = snapshot()
+    s["ci"]["head_sha"] = {"sha": TARGET_HEAD}
+    r = build_report(s)
+    assert "MALFORMED" in codes(r)
+    assert r["ci"]["head_sha"] is None
+
+
+def test_container_state_detail_is_bounded():
+    s = snapshot()
+    s["prs"][0]["state"] = ["closed"] * 1000
+    r = build_report(s)
+    detail = next(h["detail"] for h in r["hold_reasons"] if h["code"] == "CONTRADICTORY_SNAPSHOT")
+    assert detail.endswith("<list>")
+
+
+def test_unserialisable_duplicate_snapshot_is_conflicting():
+    s = snapshot()
+    dup = copy.deepcopy(s["prs"][0])
+    dup["extra"] = {1, 2}
+    s["prs"].append(dup)
+    assert "CONFLICTING_SNAPSHOT" in codes(build_report(s))
+
+
+def test_float_nan_python_input_does_not_raise():
+    s = snapshot()
+    s["integration"]["passed"] = float("nan")
+    s["prs"].append(dict(s["prs"][0], extra=float("nan")))
+    r = build_report(s)
+    assert {"MALFORMED", "CONFLICTING_SNAPSHOT"} <= codes(r)
+    json.dumps(r, allow_nan=False)
+
+
+def test_cli_output_write_failure_is_exit_2(tmp_path, capsys):
+    good = _write(tmp_path, json.dumps(snapshot()))
+    target_dir = tmp_path / "is_a_dir"
+    target_dir.mkdir()
+    assert main(["--snapshot", str(good), "--output", str(target_dir)]) == 2
+    captured = capsys.readouterr()
+    assert "cannot write output" in captured.err
+    assert "Traceback" not in captured.err
+    assert captured.out == ""  # no report printed as if the run had finished
+
+
+def test_cli_output_write_failure_missing_parent(tmp_path):
+    good = _write(tmp_path, json.dumps(snapshot()))
+    assert main(["--snapshot", str(good), "--output", str(tmp_path / "no" / "such" / "out.json")]) == 2
+
+
+def test_cli_output_write_failure_beats_hold_exit_code(tmp_path):
+    s = snapshot()
+    s["prs"][0]["merged"] = False
+    held = _write(tmp_path, json.dumps(s))
+    assert main(["--snapshot", str(held), "--output", str(tmp_path)]) == 2
+
+
+def test_cli_write_failure_subprocess_has_no_traceback(tmp_path):
+    good = _write(tmp_path, json.dumps(snapshot()))
+    proc = subprocess.run(
+        [sys.executable, "-m", "scripts.provider_rollout_evidence", "--snapshot", str(good), "--output", str(tmp_path)],
+        cwd=ROOT, capture_output=True, text=True, check=False,
+    )
+    assert proc.returncode == 2
+    assert "Traceback" not in proc.stderr
+    assert proc.stderr.startswith("error: cannot write output")
+
+
+def test_cli_success_still_writes_and_prints(tmp_path, capsys):
+    good = _write(tmp_path, json.dumps(snapshot()))
+    out = tmp_path / "out.json"
+    assert main(["--snapshot", str(good), "--output", str(out)]) == 0
+    printed = json.loads(capsys.readouterr().out)
+    assert printed == json.loads(out.read_text(encoding="utf-8"))
+    assert printed["merge_authorized"] is False
+
+
+# --- review 6101057650: unbounded Python ints in the pure API ----------------------
+
+HUGE = 10**5000  # str() of this raises ValueError under the default int digit limit
+
+
+@pytest.mark.parametrize(
+    "mutate",
+    [
+        lambda s: (s["target"].__setitem__("pr", HUGE), s.__setitem__("prs", [])),
+        lambda s: s["dependencies"][0].__setitem__("pr", HUGE),
+        lambda s: s["prs"][0].__setitem__("number", HUGE),
+        lambda s: s["integration"]["refs"][0].__setitem__("pr", HUGE),
+        lambda s: s["integration"].__setitem__("failed", HUGE),
+        lambda s: s["integration"].__setitem__("passed", HUGE),
+        lambda s: s["prs"][0].__setitem__("state", HUGE),
+        lambda s: s["prs"][1].__setitem__("state", -HUGE),
+    ],
+    ids=["target_pr", "dependency_pr", "snapshot_number", "integration_ref_pr",
+         "failed_count", "passed_count", "dependency_state", "target_state"],
+)
+def test_oversized_python_ints_hold_without_raising(mutate):
+    s = snapshot()
+    mutate(s)
+    r = build_report(s)
+    assert r["status"] == STATUS_HOLD
+    text = json.dumps(r, allow_nan=False)
+    assert len(text) < 20_000
+    assert "9" * 100 not in text and "0" * 100 not in text
+
+
+def test_int_bound_edges():
+    from scripts.provider_rollout_evidence import MAX_INT_DIGITS, _is_count, _is_pr
+
+    assert _is_pr(10**MAX_INT_DIGITS - 1)
+    assert not _is_pr(10**MAX_INT_DIGITS)
+    assert _is_count(0) and not _is_count(10**MAX_INT_DIGITS)
+    assert not _is_pr(True) and not _is_count(False)
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        (HUGE, "<int>"),
+        (-HUGE, "<int>"),
+        (12, "12"),
+        (None, "None"),
+        (True, "True"),
+        (float("nan"), "nan"),
+        ("x" * 10_000, None),
+        ({"a": 1}, "<dict>"),
+        (b"closed", "<bytes>"),
+    ],
+    ids=["huge", "neg_huge", "int", "none", "bool", "nan", "long_str", "dict", "bytes"],
+)
+def test_label_is_bounded_for_malformed_scalars(value, expected):
+    from scripts.provider_rollout_evidence import _label
+
+    got = _label(value)
+    assert len(got) <= 80
+    if expected is not None:
+        assert got == expected
