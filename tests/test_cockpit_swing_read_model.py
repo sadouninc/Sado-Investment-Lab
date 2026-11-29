@@ -130,6 +130,8 @@ class CockpitSwingReadModelTest(unittest.TestCase):
             self.assertEqual(PARTIAL, result["status"], symbol)
             self.assertEqual(UNKNOWN, result["identity"]["state"])
             self.assertEqual([IDENTITY_UNKNOWN], reason_codes(result))
+            # Unresolved identity is not a conflict: the shared base date stays visible.
+            self.assertEqual(AS_OF, result["as_of"])
 
     def test_invalid_inputs_are_section_unknown(self):
         for bad in (None, {}, {"schema": "other"}, {**relative(), "as_of": "2026/11/27"}, {**relative(), "periods": []},
@@ -220,9 +222,12 @@ class CockpitSwingReadModelTest(unittest.TestCase):
         self.assertEqual(second, model(relative_returns=rel, recovery_context=rec, provenance=provenance))
 
     def test_no_signal_threshold_or_freshness_claim(self):
-        flat = repr(model()).lower()
-        for forbidden in ("buy", "sell", "signal", "threshold", "fresh'", "recovered"):
-            self.assertNotIn(forbidden, flat)
+        for result in (model(), model(recovery_symbol=None), model(recovery_symbol="SYN2")):
+            # Base-date agreement never becomes a freshness verdict.
+            self.assertEqual(NOT_ASSESSED, result["freshness"])
+            flat = repr(result).lower()
+            for forbidden in ("buy", "sell", "signal", "threshold", "'fresh'", "'stale'", "recovered"):
+                self.assertNotIn(forbidden, flat)
 
 
 if __name__ == "__main__":
