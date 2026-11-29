@@ -6,8 +6,38 @@ import argparse
 import json
 import math
 import re
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
+
+MAX_JSON_INTEGER_DIGITS = 64
+REQUIRED_MORNING_EVIDENCE = frozenset({"as_of", "generated_at", "source_status", "candidates"})
+
+
+def _strict_json(text: str):
+    def parse_int(raw: str) -> int:
+        if len(raw.lstrip("-")) > MAX_JSON_INTEGER_DIGITS:
+            raise ValueError("JSON integer exceeds bounded precision")
+        return int(raw)
+
+    def parse_float(raw: str) -> float:
+        value = float(raw)
+        if not math.isfinite(value):
+            raise ValueError("non-finite JSON number")
+        return value
+
+    def reject_constant(_raw: str):
+        raise ValueError("non-finite JSON constant")
+
+    def unique_object(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError("duplicate JSON key")
+            result[key] = value
+        return result
+
+    return json.loads(text, parse_int=parse_int, parse_float=parse_float,
+                      parse_constant=reject_constant, object_pairs_hook=unique_object)
 
 
 def finding(rule: str, severity: str, route: str, evidence: str, recommendation: str) -> dict:
@@ -22,6 +52,16 @@ def _iso_date(value):
         return date.fromisoformat(value)
     except ValueError:
         return None
+
+
+def _iso_datetime(value):
+    if not isinstance(value, str) or not value.strip():
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo is not None else None
 
 
 def _finite_number(value):
@@ -61,7 +101,20 @@ def inspect(root: Path) -> dict:
                                 str(dataset_file.relative_to(root)), "生成済みDatasetの入力元を確認"))
     else:
         try:
-            data = json.loads(dataset_file.read_text(encoding="utf-8"))
+            data = _strict_json(dataset_file.read_text(encoding="utf-8"))
+            if not isinstance(data, dict):
+                raise ValueError("morning dataset root must be an object")
+            invalid_evidence = sorted(
+                (REQUIRED_MORNING_EVIDENCE - data.keys())
+                | ({"as_of"} if _iso_date(data.get("as_of")) is None else set())
+                | ({"generated_at"} if _iso_datetime(data.get("generated_at")) is None else set())
+                | ({"source_status"} if not isinstance(data.get("source_status"), list) else set())
+                | ({"candidates"} if not isinstance(data.get("candidates"), list) else set())
+            )
+            if invalid_evidence:
+                findings.append(finding("MORNING_EVIDENCE_INCOMPLETE", "P0", "/",
+                    "鮮度・入力証跡が未確認（欠損または不正）: " + ", ".join(invalid_evidence),
+                    "必須証跡を再生成し、欠損状態を正常とみなさない"))
             manifest["morning_as_of"] = data.get("as_of")
             manifest["generated_at"] = data.get("generated_at")
             statuses = {x.get("name"): x for x in data.get("source_status", []) if isinstance(x, dict)}
@@ -87,9 +140,12 @@ def inspect(root: Path) -> dict:
                     findings.append(finding("NO_VERIFIED_FOCUS", "P0", "/",
                         f"candidates={len(candidates)}; no verified CURRENT row with valid identity, priority, rank and research date under an OK candidate source",
                         "今日の検証済み注目候補は未確定と表示。過去の保有/Researchを新情報として昇格しない"))
-        except (OSError, ValueError, TypeError, AttributeError) as ex:
+        except (OSError, ValueError, TypeError, AttributeError, RecursionError) as ex:
             findings.append(finding("MORNING_DATA_UNREADABLE", "P0", "/",
                 type(ex).__name__, "データ生成・JSON構造を確認。欠損を正常とみなさない"))
+            findings.append(finding("NO_VERIFIED_FOCUS", "P0", "/",
+                "candidate evidence unavailable because morning dataset is invalid",
+                "今日の検証済み注目候補は未確定と表示し、入力修復後に再確認"))
     cockpit_file = root / ".github/pages/build_daihen_cockpit.py"
     if not cockpit_file.is_file():
         findings.append(finding("DAIHEN_SOURCE_MISSING", "P0", "/decision-cockpit/daihen/",
@@ -165,3 +221,4 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+

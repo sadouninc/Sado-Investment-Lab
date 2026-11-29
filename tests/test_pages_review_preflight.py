@@ -175,6 +175,85 @@ class PagesReviewPreflightTests(unittest.TestCase):
             self.assertIn("MORNING_DATA_MISSING", rules)
             self.assertIn("DAIHEN_SOURCE_MISSING", rules)
 
+    def test_malformed_duplicate_nonfinite_overflow_and_root_fail_closed(self):
+        cases = {
+            "malformed": "{",
+            "duplicate": '{"as_of":"2026-11-20","as_of":"2026-11-21"}',
+            "nan": '{"as_of":NaN}',
+            "infinity": '{"as_of":Infinity}',
+            "overflow": '{"value":1e9999}',
+            "huge_integer": '{"value":' + "9" * 65 + '}',
+            "scalar": '42',
+            "list": '[]',
+        }
+        for name, raw in cases.items():
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as td:
+                root = self.fixture(Path(td))
+                dataset = root / "data/generated/public/morning-dataset.json"
+                dataset.write_text(raw, encoding="utf-8")
+                report = inspect(root)
+                findings = [f for f in report["findings"] if f["rule"] == "MORNING_DATA_UNREADABLE"]
+                self.assertEqual(1, len(findings))
+                self.assertIn(findings[0]["evidence"], {
+                    "JSONDecodeError", "ValueError", "TypeError", "AttributeError"
+                })
+                self.assertIn("NO_VERIFIED_FOCUS", {f["rule"] for f in report["findings"]})
+
+    def test_missing_required_evidence_is_explicit_finding(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = self.fixture(Path(td), status="OK", with_teaser=False)
+            dataset = root / "data/generated/public/morning-dataset.json"
+            data = json.loads(dataset.read_text(encoding="utf-8"))
+            del data["generated_at"]
+            dataset.write_text(json.dumps(data), encoding="utf-8")
+            report = inspect(root)
+            finding = next(f for f in report["findings"]
+                           if f["rule"] == "MORNING_EVIDENCE_INCOMPLETE")
+            self.assertIn("generated_at", finding["evidence"])
+            self.assertNotEqual("NO_STATIC_FINDINGS_AI_NOT_RUN", report["result"])
+
+    def test_deep_json_and_present_but_invalid_evidence_fail_closed(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = self.fixture(Path(td))
+            dataset = root / "data/generated/public/morning-dataset.json"
+            dataset.write_text("[" * 1500 + "0" + "]" * 1500, encoding="utf-8")
+            report = inspect(root)
+            unreadable = next(f for f in report["findings"]
+                              if f["rule"] == "MORNING_DATA_UNREADABLE")
+            self.assertIn(unreadable["evidence"], {"RecursionError", "ValueError"})
+            self.assertIn("NO_VERIFIED_FOCUS", {f["rule"] for f in report["findings"]})
+
+        invalid_values = {
+            "as_of": None,
+            "generated_at": None,
+            "source_status": {},
+            "candidates": {},
+        }
+        for field, value in invalid_values.items():
+            with self.subTest(field=field), tempfile.TemporaryDirectory() as td:
+                root = self.fixture(Path(td), status="OK", with_teaser=False)
+                dataset = root / "data/generated/public/morning-dataset.json"
+                data = json.loads(dataset.read_text(encoding="utf-8"))
+                data[field] = value
+                dataset.write_text(json.dumps(data), encoding="utf-8")
+                report = inspect(root)
+                evidence = next(f["evidence"] for f in report["findings"]
+                                if f["rule"] == "MORNING_EVIDENCE_INCOMPLETE")
+                self.assertIn(field, evidence)
+
+    def test_invalid_generated_at_is_unverified_freshness_in_markdown(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = self.fixture(Path(td), status="OK", with_teaser=False)
+            dataset = root / "data/generated/public/morning-dataset.json"
+            data = json.loads(dataset.read_text(encoding="utf-8"))
+            data["generated_at"] = None
+            dataset.write_text(json.dumps(data), encoding="utf-8")
+            markdown = render_markdown(inspect(root))
+            self.assertIn("generated_at", markdown)
+            self.assertIn("鮮度・入力証跡が未確認", markdown)
+            self.assertIn("欠損状態を正常とみなさない", markdown)
+
 
 if __name__ == "__main__":
     unittest.main()
+
