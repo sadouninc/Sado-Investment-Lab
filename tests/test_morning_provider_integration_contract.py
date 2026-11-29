@@ -57,6 +57,18 @@ SECTOR_AS_OF = _previous_market_business_day(TODAY)
 GENERATED_AT = datetime(2026, 11, 27, 6, 0, tzinfo=timezone.utc)
 SECTOR_COUNT = 17
 STATUSES = ("OK", "PARTIAL", "STALE", "MISSING")
+# Written out literally so a change to the registry order is caught here rather
+# than silently followed.
+SOURCE_ORDER = (
+    "market",
+    "portfolio",
+    "capital",
+    "candidates",
+    "investor_dna",
+    "events",
+    "watchlist",
+    "sector_rotation",
+)
 
 
 # ---------------------------------------------------------------------------
@@ -326,7 +338,8 @@ class IntegrationContractTest(unittest.TestCase):
         )
 
     def assert_contract(self, dataset: dict[str, Any], expected: dict[str, str]) -> None:
-        self.assertEqual(set(EXPECTED_SOURCES), set(expected), "test must declare all eight sources")
+        self.assertEqual(SOURCE_ORDER, tuple(EXPECTED_SOURCES), "registry source order changed")
+        self.assertEqual(set(SOURCE_ORDER), set(expected), "test must declare all eight sources")
 
         offending = nonfinite_paths(dataset)
         self.assertEqual([], offending, f"non-serializable values reached the dataset: {offending}")
@@ -334,7 +347,7 @@ class IntegrationContractTest(unittest.TestCase):
         self.assertEqual(dataset, json.loads(text, parse_constant=_reject_constant))
 
         rows = dataset["source_status"]
-        self.assertEqual(list(EXPECTED_SOURCES), [row["name"] for row in rows])
+        self.assertEqual(list(SOURCE_ORDER), [row["name"] for row in rows])
         actual = {row["name"]: row["status"] for row in rows}
         self.assertEqual(expected, actual)
         for row in rows:
@@ -342,7 +355,7 @@ class IntegrationContractTest(unittest.TestCase):
                 self.assertTrue(row["reason"], f"{row['name']} is {row['status']} without a reason")
 
         counts = {status: sum(1 for value in expected.values() if value == status) for status in STATUSES}
-        total = len(EXPECTED_SOURCES)
+        total = len(SOURCE_ORDER)
         usable = counts["OK"] + counts["PARTIAL"] + counts["STALE"]
         quality = dataset["data_quality"]
         self.assertEqual(counts, quality["source_counts"])
@@ -359,7 +372,7 @@ class IntegrationContractTest(unittest.TestCase):
         else:
             self.assertEqual("PARTIAL", quality["status"])
 
-        non_ok = [name for name in EXPECTED_SOURCES if expected[name] != "OK"]
+        non_ok = [name for name in SOURCE_ORDER if expected[name] != "OK"]
         self.assertEqual(len(non_ok), len(dataset["warnings"]))
         for name, warning in zip(non_ok, dataset["warnings"]):
             self.assertTrue(
@@ -406,6 +419,9 @@ class IntegrationContractTest(unittest.TestCase):
             sqlite_dataset = self.build(fixture)
             selector_dataset = self.build(fixture, candidates="selector")
 
+        all_ok = {name: "OK" for name in SOURCE_ORDER}
+        self.assert_contract(sqlite_dataset, all_ok)
+        self.assert_contract(selector_dataset, all_ok)
         capital = sqlite_dataset["capital"]
         self.assertEqual(0.0, capital["buying_power"]["cash"])
         self.assertEqual(0.0, capital["margin_usage"]["exposure"])
@@ -464,8 +480,13 @@ class IntegrationContractTest(unittest.TestCase):
         # Stale/partial data stays visible with its own declared date.
         self.assertEqual(old, dataset["source_status"][1]["as_of"])
 
-    def test_nonfinite_inputs_in_every_source_never_break_strict_json(self) -> None:
-        """Overflowing literals / NaN / inf injected into every provider at once."""
+    def test_nonfinite_numbers_in_all_numeric_sources_never_break_strict_json(self) -> None:
+        """Overflowing literals / inf injected into all seven numeric sources at once.
+
+        watchlist is Markdown text with no numeric field, so it receives no
+        non-finite input here and is expected to stay OK; its undecodable-input
+        case is covered by the invalid-metadata scenario.
+        """
         today = TODAY.isoformat()
         with tempfile.TemporaryDirectory() as temp_dir:
             fixture = Fixture(Path(temp_dir))
