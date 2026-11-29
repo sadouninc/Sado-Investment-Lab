@@ -15,7 +15,11 @@ Fail closed: missing/invalid timestamps, order contradictions and reviews
 that do not name the head current at that time make the affected interval
 UNKNOWN (never a guessed duration). Any malformed event may hide a head
 change, so it makes every interval UNKNOWN. Identical events are counted
-once. Same-second events are ordered by their position in the timeline.
+once (an optional stable ``id`` keeps otherwise identical events distinct),
+but an identical lifecycle event separated from its copy by another
+lifecycle transition is ambiguous and makes the lifecycle invalid. A
+non-list timeline is reported as an invalid lifecycle, never ``valid``.
+Same-second events are ordered by their position in the timeline.
 
 ``changes_to_revision`` is measured **per revision**: from the first change
 request after the previous revision to the push that answers it; further
@@ -66,12 +70,32 @@ def _sha(value: Any) -> str | None:
     return value if isinstance(value, str) and _SHA_RE.fullmatch(value) else None
 
 
-def normalize(timeline: Any) -> tuple[list[dict[str, Any]], int, int]:
+def _event_id(value: Any) -> Any:
+    """Optional stable event id: positive int or non-empty string; ``False`` if invalid."""
+    if value is None:
+        return None
+    if isinstance(value, int) and not isinstance(value, bool) and value > 0:
+        return value
+    if isinstance(value, str) and value.strip():
+        return value
+    return False
+
+
+def normalize(timeline: Any) -> tuple[list[dict[str, Any]], int, int, int]:
+    """Validate, order and de-duplicate events.
+
+    Returns (events, malformed, duplicates, ambiguous_lifecycle). Identical
+    events are counted once, except a lifecycle event whose identical copy is
+    separated from it by another lifecycle transition (e.g. same-second
+    close -> reopen -> close without stable ids): that cannot be told apart
+    from a duplicate, so it is reported as ambiguous instead of being dropped
+    silently. An optional stable ``id`` makes otherwise identical events
+    distinct.
+    """
     if not isinstance(timeline, list):
-        return [], 0, 0
-    seen: set[str] = set()
-    events: list[dict[str, Any]] = []
-    malformed = duplicates = 0
+        return [], 0, 0, 0
+    candidates: list[tuple[str, dict[str, Any]]] = []
+    malformed = duplicates = ambiguous = 0
     for index, raw in enumerate(timeline):
         kind = raw.get("type") if isinstance(raw, dict) else None
         if not isinstance(kind, str) or kind not in EVENT_TYPES:
@@ -93,6 +117,12 @@ def normalize(timeline: Any) -> tuple[list[dict[str, Any]], int, int]:
             if event["head_sha"] is None:
                 malformed += 1
                 continue
+        event_id = _event_id(raw.get("id"))
+        if event_id is False:
+            malformed += 1
+            continue
+        if event_id is not None:
+            event["event_id"] = event_id
         if kind == "opened":
             draft = raw.get("draft")
             if not isinstance(draft, bool):
@@ -110,15 +140,28 @@ def normalize(timeline: Any) -> tuple[list[dict[str, Any]], int, int]:
             event["changes"] = state == "CHANGES_REQUESTED" or verdict == "CHANGES_REQUIRED"
         key = json.dumps({k: (v.isoformat() if isinstance(v, datetime) else v)
                           for k, v in event.items() if k != "_index"}, sort_keys=True)
+        candidates.append((key, event))
+    # De-duplicate in timeline order so lifecycle repeats can be judged by position.
+    candidates.sort(key=lambda item: (item[1]["at"], item[1]["_index"]))
+    seen: set[str] = set()
+    lifecycle_seq = 0  # number of kept lifecycle events so far
+    last_lifecycle_seq: dict[str, int] = {}
+    events: list[dict[str, Any]] = []
+    for key, event in candidates:
+        is_lifecycle = event["type"] in LIFECYCLE_TYPES
         if key in seen:
             duplicates += 1
+            if is_lifecycle and last_lifecycle_seq.get(key) != lifecycle_seq:
+                ambiguous += 1  # another transition happened since the identical copy
             continue
         seen.add(key)
         events.append(event)
-    events.sort(key=lambda e: (e["at"], e["_index"]))
+        if is_lifecycle:
+            lifecycle_seq += 1
+            last_lifecycle_seq[key] = lifecycle_seq
     for position, event in enumerate(events):
         event["_pos"] = position
-    return events, malformed, duplicates
+    return events, malformed, duplicates, ambiguous
 
 
 def _base_interval(name: str, start: dict | None, end: dict | None, *, head: str | None,
@@ -181,7 +224,7 @@ def _replay_lifecycle(events: list[dict[str, Any]]) -> tuple[str, str | None]:
 
 def compute_turnaround(timeline: Any) -> dict[str, Any]:
     """Pure computation over a normalized PR timeline."""
-    events, malformed, duplicates = normalize(timeline)
+    events, malformed, duplicates, ambiguous = normalize(timeline)
     intervals: list[dict[str, Any]] = []
     head: str | None = None
     for event in events:  # head current at each event (opened/push/reopen-with-head set it)
@@ -189,6 +232,11 @@ def compute_turnaround(timeline: Any) -> dict[str, Any]:
             head = event["head_sha"]
         event["_head"] = head
     terminal, lifecycle_invalid = _replay_lifecycle(events)
+    if not isinstance(timeline, list):
+        lifecycle_invalid = "timeline input is not a list"
+    elif ambiguous:
+        lifecycle_invalid = (f"{ambiguous} repeated lifecycle observation(s) separated by another"
+                             " transition cannot be told from duplicates (no stable event id)")
     boundaries = [e["_pos"] for e in events if e["type"] in {"closed", "reopened"}]
 
     def _interval(name: str, start: dict | None, end: dict | None, *, head: str | None,
@@ -291,7 +339,8 @@ def compute_turnaround(timeline: Any) -> dict[str, Any]:
         },
         "intervals": intervals,
         "summary": summary,
-        "event_counts": {"accepted": len(events), "malformed": malformed, "duplicates": duplicates},
+        "event_counts": {"accepted": len(events), "malformed": malformed, "duplicates": duplicates,
+                         "ambiguous_lifecycle": ambiguous},
         "limits": [
             "synthetic/normalized timeline only; no GitHub API access",
             "review bodies are not parsed; team verdicts must be normalized by the caller",

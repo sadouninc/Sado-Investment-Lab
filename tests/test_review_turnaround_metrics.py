@@ -366,5 +366,72 @@ class CloseReopenLifecycleTests(unittest.TestCase):
         self.assertFalse(result["lifecycle"]["valid"])  # reopen listed before close in the same second
 
 
+class ReiLifecycleBoundaryTests(unittest.TestCase):
+    """Rei #1039: non-list input and same-second repeated lifecycle observations."""
+
+    OPENED = ev("opened", "2026-11-28T10:00:00Z", head_sha=H1, draft=False)
+
+    def test_non_list_input_is_not_a_valid_lifecycle(self):
+        for bad in (None, {}, "x", 3, {"events": []}):
+            with self.subTest(bad=bad):
+                result = rt.compute_turnaround(bad)
+                self.assertFalse(result["lifecycle"]["valid"])
+                self.assertEqual(result["lifecycle"]["invalid_reason"], "timeline input is not a list")
+                self.assertTrue(all(i["status"] == "UNKNOWN" for i in result["intervals"]))
+
+    def test_empty_list_is_still_valid_open(self):
+        result = rt.compute_turnaround([])
+        self.assertTrue(result["lifecycle"]["valid"])
+        self.assertEqual(result["lifecycle"]["terminal"], "open")
+
+    def test_same_second_close_reopen_close_without_ids_is_ambiguous_not_open(self):
+        timeline = [self.OPENED, ev("closed", "2026-11-28T11:00:00Z"),
+                    ev("reopened", "2026-11-28T11:00:00Z"), ev("closed", "2026-11-28T11:00:00Z")]
+        result = rt.compute_turnaround(timeline)
+        self.assertFalse(result["lifecycle"]["valid"])
+        self.assertIn("cannot be told from duplicates", result["lifecycle"]["invalid_reason"])
+        self.assertEqual(result["event_counts"]["ambiguous_lifecycle"], 1)
+        self.assertTrue(all(i["status"] == "UNKNOWN" for i in result["intervals"]))
+
+    def test_same_second_close_reopen_close_with_stable_ids_is_closed_unmerged(self):
+        timeline = [self.OPENED, ev("closed", "2026-11-28T11:00:00Z", id=101),
+                    ev("reopened", "2026-11-28T11:00:00Z", id=102), ev("closed", "2026-11-28T11:00:00Z", id=103)]
+        result = rt.compute_turnaround(timeline)
+        self.assertTrue(result["lifecycle"]["valid"])
+        self.assertEqual(result["lifecycle"]["terminal"], "closed_unmerged")
+        self.assertEqual(result["event_counts"]["duplicates"], 0)
+
+    def test_identical_close_listed_after_reopen_sorts_adjacent_and_is_a_duplicate(self):
+        close = ev("closed", "2026-11-28T11:00:00Z")
+        timeline = [self.OPENED, close, ev("reopened", "2026-11-28T12:00:00Z"), dict(close)]
+        result = rt.compute_turnaround(timeline)
+        # the repeated close sorts next to its copy, so it is an adjacent duplicate
+        self.assertTrue(result["lifecycle"]["valid"])
+        self.assertEqual(result["event_counts"]["duplicates"], 1)
+        self.assertEqual(result["lifecycle"]["terminal"], "open")
+
+    def test_adjacent_identical_duplicates_are_still_counted_once(self):
+        close, reopen = ev("closed", "2026-11-28T11:00:00Z"), ev("reopened", "2026-11-28T12:00:00Z")
+        timeline = [self.OPENED, close, dict(close), reopen, dict(reopen), dict(reopen)]
+        result = rt.compute_turnaround(timeline)
+        self.assertTrue(result["lifecycle"]["valid"])
+        self.assertEqual(result["event_counts"]["duplicates"], 3)
+        self.assertEqual(result["event_counts"]["ambiguous_lifecycle"], 0)
+
+    def test_same_id_identical_events_are_duplicates(self):
+        timeline = [self.OPENED, ev("closed", "2026-11-28T11:00:00Z", id="c1"),
+                    ev("closed", "2026-11-28T11:00:00Z", id="c1")]
+        result = rt.compute_turnaround(timeline)
+        self.assertEqual(result["event_counts"]["duplicates"], 1)
+        self.assertTrue(result["lifecycle"]["valid"])
+
+    def test_invalid_event_id_is_malformed(self):
+        for bad_id in (0, -1, True, "", "  ", 1.5, [], {}):
+            with self.subTest(bad_id=bad_id):
+                result = rt.compute_turnaround([self.OPENED, ev("closed", "2026-11-28T11:00:00Z", id=bad_id)])
+                self.assertEqual(result["event_counts"]["malformed"], 1)
+                self.assertFalse(result["lifecycle"]["valid"])
+
+
 if __name__ == "__main__":
     unittest.main()
