@@ -12,6 +12,7 @@ from scripts.worker_queue_index_reader import (
     build_report,
     extract_index_payloads,
     main,
+    strict_json_loads,
     validate_index,
 )
 
@@ -362,3 +363,125 @@ def test_issue_conflicts_is_defensive_on_malformed_entries():
 def test_item_without_issue_never_reaches_conflict_check_unguarded():
     bad = index(workers={"SORA_SCHEDULED": {"review_prs": [], "now": [{"state": "READY"}], "next": [], "reserve": []}})
     assert any(".issue must be a positive integer" in p for p in validate_index(bad, ["LUNA"]))
+
+
+# --- #1016: strict JSON and incomplete publications --------------------------
+
+DUP_KEY_BLOCK = '{"schema": "worker_queue_index_v1", "revision": 2, "revision": 3}'
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        '{"a": 1, "a": 2}',
+        '{"outer": {"k": 1, "k": 1}}',
+        '[NaN]',
+        '{"x": Infinity}',
+        '{"x": -Infinity}',
+        '{"x": 1e999}',
+        '{"x": -1e999}',
+    ],
+)
+def test_strict_json_rejects_duplicate_keys_and_non_finite(text):
+    with pytest.raises(ValueError):
+        strict_json_loads(text)
+
+
+def test_strict_json_accepts_ordinary_values():
+    assert strict_json_loads('{"a": 1.5, "b": [1, 2], "c": {"d": null}}') == {"a": 1.5, "b": [1, 2], "c": {"d": None}}
+
+
+def _raw_publication(cid, revision, block_text, *, close=True):
+    tail = "\n```\n" if close else "\n"
+    return plain(cid, f"Flow note\nWORKER_QUEUE_INDEX_V1 revision {revision}.\n```json\n{block_text}{tail}")
+
+
+def test_duplicate_key_publication_is_malformed():
+    assert extract_index_payloads(f"```json\n{DUP_KEY_BLOCK}\n```") == ["<malformed>"]
+
+
+def test_later_duplicate_key_publication_fails_closed():
+    r = report([comment(2, index(1)), _raw_publication(3, 3, DUP_KEY_BLOCK)])
+    assert r["status"] == STATUS_UNVERIFIED
+    assert r["queue"] is None
+    assert any("after the selected revision failed validation: 3" in b for b in r["blockers"])
+    assert any("duplicate key" in w for w in r["warnings"])
+
+
+@pytest.mark.parametrize("number", ["NaN", "Infinity", "-Infinity", "1e999"])
+def test_later_non_finite_publication_fails_closed(number):
+    text = json.dumps(index(2)).replace('"broadcast_head": 500', f'"broadcast_head": {number}')
+    assert number in text
+    r = report([comment(2, index(1)), _raw_publication(3, 2, text)])
+    assert r["status"] == STATUS_UNVERIFIED
+    assert any("failed validation: 3" in b for b in r["blockers"])
+
+
+def test_later_unclosed_fence_with_schema_fails_closed():
+    r = report([comment(2, index(1)), _raw_publication(3, 2, json.dumps(index(2)), close=False)])
+    assert r["status"] == STATUS_UNVERIFIED
+    assert r["queue"] is None
+    assert any("not closed" in w for w in r["warnings"])
+    assert any("failed validation: 3" in b for b in r["blockers"])
+
+
+def test_later_unclosed_fence_truncated_before_schema_fails_closed():
+    # truncated so early that the schema name never appears: still a marked publication
+    r = report([comment(2, index(1)), _raw_publication(3, 2, '{"revi', close=False)])
+    assert r["status"] == STATUS_UNVERIFIED
+    assert any("marked index publication without a complete" in w for w in r["warnings"])
+    assert any("failed validation: 3" in b for b in r["blockers"])
+
+
+def test_later_header_without_json_block_fails_closed():
+    r = report([comment(2, index(1)), plain(3, "Flow note\nWORKER_QUEUE_INDEX_V1 revision 2. JSON follows in next edit.")])
+    assert r["status"] == STATUS_UNVERIFIED
+    assert any("failed validation: 3" in b for b in r["blockers"])
+
+
+def test_later_schema_json_without_marker_fails_closed():
+    bad = plain(3, '```json\n{"schema": "worker_queue_index_v1", \n```')
+    r = report([comment(2, index(1)), bad])
+    assert r["status"] == STATUS_UNVERIFIED
+    assert any("failed validation: 3" in b for b in r["blockers"])
+
+
+def test_header_revision_mismatch_fails_closed():
+    r = report([comment(2, index(1)), _raw_publication(3, 5, json.dumps(index(2)))])
+    assert r["status"] == STATUS_UNVERIFIED
+    assert any("do not match payload revision 2" in w for w in r["warnings"])
+    assert any("failed validation: 3" in b for b in r["blockers"])
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "see WORKER_QUEUE_INDEX_V1 revision 1 above",
+        "ACK per #738 の WORKER_QUEUE_INDEX_V1 revision 1 (comment 2)",
+        "WORKER_QUEUE_INDEX_V1 mentioned in prose",
+        "Preserve WORKER_QUEUE_INDEX_V1 priorities; no new revision",
+    ],
+)
+def test_prose_references_remain_non_publications(text):
+    r = report([comment(2, index(1)), plain(3, text)])
+    assert r["status"] == STATUS_VERIFIED
+    assert r["source"]["index_revision"] == 1
+    assert any("marker without" in w for w in r["warnings"])
+
+
+def test_earlier_incomplete_publication_does_not_block_later_valid_one():
+    r = report([_raw_publication(2, 1, json.dumps(index(1)), close=False), comment(3, index(2))])
+    assert r["status"] == STATUS_VERIFIED
+    assert r["source"]["index_revision"] == 2
+
+
+def test_existing_fixture_with_closing_fence_and_trailing_text_still_parses():
+    body = "WORKER_QUEUE_INDEX_V1 revision 1.\n```json\n" + json.dumps(index(1)) + "\n```\ntrailing prose"
+    assert [p["revision"] for p in extract_index_payloads(body)] == [1]
+
+
+@pytest.mark.parametrize("text", ['[{"id": 1, "id": 2, "body": "x"}]', '[{"id": NaN, "body": "x"}]', '[{"id": 1e999}]'])
+def test_cli_rejects_duplicate_keys_and_non_finite_input(tmp_path, text):
+    path = tmp_path / "c.json"
+    path.write_text(text, encoding="utf-8")
+    assert main(["--comments", str(path), "--worker", "ALPHA", "--expected-comment-count", "1"]) == 2
