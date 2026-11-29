@@ -20,7 +20,15 @@ What it does (local JSON input only, no network, no GitHub writes):
   regressions, an issue listed twice for one worker and an issue listed for
   more than one worker;
 * selects exactly the explicitly requested worker identity (never inferred,
-  case-sensitive) and returns its pointers.
+  case-sensitive) and returns its pointers;
+* parses publication and CLI JSON strictly (#1016): duplicate object keys,
+  ``NaN`` / ``Infinity`` and floats that overflow to infinity are rejected;
+* tells an explicitly marked publication (a line starting with
+  ``WORKER_QUEUE_INDEX_V1 revision N``, any ``json`` fence, or the schema name)
+  from a prose reference to the marker.  A marked publication that is
+  incomplete (unclosed fence, no JSON block, header/payload revision mismatch)
+  counts as a failed publication, so it can never silently fall back to an
+  older revision.
 
 What it deliberately does NOT do:
 
@@ -73,7 +81,49 @@ EVIDENCE_LIMITS = (
     "index state values are not READY determinations and grant no permission, Lease or dispatch",
 )
 
-_FENCE_RE = re.compile(r"```json[ \t]*\r?\n(.*?)\r?\n[ \t]*```", re.DOTALL)
+_OPEN_FENCE_RE = re.compile(r"```json[ \t]*\r?\n")
+_CLOSE_FENCE_RE = re.compile(r"^[ \t]*```[ \t]*\r?$", re.MULTILINE)
+# An explicit publication header: the marker plus a revision at the start of a line.
+_HEADER_RE = re.compile(rf"^[ \t]*{MARKER} revision (\d+)\b", re.MULTILINE)
+# Header revisions longer than this are malformed (never converted with int()).
+MAX_HEADER_REVISION_DIGITS = 9
+MALFORMED = "<malformed>"
+UNCLOSED = "<unclosed>"
+
+
+class StrictJSONError(ValueError):
+    """Raised for JSON that the standard parser accepts but the contract does not."""
+
+
+def _reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in out:
+            raise StrictJSONError(f"duplicate object key {key!r}")
+        out[key] = value
+    return out
+
+
+def _reject_constant(name: str) -> Any:
+    raise StrictJSONError(f"non-finite number {name} is not allowed")
+
+
+def _finite_float(text: str) -> float:
+    value = float(text)
+    if value != value or value in (float("inf"), float("-inf")):
+        raise StrictJSONError(f"number {text} overflows to a non-finite value")
+    return value
+
+
+def strict_json_loads(text: str) -> Any:
+    """``json.loads`` that rejects duplicate keys and non-finite / overflowing numbers."""
+
+    return json.loads(
+        text,
+        object_pairs_hook=_reject_duplicate_keys,
+        parse_constant=_reject_constant,
+        parse_float=_finite_float,
+    )
 
 
 def _is_int(value: Any) -> bool:
@@ -95,20 +145,59 @@ def _author(comment: Mapping[str, Any]) -> str | None:
 def extract_index_payloads(body: str) -> list[Any]:
     """Return parsed JSON objects from fenced ``json`` blocks declaring the schema.
 
-    Blocks that are not valid JSON but mention the schema name are returned as
-    the sentinel string ``"<malformed>"`` so the caller can fail closed.
+    Blocks that mention the schema name but are not strictly valid JSON are
+    returned as ``MALFORMED``; a ``json`` fence that is never closed and
+    mentions the schema is returned as ``UNCLOSED``.  Callers fail closed on
+    both sentinels.
     """
 
     found: list[Any] = []
-    for match in _FENCE_RE.finditer(body):
-        raw = match.group(1)
+    pos = 0
+    while True:
+        opening = _OPEN_FENCE_RE.search(body, pos)
+        if opening is None:
+            break
+        closing = _CLOSE_FENCE_RE.search(body, opening.end())
+        if closing is None:
+            if SCHEMA in body[opening.end():]:
+                found.append(UNCLOSED)
+            break
+        raw = body[opening.end():closing.start()]
+        pos = closing.end()
         if SCHEMA not in raw:
             continue
         try:
-            found.append(json.loads(raw))
+            found.append(strict_json_loads(raw))
         except (ValueError, RecursionError):
-            found.append("<malformed>")
+            found.append(MALFORMED)
     return found
+
+
+def publication_markers(body: str) -> dict[str, Any]:
+    """Describe why ``body`` is (or is not) an explicit index publication.
+
+    A prose reference only names the marker.  A publication starts a line with
+    ``WORKER_QUEUE_INDEX_V1 revision N``, opens a ``json`` fence, or contains
+    the schema name.
+    """
+
+    headers: list[int] = []
+    malformed_headers = 0
+    for match in _HEADER_RE.finditer(body):
+        digits = match.group(1)
+        # Bound before converting: an unbounded digit run would hit Python's
+        # int-conversion limit (ValueError) instead of failing closed.
+        if len(digits) > MAX_HEADER_REVISION_DIGITS:
+            malformed_headers += 1
+        else:
+            headers.append(int(digits))
+    has_fence = _OPEN_FENCE_RE.search(body) is not None
+    has_schema = SCHEMA in body
+    return {
+        "is_publication": bool(headers) or malformed_headers > 0 or has_fence or has_schema,
+        "header_revisions": headers,
+        "malformed_headers": malformed_headers,
+    }
 
 
 def validate_index(payload: Any, allowed_authorities: Iterable[str]) -> list[str]:
@@ -240,18 +329,44 @@ def build_report(
     invalid_publications: list[tuple[int, Any]] = []
     for position, comment in enumerate(comments):
         body = comment.get("body")
-        if not isinstance(body, str) or MARKER not in body:
-            continue
+        if not isinstance(body, str) or (MARKER not in body and SCHEMA not in body):
+            continue  # neither the marker nor the schema name: not index-related
         payloads = extract_index_payloads(body)
+        markers = publication_markers(body)
+        if markers["malformed_headers"]:
+            warnings.append(
+                f"comment {comment.get('id')}: publication header revision exceeds"
+                f" {MAX_HEADER_REVISION_DIGITS} digits (malformed explicit publication)"
+            )
+            invalid_publications.append((position, comment.get("id")))
+            continue
         if not payloads:
-            warnings.append(f"comment {comment.get('id')}: marker without {SCHEMA} JSON block")
+            if not markers["is_publication"]:
+                warnings.append(f"comment {comment.get('id')}: marker without {SCHEMA} JSON block")
+            else:
+                # Explicitly marked publication with no complete index JSON:
+                # treat as a failed publication, never as prose.
+                warnings.append(
+                    f"comment {comment.get('id')}: marked index publication without a complete {SCHEMA} JSON block"
+                )
+                invalid_publications.append((position, comment.get("id")))
             continue
         if len(payloads) > 1:
             blockers.append(f"comment {comment.get('id')}: multiple index JSON blocks in one comment")
             invalid_publications.append((position, comment.get("id")))
             continue
         payload = payloads[0]
+        if payload == UNCLOSED:
+            warnings.append(f"comment {comment.get('id')}: index JSON fence is not closed (incomplete publication)")
+        elif payload == MALFORMED:
+            warnings.append(
+                f"comment {comment.get('id')}: index JSON block is not strictly valid JSON"
+                " (syntax, duplicate key or non-finite number)"
+            )
         problems = validate_index(payload, authorities)
+        headers = markers["header_revisions"]
+        if not problems and headers and (len(set(headers)) > 1 or headers[0] != payload["revision"]):
+            problems = [f"header revision(s) {headers} do not match payload revision {payload['revision']}"]
         if problems:
             warnings.extend(f"comment {comment.get('id')}: {p}" for p in problems)
             invalid_publications.append((position, comment.get("id")))
@@ -372,7 +487,7 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
 def main(argv: list[str] | None = None) -> int:
     args = _parse_args(argv)
     try:
-        comments = json.loads(args.comments.read_text(encoding="utf-8"))
+        comments = strict_json_loads(args.comments.read_text(encoding="utf-8"))
     except (OSError, ValueError, RecursionError) as exc:
         print(f"error: cannot read comments: {exc}", file=sys.stderr)
         return 2
