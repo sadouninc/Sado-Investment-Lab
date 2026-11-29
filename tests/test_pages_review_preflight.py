@@ -212,6 +212,35 @@ class PagesReviewPreflightTests(unittest.TestCase):
             self.assertIn("generated_at", finding["evidence"])
             self.assertNotEqual("NO_STATIC_FINDINGS_AI_NOT_RUN", report["result"])
 
+    def test_deep_json_and_present_but_invalid_evidence_fail_closed(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = self.fixture(Path(td))
+            dataset = root / "data/generated/public/morning-dataset.json"
+            dataset.write_text("[" * 1500 + "0" + "]" * 1500, encoding="utf-8")
+            report = inspect(root)
+            unreadable = next(f for f in report["findings"]
+                              if f["rule"] == "MORNING_DATA_UNREADABLE")
+            self.assertIn(unreadable["evidence"], {"RecursionError", "ValueError"})
+            self.assertIn("NO_VERIFIED_FOCUS", {f["rule"] for f in report["findings"]})
+
+        invalid_values = {
+            "as_of": None,
+            "generated_at": None,
+            "source_status": {},
+            "candidates": {},
+        }
+        for field, value in invalid_values.items():
+            with self.subTest(field=field), tempfile.TemporaryDirectory() as td:
+                root = self.fixture(Path(td), status="OK", with_teaser=False)
+                dataset = root / "data/generated/public/morning-dataset.json"
+                data = json.loads(dataset.read_text(encoding="utf-8"))
+                data[field] = value
+                dataset.write_text(json.dumps(data), encoding="utf-8")
+                report = inspect(root)
+                evidence = next(f["evidence"] for f in report["findings"]
+                                if f["rule"] == "MORNING_EVIDENCE_INCOMPLETE")
+                self.assertIn(field, evidence)
+
 
 if __name__ == "__main__":
     unittest.main()
