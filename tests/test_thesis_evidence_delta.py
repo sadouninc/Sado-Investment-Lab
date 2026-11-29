@@ -219,3 +219,51 @@ def test_as_of_exclusion_compares_instants_across_offsets():
     r = build(ledger([a], [], [edge(a["source_id"], H1, "SUPPORTS")]), hypothesis_ids=[H1],
               as_of="2026-11-24T00:00:00+00:00")
     assert hyp(r)["state"] == STATE_SUPPORTING_ONLY
+
+
+
+# --- Rei #1079 (acd40bb): point-in-time as_of and reference exclusions ---------
+
+AS_OF = "2026-11-24T00:00:00+09:00"
+
+
+def test_source_published_before_but_observed_after_as_of_is_excluded():
+    a = source("https://ex/a")
+    a["observed_at"] = "2026-11-26T10:00:00+09:00"
+    r = build(ledger([a], [], [edge(a["source_id"], H1, "SUPPORTS")]), hypothesis_ids=[H1], as_of=AS_OF)
+    assert hyp(r)["state"] == STATE_UNDETERMINED
+    assert r["excluded_sources"][0]["reason"].startswith("observed after as_of")
+
+
+def test_classification_created_after_as_of_is_not_counted():
+    a = source("https://ex/a")
+    late = {**edge(a["source_id"], H1, "CHALLENGES"), "created_at": "2026-11-30T00:00:00+09:00"}
+    r = build(ledger([a], [], [edge(a["source_id"], H1, "SUPPORTS"), late]), hypothesis_ids=[H1], as_of=AS_OF)
+    assert hyp(r)["state"] == STATE_SUPPORTING_ONLY  # the later CHALLENGES did not exist at as_of
+    assert r["point_in_time"]["edges_created_after_as_of"] == 1
+    # without as_of both classifications count
+    assert hyp(build(ledger([a], [], [edge(a["source_id"], H1, "SUPPORTS"), late]),
+                     hypothesis_ids=[H1]))["state"] == STATE_CONFLICT
+
+
+@pytest.mark.parametrize("status", ["SUPERSEDED", "CORRECTED", "UNAVAILABLE"])
+def test_references_from_non_current_sources_are_not_counted(status):
+    a = source("https://ex/a", status=status)
+    r = build(ledger([a], [], [edge(a["source_id"], H1, "REFERENCES")]), hypothesis_ids=[H1])
+    assert hyp(r)["referenced_unclassified"] == 0
+
+
+def test_references_after_as_of_are_not_counted():
+    future = source("https://ex/f", published="2026-11-25T09:00:00+09:00")
+    late_edge = {**edge(source("https://ex/a")["source_id"], H1, "REFERENCES"), "created_at": "2026-11-30T00:00:00Z"}
+    a = source("https://ex/a")
+    r = build(ledger([future, a], [], [edge(future["source_id"], H1, "REFERENCES"), late_edge]),
+              hypothesis_ids=[H1], as_of=AS_OF)
+    assert hyp(r)["referenced_unclassified"] == 0
+
+
+def test_point_in_time_block_reports_basis():
+    r = build(ledger(), hypothesis_ids=[H1], as_of=AS_OF)
+    assert r["point_in_time"]["applied"] is True
+    assert "not independently verified" in r["point_in_time"]["basis"]
+    assert build(ledger(), hypothesis_ids=[H1])["point_in_time"]["applied"] is False

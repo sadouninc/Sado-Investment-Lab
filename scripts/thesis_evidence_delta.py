@@ -19,6 +19,13 @@ For each requested hypothesis id it reports one of:
 * ``CONFLICT``     - the same article is classified both ways
 * ``UNKNOWN``      - the ledger payload is invalid (nothing is guessed)
 
+Point in time (``as_of``): a source counts only if it was both published and
+observed (``observed_at``) by ``as_of``, and a classification counts only if
+its lineage edge was created (``created_at``) by ``as_of``. Both times are the
+ledger's recorded evidence; the ledger requires them, so a result is
+reproducible for that ledger, but the times themselves are not independently
+verified. References (unclassified relations) follow the same exclusions.
+
 An article is ``(publisher, canonical_ref)``: several facts or re-served copies
 of one article count once per stance. Only ``CURRENT`` sources count;
 superseded/corrected/unavailable sources and sources published after
@@ -111,28 +118,36 @@ def build_thesis_evidence_delta(ledger: Any, *, hypothesis_ids: Any, as_of: Any 
         if src["status"] != "CURRENT":
             excluded[sid] = f"source status {src['status']}"
         elif cutoff is not None:
-            published = _instant(src["published_at"])
-            if published is None:  # ledger canonicalises this; never compare None
-                excluded[sid] = "publication time unreadable"
+            published, observed = _instant(src["published_at"]), _instant(src["observed_at"])
+            if published is None or observed is None:  # ledger canonicalises these; never compare None
+                excluded[sid] = "publication or observation time unreadable"
             elif published > cutoff:
                 excluded[sid] = "published after as_of"
+            elif observed > cutoff:
+                excluded[sid] = "observed after as_of (not yet known at that point)"
 
     # article key -> stance -> evidence item
     per_hyp: dict[str, dict[tuple[str, str], dict[str, Any]]] = {h: {} for h in wanted}
     references = {h: 0 for h in wanted}
     unrequested: set[str] = set()
+    classified_after = 0
     for edge in data["edges"]:
         target = edge["to"]
         if target not in per_hyp:
             if edge["relation"] in SUPPORTING | CONTRADICTING:
                 unrequested.add(target)
             continue
+        if cutoff is not None:
+            created = _instant(edge["created_at"])
+            if created is None or created > cutoff:
+                classified_after += 1  # the classification did not exist yet at as_of
+                continue
+        sid = edge["from"] if edge["from"] in sources else fact_source.get(edge["from"])
+        if sid is None or sid in excluded:
+            continue
         relation = edge["relation"]
         if relation not in SUPPORTING | CONTRADICTING:
             references[target] += 1
-            continue
-        sid = edge["from"] if edge["from"] in sources else fact_source.get(edge["from"])
-        if sid is None or sid in excluded:
             continue
         src = sources[sid]
         article = (src["publisher"], src["canonical_ref"])
@@ -196,6 +211,11 @@ def build_thesis_evidence_delta(ledger: Any, *, hypothesis_ids: Any, as_of: Any 
         "status": "OK",
         "reason": None,
         "as_of": cutoff.isoformat() if cutoff else None,
+        "point_in_time": {
+            "applied": cutoff is not None,
+            "edges_created_after_as_of": classified_after,
+            "basis": "ledger-recorded source published_at/observed_at and edge created_at (not independently verified)",
+        },
         "hypotheses": hypotheses,
         "excluded_sources": [{"source_id": sid, "reason": why} for sid, why in sorted(excluded.items())],
         "unrequested_targets": sorted(unrequested),
