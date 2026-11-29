@@ -26,8 +26,10 @@ from copy import deepcopy
 from typing import Any, Mapping
 
 from scripts.market_session_coverage import (
+    AS_OF_INVALID as COVERAGE_AS_OF_INVALID,
     CONFLICT,
     DUPLICATE,
+    EXPECTED_SESSIONS_INVALID as COVERAGE_EXPECTED_SESSIONS_INVALID,
     FUTURE_OBSERVATION,
     INVALID_OBSERVATION,
     MISSING,
@@ -108,8 +110,14 @@ def compute_window_coverage(*, as_of: Any, expected_sessions: Any, series: Any) 
     # Calendar-level checks reuse #1066 on an empty observation list.
     calendar = compute_session_coverage(as_of=as_of, expected_sessions=expected_sessions, observations=[])
     if calendar["status"] == COVERAGE_UNKNOWN:
-        reason = calendar["unknown_reason"]
-        reason = REASON_AS_OF_INVALID if reason == "AS_OF_INVALID" else REASON_EXPECTED_SESSIONS_INVALID
+        upstream = calendar["unknown_reason"]
+        if upstream == COVERAGE_AS_OF_INVALID:
+            reason = REASON_AS_OF_INVALID
+        elif upstream == COVERAGE_EXPECTED_SESSIONS_INVALID:
+            reason = REASON_EXPECTED_SESSIONS_INVALID
+        else:
+            # 想定外の上流理由は読み替えず、そのまま返す。
+            reason = upstream if isinstance(upstream, str) and upstream else STATUS_UNKNOWN
         result["as_of"] = calendar["as_of"]
         result["unknown_reason"] = reason
         result["periods"] = [_unknown_window(p, reason) for p in DEFAULT_PERIODS]

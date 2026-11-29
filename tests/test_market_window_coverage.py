@@ -39,11 +39,14 @@ def _series(dates=SESSIONS, symbol="6723"):
     return {"symbol": symbol, "closes": _closes(dates)}
 
 
-def _all(security=None, market=None, sector=None):
+_DEFAULT = object()
+
+
+def _all(security=_DEFAULT, market=_DEFAULT, sector=_DEFAULT):
     return {
-        "security": security or _series(symbol="6723"),
-        "market": market or _series(symbol="TOPIX"),
-        "sector": sector or _series(symbol="SEMI"),
+        "security": _series(symbol="6723") if security is _DEFAULT else security,
+        "market": _series(symbol="TOPIX") if market is _DEFAULT else market,
+        "sector": _series(symbol="SEMI") if sector is _DEFAULT else sector,
     }
 
 
@@ -138,7 +141,7 @@ class MissingTests(unittest.TestCase):
 
     def test_series_without_closes_is_unknown_not_complete(self):
         for bad in ({"symbol": "6723"}, {"symbol": "6723", "closes": "x"}, None, 5):
-            result = _run(_all() | {"security": bad})
+            result = _run(_all(security=bad))
             self.assertEqual(result["series"]["security"]["coverage_status"], "UNKNOWN", repr(bad))
             for window in result["periods"]:
                 self.assertEqual(window["series"]["security"]["status"], "UNKNOWN", repr(bad))
@@ -226,6 +229,15 @@ class BoundaryTests(unittest.TestCase):
             result = _run(sessions=sessions)
             self.assertEqual(result["unknown_reason"], "EXPECTED_SESSIONS_INVALID", repr(sessions))
             self.assertEqual(result["status"], "UNKNOWN")
+
+    def test_unexpected_upstream_reason_is_passed_through(self):
+        from unittest import mock
+
+        fake = {"status": "UNKNOWN", "unknown_reason": "NEW_UPSTREAM_REASON", "as_of": None, "sessions": []}
+        with mock.patch("scripts.market_window_coverage.compute_session_coverage", return_value=fake):
+            result = _run()
+        self.assertEqual(result["unknown_reason"], "NEW_UPSTREAM_REASON")
+        self.assertEqual(result["status"], "UNKNOWN")
 
     def test_unordered_inputs_give_the_same_result(self):
         shuffled = list(reversed(SESSIONS))
