@@ -528,7 +528,10 @@ def classify_work_supply_capacity(snapshot: Any) -> dict[str, Any]:
         linked_pr_active = any(
             pr["wait_state"] in ACTIVE_IMPLEMENTATION_STATES for pr in linked_prs
         )
-        if pr_link_error == "CONFLICTING_OWNER_EVIDENCE" and linked_pr_active:
+        if (
+            pr_link_error == "CONFLICTING_OWNER_EVIDENCE"
+            and (state in ACTIVE_IMPLEMENTATION_STATES or linked_pr_active)
+        ):
             active_conflict_inventory_unknown = True
         effectively_active = state in ACTIVE_IMPLEMENTATION_STATES or (
             pr_link_error is None
