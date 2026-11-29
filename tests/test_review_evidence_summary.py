@@ -148,6 +148,21 @@ class ComposeTests(unittest.TestCase):
             self.assertEqual(out["reasons"], [reason])
             self.assertIsNone(out["exact_head_sha"])
 
+    def test_close_on_a_head_the_evidence_does_not_describe_is_unknown(self):
+        for merged in (True, False):
+            plan = rp.plan_refresh([pr_event(head=H2),
+                                    pr_event("closed", head=H2, at="2026-11-29T02:00:00Z", merged=merged)])
+            self.assertEqual(plan["decision"], "DONE")
+            out = rs.compose(evidence(head=H1), plan)
+            self.assertEqual(out["status"], "UNKNOWN")
+            self.assertEqual(out["reasons"], ["close observed on a head the evidence does not describe"])
+
+    def test_close_with_unverified_evidence_head_is_unknown(self):
+        snap = snapshot()
+        snap["pull_request"]["head_sha_after"] = None
+        plan = rp.plan_refresh([pr_event(), pr_event("closed", at="2026-11-29T02:00:00Z")])
+        self.assertEqual(rs.compose(collector.build_report(snap), plan)["status"], "UNKNOWN")
+
     def test_refresh_bound_is_unknown_not_consistent(self):
         plan = rp.plan_refresh([pr_event()], previous(count=6))
         self.assertEqual(plan["decision"], "DONE")
@@ -236,6 +251,47 @@ class ContradictionTests(unittest.TestCase):
             plan = copy.deepcopy(good)
             mutate(plan)
             self.assertEqual(rs.compose(evidence(), plan)["status"], "UNKNOWN", plan)
+
+    def test_unhashable_or_wrong_type_fields_are_unknown_not_crash(self):
+        wrong_values = ([], {}, [1], {"a": 1}, 1, 1.5, True, None)
+        evidence_fields = (
+            ("status",), ("schema_version",), ("is_approval",), ("head", "status"),
+            ("head", "event_head_sha"), ("ci", "status"), ("reviews", "status"),
+            ("review_threads", "status"), ("review_threads", "unresolved"), ("provenance",),
+            ("provenance", "pull_request"),
+        )
+        plan_fields = (("decision",), ("schema_version",), ("terminal",), ("latest_head",),
+                       ("refresh_key",), ("reasons",), ("side_effects",), ("latest_runs",))
+        for value in wrong_values:
+            for path in evidence_fields:
+                ev = evidence()
+                target = ev
+                for key in path[:-1]:
+                    target = target[key]
+                target[path[-1]] = copy.deepcopy(value)
+                out = rs.compose(ev, settled_plan())
+                self.assertIs(out["is_approval"], False)
+                type_valid = (path in {("provenance",), ("provenance", "pull_request")}
+                              or (path == ("schema_version",) and value == 1 and value is not True))
+                if not type_valid:
+                    self.assertEqual(out["status"], "UNKNOWN", (path, value))
+                rs.render_summary_ja(out)
+            for path in plan_fields:
+                plan = settled_plan()
+                plan[path[0]] = copy.deepcopy(value)
+                out = rs.compose(evidence(), plan)
+                type_valid = ((path == ("refresh_key",) and value is None)
+                              or (path in {("reasons",), ("latest_runs",)} and value == [])
+                              or (path == ("schema_version",) and value == 1 and value is not True))
+                if not type_valid:
+                    self.assertEqual(out["status"], "UNKNOWN", (path, value))
+                rs.render_summary_ja(out)
+        for value in wrong_values:
+            plan = settled_plan()
+            plan["latest_runs"] = [{"name": "build", "status": copy.deepcopy(value)}]
+            out = rs.compose(evidence(), plan)
+            if value is not None:
+                self.assertEqual(out["status"], "UNKNOWN", value)
 
     def test_done_without_known_reason_is_rejected(self):
         plan = rp.plan_refresh([pr_event(), pr_event("closed", at="2026-11-29T02:00:00Z")])
@@ -356,6 +412,20 @@ class CliTests(unittest.TestCase):
         code, out, _ = self.run_cli()
         self.assertEqual(code, 0)
         self.assertEqual(json.loads(out)["status"], "UNKNOWN")
+
+    def test_valid_json_with_unhashable_field_values_is_unknown_report(self):
+        cases = []
+        ev = evidence(); ev["status"] = []; cases.append((ev, settled_plan()))
+        ev = evidence(); ev["head"]["status"] = {}; cases.append((ev, settled_plan()))
+        plan = settled_plan(); plan["decision"] = []; cases.append((evidence(), plan))
+        for ev, plan in cases:
+            self.ev.write_text(json.dumps(ev), encoding="utf-8")
+            self.plan.write_text(json.dumps(plan), encoding="utf-8")
+            md = self.dir / "s.md"
+            code, out, err = self.run_cli("--summary", str(md))
+            self.assertEqual((code, err), (0, ""))
+            self.assertEqual(json.loads(out)["status"], "UNKNOWN")
+            self.assertIn("UNKNOWN", md.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

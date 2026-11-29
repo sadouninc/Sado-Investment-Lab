@@ -83,6 +83,7 @@ REASON_LABELS_JA = {
     "refresh plan is internally inconsistent": "plannerのplanの内容が矛盾している",
     "refresh plan could not decide": "plannerが判定できていない（UNKNOWN）",
     "evidence status is UNKNOWN": "collectorの証跡が未確認（UNKNOWN）",
+    "close observed on a head the evidence does not describe": "クローズが観測されたHEADが証跡のHEADと異なり、同じPRか確認できない",
     "pull request merged": "PRはマージ済み",
     "pull request closed": "PRはクローズ済み",
     "evidence head is older than the pull request head at collection": "収集時点で、イベントのHEADがPRのHEADより古い",
@@ -109,6 +110,11 @@ def _is_int(value: Any) -> bool:
     return isinstance(value, int) and not isinstance(value, bool)
 
 
+def _member(value: Any, allowed: set[str] | dict[str, Any]) -> bool:
+    """Set membership only for strings (unhashable JSON values never raise)."""
+    return isinstance(value, str) and value in allowed
+
+
 def _nullable_sha(value: Any) -> bool:
     return value is None or _sha(value) is not None
 
@@ -123,17 +129,24 @@ def _validate_evidence(report: Any) -> tuple[dict[str, Any] | None, str | None]:
     status = report.get("status")
     head = report.get("head")
     sections = {name: report.get(name) for name in ("ci", "reviews", "review_threads")}
-    if status not in EVIDENCE_STATUSES or not isinstance(head, dict) \
+    if not _member(status, EVIDENCE_STATUSES) or not isinstance(head, dict) \
             or not all(isinstance(s, dict) and isinstance(s.get("status"), str) for s in sections.values()):
         return None, "evidence report missing or malformed"
     head_status = head.get("status")
     shas = [head.get(k) for k in ("event_head_sha", "current_head_sha", "head_sha_after_collection")]
-    if head_status not in HEAD_STATUSES or not all(_nullable_sha(s) for s in shas):
+    if not _member(head_status, HEAD_STATUSES) or not all(_nullable_sha(s) for s in shas):
         return None, "evidence report missing or malformed"
     if head_status == "CURRENT" and (shas[0] is None or len(set(shas)) != 1):
         return None, "evidence head contradicts its status"
     if head_status == "STALE" and (None in shas or len(set(shas)) == 1):
         return None, "evidence head contradicts its status"
+    threads = sections["review_threads"]
+    unresolved = threads.get("unresolved")
+    expected_count = {"UNRESOLVED": lambda n: _is_int(n) and n > 0,
+                      "NONE_UNRESOLVED": lambda n: n == 0 and _is_int(n),
+                      "UNKNOWN": lambda n: n is None}
+    if not _member(threads["status"], expected_count) or not expected_count[threads["status"]](unresolved):
+        return None, "evidence verdict contradicts its sections"
     try:
         recomputed, _ = collector.overall_status(head, sections["ci"], sections["reviews"],
                                                  sections["review_threads"])
@@ -163,7 +176,7 @@ def _validate_plan(plan: Any) -> tuple[dict[str, Any] | None, str | None]:
     runs = plan.get("latest_runs")
     reasons = plan.get("reasons")
     side_effects = plan.get("side_effects")
-    if (decision not in PLAN_DECISIONS or not isinstance(terminal, bool) or not _nullable_sha(head)
+    if (not _member(decision, PLAN_DECISIONS) or not isinstance(terminal, bool) or not _nullable_sha(head)
             or not (key is None or (isinstance(key, str) and _KEY_RE.fullmatch(key)))
             or not isinstance(runs, list) or not isinstance(reasons, list)
             or not all(isinstance(r, str) for r in reasons)
@@ -239,6 +252,11 @@ def compose(evidence_report: Any, refresh_plan: Any) -> dict[str, Any]:
         reasons.extend(r for r in (evidence_error, plan_error) if r)
         return result("UNKNOWN")
     if plan["decision"] == "DONE" and plan["done_kind"] in {"MERGED", "CLOSED"}:
+        # Inputs are tied to one PR only by head SHA, so a close is accepted
+        # only when it was observed on the head the evidence describes.
+        if evidence["head_status"] != "CURRENT" or evidence["event_head_sha"] != plan["latest_head"]:
+            reasons.append("close observed on a head the evidence does not describe")
+            return result("UNKNOWN")
         reasons.append("pull request merged" if plan["done_kind"] == "MERGED" else "pull request closed")
         return result("CLOSED")
     if plan["decision"] == "UNKNOWN":
