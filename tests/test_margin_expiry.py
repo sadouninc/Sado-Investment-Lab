@@ -110,12 +110,13 @@ def test_unknown_source_freshness_with_exact_due_date_fails_closed_for_alerting(
         source_as_of=date(2026, 9, 4),
         # Default is UNKNOWN; the domain model does not infer freshness.
     ))
-    assert result.days_to_due == 1
-    assert result.due_status == DueStatus.URGENT
+    assert result.days_to_due is None
+    assert result.due_status == DueStatus.UNKNOWN
     assert result.source_freshness == SourceFreshness.UNKNOWN
     assert result.active_alert_eligible is False
     assert result.is_active_alert is False
-    assert result.evidence_status == EvidenceStatus.CONFIRMED
+    assert result.evidence_status == EvidenceStatus.UNKNOWN
+    assert result.evidence_reason == "SOURCE_FRESHNESS_UNKNOWN"
 
 
 def test_current_source_is_machine_readable_and_alert_eligible():
@@ -216,11 +217,19 @@ def test_invalid_date_and_freshness_types_fail_closed_instead_of_raising():
     assert invalid_date.evidence_reason == "INVALID_DATE_INPUT"
     assert invalid_date.due_status == DueStatus.UNKNOWN
 
+    missing_as_of = calculate_expiry_status(current_input(as_of=None))
+    assert missing_as_of.evidence_reason == "INVALID_DATE_INPUT"
+    assert missing_as_of.due_status == DueStatus.UNKNOWN
+
     invalid_freshness = calculate_expiry_status(
         current_input(source_freshness="CURRENT")
     )
     assert invalid_freshness.evidence_reason == "INVALID_SOURCE_FRESHNESS"
     assert invalid_freshness.is_active_alert is False
+
+    invalid_closed = calculate_expiry_status(current_input(is_closed="false"))
+    assert invalid_closed.evidence_reason == "INVALID_CLOSED_STATE"
+    assert invalid_closed.is_active_alert is False
 
 
 def test_valid_ok_is_distinct_from_unknown_evidence():
