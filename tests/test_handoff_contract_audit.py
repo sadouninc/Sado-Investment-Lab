@@ -34,7 +34,9 @@ from scripts.handoff_contract_audit import (
     RESULT_PARTIAL,
     RESULT_UNKNOWN,
     STATE_CONFLICT,
+    STATUS_AMBIGUOUS,
     STATUS_MISSING,
+    STATUS_NEGATED,
     STATUS_UNRECOGNIZED,
     VERDICTS,
     YELLOW_UNSPECIFIED,
@@ -227,6 +229,91 @@ class AuditHandoffTest(unittest.TestCase):
         )
         self.assertEqual(["docs/a.md", "scripts/pkg/", "tests/"], entry["allowed_paths"])
         self.assertEqual([], entry["gaps"])
+
+    # --- review 6113007579 regressions --------------------------------
+
+    def test_empty_owner_is_missing_without_expected_worker(self):
+        for owner in ("担当:", "担当:   ", "- **担当:**"):
+            entry = audit_handoff(issue=1000, body=body(owner=owner))
+            self.assertEqual([OWNER_MISSING], gap_codes(entry), owner)
+            self.assertEqual(INCOMPLETE, entry["verdict"], owner)
+            self.assertIsNone(entry["owner"])
+            entry = audit_handoff(issue=1000, body=body(owner=owner), expected_worker=WORKER)
+            self.assertEqual([OWNER_MISSING], gap_codes(entry), owner)
+
+    def test_contradictory_status_tokens_are_ambiguous(self):
+        for value, verdict in (
+            ("Status: READY_FOR_IMPLEMENTATION / HOLD", HOLD),
+            ("Status: HOLD / READY_FOR_IMPLEMENTATION", HOLD),
+            ("Status: READY_FOR_IMPLEMENTATION, IMPLEMENTING", IN_PROGRESS),
+            ("Status: READY_FOR_IMPLEMENTATION or READY_AFTER_PREFLIGHT", CONFLICT),
+            ("Status: (pending) → HOLD", HOLD),
+        ):
+            entry = audit_handoff(issue=1000, body=body(status=value))
+            self.assertIn(STATUS_AMBIGUOUS, gap_codes(entry), value)
+            self.assertIsNone(entry["body_state"], value)
+            self.assertEqual(verdict, entry["verdict"], value)
+            self.assertFalse(entry["verified_ready"])
+
+    def test_negated_ready_status_is_not_ready(self):
+        for value in ("Status: not READY_FOR_IMPLEMENTATION", "Status: READY_FOR_IMPLEMENTATION ではない"):
+            entry = audit_handoff(issue=1000, body=body(status=value))
+            self.assertEqual([STATUS_NEGATED], gap_codes(entry), value)
+            self.assertIsNone(entry["body_state"])
+            self.assertEqual(INCOMPLETE, entry["verdict"])
+        # A negation never weakens a hold.
+        entry = audit_handoff(issue=1000, body=body(status="Status: HOLD — not ready"))
+        self.assertEqual(HOLD, entry["verdict"])
+
+    def test_status_transitions_and_fallback(self):
+        # Team format: conditional target is future, fallback clause ignored.
+        entry = audit_handoff(issue=1000, body=body())
+        self.assertEqual("READY_AFTER_PREFLIGHT", entry["body_state"])
+        # Unconditional transition: the target is the current state.
+        entry = audit_handoff(issue=1000, body=body(status="Status: READY_AFTER_PREFLIGHT → IMPLEMENTING（handoff に基づく）"))
+        self.assertEqual("IMPLEMENTING", entry["body_state"])
+        self.assertEqual(IN_PROGRESS, entry["verdict"])
+        entry = audit_handoff(issue=1000, body=body(status="Status: IMPLEMENTING -> REVIEW_WAIT"))
+        self.assertEqual("REVIEW_WAIT", entry["body_state"])
+
+    def test_windows_absolute_and_uri_paths_are_invalid(self):
+        entry = audit_handoff(
+            issue=1000,
+            body=body(paths="Allowed paths: C:/repo/file.py, c:\\repo\\x.py, file:///repo/y.py, tests/test_a.py"),
+        )
+        self.assertEqual([PATH_INVALID, PATH_INVALID, PATH_INVALID], gap_codes(entry))
+        self.assertEqual(["tests/test_a.py"], entry["allowed_paths"])
+
+    def test_globs_without_extension_are_not_silently_ignored(self):
+        entry = audit_handoff(
+            issue=1000,
+            body=body(paths="Allowed paths: scripts/*/foo, scripts/**, tests/test_?, docs/[ab]/, tests/test_a.py"),
+        )
+        self.assertEqual([PATH_NOT_EXACT] * 4, gap_codes(entry))
+        self.assertEqual(
+            ["scripts/*/foo", "scripts/**", "tests/test_?", "docs/[ab]/"], [gap["path"] for gap in entry["gaps"]]
+        )
+        self.assertEqual(INCOMPLETE, entry["verdict"])
+        # "**" in a value is a glob, not bold markup: never widened to "scripts/".
+        entry = audit_handoff(issue=1000, body=body(paths="- **Allowed paths:** scripts/**, tests/test_a.py"))
+        self.assertEqual([PATH_NOT_EXACT], gap_codes(entry))
+        self.assertEqual(["tests/test_a.py"], entry["allowed_paths"])
+
+    def test_fence_closes_only_on_matching_marker(self):
+        for fenced in (
+            "```\n~~~\nAutonomy: STANDARD\n```",
+            "~~~\n```\nAutonomy: STANDARD\n~~~",
+            "````\n```\nAutonomy: STANDARD\n````",
+            "```python\n```js\nAutonomy: STANDARD\n```",
+            "```\nAutonomy: STANDARD",  # unclosed: the rest stays hidden
+        ):
+            text = body(drop=("autonomy",)) + "\n" + fenced
+            entry = audit_handoff(issue=1000, body=text)
+            self.assertFalse(entry["autonomy_standard"], fenced)
+            self.assertEqual([AUTONOMY_MISSING], gap_codes(entry), fenced)
+        # A properly closed fence does not hide what follows.
+        text = body(drop=("autonomy",)) + "\n~~~~\nx\n~~~~~\nAutonomy: STANDARD"
+        self.assertTrue(audit_handoff(issue=1000, body=text)["autonomy_standard"])
 
     def test_issue_79_is_hard_deny(self):
         entry = audit_handoff(issue=79, body=body())

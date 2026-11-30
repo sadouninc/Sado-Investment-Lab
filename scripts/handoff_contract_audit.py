@@ -20,8 +20,19 @@ Contract:
   ``STANDARD`` and contains no negation (``not`` / ``no`` / ``never`` /
   ``revoked`` / ``ではない`` / ``なし`` / ``不可`` ...). A STANDARD value with a
   condition (``after`` / ``only`` / ``条件`` ...) is reported as conditional.
-- Allowed paths must be exact repository-relative paths: globs, absolute paths
-  and ``..`` segments are reported.
+- Allowed paths must be exact repository-relative paths: globs (in any
+  segment, with or without an extension), POSIX/Windows absolute paths
+  (``/x``, ``C:/x``, ``C:\\x``), URIs and ``..`` segments are reported.
+- An empty owner value (``担当:`` with nothing after it) is ``OWNER_MISSING``.
+- ``Status`` is read as ``CURRENT [→ TARGET ...] [; otherwise FALLBACK]``. A
+  transition target with a condition (``only after`` / ``条件`` ...) is future
+  and ignored; an unconditional target becomes the current state. Two
+  different states in the same position (``READY_FOR_IMPLEMENTATION / HOLD``)
+  are ``STATUS_AMBIGUOUS`` and a negated non-hold state (``not
+  READY_FOR_IMPLEMENTATION``) is ``STATUS_NEGATED``; a hold or in-progress
+  state named anywhere in such an ambiguous value still wins.
+- A fenced code block closes only on a fence of the same marker character
+  and at least the same length; an unclosed fence hides the rest of the body.
 - ``DEPENDENCY_HOLD`` / ``HOLD`` / ``BLOCKED`` and in-progress states
   (``IMPLEMENTING``, ``REVIEW_WAIT`` ...) are never treated as ready, whichever
   of the body or the pointer carries them; a disagreement between the two is
@@ -65,6 +76,8 @@ OWNER_MISSING = "OWNER_MISSING"
 OWNER_MISMATCH = "OWNER_MISMATCH"
 STATUS_MISSING = "STATUS_MISSING"
 STATUS_UNRECOGNIZED = "STATUS_UNRECOGNIZED"
+STATUS_AMBIGUOUS = "STATUS_AMBIGUOUS"
+STATUS_NEGATED = "STATUS_NEGATED"
 AUTONOMY_MISSING = "AUTONOMY_MISSING"
 AUTONOMY_NOT_STANDARD = "AUTONOMY_NOT_STANDARD"
 AUTONOMY_NEGATED = "AUTONOMY_NEGATED"
@@ -111,7 +124,7 @@ EVIDENCE_LIMITS = (
     "a complete contract is not a READY determination and grants no permission, Lease or dispatch",
 )
 
-_FENCE_RE = re.compile(r"^\s*(```|~~~)")
+_FENCE_RE = re.compile(r"^\s*(`{3,}|~{3,})(.*)$")
 _HEADING_RE = re.compile(r"^\s{0,3}#{1,6}\s+(.+?)\s*#*\s*$")
 _LIST_MARKER_RE = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+")
 _FIELD_RE = re.compile(r"^([^:：]{1,60}?)\s*[:：]\s*(.*)$")
@@ -123,6 +136,10 @@ _NEGATION_RE = re.compile(
 _CONDITION_RE = re.compile(r"\b(?:after|only|once|until|unless|if|when|conditional)\b|条件|後|のみ|まで", re.IGNORECASE)
 _YELLOW_NONE_RE = re.compile(r"^(?:none|no|n/a|なし|無し)\b", re.IGNORECASE)
 _PATH_TOKEN_RE = re.compile(r"[^\s`'\"(),;、。]+")
+_TRANSITION_RE = re.compile(r"\s*(?:→|->|⇒|=>)\s*")
+_FALLBACK_RE = re.compile(r"\b(?:otherwise|else)\b|それ以外|そうでなければ|失敗時", re.IGNORECASE)
+_WINDOWS_ABS_RE = re.compile(r"^[A-Za-z]:")
+_BOLD_KEY_RE = re.compile(r"^\*\*([^*]{1,60}?)\*\*")
 _FILE_LIKE_RE = re.compile(r"^[\w-]{2,}\.[A-Za-z0-9]{1,8}$")
 _GLOB_SEGMENT_RE = re.compile(r"[*?\[\]{}]")
 _SEGMENT_FILE_RE = re.compile(r"^[\w-][\w.-]*\.[A-Za-z0-9]{1,8}$")
@@ -154,8 +171,11 @@ def _field_kind(key: str) -> str | None:
 
 
 def _clean(line: str) -> str:
-    text = _LIST_MARKER_RE.sub("", line, count=1)
-    return text.replace("**", "").strip()
+    # Only a bold field key (``**担当:**`` / ``**Status**:``) is unwrapped; a
+    # ``**`` inside a value such as ``scripts/**`` is kept so that a glob is
+    # never turned into a broader directory path.
+    text = _LIST_MARKER_RE.sub("", line, count=1).strip()
+    return _BOLD_KEY_RE.sub(r"\1", text, count=1).strip()
 
 
 def parse_fields(body: str) -> dict[str, list[str]]:
@@ -168,7 +188,7 @@ def parse_fields(body: str) -> dict[str, list[str]]:
     current: list[str] | None = None
     current_kind: str | None = None
     heading_mode = False
-    in_fence = False
+    fence: str | None = None  # opening marker, e.g. "```" or "~~~~"
 
     def close() -> None:
         nonlocal current, current_kind
@@ -177,10 +197,23 @@ def parse_fields(body: str) -> dict[str, list[str]]:
         current, current_kind = None, None
 
     for raw in body.splitlines():
-        if _FENCE_RE.match(raw):
-            in_fence = not in_fence
+        fence_match = _FENCE_RE.match(raw)
+        if fence is not None:
+            # Only a fence of the same character, at least as long, with
+            # nothing after it closes the block (CommonMark).
+            if (
+                fence_match
+                and fence_match.group(1)[0] == fence[0]
+                and len(fence_match.group(1)) >= len(fence)
+                and not fence_match.group(2).strip()
+            ):
+                fence = None
             continue
-        if in_fence or raw.lstrip().startswith(">"):
+        if fence_match:
+            close()
+            fence = fence_match.group(1)
+            continue
+        if raw.lstrip().startswith(">"):
             continue
         heading = _HEADING_RE.match(raw)
         if heading:
@@ -211,11 +244,45 @@ def parse_fields(body: str) -> dict[str, list[str]]:
     return fields
 
 
-def _first_state(text: str) -> str | None:
+def _known_states(text: str) -> list[str]:
+    seen: list[str] = []
     for token in _STATE_TOKEN_RE.findall(text):
-        if token in KNOWN_STATES:
-            return token
-    return None
+        if token in KNOWN_STATES and token not in seen:
+            seen.append(token)
+    return seen
+
+
+def _status_state(text: str) -> tuple[str | None, list[str], str | None]:
+    """Return (current state, every state named, gap code or None).
+
+    ``CURRENT [→ TARGET ...] [; otherwise FALLBACK]``: a conditional target is
+    future, an unconditional one is the new current state, the fallback clause
+    is ignored. Anything else naming two states in one position is ambiguous.
+    """
+
+    named = _known_states(text)
+    fallback = _FALLBACK_RE.search(text)
+    primary = text[: fallback.start()] if fallback else text
+    segments = _TRANSITION_RE.split(primary)
+    current: str | None = None
+    for position, segment in enumerate(segments):
+        states = _known_states(segment)
+        if not states:
+            if position == 0 and len(segments) > 1 and _known_states(primary):
+                return None, named, STATUS_AMBIGUOUS
+            continue
+        if len(states) > 1:
+            return None, named, STATUS_AMBIGUOUS
+        state = states[0]
+        if position == 0:
+            if state not in HOLD_STATES | IN_PROGRESS_STATES and _NEGATION_RE.search(segment):
+                return None, named, STATUS_NEGATED
+            current = state
+        elif not _CONDITION_RE.search(segment):
+            current = state
+    if current is None:
+        return None, named, (STATUS_AMBIGUOUS if named else None)
+    return current, named, None
 
 
 def _state_class(state: str | None) -> str | None:
@@ -238,16 +305,28 @@ def _paths(value: str) -> tuple[list[str], list[dict[str, str]]]:
         # A path names a file (last segment has an extension) or a directory
         # (trailing slash); prose such as "owner/path" is not a path.
         last = token.rstrip("/").rsplit("/", 1)[-1]
+        if token.startswith(("http://", "https://")) or token.startswith("#"):
+            continue
+        # Windows absolute / backslash paths are never repository-relative.
+        if _WINDOWS_ABS_RE.match(token) or "\\" in token:
+            gaps.append({"gap": PATH_INVALID, "path": token})
+            continue
+        # A glob anywhere in a path-like token is never exact, even when the
+        # last segment has no extension (``scripts/*/foo``).
+        if _GLOB_SEGMENT_RE.search(token) and ("/" in token or "." in token):
+            gaps.append({"gap": PATH_NOT_EXACT, "path": token})
+            continue
         is_dir = token.endswith("/") and bool(token.rstrip("/"))
         file_re = _SEGMENT_FILE_RE if "/" in token else _FILE_LIKE_RE
         if not (is_dir or file_re.match(last) or _GLOB_SEGMENT_RE.search(last)):
             continue
-        if token.startswith(("http://", "https://")) or token.startswith("#"):
-            continue
-        if any(ch in token for ch in "*?[]{}"):
-            gaps.append({"gap": PATH_NOT_EXACT, "path": token})
-            continue
-        if token.startswith(("/", "~")) or ".." in token.split("/") or "\\" in token:
+        if (
+            token.startswith(("/", "~"))
+            or _WINDOWS_ABS_RE.match(token)
+            or ":" in token
+            or ".." in token.split("/")
+            or "\\" in token
+        ):
             gaps.append({"gap": PATH_INVALID, "path": token})
             continue
         if token not in paths:
@@ -276,7 +355,11 @@ def audit_handoff(
     fields = parse_fields(text)
 
     owner = _single(fields, "owner", gaps)
-    if owner is None and "owner" not in fields:
+    if owner is not None and not owner.strip():
+        owner = None
+        # An empty "担当:" names nobody, with or without an expected worker.
+        gaps.append({"gap": OWNER_MISSING})
+    elif owner is None and "owner" not in fields:
         gaps.append({"gap": OWNER_MISSING})
     elif owner is not None and expected_worker:
         pattern = rf"(?<![A-Za-z0-9_]){re.escape(expected_worker)}(?![A-Za-z0-9_])"
@@ -300,11 +383,16 @@ def audit_handoff(
 
     status_value = _single(fields, "status", gaps)
     body_state: str | None = None
+    ambiguous_states: list[str] = []
     if status_value is None and "status" not in fields:
         gaps.append({"gap": STATUS_MISSING})
     elif status_value is not None:
-        body_state = _first_state(status_value)
-        if body_state is None:
+        body_state, named_states, status_gap = _status_state(status_value)
+        if status_gap is not None:
+            gaps.append({"gap": status_gap, "value": status_value, "states": named_states})
+            if status_gap == STATUS_AMBIGUOUS:
+                ambiguous_states = named_states
+        elif body_state is None:
             gaps.append({"gap": STATUS_UNRECOGNIZED, "value": status_value})
 
     path_value = _single(fields, "paths", gaps)
@@ -338,6 +426,8 @@ def audit_handoff(
             gaps.append({"gap": POINTER_STATE_UNRECOGNIZED, "value": repr(pointer_state)})
 
     classes = {cls for cls in (_state_class(body_state), _state_class(pointer)) if cls}
+    # A hold / in-progress state named in an ambiguous status still restricts.
+    classes |= {cls for cls in map(_state_class, ambiguous_states) if cls in (HOLD, IN_PROGRESS)}
     if body_state and pointer and _state_class(body_state) != _state_class(pointer):
         gaps.append({"gap": STATE_CONFLICT, "body_state": body_state, "pointer_state": pointer})
 
@@ -351,7 +441,7 @@ def audit_handoff(
         verdict = HOLD
     elif IN_PROGRESS in classes:
         verdict = IN_PROGRESS
-    elif any(gap["gap"] in (FIELD_CONFLICT, STATE_CONFLICT) for gap in gaps):
+    elif any(gap["gap"] in (FIELD_CONFLICT, STATE_CONFLICT, STATUS_AMBIGUOUS) for gap in gaps):
         verdict = CONFLICT
     elif gaps:
         verdict = INCOMPLETE
