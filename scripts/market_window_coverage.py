@@ -18,6 +18,12 @@ Contract:
 - 窓の範囲内にある営業日以外の日付の観測は、#1040 の「本数で数える」窓をずらすので
   窓の問題として示す。未来日付・不正な観測は系列全体の問題として示す（#1040 は
   その系列を計算しない）。
+- ``expected_sessions`` は一度だけ list に取り出し、暦の検証と各系列の集計で同じ
+  ものを使う（generator を渡されても2回目以降が空にならない）。
+- 系列の観測集計が UNKNOWN のとき、または必要な営業日の状態が得られないときは、
+  その系列の窓を COMPLETE にせず UNKNOWN にする。
+- 系列名は文字列だけを受け付ける。文字列でない名前は ``str()`` で読み替えず
+  （``1`` と ``"1"`` が衝突するため）、結果全体を UNKNOWN にする。
 - 表示専用。閾値・売買判断・ランキングはない。入力は書き換えない。
 """
 from __future__ import annotations
@@ -52,6 +58,9 @@ REASON_AS_OF_NOT_A_SESSION = "AS_OF_NOT_A_SESSION"
 REASON_INSUFFICIENT_CALENDAR = "INSUFFICIENT_CALENDAR"
 REASON_SERIES_INVALID = "SERIES_INVALID"
 REASON_NO_SERIES = "NO_SERIES"
+REASON_SERIES_KEY_INVALID = "SERIES_KEY_INVALID"
+REASON_SERIES_COVERAGE_UNKNOWN = "SERIES_COVERAGE_UNKNOWN"
+REASON_SESSION_STATE_MISSING = "SESSION_STATE_MISSING"
 
 SERIES_BLOCKING_KINDS = (FUTURE_OBSERVATION, INVALID_OBSERVATION)
 
@@ -70,6 +79,19 @@ def _symbol(raw: Any) -> str | None:
         return None
     symbol = raw.get("symbol")
     return symbol.strip() if isinstance(symbol, str) and symbol.strip() else None
+
+
+def _materialize_sessions(raw: Any) -> Any:
+    """Take ``expected_sessions`` out once so every later use sees the same values.
+
+    文字列・None・反復できない値は #1066 がそのまま不正と判定するので、手を加えない。
+    """
+    if raw is None or isinstance(raw, (str, bytes)):
+        return raw
+    try:
+        return list(raw)
+    except TypeError:
+        return raw
 
 
 def _unknown_window(period: int, reason: str) -> dict[str, Any]:
@@ -107,8 +129,17 @@ def compute_window_coverage(*, as_of: Any, expected_sessions: Any, series: Any) 
         result["periods"] = [_unknown_window(p, REASON_NO_SERIES) for p in DEFAULT_PERIODS]
         return result
 
+    bad_keys = [name for name in series if not isinstance(name, str)]
+    if bad_keys:
+        result["unknown_reason"] = REASON_SERIES_KEY_INVALID
+        result["invalid_series_keys"] = sorted(repr(name) for name in bad_keys)
+        result["periods"] = [_unknown_window(p, REASON_SERIES_KEY_INVALID) for p in DEFAULT_PERIODS]
+        return result
+
+    sessions_input = _materialize_sessions(expected_sessions)
+
     # Calendar-level checks reuse #1066 on an empty observation list.
-    calendar = compute_session_coverage(as_of=as_of, expected_sessions=expected_sessions, observations=[])
+    calendar = compute_session_coverage(as_of=as_of, expected_sessions=sessions_input, observations=[])
     if calendar["status"] == COVERAGE_UNKNOWN:
         upstream = calendar["unknown_reason"]
         if upstream == COVERAGE_AS_OF_INVALID:
@@ -129,9 +160,8 @@ def compute_window_coverage(*, as_of: Any, expected_sessions: Any, series: Any) 
     series_info: dict[str, dict[str, Any]] = {}
     states: dict[str, dict[str, str]] = {}
     extras: dict[str, list[dict[str, Any]]] = {}
-    for name in sorted(series, key=str):
-        raw = series[name]
-        key = str(name)
+    for key in sorted(series):
+        raw = series[key]
         rows = _series_rows(raw)
         if rows is None:
             series_info[key] = {
@@ -142,10 +172,12 @@ def compute_window_coverage(*, as_of: Any, expected_sessions: Any, series: Any) 
                 "coverage": None,
             }
             continue
-        coverage = compute_session_coverage(as_of=as_of, expected_sessions=expected_sessions, observations=rows)
+        coverage = compute_session_coverage(as_of=as_of, expected_sessions=sessions_input, observations=rows)
         blocking = sorted({item["kind"] for item in coverage["extra_observations"] if item["kind"] in SERIES_BLOCKING_KINDS})
-        states[key] = {item["session"]: item["state"] for item in coverage["sessions"]}
-        extras[key] = coverage["extra_observations"]
+        if coverage["status"] != COVERAGE_UNKNOWN:
+            # 上流が UNKNOWN の系列は状態表を作らない（空の表で COMPLETE にしない）。
+            states[key] = {item["session"]: item["state"] for item in coverage["sessions"]}
+            extras[key] = coverage["extra_observations"]
         series_info[key] = {
             "symbol": _symbol(raw),
             "coverage_status": coverage["status"],
@@ -173,9 +205,18 @@ def compute_window_coverage(*, as_of: Any, expected_sessions: Any, series: Any) 
         per_series: dict[str, Any] = {}
         for key, info in series_info.items():
             if key not in states:
-                per_series[key] = {"status": STATUS_UNKNOWN, "reason": REASON_SERIES_INVALID}
+                reason = REASON_SERIES_INVALID if info["coverage"] is None else REASON_SERIES_COVERAGE_UNKNOWN
+                per_series[key] = {"status": STATUS_UNKNOWN, "reason": reason}
                 continue
             session_state = states[key]
+            absent = [day for day in required if day not in session_state]
+            if absent:
+                per_series[key] = {
+                    "status": STATUS_UNKNOWN,
+                    "reason": REASON_SESSION_STATE_MISSING,
+                    "sessions_without_state": absent,
+                }
+                continue
             by_state: dict[str, list[str]] = {MISSING: [], DUPLICATE: [], CONFLICT: []}
             for day in required:
                 state = session_state.get(day)

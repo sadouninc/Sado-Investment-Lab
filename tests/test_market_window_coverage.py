@@ -245,6 +245,94 @@ class BoundaryTests(unittest.TestCase):
         self.assertEqual(_run(series, sessions=shuffled), _run(series))
 
 
+class ReviewRegressionTests(unittest.TestCase):
+    """❤️レイ review 6113038316 の指摘の回帰。"""
+
+    def test_generator_calendar_is_consumed_once_and_matches_list_input(self):
+        result = compute_window_coverage(as_of=AS_OF, expected_sessions=(d for d in SESSIONS), series=_all())
+        self.assertEqual(result, _run())
+        self.assertEqual(result["status"], "COMPLETE")
+        # 系列側の集計も同じ暦を見ている（2回目以降が空の暦にならない）。
+        for item in result["series"].values():
+            self.assertEqual(len(item["coverage"]["sessions"]), len(SESSIONS))
+
+    def test_generator_calendar_still_reports_missing_sessions(self):
+        gap = [d for d in SESSIONS if d != "2026-11-25"]
+        result = compute_window_coverage(
+            as_of=AS_OF, expected_sessions=iter(SESSIONS), series=_all(security=_series(gap))
+        )
+        self.assertEqual(_window(result, 5)["series"]["security"]["missing_sessions"], ["2026-11-25"])
+        self.assertEqual(result["status"], "INCOMPLETE")
+
+    def test_upstream_unknown_for_a_series_is_not_complete(self):
+        from unittest import mock
+
+        import scripts.market_window_coverage as module
+
+        real = module.compute_session_coverage
+
+        def fake(*, as_of, expected_sessions, observations):
+            if observations == []:
+                return real(as_of=as_of, expected_sessions=expected_sessions, observations=observations)
+            return {
+                "status": "UNKNOWN",
+                "unknown_reason": "OBSERVATIONS_INVALID",
+                "as_of": AS_OF,
+                "sessions": [],
+                "extra_observations": [],
+            }
+
+        with mock.patch("scripts.market_window_coverage.compute_session_coverage", side_effect=fake):
+            result = _run()
+        for window in result["periods"]:
+            self.assertEqual(window["status"], "UNKNOWN")
+            for item in window["series"].values():
+                self.assertEqual(item["status"], "UNKNOWN")
+                self.assertEqual(item["reason"], "SERIES_COVERAGE_UNKNOWN")
+        self.assertEqual(result["status"], "UNKNOWN")
+
+    def test_missing_state_for_a_required_session_is_unknown(self):
+        from unittest import mock
+
+        import scripts.market_window_coverage as module
+
+        real = module.compute_session_coverage
+
+        def fake(*, as_of, expected_sessions, observations):
+            out = real(as_of=as_of, expected_sessions=expected_sessions, observations=observations)
+            if observations != []:
+                out["sessions"] = [s for s in out["sessions"] if s["session"] != "2026-11-27"]
+            return out
+
+        with mock.patch("scripts.market_window_coverage.compute_session_coverage", side_effect=fake):
+            result = _run()
+        one = _window(result, 1)
+        self.assertEqual(one["status"], "UNKNOWN")
+        for item in one["series"].values():
+            self.assertEqual(item["status"], "UNKNOWN")
+            self.assertEqual(item["reason"], "SESSION_STATE_MISSING")
+            self.assertEqual(item["sessions_without_state"], ["2026-11-27"])
+        self.assertEqual(result["status"], "UNKNOWN")
+
+    def test_non_string_series_keys_are_rejected_not_coerced(self):
+        for series in (
+            {1: _series(), "1": _series()},
+            {1: _series()},
+            {None: _series(), "market": _series()},
+        ):
+            result = compute_window_coverage(as_of=AS_OF, expected_sessions=SESSIONS, series=series)
+            self.assertEqual(result["status"], "UNKNOWN", repr(series.keys()))
+            self.assertEqual(result["unknown_reason"], "SERIES_KEY_INVALID")
+            self.assertEqual(result["series"], {})
+            for window in result["periods"]:
+                self.assertEqual(window["status"], "UNKNOWN")
+            json.dumps(result, ensure_ascii=False, allow_nan=False)
+        result = compute_window_coverage(
+            as_of=AS_OF, expected_sessions=SESSIONS, series={1: _series(), "1": _series()}
+        )
+        self.assertEqual(result["invalid_series_keys"], ["1"])
+
+
 class ReadOnlyTests(unittest.TestCase):
     def test_inputs_are_not_modified_and_output_is_json(self):
         series = _all()
