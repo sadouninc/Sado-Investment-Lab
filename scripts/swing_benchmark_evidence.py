@@ -141,12 +141,15 @@ def build_swing_benchmark_evidence(
         identities: dict[str, set[str]] = {}
         parsed: list[dict[str, Any]] = []
         for index, raw in by_role[role]:
-            key = _canonical({k: raw.get(k) for k in ("benchmark_code", "effective_from")})
-            identities.setdefault(key, set()).add(_canonical(raw))
             record, problem = _parse(raw)
             if problem is not None:
                 reasons.append(f"record[{index}]: {problem}")
                 continue
+            # Compare normalised content (fields this model uses), not raw dicts, so an
+            # unrelated extra field is not mistaken for conflicting evidence.
+            key = _canonical({"benchmark_code": record["benchmark_code"],
+                              "effective_from": record["effective_from"].isoformat()})
+            identities.setdefault(key, set()).add(_canonical(record))
             if record not in parsed:  # identical duplicates count once
                 parsed.append(record)
         for key, contents in identities.items():

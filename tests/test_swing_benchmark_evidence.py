@@ -112,7 +112,17 @@ def test_malformed_evidence_is_unknown(change, needle):
 def test_malformed_record_alongside_valid_one_still_fails_closed():
     bad = {**ev("market", "TOPIX", "2026-01-01"), "rationale": ""}
     records = [ev("market", "TOPIX", "2026-01-01"), bad, ev("sector", "S", "2026-01-01")]
-    assert run(records)["roles"]["market"]["status"] == STATUS_UNKNOWN
+    market = run(records)["roles"]["market"]
+    assert market["status"] == STATUS_UNKNOWN
+    assert any("rationale missing" in x for x in market["reasons"])
+    assert not any("different content" in x for x in market["reasons"])
+
+
+def test_unrelated_extra_field_is_not_a_conflict():
+    records = evidence() + [{**ev("market", "TOPIX", "2026-01-01"), "note": "re-exported"}]
+    r = run(records)
+    assert r["status"] == STATUS_OK
+    assert r["roles"]["market"]["reasons"] == []
 
 
 def test_identical_duplicate_counts_once_and_conflicting_content_is_unknown():
