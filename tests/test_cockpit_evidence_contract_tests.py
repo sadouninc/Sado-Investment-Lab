@@ -70,6 +70,7 @@ def source(ref="synthetic://news/a", *, published=BEFORE, observed="2026-11-20T1
 
 
 def edge(src, relation="SUPPORTS", *, created="2026-11-21T09:00:00+09:00", to=HYP):
+    assert "source_id" in src, f"source() could not build a source_id for {src.get('published_at')!r}"
     return {"from": src["source_id"], "to": to, "relation": relation, "created_at": created, "actor": "RESEARCH"}
 
 
@@ -255,6 +256,8 @@ def test_timestamp_that_cannot_be_converted_to_utc_is_unknown_in_both():
 
 def test_far_future_timestamp_is_not_counted_and_not_aged():
     src = source(published="9999-12-31T23:59:59Z", observed="9999-12-31T23:59:59Z")
+    # Z（UTC）表記なので UTC 変換は桁あふれせず、ID は作れる。前提を明示する。
+    assert "source_id" in src
     d = delta(ledger([src], [edge(src)]))
     entry = by_id(age([src]))[src["source_id"]]
     assert hyp(d)["state"] == STATE_UNDETERMINED
