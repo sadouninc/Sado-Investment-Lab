@@ -335,3 +335,133 @@ def test_coverage_counts_and_not_checked_coverage():
     }
     assert diagnose(artifact_text=json.dumps(artifact()), page_text=full_page())["freshness_coverage"] is None
     assert any("manifest completeness is not checked" in x for x in r["evidence_limits"])
+
+
+# --- #1113: structural validity is not data availability -------------------
+
+
+def _zero_artifact():
+    return artifact(
+        universe={"id": "synthetic", "name": "Synthetic", "requested": 3},
+        symbols=[],
+        clusters={},
+        data_quality={
+            "included": 0,
+            "excluded": [
+                {"code": "AAA", "reason": "price_file_missing"},
+                {"code": "BBB", "reason": "price_file_missing"},
+                {"code": "CCC", "reason": "insufficient_history"},
+            ],
+            "symbols": {},
+        },
+    )
+
+
+def test_zero_usable_observations_is_explicit_finding_not_ok():
+    r = diagnose(artifact_text=json.dumps(_zero_artifact()), page_text=full_page())
+    assert r["primary"] == "DATA_ZERO_USABLE_OBSERVATIONS"
+    assert codes(r) == ["DATA_ZERO_USABLE_OBSERVATIONS"]
+    assert "0 of 3" in r["findings"][0]["detail"]
+    # structure keeps its meaning; data availability is reported separately
+    assert r["structurally_ready"] is True
+    assert r["artifact_state"] == "valid" and r["page_state"] == "full"
+    assert r["data_availability"] == "zero"
+    assert r["data_available"] is False
+    assert r["data_coverage"] == {"requested": 3, "included": 0, "excluded": 3}
+
+
+def test_zero_usable_observations_cli_is_not_ready_even_with_manifest(tmp_path):
+    art, page, man = tmp_path / "a.json", tmp_path / "p.md", tmp_path / "m.json"
+    art.write_text(json.dumps(_zero_artifact()), encoding="utf-8")
+    page.write_text(full_page(), encoding="utf-8")
+    man.write_text(json.dumps({"AAA": "2099-01-09"}), encoding="utf-8")
+    out = tmp_path / "o.json"
+    assert main(["--artifact", str(art), "--page", str(page), "--price-manifest", str(man),
+                 "--output", str(out)]) == 1
+    report = json.loads(out.read_text(encoding="utf-8"))
+    assert report["data_available"] is False
+    assert report["freshness"] != "verified"
+
+
+def test_zero_usable_with_requested_zero_is_zero_not_complete():
+    art = artifact(universe={"requested": 0}, symbols=[], clusters={},
+                   data_quality={"included": 0, "excluded": [], "symbols": {}})
+    r = diagnose(artifact_text=json.dumps(art), page_text=full_page())
+    assert r["data_availability"] == "zero"
+    assert r["primary"] == "DATA_ZERO_USABLE_OBSERVATIONS"
+
+
+def test_partial_coverage_is_available_without_threshold():
+    art = artifact(universe={"requested": 3})  # included 2 of 3
+    r = diagnose(artifact_text=json.dumps(art), page_text=full_page(),
+                 price_manifest={"AAA": "2099-01-09", "BBB": "2099-01-09"})
+    assert r["primary"] == "OK"
+    assert codes(r) == []
+    assert r["data_availability"] == "partial"
+    assert r["data_available"] is True
+    assert r["data_coverage"] == {"requested": 3, "included": 2, "excluded": 1}
+
+
+def test_complete_coverage(tmp_path):
+    r = diagnose(artifact_text=json.dumps(artifact()), page_text=full_page())
+    assert r["data_availability"] == "complete"
+    assert r["data_available"] is True
+    art, page, man = tmp_path / "a.json", tmp_path / "p.md", tmp_path / "m.json"
+    art.write_text(json.dumps(artifact()), encoding="utf-8")
+    page.write_text(full_page(), encoding="utf-8")
+    man.write_text(json.dumps({"AAA": "2099-01-09", "BBB": "2099-01-09"}), encoding="utf-8")
+    assert main(["--artifact", str(art), "--page", str(page), "--price-manifest", str(man)]) == 0
+
+
+@pytest.mark.parametrize(
+    "requested, included",
+    [(2, -1), (-1, 0), (2, 3)],
+)
+def test_inconsistent_counts_are_unknown_not_available(requested, included):
+    art = artifact(universe={"requested": requested},
+                   data_quality={"included": included, "excluded": [], "symbols": {}})
+    r = diagnose(artifact_text=json.dumps(art), page_text=full_page())
+    assert r["primary"] == "DATA_AVAILABILITY_UNKNOWN"
+    assert r["data_availability"] == "unknown"
+    assert r["data_available"] is False
+    assert r["structurally_ready"] is True
+
+
+@pytest.mark.parametrize(
+    "quality",
+    [
+        {"included": True, "excluded": []},
+        {"included": False, "excluded": []},
+        {"included": 0.0, "excluded": []},
+        {"included": "0", "excluded": []},
+        {"included": None, "excluded": []},
+        {"excluded": []},
+    ],
+)
+def test_non_integer_or_missing_included_is_malformed_and_not_checked(quality):
+    r = diagnose(artifact_text=json.dumps(artifact(data_quality=quality)), page_text=full_page())
+    assert r["primary"] == "ARTIFACT_MALFORMED"
+    assert r["data_availability"] == "not_checked"
+    assert r["data_available"] is False
+    assert r["data_coverage"] is None
+
+
+def test_absent_artifact_availability_not_checked():
+    r = diagnose(artifact_text=None, page_text=placeholder_page())
+    assert r["data_availability"] == "not_checked"
+    assert r["data_available"] is False
+    assert "DATA_ZERO_USABLE_OBSERVATIONS" not in codes(r)
+
+
+def test_structural_findings_outrank_zero_data():
+    r = diagnose(artifact_text=json.dumps(_zero_artifact()), page_text=placeholder_page())
+    assert r["primary"] == "PAGE_PLACEHOLDER_WITH_ARTIFACT"
+    assert "DATA_ZERO_USABLE_OBSERVATIONS" in codes(r)
+    assert r["structurally_ready"] is False
+
+
+def test_zero_data_outranks_freshness_findings():
+    r = diagnose(artifact_text=json.dumps(_zero_artifact()), page_text=full_page(),
+                 price_manifest={"DDD": "2099-01-09"})
+    assert r["primary"] == "DATA_ZERO_USABLE_OBSERVATIONS"
+    assert "ARTIFACT_STALE" in codes(r)

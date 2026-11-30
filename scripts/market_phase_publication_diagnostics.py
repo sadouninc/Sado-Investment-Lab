@@ -28,6 +28,13 @@ without changing the build, the test, any workflow or any published output:
   artifact exists (build ran before generation, or page is from an old build)
 * ``PAGE_SECTIONS_MISSING`` – non-placeholder page lacks expected sections
 * ``ROUTE_MISMATCH`` – page front-matter permalink is not the expected route
+* ``DATA_ZERO_USABLE_OBSERVATIONS`` – the artifact is structurally valid but
+  ``data_quality.included == 0``: no symbol had usable observations (e.g. every
+  price file missing or every history too short).  Structure is fine; data is
+  not available.  (#1113)
+* ``DATA_AVAILABILITY_UNKNOWN`` – ``included`` / ``universe.requested`` are
+  integers but inconsistent (negative, or ``included > requested``), so the
+  amount of usable data cannot be stated.  Never reported as available.
 
 The report lists every finding, a single ``primary`` code chosen by a fixed
 precedence, and ``cause_asserted: false``: findings describe the supplied
@@ -38,7 +45,16 @@ artifact and page are structurally consistent with what ``build_site`` reads and
 writes.  ``freshness`` is ``verified`` only when a price manifest was supplied,
 at least one non-excluded symbol in it was actually compared, and every
 non-excluded symbol in it was checked; otherwise it is ``not_checked`` /
-``unknown`` / ``stale``.  ``freshness_coverage`` reports how many manifest
+``unknown`` / ``stale``.
+
+Data availability is reported separately from structure (#1113):
+``data_availability`` is ``zero`` / ``partial`` (``0 < included < requested``) /
+``complete`` (``included == requested > 0``) / ``unknown`` / ``not_checked``
+(artifact absent or malformed), with the raw counts in ``data_coverage``.
+``structurally_ready`` keeps its meaning and does not imply any data is
+available.  ``data_available`` is ``true`` only for ``partial`` / ``complete``.
+``partial`` is a count, not a quality judgement: no coverage threshold is
+applied.  ``freshness_coverage`` reports how many manifest
 symbols were compared / excluded / missing / unknown.  ``verified`` covers only
 the symbols the caller listed: manifest completeness is not checked.  ``publication_verified`` is always ``false``: this
 module never observes the deployed site.
@@ -73,9 +89,15 @@ PRECEDENCE = (
     "ROUTE_MISMATCH",
     "PAGE_PLACEHOLDER_WITH_ARTIFACT",
     "PAGE_SECTIONS_MISSING",
+    "DATA_ZERO_USABLE_OBSERVATIONS",
+    "DATA_AVAILABILITY_UNKNOWN",
     "ARTIFACT_STALE",
     "FRESHNESS_UNKNOWN",
 )
+
+# Findings that make the artifact/page structurally unusable.  Data
+# availability and freshness findings are deliberately not structural.
+STRUCTURAL_CODES = frozenset(PRECEDENCE[: PRECEDENCE.index("PAGE_SECTIONS_MISSING") + 1])
 
 EVIDENCE_LIMITS = (
     "diagnosis covers only the supplied artifact/page/manifest content",
@@ -83,6 +105,7 @@ EVIDENCE_LIMITS = (
     "findings do not establish the root cause of failures observed in other environments",
     "structurally_ready is not verified freshness and not verified publication",
     "freshness covers only symbols listed in the supplied price manifest; manifest completeness is not checked",
+    "data_availability counts usable observations reported by the artifact; it is not a coverage threshold or market signal",
 )
 
 _PERMALINK_RE = re.compile(r"^permalink:\s*(\S+)\s*$", re.MULTILINE)
@@ -223,6 +246,22 @@ def _freshness(
     return stale, unknown, coverage
 
 
+def _availability(report: Mapping[str, Any]) -> tuple[str, dict[str, int], str | None]:
+    """Return (state, coverage, finding detail).  ``report`` is already validated."""
+
+    quality = report["data_quality"]
+    included = quality["included"]
+    requested = report["universe"]["requested"]
+    coverage = {"requested": requested, "included": included, "excluded": len(quality["excluded"])}
+    if included < 0 or requested < 0:
+        return "unknown", coverage, f"negative count (included={included}, requested={requested})"
+    if included > requested:
+        return "unknown", coverage, f"included {included} > requested {requested}"
+    if included == 0:
+        return "zero", coverage, f"0 of {requested} requested symbols have usable observations"
+    return ("complete" if included == requested else "partial"), coverage, None
+
+
 def diagnose(
     *,
     artifact_text: str | None,
@@ -238,6 +277,8 @@ def diagnose(
 
     report: dict[str, Any] | None = None
     coverage: dict[str, int] | None = None
+    availability = "not_checked"
+    data_coverage: dict[str, int] | None = None
     if artifact_text is None:
         add("ARTIFACT_NOT_GENERATED", "market-phase artifact absent; run scripts.market_phase.pipeline before build")
     else:
@@ -247,6 +288,12 @@ def diagnose(
         version = report.get("schema_version") if report is not None else None
         if report is not None and not (_is_int(version) and version == EXPECTED_SCHEMA_VERSION):
             add("ARTIFACT_SCHEMA_MISMATCH", f"schema_version {version!r}")
+        if report is not None:
+            availability, data_coverage, detail = _availability(report)
+            if availability == "zero":
+                add("DATA_ZERO_USABLE_OBSERVATIONS", detail)
+            elif availability == "unknown":
+                add("DATA_AVAILABILITY_UNKNOWN", detail)
         if report is not None and price_manifest is not None:
             if not isinstance(price_manifest, Mapping):
                 add("FRESHNESS_UNKNOWN", "price manifest is not an object")
@@ -280,7 +327,7 @@ def diagnose(
     codes = {f["code"] for f in findings}
     primary = next((c for c in PRECEDENCE if c in codes), "OK")
     findings.sort(key=lambda f: (PRECEDENCE.index(f["code"]), f["detail"]))
-    structural = codes.isdisjoint(PRECEDENCE[: PRECEDENCE.index("ARTIFACT_STALE")])
+    structural = codes.isdisjoint(STRUCTURAL_CODES)
     if report is None or price_manifest is None:
         freshness = "not_checked"
     elif "ARTIFACT_STALE" in codes:
@@ -295,6 +342,9 @@ def diagnose(
         "structurally_ready": structural,
         "freshness": freshness,
         "freshness_coverage": coverage,
+        "data_availability": availability,
+        "data_available": availability in ("partial", "complete"),
+        "data_coverage": data_coverage,
         "publication_verified": False,
         "artifact_state": "absent" if artifact_text is None else ("valid" if report is not None else "invalid"),
         "page_state": page_state,
@@ -316,7 +366,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--page", type=Path, required=True)
     parser.add_argument("--price-manifest", type=Path, help='JSON {"<code>": "YYYY-MM-DD", ...}')
     parser.add_argument("--output", type=Path)
-    parser.epilog = "exit 0: structurally ready and freshness verified; 1: otherwise; 2: input error"
+    parser.epilog = (
+        "exit 0: structurally ready, freshness verified and usable data available; 1: otherwise; 2: input error"
+    )
     args = parser.parse_args(argv)
     try:
         manifest = None
@@ -334,8 +386,10 @@ def main(argv: list[str] | None = None) -> int:
     print(text)
     if args.output is not None:
         args.output.write_text(text + "\n", encoding="utf-8")
-    # 0 only when structure AND freshness were both verified (fail-closed).
-    return 0 if report["structurally_ready"] and report["freshness"] == "verified" else 1
+    # 0 only when structure, freshness AND data availability all pass (fail-closed).
+    # Zero usable observations is never presented as data readiness (#1113).
+    ready = report["structurally_ready"] and report["freshness"] == "verified" and report["data_available"]
+    return 0 if ready else 1
 
 
 if __name__ == "__main__":
