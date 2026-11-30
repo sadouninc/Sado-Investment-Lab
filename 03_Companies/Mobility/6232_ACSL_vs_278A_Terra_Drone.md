@@ -1,6 +1,7 @@
 ---
 title: ACSL vs Terra Drone — 成長・資本・売上の質を比較
 as_of: 2026-08-13
+subject_securities: ["6232", "278A"]
 ---
 
 # 🚁 ACSL vs Terra Drone — 成長エンジン比較

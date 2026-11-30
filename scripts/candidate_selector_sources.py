@@ -16,6 +16,10 @@ DATE_PATTERNS = (
     re.compile(r"\b(20\d{2}-\d{2}-\d{2})\b"),
 )
 H1_RE = re.compile(r"^#\s+(.+?)\s*$", re.MULTILINE)
+# Tokyo Stock Exchange style code: leading digit, then digits or upper-case
+# letters (e.g. 6232, 278A). Only explicitly declared values are accepted.
+SECURITY_CODE_RE = re.compile(r"^[0-9][0-9A-Z]{3}$")
+COMPARISON_SOURCE = "RESEARCH_COMPARISON"
 
 
 def _empty_signals() -> dict[str, None]:
@@ -84,8 +88,90 @@ def _research_date(text: str) -> str | None:
     return None
 
 
+def _front_matter_lines(text: str) -> list[str] | None:
+    """Return the lines of a leading ``---`` front-matter block, if any."""
+    lines = text.splitlines()
+    if not lines or lines[0].strip() != "---":
+        return None
+    for index in range(1, len(lines)):
+        if lines[index].strip() == "---":
+            return lines[1:index]
+    return None
+
+
+def _unquote(value: str) -> str:
+    value = value.strip()
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in {'"', "'"}:
+        return value[1:-1].strip()
+    return value
+
+
+def _front_matter_value(lines: list[str], key: str) -> str | list[str] | None:
+    """Read one top-level key from a simple front-matter block.
+
+    Supports a scalar (``key: value``), an inline list (``key: [a, "b"]``)
+    and a block list (``key:`` followed by ``- a`` lines). Anything else is
+    returned as a scalar string so callers can reject it explicitly.
+    """
+    prefix = re.compile(rf"^{re.escape(key)}\s*:(.*)$")
+    for index, line in enumerate(lines):
+        match = prefix.match(line)
+        if not match:
+            continue
+        raw = match.group(1).strip()
+        if raw.startswith("[") and raw.endswith("]"):
+            inner = raw[1:-1].strip()
+            return [_unquote(item) for item in inner.split(",")] if inner else []
+        if raw:
+            return _unquote(raw)
+        items: list[str] = []
+        for follow in lines[index + 1:]:
+            item = re.match(r"^\s+-\s*(.*)$", follow)
+            if item:
+                items.append(_unquote(item.group(1)))
+                continue
+            if follow.strip() == "":
+                continue
+            break
+        return items if items else None
+    return None
+
+
+def explicit_subject_securities(text: str) -> list[str]:
+    """Return explicitly declared ``subject_securities`` codes.
+
+    Only the front-matter list is read; prose digits, file names and headings
+    are never used. Malformed, duplicate or non-string elements are dropped
+    individually, and a non-list value yields no codes.
+    """
+    lines = _front_matter_lines(text)
+    if lines is None:
+        return []
+    value = _front_matter_value(lines, "subject_securities")
+    if not isinstance(value, list):
+        return []
+    codes: list[str] = []
+    for item in value:
+        if not SECURITY_CODE_RE.match(item) or item in codes:
+            continue
+        codes.append(item)
+    return codes
+
+
+def _front_matter_as_of(text: str) -> str:
+    lines = _front_matter_lines(text)
+    value = _front_matter_value(lines, "as_of") if lines is not None else None
+    if isinstance(value, str):
+        try:
+            return date.fromisoformat(value).isoformat()
+        except ValueError:
+            pass
+    return "UNKNOWN"
+
+
 def research_index_candidates(root: Path) -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
+    comparison_rows: list[dict[str, Any]] = []
     if not root.is_dir():
         return rows
     for path in sorted(root.glob("*/*.md")):
@@ -112,7 +198,8 @@ def research_index_candidates(root: Path) -> list[dict[str, Any]]:
             r"(?:^|[-_])(?:theme|themes|comparison|sector|industry)(?:$|[-_])",
             path.stem, re.IGNORECASE,
         ))
-        if theme_directory or theme_title or theme_filename:
+        theme_note = theme_directory or theme_title or theme_filename
+        if theme_note:
             code = None
         elif heading_code:
             code = heading_code.group(1)
@@ -135,7 +222,30 @@ def research_index_candidates(root: Path) -> list[dict[str, Any]]:
                 last_researched_at=researched_at,
             )
         )
-    return rows
+        if theme_note:
+            # A comparison note is linked only to securities it explicitly
+            # declares. It is not individual Company Research, so the row
+            # stays NOT_STARTED without a research date and never promotes a
+            # candidate to CURRENT; an existing RESEARCH_INDEX row keeps its
+            # own status/date when merged.
+            as_of = _front_matter_as_of(text)
+            for subject in explicit_subject_securities(text):
+                comparison_rows.append(
+                    candidate_record(
+                        company_name=subject,
+                        security_code=subject,
+                        source=COMPARISON_SOURCE,
+                        reason=(
+                            f"Comparison research only (not individual Company Research): "
+                            f"{path.as_posix()} (as_of={as_of})"
+                        ),
+                        research_status="NOT_STARTED",
+                        last_researched_at=None,
+                    )
+                )
+    # Comparison rows come last so a same-code company note supplies the
+    # display name when candidates are merged.
+    return rows + comparison_rows
 
 
 def research_name_map(rows: Iterable[dict[str, Any]]) -> dict[str, str]:
@@ -143,7 +253,7 @@ def research_name_map(rows: Iterable[dict[str, Any]]) -> dict[str, str]:
     ambiguous: set[str] = set()
     for row in rows:
         code = row.get("security_code")
-        if not code:
+        if not code or "RESEARCH_INDEX" not in (row.get("candidate_sources") or []):
             continue
         key = normalize_name(str(row.get("company_name") or ""))
         if not key:
@@ -266,8 +376,7 @@ def build_source_candidates(
             "status": "OK" if research_root.is_dir() else "MISSING",
             "source_reference": str(research_root),
             "reason": None if research_root.is_dir() else "company research directory not found",
-            "count": len(research_rows),
-        },
+            "count": sum(1 for row in research_rows if "RESEARCH_INDEX" in row["candidate_sources"]),        },
     }
     return rows, status
 
