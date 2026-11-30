@@ -154,7 +154,11 @@ def _alignment_text(row: Mapping[str, Any]) -> str:
     template = ALIGNMENT_DISPLAY.get(state) if isinstance(state, str) else None
     if template is None:
         return "基準日との比較: 未確認"
-    return "基準日との比較: " + template.format(lag=row.get("lag_days"))
+    lag = row.get("lag_days")
+    if state == "BEHIND" and (isinstance(lag, bool) or not isinstance(lag, int)):
+        # #1117 guarantees an integer lag for BEHIND; never print "None" if not.
+        return "基準日との比較: 未確認"
+    return "基準日との比較: " + template.format(lag=lag)
 
 
 def render_freshness(

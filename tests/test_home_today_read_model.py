@@ -545,3 +545,11 @@ def test_status_section_includes_freshness_in_every_state():
         assert rendered.count('id="home-freshness-title"') == 1
     assert "NOT_GENERATED_TODAY" in old
     assert "観測日（基準日）: <strong>2026-08-11</strong>" in old
+
+
+def test_freshness_behind_shows_lag_and_never_prints_none():
+    payload = freshness_dataset({"market": "OK", "sector_rotation": "OK"})
+    payload["source_status"][1]["as_of"] = "2026-08-08"
+    assert "基準日より3日前の日付" in module.render_freshness(payload)
+    assert module._alignment_text({"alignment_state": "BEHIND", "lag_days": None}) == "基準日との比較: 未確認"
+    assert module._alignment_text({"alignment_state": "BEHIND", "lag_days": True}) == "基準日との比較: 未確認"
