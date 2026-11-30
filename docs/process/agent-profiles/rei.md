@@ -1,6 +1,6 @@
 # ❤️レイ — 独立技術レビュー / 起動プロファイル
 
-担当: 🎐リン / Product Lead・Single Flow Authority  
+担当: 🎐リン / 開発統括・Single Flow Authority  
 状態: 移行準備用。Claude側の起動・移行はOwner判断後。  
 関連: #977 / #859
 

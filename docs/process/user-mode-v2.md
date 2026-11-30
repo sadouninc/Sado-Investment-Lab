@@ -1,6 +1,6 @@
 # User Mode v2 — Presence / Merge Policy / Flow Authority
 
-初版担当: 🌊ナギ / 現行Flow整合: 🎐リン  
+初版担当: 🌊ナギ / 現行Flow整合: 🎐リン（2026-12-01 🌙ルナから移管、#1140）  
 種別: Process / Mode Contract / Productivity  
 現行の権限・運用状態は [`TEAM_RULES.md`](../../TEAM_RULES.md) と [`TEAM_STATE.md`](../../TEAM_STATE.md) が正。本書は旧Mode設計の説明であり、権限・Gate・Leaseを新設しない。
 
@@ -20,12 +20,12 @@ Ownerの在席状態、merge policy、Flow Authorityを分離し、次の3つの
 ## ACTIVE_MANUAL
 - 👑サドは在席
 - GREEN PRもOwner/manual mergeを待つ
-- 🎐リンが暫定Single Flow Authority
+- 🎐リンがSingle Flow Authority
 - 各専門workerは#602どおりlocal discovery / executionへ集中
 
 ## ACTIVE_AUTO
 - 👑サドは在席
-- 🎐リンが暫定Single Flow Authority
+- 🎐リンがSingle Flow Authority
 - `AUTO_GREEN` Merge Gateを満たす低リスクPRだけ自動merge候補
 - Owner/Investment Authority、explicit Owner Acceptance、security/secrets/permissions/paid/destructive等は自動mergeしない
 

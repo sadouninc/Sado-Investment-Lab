@@ -9,7 +9,7 @@ Sources: Issue #99 Current Active Board; #602; #617; #625; #645; #556; #690; mer
 
 ## Current Flow Authority (operational pointer)
 
-🎐リンが暫定Single Flow Authority。2026-10-17の権限移管と恒久的な役割境界は `TEAM_RULES.md` を正とし、実行時のモードは下記 `User Mode v2` を参照する。PR #860はマージ済みのHOLD-only観測版であり、現行の実装担当・Lease・POST/Dispatch許可を示すものではない。これらは対象Issue/PRの最新の正規契約と安全STOPで判定する。
+🎐リンがSingle Flow Authority（2026-12-01に🌙ルナから移管、#1140）。🌙ルナは戦略・構想・企画・独立価値評価を担当。2026-10-17の権限移管と恒久的な役割境界は `TEAM_RULES.md` を正とし、実行時のモードは下記 `User Mode v2` を参照する。PR #860はマージ済みのHOLD-only観測版であり、現行の実装担当・Lease・POST/Dispatch許可を示すものではない。これらは対象Issue/PRの最新の正規契約と安全STOPで判定する。
 
 ## User Mode v2
 
@@ -17,7 +17,7 @@ Sources: Issue #99 Current Active Board; #602; #617; #625; #645; #556; #690; mer
 user_mode: AWAY
 presence: AWAY
 merge_policy: AUTO_GREEN
-flow_authority_primary: LUNA
+flow_authority_primary: LUNA  # identifier kept for compatibility; denotes 🎐リン (#1140)
 flow_authority_fallback: SORA_DELEGATED_ONLY_ON_EXPLICIT_BLOCKER
 ```
 
@@ -38,7 +38,7 @@ Mode transition uses the fail-closed CAS contract from #617 / PR #621: `expected
 
 ## Flow Authority / Role Boundary
 
-### 🎐リン — Interim Single Flow Authority / Flow Manager
+### 🎐リン — Single Flow Authority / Flow Manager
 
 Global flow work is centralized here to avoid duplicate cross-team scans:
 - global Issue / PR / WIP flow scan
@@ -67,14 +67,16 @@ During AWAY, ♦️ソラ receives temporary Delegated Flow Authority only when 
 
 Ordinary implementation, CI waiting, or routine review checks are not delegation triggers. After routing is restored, Sora returns to Executor mode.
 
-### 🎐リン — Product Lead / Work Designer
+### 🌙ルナ — Product Strategy / Value Evaluation
 
 - Product discovery / future-work divergence
-- Feature / experiment / Work Contract design
-- meaningful Issue creation and READY-quality refinement
-- Product priority proposals
+- strategy, vision and feature / experiment proposals (what to build and why)
+- weekly outcome-goal drafts and Product priority proposals
+- independent value evaluation of delivered results (advisory, not a merge gate unless the Owner says so)
 
-Global routing and final cross-lane priority remain with 🎐リン.
+🎐リン turns accepted proposals into Work Contracts, READY-quality Issues and routing.
+
+Proposals and value evaluations go to 🎐リン. Work Contract finalization, global routing and final cross-lane priority remain with 🎐リン. 🌙ルナ does not merge, update the #738 index, or dispatch.
 
 ### Other specialist members
 

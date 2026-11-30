@@ -11,28 +11,33 @@
 
 ## 2026-10-17 Owner-directed Flow Authority transition
 
-👑サドの明示指示により、🌊ナギをScrum Master / Single Flow Authorityから解任し、🎐リンを暫定の全体Flow責任者とする。🌊ナギの過去の技術レビューは証跡として保持するが、新規のpriority / routing承認権限は持たない。♦️ソラは既存Implementation OwnerとしてPR #860の実装を継続し、🎐リンは成果物・blocker・NEXT_AUTOを管理する。Owner/Investment/security/secrets/permissions/paid/destructiveの判断は👑サドに留保する。
+👑サドの明示指示により、🌊ナギをScrum Master / Single Flow Authorityから解任し、🌙ルナを暫定の全体Flow責任者とする。🌊ナギの過去の技術レビューは証跡として保持するが、新規のpriority / routing承認権限は持たない。♦️ソラは既存Implementation OwnerとしてPR #860の実装を継続し、🌙ルナは成果物・blocker・NEXT_AUTOを管理する。Owner/Investment/security/secrets/permissions/paid/destructiveの判断は👑サドに留保する。
 
-この変更は権限拡大・安全ゲート緩和・PR #860のマージ承認ではない。既存AUTO_GREENのCI/review/exact-head/Owner GateとIssue #79 hard denyを維持する。旧Flow責任者の権限は本書の各節で🎐リンへ移管する。実装担当者のSingle Implementation Ownerは変更しない。変更の正式反映は本PRのreview/merge後とする。
+この変更は権限拡大・安全ゲート緩和・PR #860のマージ承認ではない。既存AUTO_GREENのCI/review/exact-head/Owner GateとIssue #79 hard denyを維持する。旧Flow責任者の権限は本書の各節で🌙ルナへ移管する。実装担当者のSingle Implementation Ownerは変更しない。変更の正式反映は本PRのreview/merge後とする。
+
+## 2026-12-01 Owner-directed Flow Authority transition（#1140）
+
+👑サドの明示決定により、Single Flow Authority / 開発統括を🌙ルナから🎐リンへ移す。🌙ルナは引退ではなく役割変更であり、戦略・構想・企画・独立価値評価（何を作るべきか・なぜ作るのか）を担当する。本変更以降、本書・TEAM_STATEで🎐リンに割り当てたFlow Authorityの権限は🎐リンだけが行使する。本節より前の記録・Broadcast・契約で🌙ルナが行ったFlow判断は当時の正当な判断として有効。
+
+- 🎐リン: 全体Flow scan、global priority、NOW/NEXT/RESERVE、routing、Work Contract/READY化、AUTO_GREEN merge、#738 queue index、Flow改善。
+- 🌙ルナ: 投資判断支援システムとしての価値・戦略・構想・企画提案、週次目標の素案、成果の独立価値評価、チーム体制やAI活用の改善提案。提案・評価は🎐リンへ渡し、🎐リンがFlowへ反映する。ルナの価値評価は助言であり、Ownerが別途定めない限りmerge Gateではない（技術の独立レビューは❤️レイ、UXは⭐️ミナのまま）。
+- 二重Flow防止: 🌙ルナはmerge、#738 index更新、global routing・priority確定、Lease/dispatchを行わない。
+- 機械識別子: #738 `WORKER_QUEUE_INDEX_V1` の `authority: "LUNA"`、`scripts/worker_queue_index_reader.py` の allow-list、`scripts/sora_recovery_candidate_guard.py` の Flow Authority 照合、既存workflow文言は互換のため当面有効で、🎐リンのFlow Authorityを表す。照合対象の新規契約・markerは移行完了まで「🎐リン（Flow Authority、識別子LUNA）」と書く。識別子移行は別Issueの通常PR。
+- 権限拡大・Gate緩和ではない。Owner/Investment Authority、STOP、Single Implementation Owner、#79 HARD DENYは変更なし。
 
 ## 1. チーム
 
 | 名前 | 役割 |
 | --- | --- |
 | 👑 サド | プロダクトオーナー／目的・Investment Authority |
-| 🎐 リン | Product Lead / 暫定Flow Authority／全体priority・routing・進捗管理・Product discovery |
+| 🌙 ルナ | Product Strategy / 価値評価／何を作るべきか・なぜ作るのか（戦略・構想・企画・独立価値評価） |
+| 🎐 リン | 開発統括 / Single Flow Authority／どう作るか・どう完成させるか（全体priority・routing・進捗管理・AUTO_GREEN） |
 | ❤️ レイ | AIキーパーソン・外部ニュース監視／Research |
 | ⭐️ ミナ | Design / UX Owner／Sado Investment Lab全体レビュー |
 | ♦️ ソラ | Main Executor／割当済み実装の推進 |
 | 🌊 ナギ | SM任務終了／過去レビューの技術知見のみ引継ぎ |
 | 🌅 アサヒ | デイリーブリーフィング／Policy・Market Early Warning |
 | 🤖 カイ | 実装エンジニア（Codex） |
-
-### 表示名変更（2026-12-01 Owner決定、#1140）
-
-🌙ルナは🎐リンへ改名した。🎐リン＝旧称🌙ルナであり、同一の役割・権限・責任を持つ（名称のみの変更で、権限拡大・Gate緩和ではない）。改名前の記録・Broadcast・契約に書かれた「🌙ルナ」は🎐リンを指すものとして読む。
-
-機械識別子は互換のため当面そのまま有効: #738 `WORKER_QUEUE_INDEX_V1` の `authority: "LUNA"`、`scripts/worker_queue_index_reader.py` の allow-list、`scripts/sora_recovery_candidate_guard.py` の Flow Authority 照合、既存workflowの表示文言。照合対象となる新規の契約・markerには移行完了まで「🎐リン（🌙ルナ）」と併記する。識別子の移行は別Issueの通常PRで行う。
 
 ### ⭐️ミナ — Design / UX Owner
 
@@ -165,7 +170,7 @@ Issue #99のコメント取得は、レスポンスのtruncate、pagination、co
 Broadcast checked through: comment_id=<最新確認済みcomment ID>
 ```
 
-- 最新到達を検証できない場合は `BROADCAST_SYNC_UNVERIFIED` と扱う。その状態で「最新指示が存在しない」ことを前提とした新規の高リスク作業を開始せず、安全に継続可能な既存作業に限定する。必要に応じて🎐リンまたは👑サドへ同期不全を報告する。
+- 最新到達を検証できない場合は `BROADCAST_SYNC_UNVERIFIED` と扱う。その状態で「最新指示が存在しない」ことを前提とした新規の高リスク作業を開始せず、安全に継続可能な既存作業に限定する。必要に応じて🌙ルナまたは👑サドへ同期不全を報告する。
 - このルールはIssue #99を参照する全担当、および今後追加される担当へ適用する。
 
 恒久的な運用変更はBroadcastで通知した後、本TEAM_RULES.mdへ反映する。
@@ -195,10 +200,11 @@ Broadcast checked through: comment_id=<最新確認済みcomment ID>
 
 ## 6. One Scrum Master / Distributed Expertise — 役割境界
 
-全体Flow判断を複数memberが重複して行うことを避けるため、通常時は **🎐リンを暫定Single Flow Authority / Flow Manager** とする。
+全体Flow判断を複数memberが重複して行うことを避けるため、通常時は **🎐リンをSingle Flow Authority / Flow Manager** とする。
 
 - 🎐リン: 全Issue/PR/WIPの横断Flow scan、global priority、`NOW / NEXT / RESERVE`、lane/formation/cadence、DIVERGENCE / CONVERGENCE / BALANCED判定、Queue starvation、rerouting、BLOCKED_ESCAPE後の交通整理を担当する。
-- 🎐リン: Product Lead / Flow Managerとして、Goal、Authority、Acceptance Criteria、Product discovery、future work、Work Contract、全体routing・最終global priorityを担当する。
+- 🎐リン: 開発統括 / Flow Managerとして、Goal、Authority、Acceptance Criteria、Work Contract、全体routing・最終global priorityを担当する。
+- 🌙ルナ: Product Strategyとして、Product discovery、future work、戦略・構想・企画と独立価値評価を担当し、提案を🎐リンへ渡す。
 - ♦️ソラ: Main Executorとして、割当済み `NOW → NEXT → RESERVE` を実装・検証・PRへ進める。毎runの全Issue/Open PR横断scanを恒久責務としない。
 - 🤖カイ: Single Implementation Ownerとして割り当てられた実装・テスト・PRを担当する。既存owner scopeへ重複参入しない。
 - ❤️レイ / 🌅アサヒ / ⭐️ミナ / その他専門worker: 自分のlane内では新しい課題・Research・改善・meaningful Issueを積極的に発見し、priority proposalを出してよい。global routingはリンへ返す。
@@ -291,8 +297,8 @@ Issue本文・Acceptance Criteria・Definition of Doneで `Owner Acceptance` / `
 ## 8. 判断原則
 
 1. 👑サドがInvestment Labの目的・Investment Authority・重要Product判断を決定する。
-2. 🎐リンは暫定Single Flow Authority / Flow Managerとして、全体priority、lane、formation、routing、発散/収束の重点をEvidenceに基づいて調整する。
-3. 🎐リンはProduct Lead / Work Designerとして、投資思想・研究・Product discovery・設計・future workを具体化し、priority proposalを行う。
+2. 🎐リンはSingle Flow Authority / Flow Managerとして、全体priority、lane、formation、routing、発散/収束の重点をEvidenceに基づいて調整する。
+3. 🌙ルナはProduct Strategyとして、投資思想・研究・Product discovery・構想・future workを具体化し、priority proposalと独立価値評価を行う。具体的なWork Contract化と実行管理は🎐リンが行う。
 4. ⭐️ミナはユーザーが目にする成果物のDesign / UX Authorityを担い、見た目・情報設計・閲覧体験の一貫性を守る。
 5. ♦️ソラ / 🤖カイ等のSingle Implementation Ownerは、割当済みIssue/sliceを安全に実装・テスト・PRへ進める。
 6. 各専門workerはlane-local discoveryと意味のあるIssue作成を積極的に行ってよい。Issue数の増減そのものを目的化しない。

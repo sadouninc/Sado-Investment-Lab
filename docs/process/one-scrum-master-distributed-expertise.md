@@ -27,7 +27,7 @@
 
 ## Distributed Expertise
 
-### 🎐リン — Product Lead / Work Designer
+### 🌙ルナ — Product Lead / Work Designer
 
 行う:
 - Product discovery、未来workの発散

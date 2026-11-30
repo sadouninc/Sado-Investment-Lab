@@ -1,6 +1,6 @@
 # Daily Flow Playbook — Startup Sync v2
 
-担当: 🎐リン / Flow Authority  
+担当: 🎐リン / Flow Authority（2026-12-01 🌙ルナから移管、#1140）  
 種別: Process / Reliability / Performance  
 Issues: #338, #871
 

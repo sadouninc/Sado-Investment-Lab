@@ -14,7 +14,7 @@ Status: Proposed
 
 1. GitHub上の恒久成果物として保存する。
 2. 対応Issueから、その成果物を直接参照できるようにする。
-3. 🎐リンへのProduct / IA Review依頼、♦️ソラ・🤖カイへのImplementation handoffでは、その恒久参照先を明記する。
+3. 🌙ルナへのProduct / IA Review依頼、♦️ソラ・🤖カイへのImplementation handoffでは、その恒久参照先を明記する。
 4. 実装後のDesign Gateでも同じ成果物を比較基準として使用する。
 5. チャット内画像のみで `READY_FOR_IMPLEMENTATION` / Design handoffを完了扱いにしない。
 
@@ -32,10 +32,10 @@ Visual Design → Product / IA Review または Implementationへ渡す前に:
 - [ ] 対象Issueから参照できる
 - [ ] version / statusが分かる
 - [ ] 👑サド承認済みか、未承認ならその旨が分かる
-- [ ] 🎐リン / 実装担当がチャット履歴なしで成果物を確認できる
+- [ ] 🌙ルナ / 実装担当がチャット履歴なしで成果物を確認できる
 
 ## Immediate application
 
-Issue #317については、合意済みCockpit prototypeをGitHub上の恒久成果物として保存し、#317から参照可能にした上で、🎐リンへProduct / IA Reviewを再依頼する。
+Issue #317については、合意済みCockpit prototypeをGitHub上の恒久成果物として保存し、#317から参照可能にした上で、🌙ルナへProduct / IA Reviewを再依頼する。
 
 この文書はTEAM_RULES.mdへの恒久反映候補。TEAM_RULES.mdは重要運用文書のため、正式反映はbranch → PRで行う。
