@@ -336,5 +336,80 @@ class ComparisonResearchLinkTests(unittest.TestCase):
             self.assertEqual({}, research_name_map(rows))
 
 
+class ResearchDateContractTests(unittest.TestCase):
+    """#1122 slice C: only explicitly declared dates are research dates."""
+
+    def _row(self, text: str) -> dict:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "03_Companies" / "sector"
+            root.mkdir(parents=True)
+            (root / "6758_Sony.md").write_text(text, encoding="utf-8")
+            rows = research_index_candidates(Path(tmp) / "03_Companies")
+            self.assertEqual(1, len(rows))
+            return rows[0]
+
+    def assertCurrent(self, row: dict, expected: str) -> None:
+        self.assertEqual("CURRENT", row["research_status"])
+        self.assertEqual(expected, row["last_researched_at"])
+
+    def assertUnavailable(self, row: dict) -> None:
+        self.assertEqual("STALE", row["research_status"])
+        self.assertIsNone(row["last_researched_at"])
+        self.assertIn("(freshness date unavailable)", row["source_reasons"]["RESEARCH_INDEX"][0])
+
+    def test_front_matter_as_of_is_used(self) -> None:
+        self.assertCurrent(self._row("---\nas_of: 2026-09-01\n---\n# ソニー（6758）\n"), "2026-09-01")
+
+    def test_front_matter_wins_over_different_labelled_date(self) -> None:
+        row = self._row("---\nas_of: '2026-09-01'\n---\n# ソニー（6758）\n最終更新: 2026-10-05\n")
+        self.assertCurrent(row, "2026-09-01")
+
+    def test_labelled_date_without_front_matter(self) -> None:
+        self.assertCurrent(self._row("# ソニー（6758）\n更新日：2026-10-05\n"), "2026-10-05")
+
+    def test_evaluation_date_label_with_emphasis(self) -> None:
+        row = self._row("# 信越化学工業（4063）\n\n**評価日：2026-08-02**\n")
+        self.assertCurrent(row, "2026-08-02")
+        row = self._row("# 信越化学工業（4063）\n\n**評価日**: 2026-08-02\n")
+        self.assertCurrent(row, "2026-08-02")
+
+    def test_unlabelled_source_date_is_not_a_research_date(self) -> None:
+        # Sony-type note: the only date is the source (IR) date in prose.
+        row = self._row(
+            "# ソニーグループ（6758）\n\n"
+            "業績は2026-07-31公式IR時点の数値。発行済株式数は 2026-06-30 基準。\n"
+        )
+        self.assertUnavailable(row)
+
+    def test_invalid_calendar_dates_are_skipped(self) -> None:
+        row = self._row(
+            "---\nas_of: 2026-02-30\n---\n# ソニー（6758）\n"
+            "最終更新: 2026-13-45\n更新日: 2026-10-05\n"
+        )
+        self.assertCurrent(row, "2026-10-05")
+
+    def test_only_invalid_dates_is_unavailable(self) -> None:
+        self.assertUnavailable(self._row("---\nas_of: 2026-02-30\n---\n# ソニー（6758）\n最終更新: 2026-13-45\n"))
+
+    def test_no_date_is_stale(self) -> None:
+        self.assertUnavailable(self._row("# ソニー（6758）\n本文のみ。\n"))
+
+    def test_comparison_reason_as_of_uses_same_parser(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "03_Companies" / "Mobility"
+            root.mkdir(parents=True)
+            (root / "a_vs_b.md").write_text(
+                "---\nas_of: 2026-02-30\nsubject_securities: [\"278A\"]\n---\n"
+                "# A と B の比較\n最終更新: 2026-08-13\n",
+                encoding="utf-8",
+            )
+            rows = research_index_candidates(Path(tmp) / "03_Companies")
+            comparison = [r for r in rows if "RESEARCH_COMPARISON" in r["candidate_sources"]]
+            self.assertEqual(1, len(comparison))
+            self.assertIn("(as_of=UNKNOWN)", comparison[0]["source_reasons"]["RESEARCH_COMPARISON"][0])
+            self.assertEqual("NOT_STARTED", comparison[0]["research_status"])
+            self.assertIsNone(comparison[0]["last_researched_at"])
+
+
 if __name__ == "__main__":
     unittest.main()
