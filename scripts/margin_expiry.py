@@ -34,7 +34,7 @@ class SourceFreshness(str, Enum):
 
 
 class EvidenceStatus(str, Enum):
-    """Whether provenance and chronology support the computed status."""
+    """Whether provenance, chronology, and freshness knowledge support status."""
 
     CONFIRMED = "CONFIRMED"
     UNKNOWN = "UNKNOWN"
@@ -162,13 +162,17 @@ def calculate_expiry_status(
     if input_data.repayment_due_date is None:
         return _unknown(input_data, "MISSING_REPAYMENT_DUE_DATE")
 
-    date_fields = {
+    if type(input_data.as_of) is not date:
+        return _unknown(input_data, "INVALID_DATE_INPUT")
+    optional_date_fields = {
         "repayment_due_date": input_data.repayment_due_date,
-        "as_of": input_data.as_of,
         "open_date": input_data.open_date,
         "source_as_of": input_data.source_as_of,
     }
-    if any(value is not None and type(value) is not date for value in date_fields.values()):
+    if any(
+        value is not None and type(value) is not date
+        for value in optional_date_fields.values()
+    ):
         return _unknown(input_data, "INVALID_DATE_INPUT")
     if not isinstance(input_data.source, DataSource) or input_data.source is DataSource.UNKNOWN:
         return _unknown(input_data, "SOURCE_UNKNOWN")
@@ -176,6 +180,10 @@ def calculate_expiry_status(
         return _unknown(input_data, "SOURCE_AS_OF_MISSING")
     if not isinstance(input_data.source_freshness, SourceFreshness):
         return _unknown(input_data, "INVALID_SOURCE_FRESHNESS")
+    if input_data.source_freshness is SourceFreshness.UNKNOWN:
+        return _unknown(input_data, "SOURCE_FRESHNESS_UNKNOWN")
+    if type(input_data.is_closed) is not bool:
+        return _unknown(input_data, "INVALID_CLOSED_STATE")
     if input_data.source_as_of > input_data.as_of:
         return _unknown(input_data, "SOURCE_AS_OF_AFTER_AS_OF")
     if input_data.open_date is not None:
