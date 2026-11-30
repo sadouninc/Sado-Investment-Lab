@@ -6,6 +6,7 @@ import pytest
 from scripts.margin_expiry import (
     DataSource,
     DueStatus,
+    EvidenceStatus,
     ExitReason,
     ExpiryThresholds,
     MarginExpiryInput,
@@ -20,6 +21,8 @@ def current_input(**kwargs):
         "repayment_due_date": date(2026, 9, 17),
         "as_of": date(2026, 9, 4),
         "source_freshness": SourceFreshness.CURRENT,
+        "source": DataSource.MANUAL_VERIFIED,
+        "source_as_of": date(2026, 9, 4),
     }
     values.update(kwargs)
     return MarginExpiryInput(**values)
@@ -59,6 +62,8 @@ def test_missing_due_date_fails_closed():
     assert result.due_status == DueStatus.UNKNOWN
     assert result.active_alert_eligible is False
     assert result.is_active_alert is False
+    assert result.evidence_status == EvidenceStatus.UNKNOWN
+    assert result.evidence_reason == "MISSING_REPAYMENT_DUE_DATE"
 
 
 def test_open_date_and_six_month_term_do_not_synthesize_due_date():
@@ -110,6 +115,7 @@ def test_unknown_source_freshness_with_exact_due_date_fails_closed_for_alerting(
     assert result.source_freshness == SourceFreshness.UNKNOWN
     assert result.active_alert_eligible is False
     assert result.is_active_alert is False
+    assert result.evidence_status == EvidenceStatus.CONFIRMED
 
 
 def test_current_source_is_machine_readable_and_alert_eligible():
@@ -183,3 +189,46 @@ def test_metadata_is_preserved():
     assert result.source == DataSource.SBI_CSV
     assert result.source_as_of == date(2026, 9, 4)
     assert result.source_freshness == SourceFreshness.CURRENT
+
+
+@pytest.mark.parametrize(
+    ("changes", "reason"),
+    [
+        ({"source": DataSource.UNKNOWN}, "SOURCE_UNKNOWN"),
+        ({"source_as_of": None}, "SOURCE_AS_OF_MISSING"),
+        ({"source_as_of": date(2026, 9, 5)}, "SOURCE_AS_OF_AFTER_AS_OF"),
+        ({"open_date": date(2026, 9, 18)}, "OPEN_DATE_AFTER_DUE_DATE"),
+        ({"open_date": date(2026, 9, 5)}, "OPEN_DATE_AFTER_AS_OF"),
+    ],
+)
+def test_missing_or_contradictory_provenance_is_unknown(changes, reason):
+    result = calculate_expiry_status(current_input(**changes))
+    assert result.days_to_due is None
+    assert result.due_status == DueStatus.UNKNOWN
+    assert result.evidence_status == EvidenceStatus.UNKNOWN
+    assert result.evidence_reason == reason
+    assert result.active_alert_eligible is False
+    assert result.is_active_alert is False
+
+
+def test_invalid_date_and_freshness_types_fail_closed_instead_of_raising():
+    invalid_date = calculate_expiry_status(current_input(as_of="2026-09-04"))
+    assert invalid_date.evidence_reason == "INVALID_DATE_INPUT"
+    assert invalid_date.due_status == DueStatus.UNKNOWN
+
+    invalid_freshness = calculate_expiry_status(
+        current_input(source_freshness="CURRENT")
+    )
+    assert invalid_freshness.evidence_reason == "INVALID_SOURCE_FRESHNESS"
+    assert invalid_freshness.is_active_alert is False
+
+
+def test_valid_ok_is_distinct_from_unknown_evidence():
+    result = calculate_expiry_status(current_input(
+        repayment_due_date=date(2026, 12, 31),
+    ))
+    assert result.due_status == DueStatus.OK
+    assert result.evidence_status == EvidenceStatus.CONFIRMED
+    assert result.evidence_reason == "VALID_PROVENANCE"
+    assert result.is_active_alert is False
+
