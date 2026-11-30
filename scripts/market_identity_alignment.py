@@ -127,7 +127,9 @@ def check_market_identity_alignment(
         reasons.append({"reason": EXPECTED_INVALID, "detail": "expected must be an object"})
         expected = None
     expected = dict(expected or {})
-    for key in sorted(k for k in expected if k not in ROLES):
+    # Unknown keys may mix types (e.g. "x" and 1); sort by repr so the order is
+    # stable and never raises TypeError (the input is reported, not crashed on).
+    for key in sorted((k for k in expected if k not in ROLES), key=repr):
         reasons.append({"reason": EXPECTED_INVALID, "role": repr(key), "detail": "unknown role in expected"})
 
     by_role: dict[str, list[dict[str, str | None]]] = {}
@@ -205,7 +207,11 @@ def check_market_identity_alignment(
         known = {value for value in values.values() if value is not None}
         if len(known) > 1:
             state = DIFFERENT
-        elif not values or any(value is None for value in values.values()) or len(values) < len(roles_needed):
+        elif (
+            not values
+            or any(value is None for value in values.values())
+            or not set(roles_needed).issubset(values)
+        ):
             state = UNKNOWN
         else:
             state = SAME

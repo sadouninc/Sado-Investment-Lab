@@ -189,5 +189,47 @@ class MarketIdentityAlignmentTest(unittest.TestCase):
             self.assertNotIn(forbidden, flat)
 
 
+class ReviewRegressionTest(unittest.TestCase):
+    """Regression tests for ❤️レイ review 6113008521."""
+
+    def test_mixed_type_unknown_expected_keys_do_not_crash(self) -> None:
+        exp = expected()
+        exp["zzz"] = {}
+        exp[1] = {}
+        exp[None] = {}
+        result = check_market_identity_alignment(series=series(), expected=exp)
+        self.assertEqual(result["status"], UNKNOWN)
+        unknown_roles = [r["role"] for r in result["reasons"] if r["reason"] == EXPECTED_INVALID and "role" in r]
+        self.assertEqual(sorted(unknown_roles), sorted([repr("zzz"), repr(1), repr(None)]))
+        # Deterministic order regardless of insertion order.
+        exp2 = expected()
+        exp2[None] = {}
+        exp2[1] = {}
+        exp2["zzz"] = {}
+        again = check_market_identity_alignment(series=series(), expected=exp2)
+        self.assertEqual(result["reasons"], again["reasons"])
+
+    def test_required_role_missing_is_not_filled_by_optional_role(self) -> None:
+        # market is required but absent; optional sector is present, so the
+        # count of present roles equals the count of required roles.
+        result = check_market_identity_alignment(
+            series=series(market="DROP"),
+            expected=expected(),
+            required_roles=("security", "market"),
+        )
+        self.assertIn(ROLE_MISSING, codes(result))
+        self.assertEqual(result["status"], UNKNOWN)
+        for field, cell in result["cross_role"].items():
+            self.assertNotEqual(cell["state"], SAME, field)
+            self.assertNotIn("market", cell["values"])
+        self.assertEqual(result["cross_role"]["currency"]["state"], UNKNOWN)
+
+    def test_required_roles_present_with_optional_extra_stays_same(self) -> None:
+        result = check_market_identity_alignment(
+            series=series(), expected=expected(), required_roles=("security", "market")
+        )
+        self.assertEqual(result["cross_role"]["currency"]["state"], SAME)
+
+
 if __name__ == "__main__":
     unittest.main()
