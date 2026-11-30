@@ -81,6 +81,9 @@ def test_rejects_credit_cash_mix_and_stock_split():
     assert _run(exits=[_exit(asset_type="MARGIN_EQUITY")])["reason"] == "CREDIT_CASH_MIXED_OR_UNSUPPORTED"
     assert _run(exits=[_exit(split_factor="2")])["reason"] == "STOCK_SPLIT_UNSUPPORTED"
     assert _run(exits=[_exit(split_factor="1.00")])["status"] == "AVAILABLE"
+    missing_split = _exit()
+    del missing_split["split_factor"]
+    assert _run(exits=[missing_split])["reason"] == "SPLIT_FACTOR_UNVERIFIED"
 
 
 def test_invalid_values_and_missing_exit_fail_closed():
@@ -116,6 +119,7 @@ def test_rejects_invalid_shapes_policy_bool_and_unhashable_code():
 def test_numeric_overflow_fails_closed():
     assert _run(exits=[_exit(price="1e1000000")])["reason"] == "NUMERIC_OUT_OF_RANGE"
     assert _run(price=_price(price="1e400"))["reason"] == "NUMERIC_OUT_OF_RANGE"
+    assert _run(price=_price(price="1e-400"))["reason"] == "NUMERIC_OUT_OF_RANGE"
 
 
 def test_observed_day_uses_japan_exchange_date():
