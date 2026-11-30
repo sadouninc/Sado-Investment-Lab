@@ -33,6 +33,13 @@ class SourceFreshness(str, Enum):
     UNKNOWN = "UNKNOWN"
 
 
+class EvidenceStatus(str, Enum):
+    """Whether provenance and chronology support the computed status."""
+
+    CONFIRMED = "CONFIRMED"
+    UNKNOWN = "UNKNOWN"
+
+
 class ExitReason(str, Enum):
     MARGIN_EXPIRY = "MARGIN_EXPIRY"
     DISCRETIONARY_SELL = "DISCRETIONARY_SELL"
@@ -82,6 +89,8 @@ class MarginExpiryResult:
     # Explicit eligibility makes stale/unknown distinguishable from a normal
     # non-alerting OK position without requiring callers to reverse-engineer it.
     active_alert_eligible: bool = False
+    evidence_status: EvidenceStatus = EvidenceStatus.UNKNOWN
+    evidence_reason: str = "UNKNOWN"
 
 
 @dataclass(frozen=True)
@@ -107,6 +116,8 @@ def _result(
     due_status: DueStatus,
     active_alert_eligible: bool,
     is_active_alert: bool,
+    evidence_status: EvidenceStatus = EvidenceStatus.CONFIRMED,
+    evidence_reason: str = "VALID_PROVENANCE",
 ) -> MarginExpiryResult:
     return MarginExpiryResult(
         days_to_due=days_to_due,
@@ -119,6 +130,20 @@ def _result(
         source_freshness=input_data.source_freshness,
         active_alert_eligible=active_alert_eligible,
         is_active_alert=is_active_alert,
+        evidence_status=evidence_status,
+        evidence_reason=evidence_reason,
+    )
+
+
+def _unknown(input_data: MarginExpiryInput, reason: str) -> MarginExpiryResult:
+    return _result(
+        input_data,
+        days_to_due=None,
+        due_status=DueStatus.UNKNOWN,
+        active_alert_eligible=False,
+        is_active_alert=False,
+        evidence_status=EvidenceStatus.UNKNOWN,
+        evidence_reason=reason,
     )
 
 
@@ -135,13 +160,29 @@ def calculate_expiry_status(
     thresholds = thresholds or ExpiryThresholds()
 
     if input_data.repayment_due_date is None:
-        return _result(
-            input_data,
-            days_to_due=None,
-            due_status=DueStatus.UNKNOWN,
-            active_alert_eligible=False,
-            is_active_alert=False,
-        )
+        return _unknown(input_data, "MISSING_REPAYMENT_DUE_DATE")
+
+    date_fields = {
+        "repayment_due_date": input_data.repayment_due_date,
+        "as_of": input_data.as_of,
+        "open_date": input_data.open_date,
+        "source_as_of": input_data.source_as_of,
+    }
+    if any(value is not None and type(value) is not date for value in date_fields.values()):
+        return _unknown(input_data, "INVALID_DATE_INPUT")
+    if not isinstance(input_data.source, DataSource) or input_data.source is DataSource.UNKNOWN:
+        return _unknown(input_data, "SOURCE_UNKNOWN")
+    if input_data.source_as_of is None:
+        return _unknown(input_data, "SOURCE_AS_OF_MISSING")
+    if not isinstance(input_data.source_freshness, SourceFreshness):
+        return _unknown(input_data, "INVALID_SOURCE_FRESHNESS")
+    if input_data.source_as_of > input_data.as_of:
+        return _unknown(input_data, "SOURCE_AS_OF_AFTER_AS_OF")
+    if input_data.open_date is not None:
+        if input_data.open_date > input_data.repayment_due_date:
+            return _unknown(input_data, "OPEN_DATE_AFTER_DUE_DATE")
+        if input_data.open_date > input_data.as_of:
+            return _unknown(input_data, "OPEN_DATE_AFTER_AS_OF")
 
     days_to_due = (input_data.repayment_due_date - input_data.as_of).days
     if days_to_due < 0:
@@ -177,6 +218,7 @@ def calculate_expiry_status(
 __all__ = [
     "DueStatus",
     "SourceFreshness",
+    "EvidenceStatus",
     "ExitReason",
     "MarginTerm",
     "DataSource",
@@ -185,3 +227,4 @@ __all__ = [
     "ExpiryThresholds",
     "calculate_expiry_status",
 ]
+
