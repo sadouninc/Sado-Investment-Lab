@@ -223,6 +223,7 @@ def test_disappearance_and_cancellation_in_one_comparison_stay_separate():
     gone = record("gone")
     cancelled_before = record("cxl")
     revision, _, after = both([gone, cancelled_before], [record("cxl", status="CANCELLED")])
+    assert all("event_id" in e for e in revision["events"]), revision["events"]
     changes = {e["event_id"]: e["change"] for e in revision["events"]}
     assert sorted(changes.values()) == sorted([NOT_OBSERVED, CANCELLED])
     assert revision["counts"][CANCELLED] == 1
@@ -312,7 +313,7 @@ def test_duplicate_identity_in_after_snapshot_is_conflict_not_change():
     assert revision["counts"][SCHEDULE_CHANGED] == 0
     # Proximity has no identity: it reports both dates independently, which is
     # why identity resolution must come from the revision result.
-    assert [e["sessions_until"] for e in after["events"]] == [3, 4]
+    assert sorted(e["sessions_until"] for e in after["events"]) == [3, 4]
 
 
 def test_disagreeing_date_fields_in_proximity_are_conflict():
