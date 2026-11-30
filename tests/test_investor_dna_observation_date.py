@@ -93,6 +93,7 @@ def test_regenerated_old_dna_reports_source_date_not_generated_at(tmp_path, monk
         pytest.param(_dna(source_updated_date=None), "missing", id="null"),
         pytest.param(_dna(source_updated_date=""), "missing", id="empty"),
         pytest.param(_dna(source_updated_date="2026/01/05"), "invalid", id="slash"),
+        pytest.param(_dna(source_updated_date="２０２６-０１-０５"), "invalid", id="fullwidth-digits"),
         pytest.param(_dna(source_updated_date="2026-02-30"), "invalid", id="impossible-date"),
         pytest.param(_dna(source_updated_date="2026-01-05T09:00:00+09:00"), "invalid", id="datetime"),
         pytest.param(_dna(source_updated_date=20260105), "invalid", id="number"),
@@ -104,8 +105,7 @@ def test_missing_invalid_or_future_source_date_fails_closed(tmp_path, monkeypatc
     assert row["status"] == "PARTIAL"
     assert row["as_of"] is None
     assert reason_part in row["reason"]
-    # generated_at で埋めない。
-    assert row["as_of"] != REGENERATED_AT[:10]
+    # generated_at で埋めない（as_of が None であることを上で確認済み）。
     assert any(w.startswith("investor_dna source is partial") for w in dataset["warnings"])
     assert dataset["data_quality"]["status"] != "OK"
 

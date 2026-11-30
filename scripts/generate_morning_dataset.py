@@ -31,7 +31,7 @@ from scripts.morning_dataset.providers import (
 )
 from scripts.morning_dataset.providers.base import ProviderResult
 
-_ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+_ISO_DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 
 
 def investor_dna_observation(data: Any, *, target_date: date) -> tuple[str | None, str | None]:
