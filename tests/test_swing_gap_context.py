@@ -170,6 +170,8 @@ def test_calendar_with_no_previous_session_is_unknown():
     dict(sessions=[]), dict(sessions=["2026-11-27"]), dict(sessions=[date(2026, 11, 27)] * 2),
     dict(sessions="2026-11-27"), dict(security_code=""), dict(security_code=None),
     dict(corporate_action_dates=["2026-11-27"]),
+    dict(sessions=None), dict(sessions=5), dict(corporate_action_dates=None), dict(corporate_action_dates=3),
+    dict(as_of="9999-12-31T23:59:59Z"),
 ])
 def test_invalid_arguments_raise(kw):
     with pytest.raises(ValueError):
@@ -190,3 +192,25 @@ def test_missing_or_non_string_basis_on_both_sessions_is_unknown(basis):
     r = run(records)
     assert r["status"] == STATUS_UNKNOWN
     assert any("adjustment basis is missing" in x for x in r["unknown_reasons"])
+
+
+
+# --- Rei #1106 (daf9c08): observed-before-session and argument contract -------
+
+@pytest.mark.parametrize("ts", ["2026-11-29T10:00:00+09:00", "2026-11-29T23:59:59+09:00",
+                                "2026-11-29T14:59:59+00:00"])
+def test_current_value_observed_before_its_session_is_rejected(ts):
+    r = run([rec(date(2026, 11, 27)), rec(date(2026, 11, 30), open_=1050.0, ts=ts)])
+    assert r["status"] == STATUS_UNKNOWN
+    assert any("before its session" in x for x in r["unknown_reasons"])
+
+
+def test_previous_value_observed_before_its_session_is_rejected():
+    r = run([rec(date(2026, 11, 27), ts="2026-11-26T15:45:00+09:00"), rec(date(2026, 11, 30), open_=1050.0)])
+    assert any("previous source_timestamp is before its session" in x for x in r["unknown_reasons"])
+
+
+def test_utc_timestamp_on_session_day_in_jst_is_accepted():
+    # 2026-11-30T00:30Z is 09:30 JST on the session day
+    r = run(pair(ts="2026-11-30T00:30:00Z"))
+    assert r["status"] == STATUS_OK

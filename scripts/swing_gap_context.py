@@ -24,6 +24,9 @@ Fail closed (``status: UNKNOWN`` with reasons and no gap) unless all hold:
 * nothing is in the future: market dates and ``source_timestamp`` are on or
   before ``as_of`` (a timezone-aware instant), and source timestamps are valid
   timezone-aware ISO-8601 (confirmed values only);
+* supply contract for "confirmed": a record's ``source_timestamp``, converted
+  to JST, falls on or after its own session date. A value observed before its
+  session (e.g. a stale copy relabelled as today's open) is rejected;
 * neither session is a caller-supplied corporate-action (e.g. split) date;
 * exactly one record per session (identical duplicates count once).
 """
@@ -94,15 +97,28 @@ def build_swing_gap_context(
     cutoff = _instant(as_of)
     if cutoff is None:
         raise ValueError("as_of must be a timezone-aware datetime or ISO-8601 instant")
-    calendar_list = list(sessions) if not isinstance(sessions, (str, bytes)) else [None]
-    calendar = [_plain_date(d) for d in calendar_list]
-    if not calendar or any(d is None for d in calendar) or len(set(calendar)) != len(calendar):
+    try:
+        as_of_day = cutoff.astimezone(_JST).date()
+    except OverflowError as exc:
+        raise ValueError("as_of is outside the representable JST date range") from exc
+
+    def _dates(value: Any, name: str) -> list[date]:
+        if isinstance(value, (str, bytes)) or value is None:
+            raise ValueError(f"{name} must be an iterable of dates")
+        try:
+            items = list(value)
+        except TypeError as exc:
+            raise ValueError(f"{name} must be an iterable of dates") from exc
+        parsed = [_plain_date(d) for d in items]
+        if any(d is None for d in parsed):
+            raise ValueError(f"{name} must contain only dates")
+        return parsed
+
+    calendar = _dates(sessions, "sessions")
+    if not calendar or len(set(calendar)) != len(calendar):
         raise ValueError("sessions must be a non-empty list of unique dates")
     calendar = sorted(calendar)
-    actions = {_plain_date(d) for d in corporate_action_dates}
-    if None in actions:
-        raise ValueError("corporate_action_dates must contain dates")
-    as_of_day = cutoff.astimezone(_JST).date()
+    actions = set(_dates(corporate_action_dates, "corporate_action_dates"))
 
     reasons: list[str] = []
 
@@ -156,6 +172,13 @@ def build_swing_gap_context(
             reasons.append(f"{label} source_timestamp is not a valid timezone-aware instant")
         elif observed > cutoff:
             reasons.append(f"{label} source_timestamp is after as_of (not yet confirmed at that point)")
+        else:
+            try:
+                observed_day = observed.astimezone(_JST).date()
+            except OverflowError:
+                observed_day = None
+            if observed_day is None or observed_day < record.market_date:
+                reasons.append(f"{label} source_timestamp is before its session (not a confirmed value for it)")
     bases = (prev.adjustment_basis, cur.adjustment_basis)
     if not all(isinstance(b, str) and b.strip() for b in bases):
         reasons.append("adjustment basis is missing or not a non-empty string")
