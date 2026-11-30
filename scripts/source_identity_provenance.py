@@ -24,6 +24,13 @@ Contract:
   ``canonical_ref`` or a publication date, so the year in an article
   (``2026年3月期``) can never become a security code. Other keys of a
   reference (title, summary, ...) are ignored.
+- Rows sharing a ``source_id`` are compared by canonical identity (the
+  recomputed deterministic id), so the same instant written with different
+  UTC offsets is not a collision. Rows whose identity cannot be computed are
+  compared by their exact supplied values.
+- A ``published_at`` that cannot be converted to UTC (overflow) or text that
+  cannot be encoded is a row-level ``SOURCE_FIELD_INVALID``; processing
+  continues.
 - Text values are used exactly: empty strings, strings with surrounding spaces
   and non-strings are missing. Nothing is normalized or guessed.
 - Per item state: ``MATCH`` / ``MISSING`` / ``CONFLICT``. Overall ``status``:
@@ -116,6 +123,15 @@ def _source_entry(row: Mapping[str, Any]) -> dict[str, Any]:
             )
         except ProvenanceValidationError as exc:
             reasons.append({"reason": SOURCE_FIELD_INVALID, "detail": str(exc)})
+        except OverflowError:
+            # e.g. 0001-01-01T00:00:00+09:00 cannot be converted to UTC.
+            reasons.append(
+                {"reason": SOURCE_FIELD_INVALID, "fields": ["published_at"], "detail": "published_at is out of range in UTC"}
+            )
+        except UnicodeEncodeError:
+            # e.g. a lone surrogate cannot be encoded for the canonical hash.
+            reasons.append({"reason": SOURCE_FIELD_INVALID, "detail": "text is not encodable as UTF-8"})
+    entry["_canonical_source_id"] = expected
     if expected is not None and view["source_id"] is not None and expected != view["source_id"]:
         reasons.append({"reason": SOURCE_ID_MISMATCH, "expected_source_id": expected})
     entry["reasons"] = reasons
@@ -150,18 +166,30 @@ def check_source_identity_provenance(*, sources: Any, references: Any) -> dict[s
     # --- sources ---------------------------------------------------------
     source_entries: list[dict[str, Any]] = []
     by_id: dict[str, list[dict[str, Any]]] = {}
+    canonical_ids: dict[int, str | None] = {}
+
+    def _identity(entry: Mapping[str, Any]) -> tuple[str, Any]:
+        # Compare by canonical identity: the same instant written with a
+        # different offset is the same source. Rows whose canonical id cannot
+        # be computed fall back to the exact supplied values.
+        canonical = canonical_ids.get(entry["index"])
+        if canonical is not None:
+            return ("canonical", canonical)
+        return ("raw", _key({f: entry[f] for f in (*SOURCE_IDENTITY_FIELDS, "content_hash")}))
+
     for index, row in enumerate(sources):
         if not isinstance(row, Mapping):
             reasons.append({"reason": ROW_INVALID, "kind": "source", "index": index})
             continue
         entry = _source_entry(row)
+        canonical_ids[index] = entry.pop("_canonical_source_id")
         entry["index"] = index
         source_entries.append(entry)
         if entry["source_id"] is not None:
             by_id.setdefault(entry["source_id"], []).append(entry)
 
     for source_id, group in sorted(by_id.items()):
-        identities = {_key({f: e[f] for f in (*SOURCE_IDENTITY_FIELDS, "content_hash")}) for e in group}
+        identities = {_identity(e) for e in group}
         if len(identities) > 1:
             for entry in group:
                 entry["reasons"].append(

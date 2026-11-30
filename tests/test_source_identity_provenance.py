@@ -236,6 +236,53 @@ class SourceIdentityProvenanceTests(unittest.TestCase):
         self.assertEqual(frozen, (sources, references))
         self.assertEqual(first, check_source_identity_provenance(sources=sources, references=references))
 
+    # --- review 6113055746 regressions -----------------------------------
+
+    def test_same_instant_with_different_offsets_is_not_a_collision(self):
+        # Same source_id, same instant, two offset spellings in ONE input.
+        utc_row = with_id(SOURCE_B)
+        jst_row = with_id(SOURCE_B, published_at="2026-05-13T17:30:00+09:00", source_id=ID_B)
+        result = check(sources=[with_id(SOURCE_A), utc_row, jst_row])
+        self.assertEqual(CONSISTENT, result["status"])
+        self.assertNotIn(SOURCE_ID_COLLISION, codes(result))
+        self.assertEqual([MATCH, MATCH, MATCH], [e["state"] for e in result["sources"]])
+        # The raw spellings are shown as supplied, not rewritten.
+        self.assertEqual(
+            ["2026-05-13T08:30:00Z", "2026-05-13T17:30:00+09:00"],
+            [e["published_at"] for e in result["sources"][1:]],
+        )
+
+    def test_different_instants_with_same_source_id_still_collide(self):
+        other = with_id(SOURCE_B, published_at="2026-05-13T18:30:00+09:00", source_id=ID_B)
+        result = check(sources=[with_id(SOURCE_A), with_id(SOURCE_B), other])
+        self.assertEqual(CONFLICT, result["status"])
+        self.assertIn(SOURCE_ID_COLLISION, codes(result))
+
+    def test_utc_overflow_is_isolated_as_row_invalid(self):
+        broken = {**SOURCE_A, "published_at": "0001-01-01T00:00:00+09:00", "source_id": "src-overflow"}
+        result = check(sources=[broken, with_id(SOURCE_B)], references=[ref("ev-2", ID_B)])
+        self.assertEqual(INCOMPLETE, result["status"])
+        first = result["sources"][0]
+        self.assertEqual(MISSING, first["state"])
+        self.assertIn(SOURCE_FIELD_INVALID, [r["reason"] for r in first["reasons"]])
+        # The other row is still processed.
+        self.assertEqual(MATCH, result["sources"][1]["state"])
+        self.assertEqual(MATCH, result["references"][0]["state"])
+
+    def test_unencodable_text_is_isolated_as_row_invalid(self):
+        broken = {**SOURCE_A, "publisher": "Synthetic \ud800 Corp", "source_id": "src-surrogate"}
+        result = check(sources=[broken, with_id(SOURCE_B)], references=[ref("ev-2", ID_B)])
+        self.assertEqual(INCOMPLETE, result["status"])
+        self.assertEqual(MISSING, result["sources"][0]["state"])
+        self.assertIn(SOURCE_FIELD_INVALID, [r["reason"] for r in result["sources"][0]["reasons"]])
+        self.assertEqual(MATCH, result["sources"][1]["state"])
+        json.dumps(result, ensure_ascii=True)
+
+    def test_output_has_no_internal_keys(self):
+        result = check()
+        for entry in result["sources"]:
+            self.assertFalse([k for k in entry if k.startswith("_")])
+
     def test_display_only_without_signal_fields(self):
         result = check()
         self.assertTrue(result["display_only"])
