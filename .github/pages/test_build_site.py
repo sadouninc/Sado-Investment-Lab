@@ -290,7 +290,35 @@ class TradeJournalBuildTest(unittest.TestCase):
         self.assertEqual(len(entries), 2)
         self.assertEqual([e.day for e in entries], [date(2026, 8, 4), date(2026, 8, 3)])
 
+    def _use_synthetic_market_phase_report(self) -> dict:
+        """git-ignored な生成物に依存しないよう、合成レポートを一時パスへ差し込む（#1112）。
+
+        素の checkout には ``data/generated/public/market-phase/ai-semiconductor.json`` が
+        無く、実データの生成もしない。差し込んだ ``MARKET_PHASE_DATA`` はテスト後に戻す。
+        """
+        report = {
+            "generated_at": "2099-01-31T00:00:00+00:00",
+            "universe": {"id": "synthetic", "requested": 3},
+            "data_quality": {
+                "included": 2,
+                "excluded": [{"code": "SYN3", "reason": "price_file_missing"}],
+            },
+            "symbols": [
+                {"code": "SYN1", "group": "G0"},
+                {"code": "SYN2", "group": "G1"},
+            ],
+            "clusters": {"SYN1": 0, "SYN2": 1},
+        }
+        path = Path(self.temp_dir.name) / "generated" / "ai-semiconductor.json"
+        path.parent.mkdir(parents=True)
+        path.write_text(json.dumps(report, ensure_ascii=False), encoding="utf-8")
+        self.addCleanup(setattr, build_site, "MARKET_PHASE_DATA", build_site.MARKET_PHASE_DATA)
+        build_site.MARKET_PHASE_DATA = path
+        return report
+
     def test_market_phase_report_is_published(self) -> None:
+        original_data_path = build_site.MARKET_PHASE_DATA
+        self._use_synthetic_market_phase_report()
         build_site.build_market_phase()
         page = (
             build_site.SITE / "research" / "market-phase"
@@ -304,6 +332,19 @@ class TradeJournalBuildTest(unittest.TestCase):
             "先行・遅行候補",
         ):
             self.assertIn(expected, page)
+        # 合成 fixture から描画されたこと（リポジトリの生成物を読んでいないこと）を確認する。
+        self.assertNotIn("分析データを生成中です", page)
+        self.assertIn("<div><strong>2</strong><span>分析対象</span></div>", page)
+        self.assertIn("SYN1", page)
+        self.assertNotEqual(build_site.MARKET_PHASE_DATA, original_data_path)
+
+    def test_synthetic_market_phase_path_is_restored_after_test(self) -> None:
+        original_data_path = build_site.MARKET_PHASE_DATA
+        inner = TradeJournalBuildTest("test_market_phase_report_is_published")
+        result = unittest.TestResult()
+        inner.run(result)
+        self.assertEqual(result.failures + result.errors, [])
+        self.assertEqual(build_site.MARKET_PHASE_DATA, original_data_path)
 
 
 
