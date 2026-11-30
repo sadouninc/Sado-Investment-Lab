@@ -11,9 +11,13 @@ from typing import Any, Iterable
 from scripts.candidate_selector import build_selector, load_config, parse_as_of
 from scripts.morning_dataset.providers import PortfolioProvider, WatchlistProvider
 
-DATE_PATTERNS = (
-    re.compile(r"(?:最終更新|更新日|as_of|updated(?:_at)?)\s*[:：]\s*(20\d{2}-\d{2}-\d{2})", re.IGNORECASE),
-    re.compile(r"\b(20\d{2}-\d{2}-\d{2})\b"),
+# Research date contract (#1122 slice C): only explicitly declared dates count.
+# (1) front matter ``as_of`` -> (2) a labelled date in the body -> (3) None.
+# Unlabelled ISO dates in prose (source dates, share-count base dates,
+# generation dates) are never used as the research date.
+LABELED_DATE_RE = re.compile(
+    r"(?:最終更新|更新日|評価日|as_of|updated(?:_at)?)[*_\s]*[:：][*_\s]*(\d{4}-\d{2}-\d{2})",
+    re.IGNORECASE,
 )
 H1_RE = re.compile(r"^#\s+(.+?)\s*$", re.MULTILINE)
 # Tokyo Stock Exchange style code: leading digit, then digits or upper-case
@@ -80,11 +84,27 @@ def _title_from_markdown(path: Path, text: str) -> str:
     return stem.replace("_", " ").replace("-", " ").strip()
 
 
+def _valid_iso_date(value: str) -> str | None:
+    try:
+        return date.fromisoformat(value).isoformat()
+    except ValueError:
+        return None
+
+
 def _research_date(text: str) -> str | None:
-    for pattern in DATE_PATTERNS:
-        match = pattern.search(text)
-        if match:
-            return match.group(1)
+    """Return the explicitly declared research date, or ``None``.
+
+    Order: front matter ``as_of`` (valid calendar date only), then the first
+    valid labelled date in the text. An invalid front-matter value falls
+    through to the labelled dates; an invalid labelled date is skipped.
+    """
+    front_matter = _front_matter_date(text)
+    if front_matter is not None:
+        return front_matter
+    for match in LABELED_DATE_RE.finditer(text):
+        value = _valid_iso_date(match.group(1))
+        if value is not None:
+            return value
     return None
 
 
@@ -158,15 +178,17 @@ def explicit_subject_securities(text: str) -> list[str]:
     return codes
 
 
-def _front_matter_as_of(text: str) -> str:
+def _front_matter_date(text: str) -> str | None:
+    """Return a valid front-matter ``as_of`` date, or ``None``."""
     lines = _front_matter_lines(text)
     value = _front_matter_value(lines, "as_of") if lines is not None else None
     if isinstance(value, str):
-        try:
-            return date.fromisoformat(value).isoformat()
-        except ValueError:
-            pass
-    return "UNKNOWN"
+        return _valid_iso_date(value)
+    return None
+
+
+def _front_matter_as_of(text: str) -> str:
+    return _front_matter_date(text) or "UNKNOWN"
 
 
 def research_index_candidates(root: Path) -> list[dict[str, Any]]:
@@ -376,7 +398,8 @@ def build_source_candidates(
             "status": "OK" if research_root.is_dir() else "MISSING",
             "source_reference": str(research_root),
             "reason": None if research_root.is_dir() else "company research directory not found",
-            "count": sum(1 for row in research_rows if "RESEARCH_INDEX" in row["candidate_sources"]),        },
+            "count": sum(1 for row in research_rows if "RESEARCH_INDEX" in row["candidate_sources"]),
+        },
     }
     return rows, status
 
