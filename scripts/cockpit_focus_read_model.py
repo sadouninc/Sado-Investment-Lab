@@ -16,14 +16,21 @@ Contract:
   Candidate Selector, the #949 verification and both upstream modules are not
   called or changed; values are copied, never recomputed.
 - A structurally invalid input makes its section ``UNKNOWN``
-  (``INPUT_INVALID``); an internally inconsistent one (counts that do not
-  match the listed securities, a duplicated security code) makes it
-  ``UNKNOWN`` (``INPUT_CONTRADICTION``). An upstream ``UNKNOWN`` is passed
-  through with its reason, never upgraded.
+  (``INPUT_INVALID``); counts that do not match the listed securities make it
+  ``UNKNOWN`` (``INPUT_CONTRADICTION``). A duplicated security code hides both
+  copies of that security (``UNKNOWN``, ``DUPLICATE_SECURITY``); because the
+  displayed rows then no longer match the upstream counts, a duplicate in the
+  delta also withholds ``delta.counts`` (``counts_withheld_reason`` =
+  ``DUPLICATE_SECURITY``). An upstream ``UNKNOWN`` is passed through with its
+  reason, never upgraded.
 - Cross-input contradictions:
   * a different observation date (delta ``current.as_of`` vs persistence
     ``latest_session``) makes the whole model ``CONFLICT`` and hides every
-    persistence number;
+    persistence number, the delta counts, and everything per security from
+    which those counts could be recomputed or a date inferred
+    (classification, upstream reason, observation and evidence dates); only
+    the security code and company name remain, so the user can see *which*
+    securities are affected but not a contested classification;
   * per security, a different evidence date, or presence on one side only
     (e.g. REMOVED in the delta but still verified in the persistence result),
     makes that security ``CONFLICT`` and hides its evidence date and numbers.
@@ -32,7 +39,8 @@ Contract:
   persistence numbers and evidence date are quarantined (``None``).
 - Missing data is listed in ``missing`` and never shown as zero or as
   "removed". An evidence date later than the observation date is a
-  contradiction, not a value.
+  contradiction, not a value; likewise the previous-day evidence date may not
+  be later than the delta's previous observation date.
 - No ranking, quality judgement, threshold, label or trade signal:
   ``assessment`` is always ``NOT_ASSESSED``.
 - Pure function: no fetch, no file IO, inputs are not mutated. Never raises on
@@ -81,7 +89,8 @@ RUN_STATUSES = ("EXACT", "LOWER_BOUND_DATA_GAP", "UNKNOWN_NO_CALENDAR")
 
 DISCLAIMER = "注目銘柄の前日差分と継続の表示用モデルであり、銘柄の評価・順位付け・売買推奨ではありません"
 
-_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+# ASCII digits only: ``\d`` would also match full-width / other Unicode digits
+_DATE_RE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
 
 
 class _Invalid(Exception):
@@ -349,6 +358,11 @@ def _join_item(code: str, delta: Mapping[str, Any], pers: Mapping[str, Any], *, 
         item["observation_date"] = pers["latest_session"]
 
     if date_conflict:
+        # Fail-closed and consistent with hiding delta.counts: the per-security
+        # classification (and its upstream reason) would let the hidden counts be
+        # recomputed, and the observation date itself is the contested value, so
+        # all of them are withheld. Only code and company name stay visible.
+        item.update(classification=None, upstream_reason=None, observation_date=None)
         reasons.append(OBSERVATION_DATE_MISMATCH)
         item["status"] = CONFLICT
         return item
@@ -384,6 +398,13 @@ def _join_item(code: str, delta: Mapping[str, Any], pers: Mapping[str, Any], *, 
             reasons.append(EVIDENCE_AFTER_OBSERVATION)
             item["status"] = UNKNOWN
             return item
+    # the previous-day evidence was observed on the delta's previous date, so it
+    # cannot be later than that date either
+    prev_observed = _date(delta["previous_date"]) if d_ok and delta["previous_date"] else None
+    if previous_ev is not None and prev_observed is not None and _date(previous_ev) > prev_observed:
+        reasons.append(EVIDENCE_AFTER_OBSERVATION)
+        item["status"] = UNKNOWN
+        return item
 
     if classification == REMOVED:
         item["previous_evidence_date"] = previous_ev
@@ -429,6 +450,14 @@ def build_cockpit_focus_read_model(delta: Any, persistence: Any) -> dict[str, An
     codes = sorted(set(d["entries"]) | set(p["entries"]))
     items = [_join_item(code, d, p, date_conflict=date_conflict) for code in codes]
 
+    if date_conflict:
+        counts_withheld = OBSERVATION_DATE_MISMATCH
+    elif d["status"] == OK and d["duplicates"]:
+        # duplicated rows are hidden, so the upstream counts no longer match the list
+        counts_withheld = DUPLICATE_SECURITY
+    else:
+        counts_withheld = None
+
     top_reasons: list[str] = []
     if date_conflict:
         top_reasons.append(OBSERVATION_DATE_MISMATCH)
@@ -452,14 +481,18 @@ def build_cockpit_focus_read_model(delta: Any, persistence: Any) -> dict[str, An
         "status": status,
         "reasons": top_reasons,
         "missing": missing,
-        "observation_date": d["observation_date"] if d["status"] == OK else p["latest_session"],
+        # under an observation-date CONFLICT neither side's date is shown as "the" date;
+        # both remain visible in the delta / persistence sections for diagnosis
+        "observation_date": (None if date_conflict
+                             else d["observation_date"] if d["status"] == OK else p["latest_session"]),
         "delta": {
             "status": d["status"],
             "reason": d["reason"],
             "upstream_reason": d["upstream_reason"],
             "observation_date": d["observation_date"],
             "previous_date": d["previous_date"],
-            "counts": None if date_conflict else d["counts"],
+            "counts": None if counts_withheld else d["counts"],
+            "counts_withheld_reason": counts_withheld,
         },
         "persistence": {
             "status": p["status"],

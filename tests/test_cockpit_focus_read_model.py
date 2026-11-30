@@ -187,10 +187,19 @@ def test_observation_date_mismatch_is_conflict_and_hides_persistence_numbers():
     assert model["status"] == CONFLICT
     assert OBSERVATION_DATE_MISMATCH in model["reasons"]
     assert model["delta"]["counts"] is None
+    assert model["delta"]["counts_withheld_reason"] == OBSERVATION_DATE_MISMATCH
+    assert model["observation_date"] is None
+    # both sides' dates stay visible for diagnosis
+    assert model["delta"]["observation_date"] == CUR and model["persistence"]["latest_session"] == PREV
     for item in model["securities"]:
         assert item["status"] == CONFLICT
         assert item["persistence"] is None
-        assert item["evidence_date"] is None
+        assert item["evidence_date"] is None and item["previous_evidence_date"] is None
+        # nothing per security lets the hidden counts be recomputed (review 6115626404 P2)
+        assert item["classification"] is None and item["upstream_reason"] is None
+        assert item["observation_date"] is None
+    names = {item["security_code"]: item["company_name"] for item in model["securities"]}
+    assert names["6758"] == "ソニーグループ"  # identity of the affected security stays visible
 
 
 def test_evidence_date_mismatch_quarantines_that_security_only():
@@ -254,6 +263,62 @@ def test_duplicate_security_hides_both_entries():
     item = _by_code(build(delta, pers))["6758"]
     assert DUPLICATE_SECURITY in item["reasons"]
     assert item["status"] == UNKNOWN and item["persistence"] is None
+
+
+def test_duplicate_security_in_delta_withholds_counts():
+    """Review 6115626404 P1: a duplicated delta row with its count bumped must not
+    leave upstream counts that disagree with the displayed security list."""
+
+    delta, pers = _inputs()
+    delta = copy.deepcopy(delta)
+    dup = copy.deepcopy(delta["securities"][0])
+    delta["securities"].append(dup)
+    delta["counts"][dup["classification"]] += 1  # tally still matches the raw list
+    model = build(delta, pers)
+    assert model["delta"]["status"] == OK
+    assert model["delta"]["counts"] is None
+    assert model["delta"]["counts_withheld_reason"] == DUPLICATE_SECURITY
+    items = _by_code(model)
+    dup_item = items[dup["security_code"]]
+    assert DUPLICATE_SECURITY in dup_item["reasons"]
+    assert dup_item["status"] == UNKNOWN
+    assert dup_item["classification"] is None and dup_item["persistence"] is None
+    assert len(model["securities"]) == len({s["security_code"] for s in delta["securities"]})
+    assert model["status"] == PARTIAL
+    # other securities are unaffected
+    assert all(item["status"] == OK for code, item in items.items() if code != dup["security_code"])
+
+
+def test_counts_are_shown_with_no_withheld_reason_when_clean():
+    delta, pers = _inputs()
+    model = build(delta, pers)
+    assert model["delta"]["counts"] == delta["counts"]
+    assert model["delta"]["counts_withheld_reason"] is None
+
+
+def test_previous_evidence_after_previous_observation_date_is_unknown():
+    """Review 6115626404 P3: REMOVED previous evidence later than the delta's previous date."""
+
+    delta, pers = _inputs()
+    delta = copy.deepcopy(delta)
+    for entry in delta["securities"]:
+        if entry["security_code"] == "7203":
+            entry["previous_evidence"]["last_researched_at"] = CUR  # after PREV, not after CUR
+    item = _by_code(build(delta, pers))["7203"]
+    assert item["classification"] == "REMOVED"
+    assert EVIDENCE_AFTER_OBSERVATION in item["reasons"]
+    assert item["status"] == UNKNOWN
+    assert item["previous_evidence_date"] is None
+
+
+def test_previous_evidence_on_previous_observation_date_is_allowed():
+    delta, pers = _inputs()
+    delta = copy.deepcopy(delta)
+    for entry in delta["securities"]:
+        if entry["security_code"] == "7203":
+            entry["previous_evidence"]["last_researched_at"] = PREV
+    item = _by_code(build(delta, pers))["7203"]
+    assert item["status"] == OK and item["previous_evidence_date"] == PREV
 
 
 def test_counts_not_matching_securities_is_input_contradiction():
@@ -325,6 +390,8 @@ def test_bad_observed_days_makes_persistence_invalid_without_crash(bad):
     lambda d: d["current"].update(as_of="2026-13-01"),
     lambda d: d["securities"][0].update(current_evidence={"last_researched_at": 20261120}),
     lambda d: d.update(counts={"ADDED": True}),
+    lambda d: d["current"].update(as_of="２０２６-１１-２７"),  # full-width digits
+    lambda d: d["securities"][0].update(current_evidence={"last_researched_at": "２０２６-１１-２０"}),
 ])
 def test_malformed_delta_is_input_invalid_without_crash(mutate):
     delta, pers = _inputs()
