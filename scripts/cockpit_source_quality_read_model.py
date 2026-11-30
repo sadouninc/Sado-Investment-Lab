@@ -87,7 +87,16 @@ _COVERAGE_SCHEMA = "market_session_coverage_v1"
 _COVERAGE_STATUSES = {"COMPLETE", "INCOMPLETE", "UNKNOWN"}
 _SESSION_STATES = {"OBSERVED", "MISSING", "DUPLICATE", "CONFLICT", "NOT_YET_DUE"}
 _EXTRA_KINDS = {"NON_SESSION_OBSERVATION", "FUTURE_OBSERVATION", "OUT_OF_RANGE", "INVALID_OBSERVATION"}
-_ANOMALY_EXTRAS = ("FUTURE_OBSERVATION", "OUT_OF_RANGE", "INVALID_OBSERVATION")
+# Upstream extra kinds that are observation anomalies, mapped to the count key
+# in the coverage view. ``NON_SESSION_OBSERVATION`` (data dated on a supplied
+# closure) is deliberately not here: it is listed separately as
+# ``market_closed_observation_dates``. Both kinds still make upstream
+# ``COMPLETE`` impossible (see ``_coverage_view``).
+_ANOMALY_EXTRAS = {
+    "FUTURE_OBSERVATION": "future_observation_count",
+    "OUT_OF_RANGE": "out_of_range_observation_count",
+    "INVALID_OBSERVATION": "invalid_observation_count",
+}
 
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
@@ -190,6 +199,9 @@ def _coverage_view(raw: Any) -> tuple[dict[str, Any] | None, str | None]:
             return None, COVERAGE_INVALID
         extra_by_kind[kind].append(day_raw)
 
+    # Every extra kind, including NON_SESSION_OBSERVATION, means upstream cannot
+    # be COMPLETE (#1066 marks closure-dated data INCOMPLETE). Only the subset in
+    # _ANOMALY_EXTRAS is reported as OBSERVATION_ANOMALY further down.
     anomalies = (
         by_state["MISSING"]
         or by_state["DUPLICATE"]
@@ -212,9 +224,7 @@ def _coverage_view(raw: Any) -> tuple[dict[str, Any] | None, str | None]:
         # A date outside the supplied expected sessions is a market closure:
         # observations there are listed, never counted as missing.
         "market_closed_observation_dates": sorted(d for d in extra_by_kind["NON_SESSION_OBSERVATION"] if d),
-        "future_observation_count": len(extra_by_kind["FUTURE_OBSERVATION"]),
-        "out_of_range_observation_count": len(extra_by_kind["OUT_OF_RANGE"]),
-        "invalid_observation_count": len(extra_by_kind["INVALID_OBSERVATION"]),
+        **{count_key: len(extra_by_kind[kind]) for kind, count_key in _ANOMALY_EXTRAS.items()},
     }
     return view, None
 
@@ -345,7 +355,7 @@ def build_source_quality_read_model(*, alignment: Any, coverage_by_source: Any) 
                 if view["conflict_sessions"]:
                     reasons.append(SESSION_CONFLICT)
                     contradiction = True
-                if any(view[f"{key}_observation_count"] for key in ("future", "out_of_range", "invalid")):
+                if any(view[count_key] for count_key in _ANOMALY_EXTRAS.values()):
                     reasons.append(OBSERVATION_ANOMALY)
                     incomplete = True
                 if view["market_closed_observation_dates"]:
