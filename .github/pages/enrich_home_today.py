@@ -7,6 +7,8 @@ from pathlib import Path
 from typing import Any, Mapping
 from zoneinfo import ZoneInfo
 
+from scripts.cockpit_source_alignment import explain_source_alignment
+from scripts.cockpit_source_quality_read_model import build_source_quality_read_model
 from scripts.home_portfolio_impact import project_portfolio_impact
 from scripts.japan_market_calendar import is_japan_market_business_day
 from scripts.morning_dataset.providers.sector_rotation import _previous_market_business_day
@@ -36,8 +38,182 @@ SECTOR_STATE_LABELS = {
 }
 
 
+# #1051 Stage A: upstream source_status shown as a state, never rephrased.
+# The raw upstream code is always printed next to the label.
+SOURCE_STATUS_DISPLAY = {
+    "OK": ("normal", "正常"),
+    "PARTIAL": ("caution", "一部欠損"),
+    "STALE": ("stale", "鮮度不足"),
+}
+SOURCE_STATUS_UNCONFIRMED = ("unknown", "未確認")
+
+ALIGNMENT_DISPLAY = {
+    "SAME_DAY": "基準日と同じ日付（日付の一致であり、鮮度の保証ではありません）",
+    "BEHIND": "基準日より{lag}日前の日付",
+    "NOT_COMPARABLE": "基準日と比較できません",
+}
+
+FRESHNESS_NOTE = (
+    "生成時刻と観測日は別の値です。基準日が一致していても、情報が新しいことの保証ではありません。"
+    "各sourceの状態は上流の source_status をそのまま表示し、Homeでは鮮度を判定しません。"
+)
+
+
 def _e(value: Any) -> str:
     return html.escape(str(value), quote=True)
+
+
+def _source_status_display(value: Any) -> tuple[str, str, str]:
+    raw = value.upper() if isinstance(value, str) and value.strip() else "UNKNOWN"
+    token, label = SOURCE_STATUS_DISPLAY.get(raw, SOURCE_STATUS_UNCONFIRMED)
+    return raw, token, label
+
+
+def _text_or_none(value: Any) -> str | None:
+    return value if isinstance(value, str) and value.strip() else None
+
+
+def project_freshness(
+    dataset: Mapping[str, Any] | None,
+    *,
+    coverage_by_source: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Read-only freshness projection for #1051 Stage A.
+
+    ``generated_at`` and ``as_of`` are copied as separate values. Per-source
+    rows keep the upstream ``source_status`` order and values. Base-date
+    alignment and session coverage come from the merged #1070 / #1117 read
+    models unchanged; no threshold or freshness judgement is added here.
+    """
+
+    if not isinstance(dataset, Mapping):
+        return {
+            "generated_at": None,
+            "observation_date": None,
+            "sources": [],
+            "sources_available": False,
+            "coverage_supplied": False,
+            "freshness": "NOT_ASSESSED",
+        }
+
+    coverage = coverage_by_source if isinstance(coverage_by_source, Mapping) else {}
+    quality = build_source_quality_read_model(
+        alignment=explain_source_alignment(dataset),
+        coverage_by_source=coverage,
+    )
+    quality_by_name: dict[str, Mapping[str, Any]] = {}
+    for entry in quality.get("sources") or []:
+        if isinstance(entry, Mapping) and isinstance(entry.get("source"), str):
+            quality_by_name[entry["source"]] = entry
+
+    raw_rows = dataset.get("source_status")
+    rows: list[dict[str, Any]] = []
+    for row in raw_rows if isinstance(raw_rows, list) else []:
+        if not isinstance(row, Mapping):
+            continue
+        name = _text_or_none(row.get("name"))
+        status, token, label = _source_status_display(row.get("status"))
+        entry = quality_by_name.get(name) if name else None
+        alignment = entry.get("alignment") if isinstance(entry, Mapping) else None
+        coverage_side = entry.get("coverage") if isinstance(entry, Mapping) else None
+        rows.append(
+            {
+                "name": name,
+                "status": status,
+                "token": token,
+                "label": label,
+                "as_of": _text_or_none(row.get("as_of")),
+                "reason": _text_or_none(row.get("reason")),
+                "alignment_state": (
+                    alignment.get("state") if isinstance(alignment, Mapping) else None
+                ),
+                "lag_days": (
+                    alignment.get("lag_days") if isinstance(alignment, Mapping) else None
+                ),
+                "coverage_state": (
+                    coverage_side.get("state")
+                    if isinstance(coverage_side, Mapping)
+                    else None
+                ),
+                "quality": entry.get("quality") if isinstance(entry, Mapping) else None,
+            }
+        )
+
+    return {
+        "generated_at": _text_or_none(dataset.get("generated_at")),
+        "observation_date": _text_or_none(dataset.get("as_of")),
+        "sources": rows,
+        "sources_available": bool(rows),
+        "coverage_supplied": bool(coverage),
+        "freshness": "NOT_ASSESSED",
+    }
+
+
+def _alignment_text(row: Mapping[str, Any]) -> str:
+    state = row.get("alignment_state")
+    template = ALIGNMENT_DISPLAY.get(state) if isinstance(state, str) else None
+    if template is None:
+        return "基準日との比較: 未確認"
+    return "基準日との比較: " + template.format(lag=row.get("lag_days"))
+
+
+def render_freshness(
+    dataset: Mapping[str, Any] | None,
+    *,
+    coverage_by_source: Mapping[str, Any] | None = None,
+) -> str:
+    projection = project_freshness(dataset, coverage_by_source=coverage_by_source)
+    generated_at = projection["generated_at"] or "未確認"
+    observed = projection["observation_date"] or "未確認"
+
+    if projection["sources_available"]:
+        items = []
+        reasons = []
+        for row in projection["sources"]:
+            name = row["name"] or "名称不明"
+            as_of = row["as_of"] or "未確認"
+            items.append(
+                '<li>'
+                f'<span class="codex-status-chip" data-state="{row["token"]}">'
+                f'{_e(row["label"])} / {_e(row["status"])}</span> '
+                f'<strong>{_e(name)}</strong>'
+                f'<span class="codex-evidence__meta"> source as of: {_e(as_of)} / '
+                f'{_e(_alignment_text(row))}</span>'
+                '</li>'
+            )
+            if row["reason"]:
+                reasons.append(f'<li>{_e(name)}: {_e(row["reason"])}</li>')
+        sources_html = '<ul class="home-freshness-sources">' + "".join(items) + '</ul>'
+        if projection["coverage_supplied"]:
+            coverage_note = "営業日の取得状況は #1117 read model の値をそのまま参照しています。"
+        else:
+            coverage_note = "営業日の取得状況（欠損の有無）は未接続のため未確認です。欠損0件とは扱いません。"
+        reason_items = "".join(reasons) or "<li>上流の source_status に理由の記載はありません。</li>"
+        disclosure = (
+            '<details class="codex-disclosure">'
+            '<summary>sourceごとの理由を見る</summary>'
+            f'<div class="codex-disclosure__body"><ul>{reason_items}</ul>'
+            f'<p>{_e(coverage_note)}</p></div>'
+            '</details>'
+        )
+    else:
+        sources_html = (
+            '<p><span class="codex-status-chip" data-state="unknown">未確認 / UNKNOWN</span> '
+            'sourceの状態を取得できません。0件ではありません。</p>'
+        )
+        disclosure = ""
+
+    return f'''    <div class="codex-summary-grid home-today-grid home-freshness">
+      <article class="codex-summary-card" aria-labelledby="home-freshness-title">
+        <p class="eyebrow">FRESHNESS</p>
+        <h3 id="home-freshness-title">鮮度と基準日</h3>
+        <p>生成時刻: <strong>{_e(generated_at)}</strong></p>
+        <p>観測日（基準日）: <strong>{_e(observed)}</strong></p>
+        <p class="codex-evidence__meta">{_e(FRESHNESS_NOTE)}</p>
+        {sources_html}
+        {disclosure}
+      </article>
+    </div>'''
 
 
 def _status(value: Any) -> tuple[str, str, str]:
@@ -286,7 +462,10 @@ def render_portfolio_impact(dataset: Mapping[str, Any]) -> str:
 
 
 def render_status_section(
-    dataset: Mapping[str, Any] | None, *, expected_as_of: date | None = None
+    dataset: Mapping[str, Any] | None,
+    *,
+    expected_as_of: date | None = None,
+    coverage_by_source: Mapping[str, Any] | None = None,
 ) -> str:
     if not isinstance(dataset, Mapping):
         return f'''{STATUS_SECTION_START}
@@ -296,6 +475,7 @@ def render_status_section(
       <strong>Morning Datasetを取得できません</strong>
       <p>取得不能を「問題なし」「最新」とは扱いません。Morning Dataset生成後に再確認してください。</p>
     </div>
+{render_freshness(None)}
   </section>
 
   <section class="home-os-section home-heatmap" aria-labelledby="heatmap-title">
@@ -408,6 +588,7 @@ def render_status_section(
     <p class="eyebrow">STATUS</p>
     <h2 id="status-title">重要な変化・状態</h2>
     {dataset_alert}
+{render_freshness(dataset, coverage_by_source=coverage_by_source)}
     <div class="codex-summary-grid home-primary-grid">
 {cards}
     </div>

@@ -460,3 +460,88 @@ def test_pages_build_restores_morning_dataset_before_home_status_enrichment():
     )
     assert "from enrich_home_today import enrich_home_from_morning" in risk_builder
     assert "enrich_home_from_morning()" in risk_builder
+
+
+# --- #1051 Stage A: freshness (generated_at vs observation date) -------------
+
+
+def freshness_dataset(statuses: dict[str, str | None]) -> dict:
+    payload = dataset()
+    payload["generated_at"] = "2026-08-10T23:47:33+00:00"
+    payload["source_status"] = [
+        {
+            "name": name,
+            "status": status,
+            "as_of": "2026-08-11" if status != "STALE" else "2026-08-01",
+            "reason": f"{name} fixture reason" if status != "OK" else None,
+        }
+        for name, status in statuses.items()
+    ]
+    return payload
+
+
+def test_freshness_separates_generated_time_and_observation_date():
+    payload = freshness_dataset({"market": "OK", "sector_rotation": "OK"})
+    before = deepcopy(payload)
+    rendered = module.render_freshness(payload)
+    assert "生成時刻: <strong>2026-08-10T23:47:33+00:00</strong>" in rendered
+    assert "観測日（基準日）: <strong>2026-08-11</strong>" in rendered
+    assert "正常 / OK" in rendered
+    # ALIGNED is not FRESH: a same-day base date is never labelled as latest
+    assert "日付の一致であり、鮮度の保証ではありません" in rendered
+    assert "最新" not in rendered
+    assert payload == before
+
+
+def test_freshness_shows_upstream_status_verbatim_for_all_states():
+    payload = freshness_dataset(
+        {"market": "OK", "candidates": "PARTIAL", "watchlist": "STALE", "capital": "MISSING"}
+    )
+    rendered = module.render_freshness(payload)
+    assert 'data-state="normal">正常 / OK' in rendered
+    assert 'data-state="caution">一部欠損 / PARTIAL' in rendered
+    assert 'data-state="stale">鮮度不足 / STALE' in rendered
+    assert 'data-state="unknown">未確認 / MISSING' in rendered
+    assert "watchlist: watchlist fixture reason" in rendered
+    assert "source as of: 2026-08-01" in rendered
+    assert "基準日と比較できません" in rendered
+    assert "最新" not in rendered
+
+
+def test_freshness_unknown_source_status_is_not_zero_or_ok():
+    payload = freshness_dataset({})
+    rendered = module.render_freshness(payload)
+    assert "未確認 / UNKNOWN" in rendered
+    assert "0件ではありません" in rendered
+    assert "正常 / OK" not in rendered
+    unconfirmed = module.render_freshness(None)
+    assert "生成時刻: <strong>未確認</strong>" in unconfirmed
+    assert "観測日（基準日）: <strong>未確認</strong>" in unconfirmed
+    weird = freshness_dataset({"market": "FRESH"})
+    assert "未確認 / FRESH" in module.render_freshness(weird)
+
+
+def test_freshness_coverage_not_connected_is_unconfirmed_not_zero_missing():
+    rendered = module.render_freshness(freshness_dataset({"market": "OK"}))
+    assert "未接続のため未確認です。欠損0件とは扱いません" in rendered
+
+
+def test_freshness_escapes_upstream_text():
+    payload = freshness_dataset({"<b>x</b>": "PARTIAL"})
+    payload["source_status"][0]["reason"] = "<script>alert(1)</script>"
+    rendered = module.render_freshness(payload)
+    assert "<script>" not in rendered
+    assert "<b>x</b>" not in rendered
+    assert "&lt;script&gt;" in rendered
+
+
+def test_status_section_includes_freshness_in_every_state():
+    payload = freshness_dataset({"market": "OK", "sector_rotation": "OK"})
+    current = module.render_status_section(payload, expected_as_of=date(2026, 8, 11))
+    old = module.render_status_section(payload, expected_as_of=date(2026, 8, 12))
+    missing = module.render_status_section(None)
+    for rendered in (current, old, missing):
+        assert "鮮度と基準日" in rendered
+        assert rendered.count('id="home-freshness-title"') == 1
+    assert "NOT_GENERATED_TODAY" in old
+    assert "観測日（基準日）: <strong>2026-08-11</strong>" in old
