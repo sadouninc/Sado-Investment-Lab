@@ -255,8 +255,54 @@ class HomeFocusDeltaTest(unittest.TestCase):
 
     def test_delta_date_different_from_dataset_is_not_today(self):
         rendered = self.render(model_normal(), as_of="2026-12-01")
-        self.assertIn('data-state="stale"', rendered)
         self.assertIn("今日の注目候補として扱わず", rendered)
+        # B2: no chip keeps the "normal" (today's confirmed) colour
+        self.assertNotIn('data-state="normal"', rendered)
+        self.assertIn('data-state="stale">基準日と不一致 / OK', rendered)
+        self.assertIn('data-state="stale">新規 / ADDED', rendered)
+        self.assertIn('data-state="stale">継続 / CONTINUED', rendered)
+        self.assertIn('data-state="stale">除外 / REMOVED', rendered)
+        # the notice sits inside the top alert, first, not in a separate box
+        alert_start = rendered.index('<div class="codex-alert" data-state="stale">')
+        alert = rendered[alert_start:rendered.index("</div>", alert_start)]
+        self.assertTrue(alert.split(">", 1)[1].startswith("<strong>差分の観測日（2026-11-30）"))
+        self.assertIn("基準日（2026-12-01）", alert)
+        self.assertEqual(rendered.count('class="codex-alert"'), 1)
+
+    def test_confirmed_zero_on_other_day_is_not_todays_result(self):
+        # B1: the zero branch must not bypass the date comparison
+        rendered = self.render(model_zero(), as_of="2026-12-01")
+        self.assertIn("今日（基準日 2026-12-01）の結果ではありません", rendered)
+        self.assertIn("観測日 2026-11-30 の結果では0件でした", rendered)
+        self.assertNotIn('data-state="normal">確認済み・候補0件', rendered)
+        self.assertNotIn('data-state="normal"', rendered)
+        self.assertIn('data-state="stale">基準日と不一致 / OK', rendered)
+        self.assertIn("差分の観測日（2026-11-30）", rendered)
+        # same day keeps the confirmed-zero display
+        self.assertIn('data-state="normal">確認済み・候補0件 / OK', self.render(model_zero()))
+
+    def test_date_mismatch_does_not_override_conflict(self):
+        model = build_cockpit_focus_read_model(
+            delta_input(normal_securities()), persistence_input(normal_focuses(), latest="2026-11-27"))
+        rendered = self.render(model, as_of="2026-12-01")
+        self.assertIn('data-state="critical">矛盾あり / CONFLICT', rendered)
+        self.assertNotIn("基準日と不一致", rendered)
+
+    def test_partial_on_other_day_uses_stale_chip_and_keeps_upstream_code(self):
+        rendered = self.render(model_partial(), as_of="2026-12-01")
+        self.assertIn('data-state="stale">基準日と不一致 / PARTIAL', rendered)
+        self.assertNotIn('data-state="normal"', rendered)
+
+    def test_persistence_numbers_never_print_none(self):
+        row = {"security_code": "6622", "company_name": "ダイヘン", "persistence": {
+            "observed_days": None, "first_observed": None, "consecutive_sessions": None,
+            "consecutive_sessions_status": "UNKNOWN_NO_CALENDAR",
+            "evidence_unchanged_since_observation": None, "evidence_last_changed_observed_on": None,
+            "evidence_date_regressed": False}}
+        rendered = home_focus._persistence_disclosure(row)
+        self.assertNotIn("None", rendered)
+        self.assertIn("観測された日数: 未確認", rendered)
+        self.assertIn("連続: 未確認", rendered)
 
     def test_html_is_escaped(self):
         securities = [{"security_code": "9999", "company_name": "<img src=x onerror=alert(1)>",

@@ -83,16 +83,22 @@ def _persistence_disclosure(row: Mapping[str, Any]) -> str:
     persistence = row.get("persistence")
     if not isinstance(persistence, Mapping):
         return ""
+    observed_days = persistence.get("observed_days")
+    observed_text = (
+        f"{observed_days}日"
+        if isinstance(observed_days, int) and not isinstance(observed_days, bool)
+        else "未確認"
+    )
     run = persistence.get("consecutive_sessions")
     run_status = persistence.get("consecutive_sessions_status")
-    run_text = "未確認" if run is None else f"{run}営業日"
+    run_text = f"{run}営業日" if isinstance(run, int) and not isinstance(run, bool) else "未確認"
     run_label = RUN_STATUS_LABELS.get(run_status, "未確認") if isinstance(run_status, str) else "未確認"
     regressed = "あり（根拠日が前より古くなりました）" if persistence.get("evidence_date_regressed") is True else "なし"
     return (
         '<details class="codex-disclosure">'
         f'<summary>{_e(_security_name(row))}の固定化の診断を見る（推奨ではありません）</summary>'
         '<div class="codex-disclosure__body"><ul>'
-        f'<li>観測された日数: {_e(persistence.get("observed_days"))}日'
+        f'<li>観測された日数: {_e(observed_text)}'
         f'（初回: {_e(_text(persistence.get("first_observed")))}）</li>'
         f'<li>連続: {_e(run_text)}（{_e(run_label)}）</li>'
         f'<li>根拠日が変わっていない観測開始日: {_e(_text(persistence.get("evidence_unchanged_since_observation")))}</li>'
@@ -169,11 +175,37 @@ def render_focus_delta(read_model: Any, *, dataset_as_of: Any = None) -> str:
     status = projection["status"]
     token, label = DELTA_STATUS_LABELS[status]
     observed = projection["observation_date"]
+    # #1051 Design review B1/B2: a delta observed on a different day than the
+    # Morning Dataset base date is never shown as today's confirmed result.
+    date_mismatch = (
+        isinstance(dataset_as_of, str)
+        and isinstance(observed, str)
+        and bool(observed)
+        and observed != dataset_as_of
+    )
+    mismatch_notice = (
+        f'<strong>差分の観測日（{_e(observed)}）がMorning Datasetの基準日（{_e(dataset_as_of)}）と異なります</strong>'
+        '<p>この差分を今日の注目候補として扱わず、記録として表示します。</p>'
+        if date_mismatch else ""
+    )
     header = (
         '<div class="home-focus-delta">'
         '<p class="eyebrow">FOCUS DELTA</p>'
         '<h3 id="today-focus-delta-title">注目候補の前日差分</h3>'
     )
+
+    if projection["confirmed_zero"] and date_mismatch:
+        return (
+            header
+            + '<div class="codex-alert" data-state="stale">'
+            + mismatch_notice
+            + '<span class="codex-status-chip" data-state="stale">基準日と不一致 / OK</span>'
+            f'<p>観測日 {_e(observed)} の結果では0件でした。今日（基準日 {_e(dataset_as_of)}）の結果ではありません。</p>'
+            '<p>未確認ではありません。新しい推奨がないことを示すものでもありません。</p>'
+            '</div>'
+            f'<p class="codex-evidence__meta">{_e(DELTA_NOTE)}</p>'
+            '</div>'
+        )
 
     if projection["confirmed_zero"]:
         return (
@@ -201,13 +233,9 @@ def render_focus_delta(read_model: Any, *, dataset_as_of: Any = None) -> str:
             '</div>'
         )
 
-    date_note = ""
-    if isinstance(dataset_as_of, str) and observed and observed != dataset_as_of:
-        date_note = (
-            '<div class="codex-alert" data-state="stale">'
-            f'<strong>差分の観測日（{_e(observed)}）がMorning Datasetの基準日（{_e(dataset_as_of)}）と異なります</strong>'
-            '<p>この差分を今日の注目候補として扱わず、記録として表示します。</p></div>'
-        )
+    # CONFLICT / UNKNOWN keep their own treatment; the date mismatch never overrides them.
+    stale_view = date_mismatch and status not in {"CONFLICT", "UNKNOWN"}
+    group_token = "stale" if stale_view else "normal"
     if projection["counts"] is not None:
         counts = projection["counts"]
         count_text = " / ".join(
@@ -227,7 +255,7 @@ def render_focus_delta(read_model: Any, *, dataset_as_of: Any = None) -> str:
         disclosures = "" if removed else "".join(_persistence_disclosure(row) for row in rows)
         cards.append(
             '<article class="codex-summary-card">'
-            f'<span class="codex-status-chip" data-state="normal">{_e(title)} / {_e(key)}</span>'
+            f'<span class="codex-status-chip" data-state="{group_token}">{_e(title)} / {_e(key)}</span>'
             f'<p class="codex-evidence__meta">{_e(caption)}</p>'
             f'<ul>{items}</ul>{disclosures}'
             '</article>'
@@ -252,14 +280,17 @@ def render_focus_delta(read_model: Any, *, dataset_as_of: Any = None) -> str:
         f'<p class="codex-evidence__meta">不足している入力: {_e(", ".join(missing))}</p>' if missing else ""
     )
     alert_token = "critical" if status == "CONFLICT" else ("caution" if status == "PARTIAL" else "normal")
+    chip_token, chip_label = token, label
+    if stale_view:
+        alert_token, chip_token, chip_label = "stale", "stale", "基準日と不一致"
     return (
         header
         + f'<div class="codex-alert" data-state="{alert_token}">'
-        f'<span class="codex-status-chip" data-state="{token}">{_e(label)} / {_e(status)}</span>'
+        + mismatch_notice
+        + f'<span class="codex-status-chip" data-state="{chip_token}">{_e(chip_label)} / {_e(status)}</span>'
         f'<p>観測日: {_e(_text(observed))} / 前日: {_e(_text(projection["previous_date"]))}</p>'
         f'<p>{count_text}</p>{missing_html}'
         '</div>'
-        + date_note
         + f'<div class="summary-grid home-today-focus-grid">{cards_html}</div>'
         f'<p class="codex-evidence__meta">{_e(DELTA_NOTE)}</p>'
         '</div>'
