@@ -127,6 +127,13 @@ def _count(value: Any, *, allow_negative: bool = False) -> int | None:
 
 
 def _event_id(value: Any) -> str | None:
+    """Accept only a non-empty, already-stripped ``str`` ID.
+
+    Non-string IDs (``1``, ``None`` ...) are rejected rather than ``str()``-coerced,
+    so ``1`` and ``"1"`` can never be merged into one event; such rows become
+    ``IDENTITY_UNKNOWN`` (fail-closed), not a guessed match or conflict.
+    """
+
     if isinstance(value, str) and value.strip() and value == value.strip():
         return value
     return None

@@ -319,6 +319,7 @@ def test_upstream_unknown_propagates():
 @pytest.mark.parametrize("after_as_of", ["9999-12-31T23:59:59-23:59", "2026-11-30", 10**400, None])
 def test_unplaceable_after_as_of_is_unknown(after_as_of):
     revision = schedule([], [])
+    assert "after_as_of" in revision  # #1068 の公開キーを上書きしていることを確認
     revision["after_as_of"] = after_as_of
     result = build(prox([]), revision, [])
     assert result["unknown_reason"] == SCHEDULE_COMPARISON_UNKNOWN
@@ -365,7 +366,10 @@ def test_malformed_schedule_entries_make_result_partial():
     result = build(prox([pevent("a")]), revision, [eid("a")])
     assert result["status"] == STATUS_PARTIAL
     assert result["schedule_entries_invalid"] == 3
-    assert result["rows"][0]["status"] == STATUS_OK
+    # 不正な日程エントリは行にならない。残るのは正常なイベント "a" の1行だけ。
+    row = only(result)
+    assert row["event_id"] == eid("a")
+    assert row["status"] == STATUS_OK
 
 
 def test_usable_change_with_broken_after_view():
