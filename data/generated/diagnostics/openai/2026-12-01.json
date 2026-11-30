@@ -1,0 +1,39 @@
+{
+  "generated_at": "2026-11-30T23:48:16+00:00",
+  "dataset_as_of": "2026-12-01",
+  "dataset_schema_version": "1.0",
+  "dataset_status": "PARTIAL",
+  "dataset_sha256": "dca3cee67e1e2146f10977c79bf4af58cc39dcec492a965f1410c11953c797c6",
+  "model": "gpt-5-2025-08-07",
+  "response_id": "resp_065812e997be782f006b0e0b1fb8e087d08d29ee00ff37c0a8",
+  "execution_seconds": 33.144,
+  "input_tokens": 4797,
+  "output_tokens": 4349,
+  "total_tokens": 9146,
+  "estimated_cost_usd": null,
+  "cost_basis": "pricing_not_configured",
+  "context_optimization": {
+    "raw_dataset_chars": 192613,
+    "optimized_prompt_chars": 14983,
+    "reduction_ratio": 0.9222,
+    "estimated_input_tokens": 3746,
+    "hard_cap_chars": 40000,
+    "status": "OK"
+  },
+  "candidate_focus": {
+    "as_of": "2026-12-01",
+    "verified_focus_available": false,
+    "verified_security_codes": [],
+    "verified_candidates": [],
+    "conflicting_security_codes": [],
+    "candidate_source_status": "PARTIAL",
+    "candidate_source_as_of": "2026-12-01",
+    "candidate_count": 6,
+    "scored_count": 0,
+    "verified_count": 0,
+    "reason": "候補データの状態が PARTIAL です"
+  },
+  "optimized_dataset_path": "data/generated/diagnostics/openai/optimized-morning-dataset.json",
+  "report_path": "05_Daily_Reports/Morning/2026-12-01.md",
+  "status": "OK"
+}
