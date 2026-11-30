@@ -24,7 +24,12 @@ Contract:
 - Cross-input contradictions -- different ``as_of`` base dates or a recovery
   symbol different from the relative-return security -- make the whole model
   ``CONFLICT`` and hide all numbers. A missing recovery symbol is ``UNKNOWN``
-  identity, never assumed to match.
+  identity, never assumed to match; the recovery numbers are then hidden
+  (section ``UNKNOWN``) because they cannot be attributed to the security.
+- Two entries for the same period contradict each other: both values are
+  hidden and the period becomes ``UNKNOWN``.
+- Numbers that cannot be represented as finite floats (NaN, inf, huge ints)
+  are treated as invalid input, never raised as an exception.
 - Base-date agreement is not freshness: ``freshness`` is always
   ``NOT_ASSESSED`` here. No trend judgement, threshold, label or trade signal.
 - Pure function: no fetch, no file IO, inputs are not mutated.
@@ -78,7 +83,13 @@ def _date(value: Any) -> date | None:
 
 
 def _number(value: Any) -> bool:
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
+        return False
+    try:
+        # A huge int (e.g. 10**400) cannot become a float; that is malformed input, not a crash.
+        return math.isfinite(float(value))
+    except (OverflowError, ValueError):
+        return False
 
 
 def _symbol(value: Any) -> str | None:
@@ -165,19 +176,24 @@ def _relative_section(raw: Any, provenance: Any) -> tuple[dict[str, Any], date |
         return section, as_of, symbols
 
     section["as_of"] = as_of.isoformat()
-    seen: set[int] = set()
+    seen: dict[int, dict[str, Any]] = {}
     views: list[dict[str, Any]] = []
     for raw_period in periods:
         view, contradiction = _relative_period(raw_period, as_of)
         if view is None:
             section["problems"].append({"problem": INPUT_INVALID, "detail": contradiction})
             continue
-        if view["period_observations"] in seen:
+        first = seen.get(view["period_observations"])
+        if first is not None:
+            # Two entries for one period contradict each other: neither value can be shown.
             section["problems"].append(
                 {"problem": INPUT_CONTRADICTION, "detail": f"period {view['period_observations']} listed twice"}
             )
+            first.update(
+                {"status": UNKNOWN, "reason": INPUT_CONTRADICTION, "returns_pct": None, "vs_market_pct": None, "vs_sector_pct": None}
+            )
             continue
-        seen.add(view["period_observations"])
+        seen[view["period_observations"]] = view
         if contradiction:
             section["problems"].append({"problem": INPUT_CONTRADICTION, "detail": contradiction})
             view.update({"status": UNKNOWN, "returns_pct": None, "vs_market_pct": None, "vs_sector_pct": None})
@@ -320,6 +336,17 @@ def build_cockpit_swing_read_model(
         reasons.append({"reason": IDENTITY_MISMATCH, "security": symbols["security"], "recovery": recovery_sym})
     else:
         identity_state = MATCH
+
+    if identity_state == UNKNOWN:
+        # Without a confirmed recovery symbol the recovery numbers cannot be attributed to the
+        # security, so they are quarantined rather than displayed next to its relative returns.
+        recovery.update(_empty_recovery())
+        if recovery["status"] == OK:
+            recovery["status"] = UNKNOWN
+            recovery["adjustment_basis"] = None
+            recovery["problems"].append(
+                {"problem": IDENTITY_UNKNOWN, "detail": "recovery values hidden until the recovery symbol is confirmed"}
+            )
 
     if relative_as_of is not None and recovery_as_of is not None and relative_as_of != recovery_as_of:
         reasons.append(

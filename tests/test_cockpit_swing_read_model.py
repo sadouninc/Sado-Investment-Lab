@@ -129,9 +129,25 @@ class CockpitSwingReadModelTest(unittest.TestCase):
             result = model(recovery_symbol=symbol)
             self.assertEqual(PARTIAL, result["status"], symbol)
             self.assertEqual(UNKNOWN, result["identity"]["state"])
-            self.assertEqual([IDENTITY_UNKNOWN], reason_codes(result))
+            self.assertEqual([IDENTITY_UNKNOWN, SECTION_UNKNOWN], reason_codes(result))
             # Unresolved identity is not a conflict: the shared base date stays visible.
             self.assertEqual(AS_OF, result["as_of"])
+            # ...but recovery numbers of an unidentified series are quarantined.
+            rec = result["recovery"]
+            self.assertEqual(UNKNOWN, rec["status"])
+            self.assertTrue(all(v is None for v in rec["ratios"].values()), symbol)
+            self.assertTrue(all(v is None for v in rec["facts"].values()), symbol)
+            self.assertIsNone(rec["adjustment_basis"])
+            self.assertEqual(IDENTITY_UNKNOWN, rec["problems"][-1]["problem"])
+            # Relative returns of the named security stay visible.
+            self.assertTrue(all(v["vs_market_pct"] is not None for v in result["relative_strength"]["periods"]))
+
+    def test_unknown_security_symbol_also_quarantines_recovery(self):
+        rel = {**relative(), "symbols": {"security": None, "market": "SYNMKT", "sector": "SYNSEC"}}
+        result = model(relative_returns=rel)
+        self.assertEqual(UNKNOWN, result["status"])
+        self.assertEqual(UNKNOWN, result["identity"]["state"])
+        self.assertTrue(all(v is None for v in result["recovery"]["ratios"].values()))
 
     def test_invalid_inputs_are_section_unknown(self):
         for bad in (None, {}, {"schema": "other"}, {**relative(), "as_of": "2026/11/27"}, {**relative(), "periods": []},
@@ -187,12 +203,43 @@ class CockpitSwingReadModelTest(unittest.TestCase):
             self.assertEqual(UNKNOWN, section["status"], change)
             self.assertEqual(INPUT_CONTRADICTION, section["problems"][0]["problem"], change)
 
-    def test_duplicate_period_is_contradiction(self):
-        rel = relative(periods=(1,))
-        rel["periods"] = rel["periods"] * 2
+    def test_duplicate_period_hides_both_values(self):
+        rel = relative(periods=(1, 5))
+        conflicting = {**rel["periods"][0], "vs_market_pct": rel["periods"][0]["vs_market_pct"] + 1.0}
+        rel["periods"] = [rel["periods"][0], conflicting, rel["periods"][1]]
         section = model(relative_returns=rel)["relative_strength"]
         self.assertEqual(PARTIAL, section["status"])
-        self.assertEqual(1, len(section["periods"]))
+        self.assertEqual([1, 5], [v["period_observations"] for v in section["periods"]])
+        dup = section["periods"][0]
+        self.assertEqual(UNKNOWN, dup["status"])
+        self.assertEqual(INPUT_CONTRADICTION, dup["reason"])
+        for key in ("returns_pct", "vs_market_pct", "vs_sector_pct"):
+            self.assertIsNone(dup[key], key)
+        self.assertEqual(OK, section["periods"][1]["status"])
+        self.assertIn(INPUT_CONTRADICTION, [p["problem"] for p in section["problems"]])
+
+    def test_duplicate_only_period_is_unknown(self):
+        rel = relative(periods=(1,))
+        rel["periods"] = rel["periods"] * 2
+        result = model(relative_returns=rel)
+        self.assertEqual(UNKNOWN, result["relative_strength"]["status"])
+        self.assertIsNone(result["relative_strength"]["periods"][0]["vs_market_pct"])
+
+    def test_huge_integers_are_unknown_not_crash(self):
+        rel = relative(periods=(1,))
+        rel["periods"][0] = {**rel["periods"][0], "vs_market_pct": 10**400}
+        section = model(relative_returns=rel)["relative_strength"]
+        self.assertEqual(UNKNOWN, section["status"])
+        self.assertEqual(INPUT_CONTRADICTION, section["problems"][0]["problem"])
+        rel = relative(periods=(1,))
+        rel["periods"][0]["returns_pct"] = {**rel["periods"][0]["returns_pct"], "market": -(10**400)}
+        self.assertEqual(UNKNOWN, model(relative_returns=rel)["relative_strength"]["status"])
+        rec = recovery()
+        rec["ratios"] = {**rec["ratios"], "below_high": 10**400}
+        self.assertEqual(UNKNOWN, model(recovery_context=rec)["recovery"]["status"])
+        rec = recovery()
+        rec["facts"] = {**rec["facts"], "current": {"date": AS_OF, "close": 10**400}}
+        self.assertEqual(UNKNOWN, model(recovery_context=rec)["recovery"]["status"])
 
     def test_recovery_contradictions(self):
         unknown_with_values = {**recovery(), "status": UNKNOWN, "unknown_reasons": ["x"]}
