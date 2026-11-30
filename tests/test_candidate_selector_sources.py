@@ -204,5 +204,137 @@ class CandidateSelectorSourceTests(unittest.TestCase):
             self.assertIsNone(candidates[0]["total_priority"])
 
 
+class ComparisonResearchLinkTests(unittest.TestCase):
+    """#1122 slice A: explicit comparison-note links, never CURRENT promotion."""
+
+    @staticmethod
+    def _write(root: Path, directory: str, name: str, text: str) -> None:
+        folder = root / "03_Companies" / directory
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / name).write_text(text, encoding="utf-8")
+
+    @staticmethod
+    def _comparison(rows: list[dict]) -> list[dict]:
+        return [row for row in rows if row["candidate_sources"] == ["RESEARCH_COMPARISON"]]
+
+    COMPARISON_NOTE = (
+        "---\n"
+        "title: ACSL vs Terra Drone — 比較\n"
+        "as_of: 2026-08-13\n"
+        "{subjects}"
+        "---\n\n"
+        "# 🚁 ACSL vs Terra Drone — 成長エンジン比較\n\n"
+        "ACSL（6232）と Terra Drone（278A）、2026年度の見通し。9999 も本文に出る。\n"
+    )
+
+    def test_explicit_list_links_each_declared_code_as_comparison_only(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            self._write(Path(tmp), "Mobility", "6232_ACSL_vs_278A_Terra_Drone.md",
+                        self.COMPARISON_NOTE.format(subjects='subject_securities: ["6232", "278A"]\n'))
+            rows = research_index_candidates(Path(tmp) / "03_Companies")
+            theme = [row for row in rows if row["candidate_sources"] == ["RESEARCH_INDEX"]]
+            self.assertEqual(1, len(theme))
+            self.assertIsNone(theme[0]["security_code"])
+            links = self._comparison(rows)
+            self.assertEqual(["6232", "278A"], [row["security_code"] for row in links])
+            for row in links:
+                self.assertEqual("NOT_STARTED", row["research_status"])
+                self.assertIsNone(row["last_researched_at"])
+                reason = row["source_reasons"]["RESEARCH_COMPARISON"][0]
+                self.assertIn("6232_ACSL_vs_278A_Terra_Drone.md", reason)
+                self.assertIn("as_of=2026-08-13", reason)
+                self.assertIn("Comparison research only", reason)
+
+    def test_without_explicit_list_no_code_is_inferred_from_prose_or_filename(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            self._write(Path(tmp), "Mobility", "6232_ACSL_vs_278A_Terra_Drone.md",
+                        self.COMPARISON_NOTE.format(subjects=""))
+            rows = research_index_candidates(Path(tmp) / "03_Companies")
+            self.assertEqual([], self._comparison(rows))
+            self.assertEqual([None], [row["security_code"] for row in rows])
+
+    def test_block_list_and_alphanumeric_codes_are_accepted(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            self._write(Path(tmp), "themes", "drone_comparison.md",
+                        self.COMPARISON_NOTE.format(subjects="subject_securities:\n  - 278A\n  - '6232'\n"))
+            rows = research_index_candidates(Path(tmp) / "03_Companies")
+            self.assertEqual(["278A", "6232"], [row["security_code"] for row in self._comparison(rows)])
+
+    def test_invalid_duplicate_and_non_list_elements_are_dropped_individually(self) -> None:
+        cases = {
+            'subject_securities: ["6232", "6232", "27a8", "62320", "", "abcd", "278A"]\n': ["6232", "278A"],
+            'subject_securities: "6232"\n': [],
+            "subject_securities: []\n": [],
+            "subject_securities:\n": [],
+        }
+        for subjects, expected in cases.items():
+            with self.subTest(subjects=subjects), tempfile.TemporaryDirectory() as tmp:
+                self._write(Path(tmp), "Mobility", "a_vs_b.md",
+                            self.COMPARISON_NOTE.format(subjects=subjects))
+                rows = research_index_candidates(Path(tmp) / "03_Companies")
+                self.assertEqual(expected, [row["security_code"] for row in self._comparison(rows)])
+                self.assertEqual(1, sum(1 for row in rows if "RESEARCH_INDEX" in row["candidate_sources"]))
+
+    def test_year_is_not_revived_unless_explicitly_listed(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            self._write(Path(tmp), "themes", "2026_data_center_comparison.md",
+                        self.COMPARISON_NOTE.format(subjects='subject_securities: ["6232"]\n'))
+            rows = research_index_candidates(Path(tmp) / "03_Companies")
+            codes = {row["security_code"] for row in rows}
+            self.assertNotIn("2026", codes)
+            self.assertEqual({None, "6232"}, codes)
+
+    def test_missing_or_invalid_as_of_is_reported_unknown(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            self._write(Path(tmp), "themes", "x_comparison.md",
+                        '---\nas_of: 2026-13-40\nsubject_securities: ["6232"]\n---\n# 比較\n')
+            rows = research_index_candidates(Path(tmp) / "03_Companies")
+            reason = self._comparison(rows)[0]["source_reasons"]["RESEARCH_COMPARISON"][0]
+            self.assertIn("as_of=UNKNOWN", reason)
+
+    def test_company_note_with_subject_list_does_not_emit_comparison_rows(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            self._write(Path(tmp), "power", "6622-daihen.md",
+                        '---\nsubject_securities: ["6232"]\n---\n# ダイヘン（6622）\n最終更新: 2026-11-20\n')
+            rows = research_index_candidates(Path(tmp) / "03_Companies")
+            self.assertEqual(["6622"], [row["security_code"] for row in rows])
+
+    def test_merge_keeps_individual_research_and_comparison_only_is_not_current(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            self._write(base, "Mobility", "6232_ACSL_vs_278A_Terra_Drone.md",
+                        self.COMPARISON_NOTE.format(subjects='subject_securities: ["6232", "278A"]\n'))
+            self._write(base, "Mobility", "6232-acsl.md", "# ACSL（6232）\n\n最終更新: 2026-11-20\n")
+            current = base / "Current_Status.md"
+            current.write_text("# Current Status\n", encoding="utf-8")
+            rows, statuses = build_source_candidates(
+                current_status=current,
+                research_root=base / "03_Companies",
+                owner_picks=None,
+                as_of=date(2026, 11, 30),
+            )
+            self.assertEqual(2, statuses["RESEARCH_INDEX"]["count"])
+            result = build_selector(rows, config=CONFIG, as_of=date(2026, 11, 30))
+            by_code = {row["security_code"]: row for row in result["candidates"] if row.get("security_code")}
+
+            acsl = by_code["6232"]
+            self.assertEqual(["RESEARCH_COMPARISON", "RESEARCH_INDEX"], acsl["candidate_sources"])
+            self.assertEqual("CURRENT", acsl["research_status"])
+            self.assertEqual("2026-11-20", acsl["last_researched_at"])
+            self.assertEqual("ACSL", acsl["company_name"])
+
+            terra = by_code["278A"]
+            self.assertEqual(["RESEARCH_COMPARISON"], terra["candidate_sources"])
+            self.assertEqual("NOT_STARTED", terra["research_status"])
+            self.assertIsNone(terra["last_researched_at"])
+
+    def test_comparison_rows_do_not_feed_name_resolution(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            self._write(Path(tmp), "Mobility", "a_vs_b.md",
+                        self.COMPARISON_NOTE.format(subjects='subject_securities: ["278A"]\n'))
+            rows = research_index_candidates(Path(tmp) / "03_Companies")
+            self.assertEqual({}, research_name_map(rows))
+
+
 if __name__ == "__main__":
     unittest.main()
