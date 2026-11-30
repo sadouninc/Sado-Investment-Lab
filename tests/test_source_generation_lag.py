@@ -342,6 +342,132 @@ class ContradictionTests(unittest.TestCase):
         self.assertTrue(source["masked_by_regeneration"])
 
 
+class MixedPrecisionOrderTests(unittest.TestCase):
+    """❤️レイ review 6113037373 P1: 日付だけの観測と時刻付き観測の同日比較。"""
+
+    def test_session_date_after_same_day_datetime_is_not_a_regression(self):
+        records = [
+            _rec(observed="2026-11-27T15:30:00+09:00", generated="2026-11-27T21:00:00+09:00"),
+            _rec(observed="2026-11-27", generated="2026-11-28T06:00:00+09:00"),
+        ]
+        source = _one(records)
+        self.assertIn("OBSERVATION_ORDER_UNKNOWN", source["issues"])
+        self.assertNotIn("OBSERVATION_REGRESSED", source["issues"])
+        self.assertIsNone(source["newest_observed_at"])
+        self.assertFalse(source["counts_confirmed"])
+        self.assertIsNone(source["observation_count"])
+        self.assertIsNone(source["regeneration_count"])
+        self.assertEqual(source["observed_observation_count"], 2)
+        # 最新の出力の観測日（JST）は分かるので、鮮度そのものは日単位で判定できる。
+        self.assertEqual(source["latest_observed_at"], "2026-11-27")
+        self.assertEqual(source["observation_freshness"], "OK")
+
+    def test_datetime_after_same_day_session_date_is_not_assumed_newer(self):
+        records = [
+            _rec(observed="2026-11-27", generated="2026-11-27T21:00:00+09:00"),
+            _rec(observed="2026-11-27T15:30:00+09:00", generated="2026-11-28T06:00:00+09:00"),
+        ]
+        source = _one(records)
+        self.assertIn("OBSERVATION_ORDER_UNKNOWN", source["issues"])
+        self.assertNotIn("OBSERVATION_REGRESSED", source["issues"])
+        self.assertIsNone(source["newest_observed_at"])
+        self.assertIsNone(source["regeneration_count"])
+        self.assertEqual(
+            analyze_generation_lag(records, as_of=AS_OF)["summary"]["counts_unconfirmed"], ["candidates"]
+        )
+
+    def test_mixed_precision_on_different_days_keeps_a_known_order(self):
+        regressed = _one(
+            [
+                _rec(observed="2026-11-27", generated="2026-11-27T21:00:00+09:00"),
+                _rec(observed="2026-11-26T15:30:00+09:00", generated="2026-11-28T06:00:00+09:00"),
+            ]
+        )
+        self.assertIn("OBSERVATION_REGRESSED", regressed["issues"])
+        self.assertNotIn("OBSERVATION_ORDER_UNKNOWN", regressed["issues"])
+        self.assertEqual(regressed["newest_observed_at"], "2026-11-27")
+        self.assertTrue(regressed["counts_confirmed"])
+        advanced = _one(
+            [
+                _rec(observed="2026-11-26T15:30:00+09:00", generated="2026-11-27T06:00:00+09:00"),
+                _rec(observed="2026-11-27", generated="2026-11-28T06:00:00+09:00"),
+            ]
+        )
+        self.assertEqual(advanced["issues"], [])
+        self.assertEqual(advanced["newest_observed_at"], "2026-11-27")
+        self.assertEqual(advanced["observation_count"], 2)
+
+
+class CountConfirmationTests(unittest.TestCase):
+    """❤️レイ review 6113037373 P2: 観測された件数と、順序に依存する確定件数を分ける。"""
+
+    def test_confirmed_counts_match_observed_counts_when_order_is_known(self):
+        records = [
+            _rec(observed="2026-11-20", generated="2026-11-21T06:00:00+09:00"),
+            _rec(observed="2026-11-20", generated="2026-11-28T06:00:00+09:00"),
+        ]
+        source = _one(records)
+        self.assertTrue(source["counts_confirmed"])
+        self.assertEqual(source["observation_count"], source["observed_observation_count"])
+        self.assertEqual(source["generation_count"], source["observed_generation_count"])
+        self.assertEqual(source["regeneration_count"], source["observed_repeat_count"])
+        self.assertEqual(source["regeneration_count"], 1)
+
+    def test_generation_conflict_leaves_confirmed_counts_unknown(self):
+        records = [
+            _rec(observed="2026-11-20", generated="2026-11-21T06:00:00+09:00"),
+            _rec(observed="2026-11-20", generated="2026-11-28T06:00:00+09:00"),
+            _rec(observed="2026-11-27", generated="2026-11-28T06:00:00+09:00"),
+        ]
+        result = analyze_generation_lag(records, as_of=AS_OF)
+        source = result["sources"][0]
+        self.assertIn("GENERATION_CONFLICT", source["issues"])
+        self.assertFalse(source["counts_confirmed"])
+        self.assertIsNone(source["observation_count"])
+        self.assertIsNone(source["generation_count"])
+        self.assertIsNone(source["regeneration_count"])
+        self.assertEqual(source["observed_observation_count"], 2)
+        self.assertEqual(source["observed_generation_count"], 2)
+        self.assertEqual(source["observed_repeat_count"], 1)
+        self.assertEqual(result["summary"]["regenerated_without_new_observation"], [])
+        self.assertEqual(result["summary"]["counts_unconfirmed"], ["candidates"])
+
+    def test_missing_generation_leaves_confirmed_counts_unknown(self):
+        records = [
+            _rec(observed="2026-11-20", generated="2026-11-21T06:00:00+09:00"),
+            _rec(observed="2026-11-20", generated="2026-11-28T06:00:00+09:00"),
+            _rec(observed="2026-11-27", generated=None),
+        ]
+        source = _one(records)
+        self.assertIn("GENERATED_AT_MISSING", source["issues"])
+        self.assertFalse(source["counts_confirmed"])
+        self.assertIsNone(source["regeneration_count"])
+        self.assertIsNone(source["observation_count"])
+        # 生成時刻のある2件だけが観測された件数として残る（欠損分は数えない）。
+        self.assertEqual(source["observed_observation_count"], 1)
+        self.assertEqual(source["observed_repeat_count"], 1)
+
+
+class LimitBasisTests(unittest.TestCase):
+    """❤️レイ review 6113037373 P2: provider 既定値の参照を実効設定と区別する。"""
+
+    def test_limit_is_labelled_as_provider_default_not_effective_setting(self):
+        result = analyze_generation_lag([_rec()], as_of=AS_OF)
+        self.assertEqual(result["freshness_limit_basis"], "PROVIDER_DEFAULT")
+        self.assertFalse(result["effective_limit_verified"])
+        source = result["sources"][0]
+        self.assertEqual(source["freshness_limit_basis"], "PROVIDER_DEFAULT")
+        self.assertFalse(source["effective_limit_verified"])
+        for entry in existing_freshness_limits().values():
+            self.assertEqual(entry["basis"], "PROVIDER_DEFAULT")
+            self.assertFalse(entry["effective_limit_verified"])
+
+    def test_source_without_limit_has_no_basis(self):
+        source = _one([_rec(source="sector_rotation")], source="sector_rotation")
+        self.assertIsNone(source["freshness_limit_basis"])
+        self.assertFalse(source["effective_limit_verified"])
+
+
 class ReadOnlyTests(unittest.TestCase):
     def test_input_is_not_modified_and_output_is_json_serialisable(self):
         records = [_rec(), _rec(observed=None), {"source": "events", "observed_at": "2026-11-27", "generated_at": "2026-11-28T06:00:00Z"}]
