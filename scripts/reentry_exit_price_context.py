@@ -73,8 +73,9 @@ def build_reentry_exit_price_context(
     price.  The elapsed period starts at the latest fill, when the position was
     fully exited. ``trading_calendar_complete`` is the caller's assertion that
     ``holidays`` covers the entire exit-to-observation interval (an empty list is
-    valid only when that covered interval has no exchange holidays). This
-    function never emits a trade recommendation.
+    valid only when that covered interval has no exchange holidays). Every fill
+    must carry a verified ``split_factor``; omission is not treated as a known
+    no-split value. This function never emits a trade recommendation.
     """
 
     try:
@@ -132,7 +133,9 @@ def build_reentry_exit_price_context(
     for row in rows:
         if row.get("side") != "SELL" or row.get("settlement_status") != "CONFIRMED":
             return _unknown("EXIT_NOT_CONFIRMED")
-        split_factor = _decimal(row.get("split_factor", 1))
+        split_factor = _decimal(row.get("split_factor"))
+        if split_factor is None:
+            return _unknown("SPLIT_FACTOR_UNVERIFIED")
         if split_factor != Decimal(1):
             return _unknown("STOCK_SPLIT_UNSUPPORTED")
         fill_id = row.get("fill_id")
@@ -175,7 +178,11 @@ def build_reentry_exit_price_context(
         numeric = [float(value) for value in (exit_price, current, difference, percentage)]
     except (DecimalException, OverflowError):
         return _unknown("NUMERIC_OUT_OF_RANGE")
-    if not all(math.isfinite(value) for value in numeric):
+    if (
+        not all(math.isfinite(value) for value in numeric)
+        or numeric[0] <= 0.0
+        or numeric[1] <= 0.0
+    ):
         return _unknown("NUMERIC_OUT_OF_RANGE")
     return {
         "status": "AVAILABLE",
