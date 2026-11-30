@@ -4,7 +4,9 @@ from __future__ import annotations
 import argparse
 from datetime import date
 from pathlib import Path
+import re
 import sys
+from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -27,6 +29,96 @@ from scripts.morning_dataset.providers import (
     SectorRotationProvider,
     WatchlistProvider,
 )
+from scripts.morning_dataset.providers.base import ProviderResult
+
+_ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+
+
+def investor_dna_observation(data: Any, *, target_date: date) -> tuple[str | None, str | None]:
+    """Return ``(observation_date, failure_reason)`` for an Investor DNA payload.
+
+    The observation date is the payload's ``source_updated_date`` (the trade
+    data date), never its ``generated_at``. Re-generating DNA from old trades
+    must not make it look like today's data. Missing, malformed or future
+    values fail closed: no observation date is reported and a reason is
+    returned. No freshness threshold is applied here.
+    """
+    if not isinstance(data, dict):
+        return None, "investor_dna source_updated_date unavailable: payload is not an object"
+    value = data.get("source_updated_date")
+    if value is None or value == "":
+        return None, "investor_dna source_updated_date missing"
+    if not isinstance(value, str) or not _ISO_DATE.fullmatch(value):
+        return None, "investor_dna source_updated_date invalid: expected YYYY-MM-DD"
+    try:
+        observed = date.fromisoformat(value)
+    except ValueError:
+        return None, "investor_dna source_updated_date invalid: expected YYYY-MM-DD"
+    if observed > target_date:
+        return None, "investor_dna source_updated_date is after dataset as_of"
+    return observed.isoformat(), None
+
+
+def investor_dna_metadata(
+    data: Any,
+    *,
+    target_date: date,
+    source_reference: str | None,
+) -> dict[str, Any]:
+    """Source-status metadata for Investor DNA based on its observation date."""
+    observed, reason = investor_dna_observation(data, target_date=target_date)
+    if reason is not None:
+        return {
+            "status": "PARTIAL",
+            "as_of": None,
+            "source_reference": source_reference,
+            "reason": reason,
+        }
+    return {
+        "status": "OK",
+        "as_of": observed,
+        "source_reference": source_reference,
+        "reason": None,
+    }
+
+
+class InvestorDnaFileProvider:
+    """Read Investor DNA JSON and report its trade-data date as ``as_of``.
+
+    Wraps the generic ``JsonFileProvider`` (unchanged) so read failures keep
+    their existing meaning; only a successfully read payload is re-dated from
+    ``source_updated_date`` instead of ``generated_at``.
+    """
+
+    name = "investor_dna"
+
+    def __init__(self, path: Path, *, target_date: date) -> None:
+        self._inner = JsonFileProvider(self.name, path)
+        self.target_date = target_date
+
+    def collect(self) -> ProviderResult:
+        result = self._inner.collect()
+        if result.status != "OK":
+            return result
+        meta = investor_dna_metadata(
+            result.data,
+            target_date=self.target_date,
+            source_reference=result.source_reference,
+        )
+        if meta["status"] == "OK":
+            return ProviderResult.ok(
+                self.name,
+                result.data,
+                as_of=meta["as_of"],
+                source_reference=result.source_reference,
+            )
+        return ProviderResult.unavailable(
+            self.name,
+            status=meta["status"],
+            source_reference=result.source_reference,
+            reason=meta["reason"],
+            data=result.data,
+        )
 
 
 def main() -> None:
@@ -118,10 +210,13 @@ def main() -> None:
             providers.append(WatchlistProvider(Path("Current_Status.md"), today=target_date))
         if args.repo_sector_rotation:
             providers.append(SectorRotationProvider(report_date=target_date))
+        if args.investor_dna:
+            providers.append(InvestorDnaFileProvider(Path(args.investor_dna), target_date=target_date))
         providers.extend(
             JsonFileProvider(name, Path(path))
             for name, path in source_paths.items()
             if path
+            and name != "investor_dna"
             and not (name == "market" and args.live_market)
             and not (name == "portfolio" and args.repo_portfolio)
             and not (name == "capital" and args.repo_capital)
@@ -134,15 +229,25 @@ def main() -> None:
         def read(value: str | None):
             return load_json_source(Path(value)) if value else None
 
+        investor_dna = read(args.investor_dna)
+        source_metadata = {}
+        if investor_dna is not None:
+            source_metadata["investor_dna"] = investor_dna_metadata(
+                investor_dna,
+                target_date=target_date,
+                source_reference=args.investor_dna,
+            )
+
         dataset = build_dataset(
             as_of=target_date,
             market=read(args.market),
             portfolio=read(args.portfolio),
             capital=read(args.capital),
             candidates=read(args.candidates),
-            investor_dna=read(args.investor_dna),
+            investor_dna=investor_dna,
             events=read(args.events),
             watchlist=read(args.watchlist),
+            source_metadata=source_metadata,
         )
 
     path = write_dataset(dataset, Path(args.output))
