@@ -23,7 +23,7 @@ Refs: #602 #612 PR #605 #593 #595 #617
 ## Distributed Expertise
 各専門workerはglobal routingを繰り返さず、自分の専門領域で発見・設計・実装・レビューを行う。
 
-### 🌙ルナ — Product Lead / Work Designer
+### 🎐リン — Product Lead / Work Designer
 - Product discovery / future workの発散
 - Goal / Scope / Authority / Acceptance Criteria / Work Contract設計
 - meaningful Issue作成とREADY品質への具体化
