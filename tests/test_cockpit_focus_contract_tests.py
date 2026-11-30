@@ -84,6 +84,12 @@ def _focuses(persistence: dict) -> dict[str, dict]:
     return {item["security_code"]: item for item in persistence["focuses"]}
 
 
+def _focus(persistence, code):
+    focuses = _focuses(persistence)
+    assert code in focuses, f"expected {code} in focuses, got {sorted(focuses)}"
+    return focuses[code]
+
+
 def _assert_no_removed(deltas: list[dict]) -> None:
     for delta in deltas:
         for item in delta["securities"]:
@@ -186,7 +192,7 @@ def test_conflicting_copies_of_one_day_are_a_gap_not_a_non_selection():
     other = _ds(SESSIONS[2], rows=[_row(B, B_NAME, rank=1)])  # 同じ日の食い違う写し（A がない）
     persistence = build_focus_persistence(week + [other], sessions=SESSIONS)
     assert persistence["data_gap_days"] == [SESSIONS[2]]
-    focus_a = _focuses(persistence)[A]
+    focus_a = _focus(persistence, A)
     assert focus_a["consecutive_sessions_status"] == "LOWER_BOUND_DATA_GAP"
     assert focus_a["observed_days"] == 4
     _assert_no_regression_flag(persistence)
@@ -262,7 +268,7 @@ def test_present_but_unverified_row_mid_week_never_becomes_removed_or_regressed(
     for delta in deltas[2:4]:
         assert _classes(delta)[A]["classification"] == UNKNOWN
     persistence = build_focus_persistence(week, sessions=SESSIONS)
-    focus_a = _focuses(persistence)[A]
+    focus_a = _focus(persistence, A)
     assert focus_a["observed_days"] == 4
     assert focus_a["evidence_date_regressed"] is False
     assert focus_a["evidence_last_changed_observed_on"] is None
@@ -279,7 +285,7 @@ def test_incomparable_reasons_are_unknown_in_delta_and_not_a_persistence_anomaly
     assert last[A]["classification"] == UNKNOWN
     assert last[A]["unknown_reason"] == EVIDENCE_UNAVAILABLE
     persistence = build_focus_persistence(week, sessions=SESSIONS)
-    focus_a = _focuses(persistence)[A]
+    focus_a = _focus(persistence, A)
     assert focus_a["evidence_date_regressed"] is False
     assert focus_a["evidence_last_changed_observed_on"] is None
 
@@ -292,7 +298,7 @@ def test_ambiguous_evidence_date_does_not_fabricate_unchanged_or_changed_history
     assert _classes(deltas[2])[A]["unknown_reason"] == EVIDENCE_AMBIGUOUS
     assert _classes(deltas[3])[A]["unknown_reason"] == EVIDENCE_AMBIGUOUS
     persistence = build_focus_persistence(week, sessions=SESSIONS)
-    focus_a = _focuses(persistence)[A]
+    focus_a = _focus(persistence, A)
     assert focus_a["evidence_unchanged_since_observation"] is None  # 曖昧な日をまたいで「変化なし」と言わない
     assert focus_a["evidence_last_changed_observed_on"] is None
     assert focus_a["evidence_date_regressed"] is False
