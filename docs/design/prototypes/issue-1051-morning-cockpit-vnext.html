@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>今日の投資判断 — 設計試作 #1051</title>
+<link rel="stylesheet" href="../../../.github/pages/design-system.css">
+<style>
+*{box-sizing:border-box}body{margin:0;background:var(--codex-surface-canvas);color:var(--codex-text-primary);font:16px/1.55 system-ui,sans-serif}a{color:var(--codex-accent-primary)}.demo{padding:var(--codex-space-3);border-bottom:1px solid var(--codex-border-subtle)}.demo label{display:block;font-weight:700}select{font:inherit;max-width:100%;min-height:44px;padding:.5rem;background:var(--codex-surface-panel);color:inherit;border:1px solid var(--codex-border-emphasis)}.layout{display:grid;gap:var(--codex-space-3);grid-template-columns:minmax(0,2fr) minmax(0,1fr)}.full{grid-column:1/-1}section,article{min-width:0;overflow-wrap:anywhere}h1{font-size:clamp(1.4rem,3vw,2.2rem)}h2{font-size:1.15rem;margin:.5rem 0}h3{font-size:1rem}p{margin:.25rem 0}.compact{padding:var(--codex-space-3)}.candidate{border-top:1px solid var(--codex-border-subtle);padding:.65rem 0}.candidate:first-of-type{border-top:0}.muted{color:var(--codex-text-muted);font-size:.85rem}.summary{display:flex;flex-wrap:wrap;gap:.5rem 1rem}.codex-page-header{margin:1rem 0;padding-bottom:.75rem}.codex-page-shell{padding-bottom:2rem}nav{display:flex;flex-wrap:wrap;gap:1rem}nav a{display:inline-flex;align-items:center;min-height:44px}select:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid var(--codex-accent-brass);outline-offset:3px}@media(max-width:700px){.layout{grid-template-columns:minmax(0,1fr)}.full{grid-column:auto}.codex-page-shell{width:calc(100% - 1.25rem)}.compact{padding:.75rem}.codex-page-header{gap:.25rem}}
+</style></head><body><div class="demo"><label for="state">設計試作・全数値は架空／本番ではない</label><select id="state"><option value="normal">正常</option><option value="partial">一部欠損</option><option value="stale">鮮度不足</option><option value="unknown">未確認</option><option value="empty">候補ゼロ</option></select></div><main class="codex-page-shell"><header class="codex-page-header"><nav aria-label="設計内の移動"><a href="#market">市場</a><a href="#focus">注目</a><a href="#capital">資金</a><a href="#checks">確認事項</a></nav><h1>今日の投資判断</h1><p class="muted">合成基準日 2026-11-27 JST ／ 売買指示ではありません</p></header><div id="view" class="layout" aria-live="polite"></div></main><script>
+const fixtures={
+normal:{label:"確認済み",token:"normal",note:"観測日と根拠を確認済み（架空）",market:"日経 −1.2% / SOX +0.8%",focus:true,swing:true,capital:true,events:true},
+partial:{label:"一部欠損",token:"challenging",note:"資金・イベントが未取得。市場と候補のみ確認可能",market:"日経 −1.2% / SOX +0.8%",focus:true,swing:false,capital:false,events:false},
+stale:{label:"鮮度不足",token:"stale",note:"最終確認 2026-11-20。最新の候補や価格とは扱わない",market:"最新値は未確認",focus:false,swing:false,capital:false,events:false},
+unknown:{label:"未確認",token:"unknown",note:"観測日または根拠を検証できません",market:"未確認",focus:false,swing:false,capital:false,events:false},
+empty:{label:"確認済み・候補なし",token:"normal",note:"対象範囲を確認済み。条件に合う候補は0件",market:"日経 −1.2% / SOX +0.8%",focus:false,swing:false,capital:true,events:true}
+};
+// 描画は DOM API と textContent だけで行う（文字列を連結した HTML の挿入はしない）。fixture に記号や HTML が入っても文字として表示される。
+function el(tag,attrs,...kids){const n=document.createElement(tag);for(const[k,v]of Object.entries(attrs||{})){if(k==='class')n.className=v;else n.setAttribute(k,v);}for(const c of kids.flat()){if(c==null||c===false)continue;n.append(c instanceof Node?c:document.createTextNode(String(c)));}return n;}
+const p=(t,cls)=>el('p',cls?{class:cls}:null,t);
+const disclosure=(s,t)=>el('details',{class:'codex-disclosure'},el('summary',null,s),p(t));
+function render(k){const f=fixtures[k];
+const chip=el('span',{class:'codex-status-chip','data-state':f.token},f.label);
+const candidates=f.focus?['A','B','C'].map((n,i)=>el('article',{class:'candidate'},el('h3',null,'架空銘柄 '+n+' — '+(i===0?'新規':'継続')),p(['市場との相対比較','反発状況の確認','根拠の変化を確認'][i]),p('合成観測 11/27・根拠 fixture-'+n,'muted'),disclosure('根拠を見る','合成データのみ。実銘柄ではありません。'))):[p(k==='empty'?'確認済み候補 0件':'候補は未確認・最新候補として表示しません')];
+const market=el('section',{class:'full codex-summary-card compact',id:'market'},el('h2',null,'市場・今日の焦点'),chip,p(f.note),el('p',null,el('strong',null,f.market)),p('次の確認：市場観測日と反発の継続性'),p('観測日と生成日は別項目。基準日の一致は鮮度保証ではない。','muted'));
+const focus=el('section',{class:'codex-summary-card compact',id:'focus'},el('h2',null,'注目銘柄'),candidates,el('h2',null,'スイング・再エントリー'),p(f.swing?'5営業日・市場比 +2.4pt ／ 安値から +3.2%（架空）':'比較値は未確認'),p('前回利確価格との差：未接続（#1077依存）'),p('市場比は騰落率の差。戻り率は安値基準。観測窓・銘柄・市場・調整基準を確認。','muted'));
+const capital=el('section',{class:'codex-summary-card compact',id:'capital'},el('h2',null,'資金防衛'),p(f.capital?'仮想例：投入前 100万円 → 投入後 80万円':'買付余力：未取得'),p(f.capital?'仮想集中度 20%（分母：架空総資産）':'集中度：未確認'),p('実資産・実口座情報は表示しない。','muted'),el('h2',null,'イベント・仮説'),p(f.events?'架空決算まで3営業日／支持1・反証1':'日程・根拠は未確認'),p('未観測は取消ではない。根拠の公表日・確認日を分離。','muted'));
+const checks=el('section',{class:'full codex-evidence',id:'checks'},el('h2',null,'次に確認すること'),el('ul',null,['観測日と取得状態','候補の根拠と前回との差','資金・イベントの確認状況'].map(t=>el('li',null,t))),disclosure('出典・詳細導線（設計）','Morning Report → /reports/morning/、Market Compass → /research/market-compass/、個別判断 → /decision-cockpit/daihen/、売買前確認 → /risk-preflight/。現在保有の独立routeは未割当。実リンクの公開確認は別途必要。'));
+document.getElementById('view').replaceChildren(market,focus,capital,checks);}
+document.getElementById('state').addEventListener('change',e=>render(e.target.value));render('normal');
+</script></body></html>
