@@ -19,7 +19,7 @@ FOCUS_MARKER = '  <section class="home-os-section home-today-focus" aria-labelle
 
 STATUS_LABELS = {
     "OK": ("normal", "確認可能"),
-    "PARTIAL": ("caution", "一部情報不足"),
+    "PARTIAL": ("challenging", "一部情報不足"),
     "STALE": ("stale", "情報が古い"),
     "MISSING": ("unavailable", "取得できません"),
 }
@@ -29,7 +29,7 @@ STATUS_LABELS = {
 # #1114 read model unchanged; these are display labels only.
 DELTA_STATUS_LABELS = {
     "OK": ("normal", "確認済み"),
-    "PARTIAL": ("caution", "一部欠損"),
+    "PARTIAL": ("challenging", "一部欠損"),
     "CONFLICT": ("critical", "矛盾あり"),
     "UNKNOWN": ("unknown", "未確認"),
 }
@@ -241,7 +241,7 @@ def render_focus_delta(read_model: Any, *, dataset_as_of: Any = None) -> str:
         )
 
     if projection["confirmed_zero"]:
-        zero_token = "normal" if status == "OK" else "caution"
+        zero_token = "normal" if status == "OK" else "challenging"
         return (
             header
             + f'<div class="codex-alert" data-state="{zero_token}">'
@@ -313,7 +313,7 @@ def render_focus_delta(read_model: Any, *, dataset_as_of: Any = None) -> str:
     missing_html = (
         f'<p class="codex-evidence__meta">不足している入力: {_e(", ".join(missing))}</p>' if missing else ""
     )
-    alert_token = "critical" if status == "CONFLICT" else ("caution" if status == "PARTIAL" else "normal")
+    alert_token = "critical" if status == "CONFLICT" else ("challenging" if status == "PARTIAL" else "normal")
     chip_token, chip_label = token, label
     notice = ""
     if stale_view and date_unknown:

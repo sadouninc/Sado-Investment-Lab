@@ -371,11 +371,19 @@ class HomeFocusDeltaTest(unittest.TestCase):
         partial_zero = build_cockpit_focus_read_model(delta_input([]), None)
         self.assertEqual(partial_zero["status"], "PARTIAL")
         same_day = self.render(partial_zero)
-        self.assertIn('data-state="caution">確認済み・候補0件 / PARTIAL', same_day)
+        self.assertIn('data-state="challenging">確認済み・候補0件 / PARTIAL', same_day)
         self.assertNotIn("/ OK", same_day)
         other_day = self.render(partial_zero, as_of="2026-12-01")
         self.assertIn('data-state="stale">基準日と不一致 / PARTIAL', other_day)
         self.assertNotIn("/ OK", other_day)
+
+class HomeFocusStateTokenTest(unittest.TestCase):
+    """#1051 slice B: only state tokens defined in design-system.css are emitted."""
+
+    def test_focus_module_does_not_emit_undefined_caution_token(self):
+        source = (ROOT / ".github" / "pages" / "enrich_home_focus.py").read_text(encoding="utf-8")
+        self.assertNotIn("caution", source)
+
 
 if __name__ == "__main__":
     unittest.main()
