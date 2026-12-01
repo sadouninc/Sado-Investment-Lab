@@ -260,6 +260,15 @@ class PositionSnapshotDeltaTest(unittest.TestCase):
         self.assertEqual((row["previous_quantity"], row["current_quantity"], row["quantity_delta"]),
                          ("0.1", "0.3", "0.2"))
 
+    def test_uses_canonical_portfolio_state_row_contract(self) -> None:
+        import scripts.portfolio_state as portfolio_state
+        import scripts.position_snapshot_delta as delta_module
+
+        self.assertIs(delta_module._key, portfolio_state._key)
+        self.assertIs(delta_module._quantity, portfolio_state._quantity)
+        key = portfolio_state._key(_pos("9001", "合成A", 1, account="NISA"))
+        self.assertEqual((key.security_code, key.position_type, key.account_type), ("9001", "cash", "NISA"))
+
     # --- CLI --------------------------------------------------------------------
 
     def test_cli_reads_files_and_prints_json(self) -> None:

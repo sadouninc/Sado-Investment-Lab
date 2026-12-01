@@ -29,6 +29,9 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any, Mapping
 
+# _key / _quantity are the canonical row interpretation of portfolio_state (also used by
+# build_state / reconcile). They are imported on purpose so that this module never drifts
+# from it; tests/test_position_snapshot_delta.py pins this contract.
 from scripts.portfolio_state import (
     PortfolioStateError,
     PositionKey,
@@ -197,7 +200,8 @@ def compute_position_snapshot_delta(previous: Any, current: Any) -> dict[str, An
         elif (in_prev and before is None) or (in_curr and after is None):
             status, reasons = STATUS_UNKNOWN, [REASON_INVALID_QUANTITY]
         elif in_prev and in_curr:
-            assert before is not None and after is not None
+            if before is None or after is None:  # guarded above; explicit so `python -O` stays safe
+                raise PositionSnapshotDeltaError(f"unexpected missing quantity for {key!r}")
             delta = after - before
             status = (
                 STATUS_INCREASED if delta > 0 else STATUS_DECREASED if delta < 0 else STATUS_UNCHANGED
