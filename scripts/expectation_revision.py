@@ -34,7 +34,11 @@ def deterministic_expectation_id(record: dict[str, Any]) -> str:
 def _validate_finite_number(value: Any) -> None:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ExpectationContractError("value must be a finite int/float")
-    if not math.isfinite(value):
+    try:
+        finite = math.isfinite(value)
+    except OverflowError as exc:  # int too large to convert to float
+        raise ExpectationContractError("value must be convertible to a finite float") from exc
+    if not finite:
         raise ExpectationContractError("value must be finite")
 
 

@@ -96,6 +96,24 @@ class ExpectationRevisionTests(unittest.TestCase):
                 with self.assertRaises(ExpectationContractError):
                     validate_snapshot(snapshot(value=value))
 
+    # --- #1158: int too large for float is a contract error, not OverflowError ---
+    def test_value_rejects_int_too_large_for_float_as_contract_error(self):
+        for value in (10**400, -(10**400)):
+            with self.subTest(value="+huge" if value > 0 else "-huge"):
+                try:
+                    validate_snapshot(snapshot(value=value))
+                except ExpectationContractError:
+                    pass
+                except OverflowError as exc:  # pragma: no cover - regression guard
+                    self.fail(f"OverflowError leaked: {exc}")
+                else:
+                    self.fail("huge int was accepted")
+
+    def test_value_accepts_large_int_convertible_to_float(self):
+        for value in (10**300, -(10**300)):
+            with self.subTest(value="+large" if value > 0 else "-large"):
+                self.assertEqual(validate_snapshot(snapshot(value=value))["value"], value)
+
     def test_observed_at_requires_timezone_aware_iso8601(self):
         with self.assertRaises(ExpectationContractError):
             validate_snapshot(snapshot(observed_at="2026-08-01T09:00:00"))
@@ -216,6 +234,15 @@ class PrimaryRevisionViewTests(unittest.TestCase):
         self.assertEqual(view["status"], "OK")
         self.assertEqual([item["index"] for item in view["excluded"]["invalid"]], [1, 2, 3, 4])
         self.assertTrue(all(item["reason"] for item in view["excluded"]["invalid"]))
+        self.assertEqual(view["latest"]["value"], 330)
+
+    def test_huge_int_record_is_still_excluded_with_reason(self):  # #1158
+        rows = [primary(as_of="2026-07-01"), primary(as_of="2026-08-01", value=10**400),
+                primary(as_of="2026-08-01", value=330)]
+        view = self.view(rows)
+        self.assertEqual(view["status"], "OK")
+        self.assertEqual([item["index"] for item in view["excluded"]["invalid"]], [1])
+        self.assertTrue(view["excluded"]["invalid"][0]["reason"])
         self.assertEqual(view["latest"]["value"], 330)
 
     def test_invalid_arguments_raise_contract_error(self):
