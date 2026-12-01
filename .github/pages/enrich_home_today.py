@@ -24,7 +24,7 @@ STATUS_SECTION_END = '  <section class="home-os-section" aria-labelledby="map-ti
 
 STATUS_LABELS = {
     "OK": ("normal", "確認可能"),
-    "PARTIAL": ("caution", "一部情報不足"),
+    "PARTIAL": ("challenging", "一部情報不足"),
     "STALE": ("stale", "情報が古い"),
     "MISSING": ("unavailable", "取得できません"),
 }
@@ -42,10 +42,51 @@ SECTOR_STATE_LABELS = {
 # The raw upstream code is always printed next to the label.
 SOURCE_STATUS_DISPLAY = {
     "OK": ("normal", "正常"),
-    "PARTIAL": ("caution", "一部欠損"),
+    "PARTIAL": ("challenging", "一部欠損"),
     "STALE": ("stale", "鮮度不足"),
+    "MISSING": ("unknown", "未確認"),
+    "UNKNOWN": ("unknown", "未確認"),
 }
-SOURCE_STATUS_UNCONFIRMED = ("unknown", "未確認")
+# Any other upstream code is shown verbatim with this label (never as OK or zero).
+SOURCE_STATUS_OTHER = ("unknown", "状態不明")
+
+# #1051 slice B (U3): summary chips and problem-first order. Display only: the
+# upstream status is counted and grouped, never re-judged.
+FRESHNESS_GROUPS = (  # (group key, label, token), in display order: problems first
+    ("UNCONFIRMED", "未確認", "unknown"),
+    ("OTHER", "その他・状態不明", "unknown"),
+    ("STALE", "鮮度不足", "stale"),
+    ("PARTIAL", "一部欠損", "challenging"),
+    ("OK", "正常", "normal"),
+)
+
+# #1051 slice B (U1): Japanese name first, upstream code as a secondary label.
+SOURCE_NAMES_JA = {
+    "market": "市場",
+    "portfolio": "保有",
+    "capital": "資金",
+    "candidates": "注目候補",
+    "investor_dna": "投資家DNA",
+    "events": "イベント予定",
+    "watchlist": "監視リスト",
+    "sector_rotation": "セクター循環",
+}
+
+# #1051 slice B (U2): structured #1117 not_comparable_reasons codes only. Upstream
+# English reason sentences are never parsed or translated.
+NOT_COMPARABLE_REASONS_JA = {
+    "STATUS_NOT_OK": "状態が正常でないため、日付の比較はしていません",
+    "AS_OF_MISSING": "日付がないため比較できません",
+    "AS_OF_INVALID": "日付の形式が読めないため比較できません",
+    "AS_OF_TIMEZONE_UNKNOWN": "時刻のタイムゾーンが不明なため比較できません",
+    "AS_OF_AFTER_DATASET": "基準日より新しい日付のため比較できません",
+    "AS_OF_OUT_OF_RANGE": "日付が扱える範囲外のため比較できません",
+    "SOURCE_CONFLICT": "同じ source の行が矛盾しているため比較できません",
+    "SOURCE_ROW_INVALID": "行の形式が不正なため比較できません",
+    "SOURCE_STATUS_INVALID": "状態の値が不正なため比較できません",
+    "DATASET_AS_OF_INVALID": "基準日が読めないため比較できません",
+    "SOURCES_MISSING": "source の一覧がないため比較できません",
+}
 
 ALIGNMENT_DISPLAY = {
     "SAME_DAY": "基準日と同じ日付（日付の一致であり、鮮度の保証ではありません）",
@@ -65,8 +106,24 @@ def _e(value: Any) -> str:
 
 def _source_status_display(value: Any) -> tuple[str, str, str]:
     raw = value.upper() if isinstance(value, str) and value.strip() else "UNKNOWN"
-    token, label = SOURCE_STATUS_DISPLAY.get(raw, SOURCE_STATUS_UNCONFIRMED)
+    token, label = SOURCE_STATUS_DISPLAY.get(raw, SOURCE_STATUS_OTHER)
     return raw, token, label
+
+
+def _freshness_group(status: str) -> str:
+    if status in {"OK", "PARTIAL", "STALE"}:
+        return status
+    if status in {"MISSING", "UNKNOWN"}:
+        return "UNCONFIRMED"
+    return "OTHER"
+
+
+def _source_name_parts(name: str | None) -> tuple[str, str | None]:
+    """(main label, secondary code). Unknown names show the upstream code itself."""
+    if not name:
+        return "名称不明", None
+    japanese = SOURCE_NAMES_JA.get(name)
+    return (japanese, name) if japanese else (name, None)
 
 
 def _text_or_none(value: Any) -> str | None:
@@ -135,6 +192,11 @@ def project_freshness(
                     if isinstance(coverage_side, Mapping)
                     else None
                 ),
+                "not_comparable_reasons": (
+                    [r for r in alignment.get("not_comparable_reasons") or [] if isinstance(r, str)]
+                    if isinstance(alignment, Mapping)
+                    else []
+                ),
                 "quality": entry.get("quality") if isinstance(entry, Mapping) else None,
             }
         )
@@ -158,7 +220,37 @@ def _alignment_text(row: Mapping[str, Any]) -> str:
     if state == "BEHIND" and (isinstance(lag, bool) or not isinstance(lag, int)):
         # #1117 guarantees an integer lag for BEHIND; never print "None" if not.
         return "基準日との比較: 未確認"
-    return "基準日との比較: " + template.format(lag=lag)
+    text = "基準日との比較: " + template.format(lag=lag)
+    if state == "NOT_COMPARABLE":
+        codes = row.get("not_comparable_reasons") or []
+        reasons = [NOT_COMPARABLE_REASONS_JA.get(code, f"理由不明（{code}）") for code in codes]
+        text += "（" + ("、".join(reasons) if reasons else "理由不明") + "）"
+    return text
+
+
+# Layout only (no new CSS file in this slice): one fact per line, no bullets.
+_ROW_LINE_STYLE = "margin:.15rem 0 0;"
+_SOURCE_LIST_STYLE = "list-style:none;padding:0;margin:.5rem 0 0;display:grid;gap:.75rem;"
+
+
+def _freshness_row(row: Mapping[str, Any]) -> str:
+    main, code = _source_name_parts(row["name"])
+    code_html = f' <span class="codex-evidence__meta">{_e(code)}</span>' if code else ""
+    as_of = row["as_of"] or "未確認"
+    reason_html = (
+        f'<p class="codex-evidence__meta" style="{_ROW_LINE_STYLE}">上流の理由あり（原文を確認してください）</p>'
+        if row["reason"] else ""
+    )
+    return (
+        '<li>'
+        f'<span class="codex-status-chip" data-state="{row["token"]}">'
+        f'{_e(row["label"])} / {_e(row["status"])}</span> '
+        f'<strong>{_e(main)}</strong>{code_html}'
+        f'<p class="codex-evidence__meta" style="{_ROW_LINE_STYLE}">データの日付: {_e(as_of)}</p>'
+        f'<p class="codex-evidence__meta" style="{_ROW_LINE_STYLE}">{_e(_alignment_text(row))}</p>'
+        f'{reason_html}'
+        '</li>'
+    )
 
 
 def render_freshness(
@@ -171,23 +263,48 @@ def render_freshness(
     observed = projection["observation_date"] or "未確認"
 
     if projection["sources_available"]:
-        items = []
-        reasons = []
-        for row in projection["sources"]:
-            name = row["name"] or "名称不明"
-            as_of = row["as_of"] or "未確認"
-            items.append(
-                '<li>'
-                f'<span class="codex-status-chip" data-state="{row["token"]}">'
-                f'{_e(row["label"])} / {_e(row["status"])}</span> '
-                f'<strong>{_e(name)}</strong>'
-                f'<span class="codex-evidence__meta"> source as of: {_e(as_of)} / '
-                f'{_e(_alignment_text(row))}</span>'
-                '</li>'
+        rows = projection["sources"]
+        grouped: dict[str, list[Mapping[str, Any]]] = {key: [] for key, _, _ in FRESHNESS_GROUPS}
+        for row in rows:  # upstream order is kept inside each group
+            grouped[_freshness_group(row["status"])].append(row)
+        chips = "".join(
+            f'<li><span class="codex-status-chip" data-state="{token}">{_e(label)} {len(grouped[key])}</span></li>'
+            for key, label, token in FRESHNESS_GROUPS
+            if grouped[key]
+        )
+        summary_html = (
+            f'<ul class="home-freshness-summary" aria-label="状態ごとの件数（合計 {len(rows)} 件）"'
+            ' style="list-style:none;display:flex;flex-wrap:wrap;gap:.5rem;padding:0;margin:.5rem 0;">'
+            f'{chips}</ul>'
+        )
+        problems = [row for key, _, _ in FRESHNESS_GROUPS if key != "OK" for row in grouped[key]]
+        healthy = grouped["OK"]
+        if problems:
+            problems_html = (
+                f'<p><strong>確認が必要なデータ（{len(problems)}件）</strong></p>'
+                f'<ul class="home-freshness-sources" style="{_SOURCE_LIST_STYLE}">'
+                + "".join(_freshness_row(row) for row in problems)
+                + '</ul>'
             )
+        else:
+            problems_html = '<p>確認が必要なデータはありません（上流の source_status がすべて OK）。</p>'
+        healthy_html = (
+            '<details class="codex-disclosure">'
+            f'<summary>正常なデータ（{len(healthy)}件）を見る</summary>'
+            '<div class="codex-disclosure__body">'
+            f'<ul class="home-freshness-sources" style="{_SOURCE_LIST_STYLE}">'
+            + "".join(_freshness_row(row) for row in healthy)
+            + '</ul></div></details>'
+            if healthy else ""
+        )
+        sources_html = summary_html + problems_html + healthy_html
+
+        reasons = []
+        for row in rows:
             if row["reason"]:
-                reasons.append(f'<li>{_e(name)}: {_e(row["reason"])}</li>')
-        sources_html = '<ul class="home-freshness-sources">' + "".join(items) + '</ul>'
+                main, code = _source_name_parts(row["name"])
+                label = f"{main}（{code}）" if code else main
+                reasons.append(f'<li>{_e(label)}: {_e(row["reason"])}</li>')
         if projection["coverage_supplied"]:
             coverage_note = "営業日の取得状況は #1117 read model の値をそのまま参照しています。"
         else:
@@ -195,8 +312,10 @@ def render_freshness(
         reason_items = "".join(reasons) or "<li>上流の source_status に理由の記載はありません。</li>"
         disclosure = (
             '<details class="codex-disclosure">'
-            '<summary>sourceごとの理由を見る</summary>'
-            f'<div class="codex-disclosure__body"><ul>{reason_items}</ul>'
+            '<summary>上流の理由（原文）を見る</summary>'
+            '<div class="codex-disclosure__body">'
+            '<p class="codex-evidence__meta">上流の理由は英語の原文のまま表示します（Homeでは訳したり要約したりしません）。</p>'
+            f'<ul>{reason_items}</ul>'
             f'<p>{_e(coverage_note)}</p></div>'
             '</details>'
         )
@@ -439,7 +558,7 @@ def render_portfolio_impact(dataset: Mapping[str, Any]) -> str:
         )
 
     grid = "\n".join(cards)
-    alert_token = "stale" if status == "STALE" else ("caution" if status == "PARTIAL" else "unknown")
+    alert_token = "stale" if status == "STALE" else ("challenging" if status == "PARTIAL" else "unknown")
     freshness_note = (
         "保有情報が古いため、銘柄評価ではなく鮮度問題として扱います。"
         if status == "STALE"
@@ -554,7 +673,7 @@ def render_status_section(
         )
     warnings = [str(item) for item in (dataset.get("warnings") or []) if item]
     warning_html = (
-        '<div class="codex-alert" data-state="caution"><strong>既存Dataset warning</strong><ul>'
+        '<div class="codex-alert" data-state="challenging"><strong>既存Dataset warning</strong><ul>'
         + ''.join(f'<li>{_e(item)}</li>' for item in warnings[:5])
         + '</ul></div>'
         if warnings else

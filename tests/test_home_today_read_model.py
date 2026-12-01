@@ -4,6 +4,7 @@ from copy import deepcopy
 from datetime import date, datetime
 import importlib.util
 from pathlib import Path
+import re
 import sys
 
 
@@ -499,11 +500,11 @@ def test_freshness_shows_upstream_status_verbatim_for_all_states():
     )
     rendered = module.render_freshness(payload)
     assert 'data-state="normal">正常 / OK' in rendered
-    assert 'data-state="caution">一部欠損 / PARTIAL' in rendered
+    assert 'data-state="challenging">一部欠損 / PARTIAL' in rendered
     assert 'data-state="stale">鮮度不足 / STALE' in rendered
     assert 'data-state="unknown">未確認 / MISSING' in rendered
-    assert "watchlist: watchlist fixture reason" in rendered
-    assert "source as of: 2026-08-01" in rendered
+    assert "監視リスト（watchlist）: watchlist fixture reason" in rendered
+    assert "データの日付: 2026-08-01" in rendered
     assert "基準日と比較できません" in rendered
     assert "最新" not in rendered
 
@@ -518,7 +519,7 @@ def test_freshness_unknown_source_status_is_not_zero_or_ok():
     assert "生成時刻: <strong>未確認</strong>" in unconfirmed
     assert "観測日（基準日）: <strong>未確認</strong>" in unconfirmed
     weird = freshness_dataset({"market": "FRESH"})
-    assert "未確認 / FRESH" in module.render_freshness(weird)
+    assert "状態不明 / FRESH" in module.render_freshness(weird)  # unknown code: verbatim, never OK
 
 
 def test_freshness_coverage_not_connected_is_unconfirmed_not_zero_missing():
@@ -553,3 +554,111 @@ def test_freshness_behind_shows_lag_and_never_prints_none():
     assert "基準日より3日前の日付" in module.render_freshness(payload)
     assert module._alignment_text({"alignment_state": "BEHIND", "lag_days": None}) == "基準日との比較: 未確認"
     assert module._alignment_text({"alignment_state": "BEHIND", "lag_days": True}) == "基準日との比較: 未確認"
+
+
+# --- #1051 slice B: freshness card display (U1-U3, state tokens) -------------
+
+
+DEFINED_STATE_TOKENS = {"supportive", "challenging", "critical", "stale", "unavailable", "unknown", "normal"}
+
+
+def _summary_counts(rendered: str) -> dict[str, int]:
+    block = rendered.split('class="home-freshness-summary"', 1)[1].split("</ul>", 1)[0]
+    return {label: int(n) for label, n in re.findall(r'">([^<]+?) (\d+)</span>', block)}
+
+
+def test_summary_chip_counts_add_up_to_the_number_of_sources():
+    statuses = {"market": "OK", "portfolio": "STALE", "capital": "MISSING", "candidates": "PARTIAL",
+                "investor_dna": "OK", "events": "MISSING", "watchlist": "STALE", "sector_rotation": "OK",
+                "mystery": "FRESH", "blank": None}
+    rendered = module.render_freshness(freshness_dataset(statuses))
+    counts = _summary_counts(rendered)
+    assert counts == {"未確認": 3, "その他・状態不明": 1, "鮮度不足": 2, "一部欠損": 1, "正常": 3}
+    assert sum(counts.values()) == len(statuses)
+    assert f"合計 {len(statuses)} 件" in rendered
+
+
+def test_problems_are_listed_first_and_ok_sources_are_folded():
+    statuses = {"market": "OK", "portfolio": "STALE", "capital": "MISSING", "candidates": "PARTIAL",
+                "sector_rotation": "OK"}
+    rendered = module.render_freshness(freshness_dataset(statuses))
+    problems, folded = rendered.split("正常なデータ（2件）を見る", 1)
+    assert "確認が必要なデータ（3件）" in problems
+    # problem order: 未確認 -> 鮮度不足 -> 一部欠損, regardless of upstream order
+    assert problems.index("<strong>資金</strong>") < problems.index("<strong>保有</strong>") < problems.index("<strong>注目候補</strong>")
+    assert "<strong>市場</strong>" not in problems and "<strong>市場</strong>" in folded
+    assert "<details" in problems[-200:]  # the OK list sits inside a <details> (no JS)
+
+
+def test_all_ok_has_no_problem_list_but_keeps_counts():
+    rendered = module.render_freshness(freshness_dataset({"market": "OK", "sector_rotation": "OK"}))
+    assert "確認が必要なデータはありません" in rendered
+    assert _summary_counts(rendered) == {"正常": 2}
+
+
+def test_japanese_name_is_primary_and_unknown_names_show_the_code():
+    statuses = {"portfolio": "STALE", "brand_new_source": "STALE"}
+    payload = freshness_dataset(statuses)
+    payload["source_status"].append({"status": "PARTIAL", "reason": "no name here"})
+    rendered = module.render_freshness(payload)
+    assert '<strong>保有</strong> <span class="codex-evidence__meta">portfolio</span>' in rendered
+    assert "<strong>brand_new_source</strong>" in rendered
+    assert "brand_new_source: brand_new_source fixture reason" in rendered
+    assert "<strong>名称不明</strong>" in rendered
+    for bad in ("undefined", "None", "<strong></strong>", "null"):
+        assert bad not in rendered
+
+
+def test_not_comparable_reason_codes_are_shown_in_japanese():
+    rendered = module.render_freshness(freshness_dataset({"portfolio": "STALE"}))
+    assert "基準日と比較できません（状態が正常でないため、日付の比較はしていません）" in rendered
+
+
+def test_unknown_or_missing_reason_codes_never_disappear():
+    row = {"alignment_state": "NOT_COMPARABLE", "not_comparable_reasons": ["BRAND_NEW_CODE", "AS_OF_MISSING"]}
+    assert module._alignment_text(row) == (
+        "基準日との比較: 基準日と比較できません（理由不明（BRAND_NEW_CODE）、日付がないため比較できません）"
+    )
+    empty = {"alignment_state": "NOT_COMPARABLE", "not_comparable_reasons": []}
+    assert module._alignment_text(empty) == "基準日との比較: 基準日と比較できません（理由不明）"
+
+
+def test_english_reason_is_never_translated_only_flagged_and_shown_verbatim():
+    payload = freshness_dataset({"portfolio": "STALE"})
+    payload["source_status"][0]["reason"] = "portfolio snapshot is 115 days old (freshness limit 3)"
+    rendered = module.render_freshness(payload)
+    assert "上流の理由あり（原文を確認してください）" in rendered
+    assert "保有（portfolio）: portfolio snapshot is 115 days old (freshness limit 3)" in rendered
+    assert "115日前" not in rendered and "上限 3日" not in rendered
+
+
+def test_values_and_upstream_codes_are_unchanged():
+    payload = freshness_dataset({"market": "OK", "candidates": "PARTIAL", "watchlist": "STALE"})
+    projection = module.project_freshness(deepcopy(payload))
+    assert [(r["name"], r["status"], r["as_of"]) for r in projection["sources"]] == [
+        (r["name"], r["status"], r["as_of"]) for r in payload["source_status"]
+    ]
+    rendered = module.render_freshness(payload)
+    for code in ("OK", "PARTIAL", "STALE"):
+        assert f"/ {code}</span>" in rendered
+
+
+def test_only_design_system_state_tokens_are_emitted():
+    source = MODULE_PATH.read_text(encoding="utf-8")
+    assert "caution" not in source
+    statuses = {"a": "OK", "b": "PARTIAL", "c": "STALE", "d": "MISSING", "e": "FRESH"}
+    payload = freshness_dataset(statuses)
+    payload["warnings"] = ["fixture warning"]
+    payload["source_status"] = payload["source_status"] + [
+        {"name": "portfolio", "status": "PARTIAL", "as_of": "2026-08-11"},
+    ]
+    rendered = module.render_status_section(payload, expected_as_of=date(2026, 8, 11))
+    tokens = set(re.findall(r'data-state="([^"]+)"', rendered))
+    assert tokens <= DEFINED_STATE_TOKENS, tokens - DEFINED_STATE_TOKENS
+    assert "challenging" in tokens
+
+
+def test_no_unformatted_placeholders_leak_into_html():
+    statuses = {"market": "OK", "portfolio": "STALE", "capital": "MISSING"}
+    rendered = module.render_status_section(freshness_dataset(statuses), expected_as_of=date(2026, 8, 11))
+    assert "{_" not in rendered and "_STYLE}" not in rendered
