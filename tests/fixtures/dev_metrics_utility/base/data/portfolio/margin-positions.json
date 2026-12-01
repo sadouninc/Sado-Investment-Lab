@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "kind": "margin_positions_public_projection",
+  "observed_at": "2026-12-01T08:00:00+09:00",
+  "positions": [
+    {
+      "security_code": "9001",
+      "security_name": "Synthetic A",
+      "side": "BUY",
+      "repayment_deadline": "2026-12-20"
+    },
+    {
+      "security_code": "9001",
+      "security_name": "Synthetic A",
+      "side": "BUY",
+      "repayment_deadline": "2026-12-20"
+    },
+    {
+      "security_code": "9002",
+      "security_name": "Synthetic B",
+      "side": "BUY",
+      "repayment_deadline": "2027-03-01"
+    },
+    {
+      "security_code": "9003",
+      "security_name": "Synthetic C",
+      "side": "SELL",
+      "repayment_deadline": null
+    }
+  ]
+}
