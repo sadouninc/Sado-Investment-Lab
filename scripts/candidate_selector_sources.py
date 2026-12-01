@@ -15,8 +15,13 @@ from scripts.morning_dataset.providers import PortfolioProvider, WatchlistProvid
 # (1) front matter ``as_of`` -> (2) a labelled date in the body -> (3) None.
 # Unlabelled ISO dates in prose (source dates, share-count base dates,
 # generation dates) are never used as the research date.
+# The label must not be the tail of a longer word: ``(?<!\w)`` rejects a
+# letter, digit, ``_``, kanji or kana right before it, so ``dataset_as_of:``,
+# ``price_as_of:``, ``次回更新日：`` and ``再評価日：`` are not research dates,
+# while a label after line start, whitespace, ``*``, ``-`` or ``|`` still is.
+# ``最終更新日`` is listed whole because its ``更新日`` follows ``終``.
 LABELED_DATE_RE = re.compile(
-    r"(?:最終更新|更新日|評価日|as_of|updated(?:_at)?)[*_\s]*[:：][*_\s]*(\d{4}-\d{2}-\d{2})",
+    r"(?<!\w)(?:最終更新日?|更新日|評価日|as_of|updated(?:_at)?)[*_\s]*[:：][*_\s]*(\d{4}-\d{2}-\d{2})",
     re.IGNORECASE,
 )
 H1_RE = re.compile(r"^#\s+(.+?)\s*$", re.MULTILINE)

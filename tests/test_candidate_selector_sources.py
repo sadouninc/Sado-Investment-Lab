@@ -394,6 +394,40 @@ class ResearchDateContractTests(unittest.TestCase):
     def test_no_date_is_stale(self) -> None:
         self.assertUnavailable(self._row("# ソニー（6758）\n本文のみ。\n"))
 
+    def test_label_inside_a_longer_word_is_not_a_research_date(self) -> None:
+        # #1122 slice C2: labels that are the tail of another word.
+        for line in (
+            "dataset_as_of: 2026-10-05",
+            "source_as_of: 2026-10-05",
+            "price_as_of: 2026-10-05",
+            "last_updated: 2026-10-05",
+            "次回更新日：2026-10-05",
+            "再評価日：2026-10-05",
+            "前回評価日: 2026-10-05",
+        ):
+            with self.subTest(line=line):
+                self.assertUnavailable(self._row(f"# ソニー（6758）\n{line}\n"))
+
+    def test_label_after_separator_is_still_a_research_date(self) -> None:
+        for line in (
+            "**評価日：2026-10-05**",
+            "- 最終更新: 2026-10-05",
+            "as_of: 2026-10-05",
+            "| 更新日: 2026-10-05 |",
+            "最終更新日：2026-10-05",
+            "> Updated: 2026-10-05",
+        ):
+            with self.subTest(line=line):
+                self.assertCurrent(self._row(f"# ソニー（6758）\n{line}\n"), "2026-10-05")
+
+    def test_correct_label_after_rejected_one_is_used(self) -> None:
+        row = self._row(
+            "# ソニー（6758）\n"
+            "price_as_of: 2026-11-20\n次回更新日：2026-12-15\n"
+            "- 最終更新: 2026-10-05\n"
+        )
+        self.assertCurrent(row, "2026-10-05")
+
     def test_comparison_reason_as_of_uses_same_parser(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "03_Companies" / "Mobility"
