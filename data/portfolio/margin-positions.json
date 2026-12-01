@@ -1,0 +1,113 @@
+{
+  "schema_version": 1,
+  "kind": "margin_positions_public_projection",
+  "observed_at": "2026-12-01T08:03:00+09:00",
+  "source": {
+    "type": "broker_screen_observation",
+    "private_reference": "Sado-Investment-Data manifests/raw-sbi-holdings-2026-12-01.json",
+    "private_observation_sha256": "de7006984b8eccad3df7f6eeeabb05577b8a5400924664fefd45436da6d87816"
+  },
+  "publication_scope": {
+    "approved_by": "Owner 2026-12-01 21:29 JST (Lab #795 comment 7311215604)",
+    "public_fields": [
+      "security_code",
+      "security_name",
+      "side",
+      "quantity",
+      "quantity_source",
+      "repayment_deadline"
+    ],
+    "never_public": [
+      "avg_open_price",
+      "unrealized_pnl",
+      "cash",
+      "buying_power",
+      "margin_deposit",
+      "maintenance_ratio",
+      "restraints"
+    ]
+  },
+  "quantity_note": "quantity_source=DERIVED: the broker screen does not display share counts; derived from displayed values and rounded to 100-share units. Prefer execution-derived lots once #1175 S4 is available.",
+  "positions": [
+    {
+      "security_code": "6622",
+      "security_name": "ダイヘン",
+      "side": "BUY",
+      "quantity": 100,
+      "quantity_source": "DERIVED",
+      "repayment_deadline": "2027-01-14"
+    },
+    {
+      "security_code": "6622",
+      "security_name": "ダイヘン",
+      "side": "BUY",
+      "quantity": 200,
+      "quantity_source": "DERIVED",
+      "repayment_deadline": "2027-01-14"
+    },
+    {
+      "security_code": "4063",
+      "security_name": "信越化学工業",
+      "side": "BUY",
+      "quantity": 100,
+      "quantity_source": "DERIVED",
+      "repayment_deadline": "2027-01-26"
+    },
+    {
+      "security_code": "4204",
+      "security_name": "積水化学工業",
+      "side": "BUY",
+      "quantity": 100,
+      "quantity_source": "DERIVED",
+      "repayment_deadline": "2027-02-04"
+    },
+    {
+      "security_code": "6376",
+      "security_name": "日機装",
+      "side": "BUY",
+      "quantity": 100,
+      "quantity_source": "DERIVED",
+      "repayment_deadline": "2027-02-16"
+    },
+    {
+      "security_code": "7806",
+      "security_name": "MTG",
+      "side": "BUY",
+      "quantity": 100,
+      "quantity_source": "DERIVED",
+      "repayment_deadline": "2027-04-01"
+    },
+    {
+      "security_code": "278A",
+      "security_name": "Terra Drone",
+      "side": "BUY",
+      "quantity": 100,
+      "quantity_source": "DERIVED",
+      "repayment_deadline": "2027-04-06"
+    },
+    {
+      "security_code": "7011",
+      "security_name": "三菱重工業",
+      "side": "BUY",
+      "quantity": 100,
+      "quantity_source": "DERIVED",
+      "repayment_deadline": "2027-04-07"
+    },
+    {
+      "security_code": "6524",
+      "security_name": "湖北工業",
+      "side": "BUY",
+      "quantity": 100,
+      "quantity_source": "DERIVED",
+      "repayment_deadline": "2027-04-13"
+    },
+    {
+      "security_code": "6504",
+      "security_name": "富士電機",
+      "side": "BUY",
+      "quantity": 100,
+      "quantity_source": "DERIVED",
+      "repayment_deadline": "2027-04-19"
+    }
+  ]
+}
