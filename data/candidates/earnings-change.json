@@ -1,4 +1,97 @@
 {
   "schema_version": 1,
-  "candidates": []
+  "updated_at": "2026-12-01",
+  "scope_note": "担当: 🌅アサヒ（#1195）。2026-11-01〜12-01 に決算・業績予想を公表した保有銘柄のうち、一次資料（TDnet開示・会社IR）で数値を確認できたものだけを収録。点数は調査の優先度（0〜100）で売買判断ではない。根拠が弱い項目は null。",
+  "candidates": [
+    {
+      "security_code": "7011",
+      "company_name": "三菱重工業",
+      "reason": "2026-11-06 の2026年度第2四半期決算で通期見通しを引き上げ（当期利益 3,800億円→4,400億円、受注高 7.0兆円→8.0兆円）。",
+      "signals": {
+        "investment_relevance": 60,
+        "change_signal": 70,
+        "valuation_interest": null
+      },
+      "signal_reasons": {
+        "investment_relevance": "保有の信用建玉銘柄（公開投影 2026-12-01）で、通期見通しの修正幅が大きい。",
+        "change_signal": "会社公表の2026年度見通し: 受注高 80,000億円・売上収益 60,000億円・事業利益 6,000億円・当期利益 4,400億円（8/4 公表時点は 70,000・54,000・5,400・3,800億円）。上期の当期利益は 2,032億円（前年同期比 +883億円）。"
+      },
+      "source_url": "https://www.mhi.com/jp/finance/library/result",
+      "source_checked_at": "2026-12-01T14:00:00Z",
+      "disclosed_at": "2026-11-06",
+      "updated_at": "2026-12-01"
+    },
+    {
+      "security_code": "7806",
+      "company_name": "MTG",
+      "reason": "2026-11-11 の2026年9月期決算短信で、今期（2027年9月期）も増収増益の予想（経常利益 19,500百万円、前期比 +21.0%）と増配（37円→42円）を公表。",
+      "signals": {
+        "investment_relevance": 50,
+        "change_signal": 55,
+        "valuation_interest": null
+      },
+      "signal_reasons": {
+        "investment_relevance": "保有の信用建玉銘柄（公開投影 2026-12-01）で、通期決算と新年度予想が出たばかり。",
+        "change_signal": "2026年9月期実績: 売上高 143,560百万円（+45.3%）・経常利益 16,122百万円（+50.2%）。2027年9月期予想: 売上高 172,500百万円（+20.2%）・経常利益 19,500百万円（+21.0%）・純利益 12,500百万円（+12.3%）。年間配当予想 42円（前期 37円）。"
+      },
+      "source_url": "https://www2.jpx.co.jp/disc/78060/081220261110572184_tse-acedjpsm-78060-20261111378060-ixbrl.htm",
+      "source_checked_at": "2026-12-01T14:00:00Z",
+      "disclosed_at": "2026-11-11",
+      "updated_at": "2026-12-01"
+    },
+    {
+      "security_code": "6622",
+      "company_name": "ダイヘン",
+      "reason": "2026-11-05 の2027年3月期中間決算短信で中間期の経常利益が前年同期比 +46.6%。通期予想は経常利益 30,500百万円（前期比 +51.7%）。",
+      "signals": {
+        "investment_relevance": 55,
+        "change_signal": 55,
+        "valuation_interest": null
+      },
+      "signal_reasons": {
+        "investment_relevance": "保有の信用建玉銘柄（公開投影 2026-12-01）で、通期予想の増益率が大きい。",
+        "change_signal": "中間期: 売上高 126,089百万円（+19.8%）・営業利益 11,089百万円（+60.0%）・経常利益 11,575百万円（+46.6%）・純利益 7,369百万円（+42.5%）。通期予想: 売上高 300,000百万円（+26.2%）・営業利益 30,000百万円（+59.8%）・経常利益 30,500百万円（+51.7%）・純利益 20,000百万円（+41.8%）。短信上「直近に公表されている業績予想からの修正の有無：無」。"
+      },
+      "source_url": "https://www2.jpx.co.jp/disc/66220/140120261104564185.pdf",
+      "source_checked_at": "2026-12-01T14:20:00Z",
+      "disclosed_at": "2026-11-05",
+      "updated_at": "2026-12-01"
+    },
+    {
+      "security_code": "6232",
+      "company_name": "ACSL",
+      "reason": "2026-11-13 の2026年12月期第3四半期決算短信で累計売上高が前年同期比 +84.0%。営業・経常は赤字のまま、通期予想は修正なし。",
+      "signals": {
+        "investment_relevance": 55,
+        "change_signal": 40,
+        "valuation_interest": null
+      },
+      "signal_reasons": {
+        "investment_relevance": "👑Owner Pick（data/candidates/owner-picks.json）で、黒字化・資金繰り改善が監視テーマ。",
+        "change_signal": "1〜9月累計: 売上高 2,294百万円（+84.0%）・営業利益 △456百万円・経常利益 △559百万円・純利益 △196百万円。通期予想: 売上高 4,000百万円（+53.9%）・営業利益 △1,360百万円・経常利益 △950百万円・純利益 △600百万円、「直近に公表されている業績予想からの修正の有無：無」。"
+      },
+      "source_url": "https://www2.jpx.co.jp/disc/62320/140120261113578530.pdf",
+      "source_checked_at": "2026-12-01T14:30:00Z",
+      "disclosed_at": "2026-11-13",
+      "updated_at": "2026-12-01"
+    },
+    {
+      "security_code": "6376",
+      "company_name": "日機装",
+      "reason": "2026-11-13 の2026年12月期第3四半期決算短信で累計営業利益が前年同期比 +70.7%。通期予想は修正なし。",
+      "signals": {
+        "investment_relevance": 45,
+        "change_signal": 35,
+        "valuation_interest": null
+      },
+      "signal_reasons": {
+        "investment_relevance": "保有の信用建玉銘柄（公開投影 2026-12-01）。",
+        "change_signal": "1〜9月累計: 売上収益 177,885百万円（+16.8%）・営業利益 14,019百万円（+70.7%）・親会社帰属利益 11,609百万円（+58.3%）。通期予想（営業利益 19,700百万円、親会社帰属利益 15,800百万円）は「直近に公表されている業績予想からの修正の有無：無」。年間配当予想 60円（前期 40円）。"
+      },
+      "source_url": "https://www2.jpx.co.jp/disc/63760/140120261113579829.pdf",
+      "source_checked_at": "2026-12-01T14:00:00Z",
+      "disclosed_at": "2026-11-13",
+      "updated_at": "2026-12-01"
+    }
+  ]
 }
