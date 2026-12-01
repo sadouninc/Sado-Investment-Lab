@@ -235,3 +235,23 @@ def test_date_objects_are_accepted():
     result["price"]["as_of"] = date(2026, 8, 14)
     r = build(result)
     assert r["timing"]["days_price_after_assumption"] == 5 and r["assumption_basis"]["as_of"] == "2026-08-09"
+
+
+# --- Amazon Q #1159 (eb6b389) ----------------------------------------------------------
+
+def test_invalid_research_date_still_reports_disagreeing_scenario_dates():
+    payload = sim_input(research_as_of="2026/08/09", provenance_as_of="2026-08-09")
+    payload["scenarios"]["bull"]["provenance"]["as_of"] = "2026-08-01"
+    r = build(simulate(payload))
+    assert r["assumption_basis"]["status"] == EVIDENCE_INVALID
+    assert any("scenario provenance dates differ" in x for x in r["reasons"])
+
+
+@pytest.mark.parametrize("field,value", [("research_as_of", True), ("research_as_of", 20260809),
+                                         ("price_as_of", True), ("price_as_of", 20260814)])
+def test_non_string_timestamps_through_simulate_input_are_invalid(field, value):
+    r = build(sim(**{field: value}))
+    which = "assumption_basis" if field == "research_as_of" else "price_evidence"
+    assert r[which]["status"] == EVIDENCE_INVALID
+    assert r["timing"]["relation"] == RELATION_NOT_COMPARABLE
+    json.dumps(r, allow_nan=False)

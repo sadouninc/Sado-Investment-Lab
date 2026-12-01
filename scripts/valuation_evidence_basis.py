@@ -167,10 +167,11 @@ def _from_simulation(result: Mapping[str, Any], reasons: list[str]) -> tuple[dic
         scenarios[name] = entry
     research_day = assumption["as_of_date_jst"]
     mixed = bool(other_days - {research_day}) if assumption["status"] == EVIDENCE_OK else len(other_days) > 1
-    if mixed and assumption["status"] in (EVIDENCE_OK, EVIDENCE_UNAVAILABLE):
+    if mixed:
         reasons.append("scenario provenance dates differ from each other or from research_as_of: "
                        + ", ".join(sorted(other_days | ({research_day} if research_day else set()))))
-        assumption["status"] = EVIDENCE_MIXED
+        if assumption["status"] in (EVIDENCE_OK, EVIDENCE_UNAVAILABLE):
+            assumption["status"] = EVIDENCE_MIXED  # an INVALID research date stays INVALID; the reason is still listed
     share_basis = result.get("share_basis") if isinstance(result.get("share_basis"), Mapping) else {}
     assumption.update({"scenarios": scenarios, "share_basis_as_of": _raw(share_basis.get("as_of")),
                        "target_fiscal_year": _text(result.get("target_fiscal_year"))})
