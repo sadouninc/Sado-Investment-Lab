@@ -1,6 +1,95 @@
 {
   "as_of": "2026-12-01",
   "coverage_confirmed": false,
-  "coverage_note": "米CPI・雇用統計の公式日程（米労働統計局 www.bls.gov）は 2026-12-01 の作業環境から取得できず（HTTP 403）、一次資料で日付を確認できなかったため未記載。推測・二次情報では埋めない。coverage_confirmed=false。",
-  "events": []
+  "coverage_note": "米労働統計局（BLS）の公式公表予定表で、2026-12〜2027-03 公表分の雇用統計とCPIを確認して収録（時刻 08:30 ET、期間中は米東部標準時 -05:00）。日銀会合・FOMC は policy.json に収録済みのためここには入れない。その他の経済指標（日本の統計など）は未確認のため coverage_confirmed=false。",
+  "events": [
+    {
+      "title": "米雇用統計（Employment Situation、2026年11月分）",
+      "date": "2026-12-04",
+      "scheduled_at": "2026-12-04T08:30:00-05:00",
+      "timezone": "America/New_York",
+      "country": "US",
+      "source_url": "https://www.bls.gov/schedule/news_release/empsit.htm",
+      "source_checked_at": "2026-12-01T14:40:00Z",
+      "status": "SCHEDULED",
+      "reference_period": "2026年11月"
+    },
+    {
+      "title": "米消費者物価指数（CPI、2026年11月分）",
+      "date": "2026-12-10",
+      "scheduled_at": "2026-12-10T08:30:00-05:00",
+      "timezone": "America/New_York",
+      "country": "US",
+      "source_url": "https://www.bls.gov/schedule/news_release/cpi.htm",
+      "source_checked_at": "2026-12-01T14:40:00Z",
+      "status": "SCHEDULED",
+      "reference_period": "2026年11月"
+    },
+    {
+      "title": "米雇用統計（Employment Situation、2026年12月分）",
+      "date": "2027-01-08",
+      "scheduled_at": "2027-01-08T08:30:00-05:00",
+      "timezone": "America/New_York",
+      "country": "US",
+      "source_url": "https://www.bls.gov/schedule/news_release/empsit.htm",
+      "source_checked_at": "2026-12-01T14:40:00Z",
+      "status": "SCHEDULED",
+      "reference_period": "2026年12月"
+    },
+    {
+      "title": "米消費者物価指数（CPI、2026年12月分）",
+      "date": "2027-01-13",
+      "scheduled_at": "2027-01-13T08:30:00-05:00",
+      "timezone": "America/New_York",
+      "country": "US",
+      "source_url": "https://www.bls.gov/schedule/news_release/cpi.htm",
+      "source_checked_at": "2026-12-01T14:40:00Z",
+      "status": "SCHEDULED",
+      "reference_period": "2026年12月"
+    },
+    {
+      "title": "米雇用統計（Employment Situation、2027年1月分）",
+      "date": "2027-02-05",
+      "scheduled_at": "2027-02-05T08:30:00-05:00",
+      "timezone": "America/New_York",
+      "country": "US",
+      "source_url": "https://www.bls.gov/schedule/news_release/empsit.htm",
+      "source_checked_at": "2026-12-01T14:40:00Z",
+      "status": "SCHEDULED",
+      "reference_period": "2027年1月"
+    },
+    {
+      "title": "米消費者物価指数（CPI、2027年1月分）",
+      "date": "2027-02-11",
+      "scheduled_at": "2027-02-11T08:30:00-05:00",
+      "timezone": "America/New_York",
+      "country": "US",
+      "source_url": "https://www.bls.gov/schedule/news_release/cpi.htm",
+      "source_checked_at": "2026-12-01T14:40:00Z",
+      "status": "SCHEDULED",
+      "reference_period": "2027年1月"
+    },
+    {
+      "title": "米雇用統計（Employment Situation、2027年2月分）",
+      "date": "2027-03-05",
+      "scheduled_at": "2027-03-05T08:30:00-05:00",
+      "timezone": "America/New_York",
+      "country": "US",
+      "source_url": "https://www.bls.gov/schedule/news_release/empsit.htm",
+      "source_checked_at": "2026-12-01T14:40:00Z",
+      "status": "SCHEDULED",
+      "reference_period": "2027年2月"
+    },
+    {
+      "title": "米消費者物価指数（CPI、2027年2月分）",
+      "date": "2027-03-10",
+      "scheduled_at": "2027-03-10T08:30:00-05:00",
+      "timezone": "America/New_York",
+      "country": "US",
+      "source_url": "https://www.bls.gov/schedule/news_release/cpi.htm",
+      "source_checked_at": "2026-12-01T14:40:00Z",
+      "status": "SCHEDULED",
+      "reference_period": "2027年2月"
+    }
+  ]
 }
