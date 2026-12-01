@@ -120,6 +120,12 @@ class ThemeExposureSummaryTest(unittest.TestCase):
         self.assertEqual(ai["status"], "UNKNOWN")
         self.assertIsNone(result["unclassified"]["gross_weight"])
 
+    def test_multiple_missing_prices_are_sorted(self) -> None:
+        prices = {"9001": 10000, "9003": 5000}
+        result = self.summarize(market_prices=prices)
+        self.assertEqual(result["coverage"]["missing_price_security_codes"], ["9002", "9004"])
+        self.assertEqual(result["status"], "UNKNOWN")
+
     def test_missing_price_theme_appears_even_without_known_notional(self) -> None:
         prices = dict(self.prices)
         del prices["9004"]

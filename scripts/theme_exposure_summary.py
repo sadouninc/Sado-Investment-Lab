@@ -143,7 +143,9 @@ def summarize_theme_exposure(
 
     if not has_positions:
         status = "NO_POSITIONS"
-    elif not complete_prices:
+    elif not complete_prices or not gross_total or gross_total <= 0:
+        # Quantities and prices are validated as positive, so a zero gross total is
+        # not expected; keep it UNKNOWN rather than CURRENT with empty weights.
         status = "UNKNOWN"
     else:
         status = "CURRENT"
@@ -197,7 +199,7 @@ def summarize_theme_exposure(
         },
         "coverage": {
             "status": status,
-            "missing_price_security_codes": list(missing_prices),
+            "missing_price_security_codes": sorted(missing_prices),
             "unclassified_security_codes": sorted(unclassified_codes),
         },
         "risk_rule_evaluation": None,
