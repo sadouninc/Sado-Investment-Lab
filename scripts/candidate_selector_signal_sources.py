@@ -43,6 +43,38 @@ def _score(value: Any, *, field: str) -> float | None:
     return float(value)
 
 
+def _optional_text(value: Any, *, field: str) -> str | None:
+    """Return stripped text, or None when the field is missing/null/blank.
+
+    A non-string value (list, object, number, bool) is rejected instead of being
+    turned into a plausible-looking string such as "['x']" (#1169).
+    """
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise InvalidRow(f"{field} must be a string")
+    return value.strip() or None
+
+
+def _required_text(value: Any, *, field: str) -> str:
+    text = _optional_text(value, field=field)
+    if text is None:
+        raise InvalidRow(f"{field} is required")
+    return text
+
+
+def _security_code(value: Any) -> str | None:
+    # A bare JSON integer such as 6758 is a common way to write a code; keep
+    # accepting it as its decimal text. bool is a subclass of int and is not a code.
+    if isinstance(value, int) and not isinstance(value, bool):
+        if value < 0:
+            raise InvalidRow("security_code must be a string or a non-negative integer")
+        return str(value)
+    if value is not None and not isinstance(value, str):
+        raise InvalidRow("security_code must be a string or a non-negative integer")
+    return _optional_text(value, field="security_code")
+
+
 def _reject_json_constant(name: str) -> Any:
     raise ValueError(f"non-standard JSON constant is not allowed: {name}")
 
@@ -71,12 +103,8 @@ def _status(
 def _build_row(item: Any, *, source: str) -> dict[str, Any]:
     if not isinstance(item, dict):
         raise InvalidRow("candidate must be an object")
-    name = str(item.get("company_name") or "").strip()
-    reason = str(item.get("reason") or "").strip()
-    if not name:
-        raise InvalidRow("company_name is required")
-    if not reason:
-        raise InvalidRow("reason is required")
+    name = _required_text(item.get("company_name"), field="company_name")
+    reason = _required_text(item.get("reason"), field="reason")
     scores = item.get("signals")
     if scores is None:
         scores = {}
@@ -93,8 +121,19 @@ def _build_row(item: Any, *, source: str) -> dict[str, Any]:
     # Validate every signal before building the row, so an invalid value never
     # leaves a partially-filled (null/0) row behind.
     values = {key: _score(scores.get(key), field=f"{source}.{key}") for key in ALLOWED_SIGNALS[source]}
+    # A reason is only shown for a scored signal, so only those values are
+    # type-checked; a reason attached to a null signal stays ignored as before.
+    details: dict[str, str] = {}
+    for key in ALLOWED_SIGNALS[source]:
+        if values[key] is None:
+            continue
+        raw = signal_reasons.get(key)
+        if raw is not None and not isinstance(raw, str):
+            raise InvalidRow(f"signal_reasons.{key} must be a string")
+        details[key] = str(raw or reason).strip()
 
-    code = str(item.get("security_code") or "").strip() or None
+    code = _security_code(item.get("security_code"))
+    updated_at = _optional_text(item.get("updated_at"), field="updated_at")
     row = candidate_record(
         company_name=name,
         security_code=code,
@@ -105,10 +144,8 @@ def _build_row(item: Any, *, source: str) -> dict[str, Any]:
         value = values[key]
         row["signals"][key] = value
         if value is not None:
-            detail = str(signal_reasons.get(key) or reason).strip()
-            row["signal_reasons"][key] = [detail]
-    updated_at = str(item.get("updated_at") or "").strip()
-    row["updated_at"] = updated_at or None
+            row["signal_reasons"][key] = [details[key]]
+    row["updated_at"] = updated_at
     return row
 
 
