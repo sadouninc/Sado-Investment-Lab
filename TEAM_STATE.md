@@ -4,12 +4,12 @@
 > Permanent rules remain in `TEAM_RULES.md`. Broadcast history remains in Issue #99.
 > Do not copy detailed Issue specifications or historical Broadcasts here.
 
-Last updated: 2026-10-31  
-Sources: Issue #99 Current Active Board; #602; #617; #625; #645; #556; #690; merged PR #605; merged PR #621; merged PR #627  
+Last updated: 2026-12-01  
+Sources: Issue #99 Current Active Board; #602; #617; #625; #645; #556; #690; merged PR #605; merged PR #621; merged PR #627; #1140 (Flow Authority transition to 🎐リン)  
 
 ## Current Flow Authority (operational pointer)
 
-🌙ルナが暫定Single Flow Authority。2026-10-17の権限移管と恒久的な役割境界は `TEAM_RULES.md` を正とし、実行時のモードは下記 `User Mode v2` を参照する。PR #860はマージ済みのHOLD-only観測版であり、現行の実装担当・Lease・POST/Dispatch許可を示すものではない。これらは対象Issue/PRの最新の正規契約と安全STOPで判定する。
+🎐リンがSingle Flow Authority（2026-12-01に🌙ルナから移管、#1140）。🌙ルナは戦略・構想・企画・独立価値評価を担当。2026-10-17の権限移管と恒久的な役割境界は `TEAM_RULES.md` を正とし、実行時のモードは下記 `User Mode v2` を参照する。PR #860はマージ済みのHOLD-only観測版であり、現行の実装担当・Lease・POST/Dispatch許可を示すものではない。これらは対象Issue/PRの最新の正規契約と安全STOPで判定する。
 
 ## User Mode v2
 
@@ -17,7 +17,7 @@ Sources: Issue #99 Current Active Board; #602; #617; #625; #645; #556; #690; mer
 user_mode: AWAY
 presence: AWAY
 merge_policy: AUTO_GREEN
-flow_authority_primary: LUNA
+flow_authority_primary: LUNA  # identifier kept for compatibility; denotes 🎐リン (#1140)
 flow_authority_fallback: SORA_DELEGATED_ONLY_ON_EXPLICIT_BLOCKER
 ```
 
@@ -30,15 +30,15 @@ flow_authority_fallback: SORA_DELEGATED_ONLY_ON_EXPLICIT_BLOCKER
 
 | Mode | Presence | Merge policy | Default Flow Authority |
 | --- | --- | --- | --- |
-| `ACTIVE_MANUAL` | ACTIVE | MANUAL | 🌙ルナ |
-| `ACTIVE_AUTO` | ACTIVE | AUTO_GREEN | 🌙ルナ |
-| `AWAY` | AWAY | AUTO_GREEN | 🌙ルナ; event-driven ♦️ソラ fallback |
+| `ACTIVE_MANUAL` | ACTIVE | MANUAL | 🎐リン |
+| `ACTIVE_AUTO` | ACTIVE | AUTO_GREEN | 🎐リン |
+| `AWAY` | AWAY | AUTO_GREEN | 🎐リン; event-driven ♦️ソラ fallback |
 
 Mode transition uses the fail-closed CAS contract from #617 / PR #621: `expected_current_mode + target_mode + transition_id`.
 
 ## Flow Authority / Role Boundary
 
-### 🌙ルナ — Interim Single Flow Authority / Flow Manager
+### 🎐リン — Single Flow Authority / Flow Manager
 
 Global flow work is centralized here to avoid duplicate cross-team scans:
 - global Issue / PR / WIP flow scan
@@ -57,7 +57,7 @@ Normal run:
 
 Do not perform a full global Issue/PR scan every run.
 
-During AWAY, ♦️ソラ receives temporary Delegated Flow Authority only when a traffic-control event occurs and 🌙ルナ is not executable:
+During AWAY, ♦️ソラ receives temporary Delegated Flow Authority only when a traffic-control event occurs and 🎐リン is not executable:
 - `QUEUE_STARVATION`
 - `OWNER_CONFLICT`
 - `NO_REROUTE_AFTER_BLOCKED_ESCAPE`
@@ -67,14 +67,16 @@ During AWAY, ♦️ソラ receives temporary Delegated Flow Authority only when 
 
 Ordinary implementation, CI waiting, or routine review checks are not delegation triggers. After routing is restored, Sora returns to Executor mode.
 
-### 🌙ルナ — Product Lead / Work Designer
+### 🌙ルナ — Product Strategy / Value Evaluation
 
 - Product discovery / future-work divergence
-- Feature / experiment / Work Contract design
-- meaningful Issue creation and READY-quality refinement
-- Product priority proposals
+- strategy, vision and feature / experiment proposals (what to build and why)
+- weekly outcome-goal drafts and Product priority proposals
+- independent value evaluation of delivered results (advisory, not a merge gate unless the Owner says so)
 
-Global routing and final cross-lane priority remain with 🌙ルナ.
+🎐リン turns accepted proposals into Work Contracts, READY-quality Issues and routing.
+
+Proposals and value evaluations go to 🎐リン. Work Contract finalization, global routing and final cross-lane priority remain with 🎐リン. 🌙ルナ does not merge, update the #738 index, or dispatch.
 
 ### Other specialist members
 
@@ -137,7 +139,7 @@ UNKNOWN never becomes PASS.
 - Default main executor: ♦️ソラ.
 - 🤖カイ is used when available and explicitly routed to an independent Single Owner slice.
 - Other members may implement within explicit delegation and Single Implementation Owner boundaries.
-- Current global priorities are maintained by 🌙ルナ through Issue #99 Current Active Board and current Issue/PR state.
+- Current global priorities are maintained by 🎐リン through Issue #99 Current Active Board and current Issue/PR state.
 - Do not rely on stale static priority lists when a newer Flow routing record exists.
 
 ### Active implementation WIP semantics — #645
@@ -223,6 +225,6 @@ Fallback: if this file is missing/stale/inconsistent with #99 or TEAM_RULES, use
 
 ## Maintenance Ownership
 
-🌙ルナ owns drift detection among TEAM_STATE, TEAM_RULES, Issue #99, current IMPLEMENTING declarations, lane routing, and Authority state.
+🎐リン owns drift detection among TEAM_STATE, TEAM_RULES, Issue #99, current IMPLEMENTING declarations, lane routing, and Authority state.
 
-During AWAY, ♦️ソラ does **not** run a periodic global Process Check. Delegated Flow Authority activates only for the explicit traffic-control triggers above when 🌙ルナ is unavailable.
+During AWAY, ♦️ソラ does **not** run a periodic global Process Check. Delegated Flow Authority activates only for the explicit traffic-control triggers above when 🎐リン is unavailable.

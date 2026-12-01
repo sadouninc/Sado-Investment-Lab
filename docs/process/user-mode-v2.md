@@ -1,6 +1,6 @@
 # User Mode v2 — Presence / Merge Policy / Flow Authority
 
-初版担当: 🌊ナギ / 現行Flow整合: 🌙ルナ  
+初版担当: 🌊ナギ / 現行Flow整合: 🎐リン（2026-12-01 🌙ルナから移管、#1140）  
 種別: Process / Mode Contract / Productivity  
 現行の権限・運用状態は [`TEAM_RULES.md`](../../TEAM_RULES.md) と [`TEAM_STATE.md`](../../TEAM_STATE.md) が正。本書は旧Mode設計の説明であり、権限・Gate・Leaseを新設しない。
 
@@ -11,21 +11,21 @@ Ownerの在席状態、merge policy、Flow Authorityを分離し、次の3つの
 
 | User Mode | presence | merge_policy | default Flow Authority |
 | --- | --- | --- | --- |
-| `ACTIVE_MANUAL` | ACTIVE | MANUAL | 🌙ルナ |
-| `ACTIVE_AUTO` | ACTIVE | AUTO_GREEN | 🌙ルナ |
-| `AWAY` | AWAY | AUTO_GREEN | 🌙ルナ / event-driven ♦️ソラ delegation |
+| `ACTIVE_MANUAL` | ACTIVE | MANUAL | 🎐リン |
+| `ACTIVE_AUTO` | ACTIVE | AUTO_GREEN | 🎐リン |
+| `AWAY` | AWAY | AUTO_GREEN | 🎐リン / event-driven ♦️ソラ delegation |
 
 旧 `ACTIVE` はmigration時のみ `ACTIVE_MANUAL` と解釈する。
 
 ## ACTIVE_MANUAL
 - 👑サドは在席
 - GREEN PRもOwner/manual mergeを待つ
-- 🌙ルナが暫定Single Flow Authority
+- 🎐リンがSingle Flow Authority
 - 各専門workerは#602どおりlocal discovery / executionへ集中
 
 ## ACTIVE_AUTO
 - 👑サドは在席
-- 🌙ルナが暫定Single Flow Authority
+- 🎐リンがSingle Flow Authority
 - `AUTO_GREEN` Merge Gateを満たす低リスクPRだけ自動merge候補
 - Owner/Investment Authority、explicit Owner Acceptance、security/secrets/permissions/paid/destructive等は自動mergeしない
 
@@ -33,8 +33,8 @@ Ownerの在席状態、merge policy、Flow Authorityを分離し、次の3つの
 - 👑サドは非在席
 - Owner-only判断はAuthority backlogへ隔離
 - GREEN Merge Gateを満たす範囲は`AUTO_GREEN`候補
-- 🌙ルナが実行可能ならglobal Flow Authorityを維持
-- 🌙ルナが実行不能かつ交通整理イベントが起きた場合のみ♦️ソラがDelegated Flow Authorityを一時的に担う
+- 🎐リンが実行可能ならglobal Flow Authorityを維持
+- 🎐リンが実行不能かつ交通整理イベントが起きた場合のみ♦️ソラがDelegated Flow Authorityを一時的に担う
 
 ### ♦️ソラ Delegated Flow Authority trigger
 - `QUEUE_STARVATION`

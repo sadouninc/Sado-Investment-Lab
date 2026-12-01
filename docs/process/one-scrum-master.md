@@ -1,5 +1,7 @@
 # One Scrum Master / Distributed Expertise
 
+> **履歴文書**：本書は🌊ナギ期（2026-10以前）の役割境界の記録。現行の役割と権限は `TEAM_RULES.md` / `TEAM_STATE.md` を正とする（2026-12-01以降、Work Contract化・READY化・Flow Authorityは🎐リン、Product Strategy・独立価値評価は🌙ルナ。#1140）。
+
 担当: 🌊ナギ  
 種別: Process / Role Boundary
 
