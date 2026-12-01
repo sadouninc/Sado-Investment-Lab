@@ -126,10 +126,29 @@ def same_series_key(record: dict[str, Any]) -> tuple[str, str, str, str, str]:
     )
 
 
+def _series_order_key(row: dict[str, Any]) -> tuple[date, datetime]:
+    """Order by calendar date of ``as_of`` and actual instant of ``observed_at``.
+
+    String order breaks when date forms (``2026-12-01`` vs ``20261101``) or
+    timezone notations (``+09:00`` vs ``Z``) are mixed, so both are parsed with
+    the same interpretation as ``validate_snapshot``. Unparseable values fail
+    closed instead of being ordered silently.
+    """
+    try:
+        as_of = date.fromisoformat(str(row["as_of"]))
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ExpectationContractError("as_of must be ISO-8601 date") from exc
+    if "observed_at" not in row:
+        raise ExpectationContractError("observed_at must be ISO-8601 datetime")
+    _validate_observed_at(row["observed_at"])
+    observed_at = datetime.fromisoformat(str(row["observed_at"]).replace("Z", "+00:00"))
+    return as_of, observed_at
+
+
 def revision_series(history: list[dict[str, Any]], *, template: dict[str, Any]) -> list[dict[str, Any]]:
     key = same_series_key(template)
     rows = [row for row in history if same_series_key(row) == key]
-    return sorted(rows, key=lambda row: (str(row["as_of"]), str(row["observed_at"])))
+    return sorted(rows, key=_series_order_key)
 
 
 def revision_delta(previous: dict[str, Any], current: dict[str, Any]) -> dict[str, Any]:
