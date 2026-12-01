@@ -90,7 +90,7 @@ Proposals and value evaluations go to 🎐リン. Work Contract finalization, gl
 | 🍁カエデ | Policy / industry / themes / related securities → structured signal supply (`news-theme.json`, `events/sources/policy.json`, `subject_securities`) | #1191 | `KAEDE_SCHEDULED` | Claude scheduled run (after cutover) |
 | 🌊ナギ | Independent production-quality monitoring (data, Actions, Pages, integration level, publication scope); registers Issues, never implements or merges | #1192 | `NAGI_SCHEDULED` | Claude scheduled run (after cutover) |
 
-Supply members are measured by what reaches the analysis system (DoD L4+), not by reports alone. Cutover rule: a new execution environment stays **read-only** until #99 records that the old environment was stopped; one scheduled run per member; old-environment writes after cutover are STATE_DRIFT.
+Supply members are measured by what reaches the analysis system (DoD L4+), not by reports alone. 🌅アサヒ and 🍁カエデ run hourly (07:00–23:00 JST) in **watch mode** (only material changes for held securities / candidates / tracked themes; material items logged immediately in their watch-log Issue, optional single-item priority PR) and once a day in **supply mode** (one batched Draft PR: アサヒ weekdays 17:30 + Saturday 10:30, カエデ weekdays 20:00). 🌊ナギ runs weekdays 10:00 and 19:00 JST. Cutover rule: a new execution environment stays **read-only** until #99 records that the old environment was stopped; one scheduled run per member; old-environment writes after cutover are STATE_DRIFT.
 
 ## Investment Utility First — Definition of Done (2026-12-01, #1144)
 
