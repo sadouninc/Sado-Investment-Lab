@@ -92,9 +92,43 @@ def test_boundary_is_inclusive_on_to_date_and_exclusive_on_from_date():
     assert t.adjustment_factor("9999", D("2026-03-30"), D("2026-03-30")).status == ca.STATUS_NOT_REQUIRED
 
 
-def test_effective_date_is_used_when_ex_rights_date_absent():
+# #1175 S1-fix（❤️レイ P2-1）: 分割・併合は権利落ち日が必須。効力発生日で代用しない。
+
+@pytest.mark.parametrize("action_type,ratio_from,ratio_to", [("SPLIT", 1, 5), ("REVERSE_SPLIT", 10, 1)])
+def test_ratio_action_without_ex_rights_date_is_invalid(action_type, ratio_from, ratio_to):
+    t = table(row(action_type=action_type, ratio_from=ratio_from, ratio_to=ratio_to, ex_rights_date=None))
+    assert not t.actions
+    assert t.invalid[0].reasons == ("missing:ex_rights_date",)
+
+
+@pytest.mark.parametrize("from_date", ["2026-03-30", "2026-03-31", "2026-01-10"])
+def test_rei_repro_missing_ex_rights_date_is_unknown_not_adjusted(from_date):
+    # SPLIT 1:5、effective 2026-04-01、権利落ち日なし → 効力発生日前に取得したロットは UNKNOWN
     t = table(row(ex_rights_date=None))
-    assert t.adjustment_factor("9999", D("2026-03-30"), D("2026-12-01")).factor == 5
+    factor, status = t.adjustment_factor("9999", D(from_date), D("2026-04-10"))
+    assert (factor, status) == (None, ca.STATUS_UNKNOWN)
+
+
+def test_missing_ex_rights_date_does_not_affect_lots_acquired_on_or_after_effective_date():
+    t = table(row(ex_rights_date=None))
+    assert t.adjustment_factor("9999", D("2026-04-01"), D("2026-12-01")).status == ca.STATUS_NOT_REQUIRED
+    assert t.adjustment_factor("9999", D("2026-03-01"), D("2026-03-01")).status == ca.STATUS_NOT_REQUIRED
+    assert t.adjustment_factor("1111", D("2026-01-10"), D("2026-12-01")).status == ca.STATUS_NOT_REQUIRED
+
+
+def test_with_ex_rights_date_only_lots_before_it_are_adjusted():
+    t = table(row())  # ex_rights 2026-03-30, effective 2026-04-01
+    assert t.adjustment_factor("9999", D("2026-03-27"), D("2026-04-10")) == ca.AdjustmentResult(
+        Fraction(5), ca.STATUS_ADJUSTED, (0,)
+    )
+    for acquired in ("2026-03-30", "2026-03-31"):  # 権利落ち日以降〜効力発生日前の買付は対象外
+        assert tuple(t.adjustment_factor("9999", D(acquired), D("2026-04-10"))) == (1, ca.STATUS_NOT_REQUIRED)
+
+
+def test_non_ratio_action_may_omit_ex_rights_date():
+    t = table(row(action_type="CODE_CHANGE", ratio_from=None, ratio_to=None, ex_rights_date=None))
+    assert not t.invalid
+    assert t.adjustment_factor("9999", D("2026-03-31"), D("2026-04-01")).status == ca.STATUS_UNKNOWN
     assert t.adjustment_factor("9999", D("2026-04-01"), D("2026-12-01")).status == ca.STATUS_NOT_REQUIRED
 
 
@@ -109,7 +143,7 @@ def test_alphanumeric_code_is_supported():
     assert t.adjustment_factor("278A", D("2026-01-10"), D("2026-12-01")).factor == 5
 
 
-@pytest.mark.parametrize("code", ["278a", "12345", "999", " 999", 9999, "", "99-9"])
+@pytest.mark.parametrize("code", ["278a", "12345", "999", " 999", 9999, "", "99-9", "ABCD", "A278"])
 def test_bad_security_code_is_invalid(code):
     t = table(row(security_code=code))
     assert not t.actions
@@ -202,14 +236,25 @@ def test_non_object_row_is_invalid():
 def test_identical_duplicate_rows_are_all_invalid():
     t = table(row(), row())
     assert not t.actions
-    assert [r.reasons for r in t.invalid] == [("duplicate:same_code_same_date",)] * 2
+    expected = ("duplicate:same_code_same_effective_date", "duplicate:same_code_same_boundary_date")
+    assert [r.reasons for r in t.invalid] == [expected] * 2
     assert t.adjustment_factor("9999", D("2026-01-10"), D("2026-12-01")).status == ca.STATUS_UNKNOWN
 
 
 def test_conflicting_rows_same_code_same_date_are_all_invalid():
     t = table(row(), row(ratio_to=3))
     assert not t.actions
-    assert {r.reasons for r in t.invalid} == {("conflict:same_code_same_date",)}
+    assert {r.reasons for r in t.invalid} == {
+        ("conflict:same_code_same_effective_date", "conflict:same_code_same_boundary_date")
+    }
+
+
+def test_double_entry_with_only_effective_date_differing_is_invalid():
+    # P3-1: 権利落ち日は同じで効力発生日だけ違う二重入力 → 係数が 25 倍にならず INVALID
+    t = table(row(), row(effective_date="2026-04-02"))
+    assert not t.actions
+    assert {r.reasons for r in t.invalid} == {("conflict:same_code_same_boundary_date",)}
+    assert t.adjustment_factor("9999", D("2026-01-10"), D("2026-12-01")).status == ca.STATUS_UNKNOWN
 
 
 def test_same_date_different_codes_are_not_duplicates():
@@ -247,6 +292,37 @@ def test_non_ratio_action_in_period_is_unknown(action_type):
     factor, status = t.adjustment_factor("9999", D("2026-01-10"), D("2026-12-01"))
     assert (factor, status) == (None, ca.STATUS_UNKNOWN)
     assert t.adjustment_factor("9999", D("2026-06-01"), D("2026-12-01")).status == ca.STATUS_NOT_REQUIRED
+
+
+def test_double_entry_where_one_row_has_ex_rights_equal_to_effective_is_invalid():
+    # ❤️レイ P3-A: 行A ex_rights == effective、行B は同じ ex_rights で effective だけ違う → 係数25倍にしない
+    t = table(
+        row(ex_rights_date="2026-03-30", effective_date="2026-03-30"),
+        row(ex_rights_date="2026-03-30", effective_date="2026-04-01"),
+    )
+    assert not t.actions
+    assert {r.reasons for r in t.invalid} == {("conflict:same_code_same_boundary_date",)}
+    assert t.adjustment_factor("9999", D("2026-01-10"), D("2026-12-01")).status == ca.STATUS_UNKNOWN
+
+
+def test_non_ratio_actions_same_code_same_day_are_duplicates():
+    t = table(
+        row(action_type="DELISTING", ratio_from=None, ratio_to=None, ex_rights_date=None),
+        row(action_type="DELISTING", ratio_from=None, ratio_to=None, ex_rights_date=None),
+    )
+    assert not t.actions
+    assert {r.reasons for r in t.invalid} == {
+        ("duplicate:same_code_same_effective_date", "duplicate:same_code_same_boundary_date")
+    }
+
+
+def test_datetime_period_is_unknown_without_raising():
+    from datetime import datetime
+
+    t = table(row())
+    result = t.adjustment_factor("9999", datetime(2026, 1, 10, 9, 0), D("2026-12-01"))
+    assert (result.factor, result.status, result.reasons) == (None, ca.STATUS_UNKNOWN, ("invalid_period",))
+    assert t.adjustment_factor("9999", D("2026-01-10"), datetime(2026, 12, 1)).status == ca.STATUS_UNKNOWN
 
 
 def test_reversed_period_is_unknown():
@@ -308,9 +384,12 @@ def test_json_output_is_finite_and_round_trips():
         ca.dumps({"x": float("nan")})
 
 
-def test_unit_cost_rejects_float():
+def test_unit_cost_and_quantity_reject_float():
     with pytest.raises(TypeError):
         ca.adjust_unit_cost(1000.0, Fraction(5))
+    with pytest.raises(TypeError):
+        ca.adjust_quantity(0.1, Fraction(5))
+    assert ca.adjust_quantity("100", Fraction(5)) == 500
 
 
 def test_cli_exit_codes(tmp_path, capsys):

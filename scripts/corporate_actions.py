@@ -17,10 +17,12 @@
 - JSON 出力は `allow_nan=False`。
 
 期間の境界:
-- 各行の基準日は `ex_rights_date`（権利落ち日）があればそれ、なければ `effective_date`。
+- SPLIT / REVERSE_SPLIT は `ex_rights_date`（権利落ち日）が必須で、基準日は権利落ち日
+  （#1175 S1-fix、❤️レイ P2-1）。欠落行は INVALID とし、効力発生日以前に取得したロットの
+  期間は UNKNOWN（推測の窓は持たない）。
+- 係数を持たない企業行動の基準日は `ex_rights_date` があればそれ、なければ `effective_date`。
 - `from_date < 基準日 <= to_date` の行を適用する。`from_date` はロットの取得日（約定日）、
-  `to_date` は数量を評価したい日。権利落ち日以降の買付は分割の対象外になるため、
-  約定日ベースのロットには権利落ち日を記録することが望ましい。
+  `to_date` は数量を評価したい日。権利落ち日以降の買付は分割の対象外。
 
 本 module は情報提供のみで、売買判断を出さない。
 """
@@ -67,8 +69,8 @@ REQUIRED_FIELDS = (
 OPTIONAL_FIELDS = ("ex_rights_date", "ratio_from", "ratio_to", "evidence_url", "reviewed_by")
 ALLOWED_FIELDS = frozenset(REQUIRED_FIELDS + OPTIONAL_FIELDS)
 
-# 4桁数字（6622）または英数字4文字（278A）。小文字や空白は受け付けない。
-_CODE_RE = re.compile(r"^[0-9A-Z]{4}$")
+# 先頭が数字の4文字（6622 / 278A）。小文字・空白・英字始まり（ABCD）は受け付けない。
+_CODE_RE = re.compile(r"^[0-9][0-9A-Z]{3}$")
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _DATETIME_RE = re.compile(
     r"^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?(Z|[+-]\d{2}:\d{2}))?$"
@@ -126,6 +128,8 @@ class InvalidRow:
     security_code: str | None = None
     boundary_date: date | None = None
     boundary_unknown: bool = True
+    # 権利落ち日が欠落した分割・併合行: 真の基準日は不明だが効力発生日以前にある。
+    boundary_latest: date | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -133,6 +137,7 @@ class InvalidRow:
             "reasons": list(self.reasons),
             "security_code": self.security_code,
             "boundary_date": self.boundary_date.isoformat() if self.boundary_date else None,
+            "boundary_latest": self.boundary_latest.isoformat() if self.boundary_latest else None,
         }
 
 
@@ -245,6 +250,9 @@ def _validate_row(index: int, row: Any) -> CorporateAction | InvalidRow:
 
     ratio_from = row.get("ratio_from")
     ratio_to = row.get("ratio_to")
+    if action_type in RATIO_ACTION_TYPES and ex_rights_raw is None:
+        # 権利落ち日以降の買付は分割の対象外。効力発生日で代用すると過大な数量になるため必須。
+        reasons.append("missing:ex_rights_date")
     if action_type in RATIO_ACTION_TYPES:
         for name, value in (("ratio_from", ratio_from), ("ratio_to", ratio_to)):
             if value is None:
@@ -282,8 +290,12 @@ def _validate_row(index: int, row: Any) -> CorporateAction | InvalidRow:
 
     if reasons:
         boundary = ex_rights or effective
+        boundary_latest = None
+        if action_type in RATIO_ACTION_TYPES and ex_rights_raw is None and effective is not None:
+            # 基準日は効力発生日以前のどこか（下限不明）。
+            boundary, boundary_latest = None, effective
         # 基準日が確定できないときは、その銘柄の全期間に絡むものとして扱う。
-        boundary_unknown = (
+        boundary_unknown = boundary_latest is None and (
             boundary is None
             or (ex_rights_raw is not None and ex_rights is None)
             or bool(effective and ex_rights and ex_rights > effective)
@@ -294,6 +306,7 @@ def _validate_row(index: int, row: Any) -> CorporateAction | InvalidRow:
             security_code=code if code_ok else None,
             boundary_date=boundary,
             boundary_unknown=boundary_unknown,
+            boundary_latest=boundary_latest,
         )
 
     return CorporateAction(
@@ -313,11 +326,12 @@ def _validate_row(index: int, row: Any) -> CorporateAction | InvalidRow:
 
 
 def _same_content(a: CorporateAction, b: CorporateAction) -> bool:
-    return (a.action_type, a.ratio_from, a.ratio_to, a.ex_rights_date) == (
+    return (a.action_type, a.ratio_from, a.ratio_to, a.ex_rights_date, a.effective_date) == (
         b.action_type,
         b.ratio_from,
         b.ratio_to,
         b.ex_rights_date,
+        b.effective_date,
     )
 
 
@@ -339,27 +353,36 @@ def load_corporate_actions(document: Any) -> CorporateActionTable:
     valid = [p for p in parsed if isinstance(p, CorporateAction)]
     invalid = [p for p in parsed if isinstance(p, InvalidRow)]
 
-    # 同一銘柄・同一効力発生日の行が複数あれば、どれが正しいか決められないため全て INVALID。
-    groups: dict[tuple[str, date], list[CorporateAction]] = {}
+    # 同一銘柄で効力発生日または基準日（権利落ち日）が同じ行が複数あれば、
+    # どれが正しいか決められないため全て INVALID（effective_date だけ違う二重入力も拾う）。
+    groups: dict[tuple[str, str, date], list[CorporateAction]] = {}
     for action in valid:
-        groups.setdefault((action.security_code, action.effective_date), []).append(action)
-    demoted: set[int] = set()
-    for members in groups.values():
+        groups.setdefault((action.security_code, "effective", action.effective_date), []).append(action)
+        # 全行に基準日キーを付ける（ex_rights == effective の行と ex_rights だけ同じ行の二重入力も拾う）。
+        groups.setdefault((action.security_code, "boundary", action.boundary_date), []).append(action)
+    row_reasons: dict[int, list[str]] = {}
+    by_index = {a.row_index: a for a in valid}
+    for (_, key_kind, _), members in groups.items():
         if len(members) < 2:
             continue
         identical = all(_same_content(members[0], m) for m in members[1:])
-        reason = "duplicate:same_code_same_date" if identical else "conflict:same_code_same_date"
+        reason = ("duplicate" if identical else "conflict") + f":same_code_same_{key_kind}_date"
         for m in members:
-            demoted.add(m.row_index)
-            invalid.append(
-                InvalidRow(
-                    m.row_index,
-                    (reason,),
-                    security_code=m.security_code,
-                    boundary_date=m.boundary_date,
-                    boundary_unknown=False,
-                )
+            reasons_for = row_reasons.setdefault(m.row_index, [])
+            if reason not in reasons_for:
+                reasons_for.append(reason)
+    demoted = set(row_reasons)
+    for index, reasons_for in row_reasons.items():
+        m = by_index[index]
+        invalid.append(
+            InvalidRow(
+                index,
+                tuple(reasons_for),
+                security_code=m.security_code,
+                boundary_date=m.boundary_date,
+                boundary_unknown=False,
             )
+        )
     valid = [a for a in valid if a.row_index not in demoted]
     invalid.sort(key=lambda r: r.row_index)
     return CorporateActionTable(actions=tuple(valid), invalid=tuple(invalid))
@@ -382,8 +405,22 @@ def load_corporate_actions_file(path: str | Path = DEFAULT_PATH) -> CorporateAct
     return load_corporate_actions(document)
 
 
-def _in_window(boundary: date, from_date: date, to_date: date) -> bool:
-    return from_date < boundary <= to_date
+def _in_window(boundary: date | None, from_date: date, to_date: date) -> bool:
+    return boundary is not None and from_date < boundary <= to_date
+
+
+def _invalid_row_affects(row: InvalidRow, from_date: date, to_date: date) -> bool:
+    if row.boundary_unknown:
+        return True
+    if row.boundary_latest is not None:
+        # 真の基準日 b は b <= boundary_latest（下限不明）。(from, to] に入りうるのは
+        # from < boundary_latest かつ期間が空でないとき。
+        return from_date < row.boundary_latest and from_date < to_date
+    return _in_window(row.boundary_date, from_date, to_date)
+
+
+def _plain_date(value: Any) -> bool:
+    return isinstance(value, date) and not isinstance(value, datetime)
 
 
 def adjustment_factor(
@@ -392,7 +429,7 @@ def adjustment_factor(
     """Multiply split/reverse-split ratios with boundary in (from_date, to_date]."""
     if not table.usable:
         return AdjustmentResult(None, STATUS_UNKNOWN, reasons=("table_unusable",))
-    if not isinstance(from_date, date) or not isinstance(to_date, date) or from_date > to_date:
+    if not _plain_date(from_date) or not _plain_date(to_date) or from_date > to_date:
         return AdjustmentResult(None, STATUS_UNKNOWN, reasons=("invalid_period",))
 
     reasons: list[str] = []
@@ -400,9 +437,7 @@ def adjustment_factor(
         if row.security_code is None:
             # どの銘柄の行か読めない不正行は、全銘柄に絡みうる。
             reasons.append(f"invalid_row_unknown_code:{row.row_index}")
-        elif row.security_code == security_code and (
-            row.boundary_unknown or _in_window(row.boundary_date, from_date, to_date)
-        ):
+        elif row.security_code == security_code and _invalid_row_affects(row, from_date, to_date):
             reasons.append(f"invalid_row:{row.row_index}")
 
     factor = Fraction(1)
@@ -430,8 +465,10 @@ def adjustment_factor(
     return AdjustmentResult(factor, status, tuple(applied))
 
 
-def adjust_quantity(quantity: int | Fraction, factor: Fraction) -> Fraction:
-    """分割調整後の数量（1:5 なら ×5）。端数の扱いは呼び出し側が決める。"""
+def adjust_quantity(quantity: int | Fraction | str, factor: Fraction) -> Fraction:
+    """分割調整後の数量（1:5 なら ×5）。端数の扱いは呼び出し側が決める。float は受け付けない。"""
+    if isinstance(quantity, float):
+        raise TypeError("quantity must be int, Fraction or decimal string")
     return Fraction(quantity) * factor
 
 
