@@ -64,10 +64,19 @@ class KeyPersonNews:
     source_label: str
     source_url: str | None
     source: Path
+    # 必須3項目（何が変わったか／投資上の意味／Source）が揃わない記録は捨てずに、
+    # 見出し・本文冒頭・最初の一次資料リンクで表示する（#1199）。
+    structured: bool = True
+    title: str = ""
+    excerpt: str = ""
 
     @property
     def month(self) -> str:
         return self.timestamp[:7]
+
+    @property
+    def day(self) -> str:
+        return self.timestamp[:10]
 
 
 def front_matter(title: str, description: str, permalink: str) -> str:
@@ -221,48 +230,196 @@ def build_market_analysis() -> None:
     write(SITE / "market-analysis" / "index.md", index)
 
 
-def discover_key_person_news() -> list[KeyPersonNews]:
-    entries: list[KeyPersonNews] = []
-    seen_sources: set[Path] = set()
-    heading = re.compile(r"^## (\d{4}-\d{2}-\d{2} \d{2}:\d{2} JST)\s*$", re.MULTILINE)
-    field = re.compile(r"^- ([^:：]+)[:：]\s*(.+)$", re.MULTILINE)
+KEY_PERSON_HEADING = re.compile(
+    r"^## (?P<day>\d{4}-\d{2}-\d{2})(?:[ \t]+(?P<time>\d{2}:\d{2})(?:[ \t]*JST)?)?(?P<rest>[^\n]*)$",
+    re.MULTILINE,
+)
+KEY_PERSON_FIELD = re.compile(r"^- ([^:：]+)[:：]\s*(.+)$", re.MULTILINE)
+KEY_PERSON_RECORD_FILENAME = re.compile(r"^(\d{4}-\d{2}-\d{2})-.+\.md$")
+KEY_PERSON_URL = re.compile(r"https?://[^\s<>\"'）」』]+")
+KEY_PERSON_SOURCE_LINE = re.compile(r"Source|Sources|一次資料|一次ソース|出典|Primary", re.IGNORECASE)
+KEY_PERSON_META_LINE = re.compile(
+    r"^(担当|種別|確認日|公表日|発表日|Date|Company|Status|Broadcast checked through)\s*[:：]"
+)
+KEY_PERSON_EXCERPT_LIMIT = 120
+
+
+def _key_person_source_files() -> list[Path]:
+    """全保存場所の記録ファイルを、決定的な順序で返す（README を除く）。
+
+    順序は ``KEY_PERSON_SOURCE_DIRS`` の並び → 各ディレクトリ内の相対パス順。
+    重複記録はこの順で先に読んだ方を残す。
+    """
+    files: list[Path] = []
+    seen: set[Path] = set()
     for directory in KEY_PERSON_SOURCE_DIRS:
         if not directory.is_dir():
             continue
-        for source in sorted(directory.glob("*/*.md")):
-            resolved = source.resolve()
-            if resolved in seen_sources:
+        candidates = [*directory.glob("*.md"), *directory.glob("*/*.md")]
+        for source in sorted(candidates, key=lambda path: path.relative_to(directory).as_posix()):
+            if source.name.lower() == "readme.md":
                 continue
-            seen_sources.add(resolved)
-            text = source.read_text(encoding="utf-8")
-            matches = list(heading.finditer(text))
-            for index, match in enumerate(matches):
-                end = matches[index + 1].start() if index + 1 < len(matches) else len(text)
-                block = text[match.end():end].strip()
-                if "追加情報なし" in block:
-                    continue
-                subject = re.search(r"^### (.+?)\s*$", block, re.MULTILINE)
-                values = {key.strip(): value.strip() for key, value in field.findall(block)}
-                if not subject or not all(values.get(key) for key in ("何が変わったか", "投資上の意味", "Source")):
-                    continue
-                person, separator, topic = subject.group(1).partition(" / ")
-                source_value = values["Source"]
-                source_link = re.search(r"https?://\S+", source_value)
-                source_url = source_link.group(0).rstrip(".,)") if source_link else None
-                source_label = source_value.replace(source_link.group(0), "").rstrip(" —-") if source_link else source_value
-                entries.append(
-                    KeyPersonNews(
-                        timestamp=match.group(1),
-                        person=person.strip(),
-                        topic=topic.strip() if separator else "",
-                        related=values.get("関連企業・テーマ", "未記録"),
-                        change=values["何が変わったか"],
-                        investment_meaning=values["投資上の意味"],
-                        source_label=source_label or "Source",
-                        source_url=source_url,
-                        source=source,
-                    )
+            resolved = source.resolve()
+            if resolved in seen:
+                continue
+            seen.add(resolved)
+            files.append(source)
+    return files
+
+
+def _key_person_clean_url(url: str) -> str:
+    return url.rstrip(".,;:)]、。")
+
+
+def _key_person_first_source_url(block: str) -> str | None:
+    """本文中の最初の一次資料リンク。出典行のリンクを優先し、無ければ本文の最初のリンク。"""
+    for line in block.splitlines():
+        if KEY_PERSON_SOURCE_LINE.search(line):
+            match = KEY_PERSON_URL.search(line)
+            if match:
+                return _key_person_clean_url(match.group(0))
+    match = KEY_PERSON_URL.search(block)
+    return _key_person_clean_url(match.group(0)) if match else None
+
+
+def _key_person_excerpt(block: str) -> str:
+    """本文冒頭を短く切った平文。見出し・メタ行・区切り線・コードフェンスは除く。"""
+    parts: list[str] = []
+    in_fence = False
+    for raw in block.splitlines():
+        line = raw.strip()
+        if line.startswith("```"):
+            in_fence = not in_fence
+            continue
+        if in_fence or not line or line.startswith("#") or set(line) <= {"-", "*", "_"}:
+            continue
+        line = re.sub(r"^(?:[-*+]|\d+\.)\s+", "", line)
+        line = line.replace("**", "").replace("`", "")
+        line = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", line)
+        if KEY_PERSON_META_LINE.match(line):
+            continue
+        parts.append(line)
+        if sum(len(part) for part in parts) >= KEY_PERSON_EXCERPT_LIMIT:
+            break
+    text = re.sub(r"\s+", " ", " ".join(parts)).strip()
+    if len(text) > KEY_PERSON_EXCERPT_LIMIT:
+        text = text[:KEY_PERSON_EXCERPT_LIMIT].rstrip() + "…"
+    return text
+
+
+def _key_person_title(rest: str, block: str) -> str:
+    """見出しの後続テキスト（「 — 」以降を優先）→ 本文最初の ### → 後続テキストそのもの。"""
+    rest = rest.strip()
+    for separator in (" — ", "—", " - "):
+        if separator in rest:
+            title = rest.split(separator, 1)[1].strip()
+            if title:
+                return title
+    subject = re.search(r"^### (.+?)\s*$", block, re.MULTILINE)
+    if subject:
+        return subject.group(1).strip()
+    return rest.strip("（）() ") or "見出しなし"
+
+
+def _key_person_entry(
+    source: Path,
+    timestamp: str,
+    rest: str,
+    block: str,
+    title: str | None = None,
+) -> KeyPersonNews | None:
+    if "追加情報なし" in block:
+        return None
+    subject = re.search(r"^### (.+?)\s*$", block, re.MULTILINE)
+    values = {key.strip(): value.strip() for key, value in KEY_PERSON_FIELD.findall(block)}
+    if subject and all(values.get(key) for key in ("何が変わったか", "投資上の意味", "Source")):
+        # 必須3項目が揃った記録は、従来どおりの表示（2026-08 の7件の表示を変えない）。
+        person, separator, topic = subject.group(1).partition(" / ")
+        source_value = values["Source"]
+        source_link = re.search(r"https?://\S+", source_value)
+        source_url = source_link.group(0).rstrip(".,)") if source_link else None
+        source_label = source_value.replace(source_link.group(0), "").rstrip(" —-") if source_link else source_value
+        return KeyPersonNews(
+            timestamp=timestamp,
+            person=person.strip(),
+            topic=topic.strip() if separator else "",
+            related=values.get("関連企業・テーマ", "未記録"),
+            change=values["何が変わったか"],
+            investment_meaning=values["投資上の意味"],
+            source_label=source_label or "Source",
+            source_url=source_url,
+            source=source,
+        )
+    excerpt = _key_person_excerpt(block)
+    source_url = _key_person_first_source_url(block)
+    if not excerpt and not source_url:
+        return None
+    return KeyPersonNews(
+        timestamp=timestamp,
+        person="",
+        topic="",
+        related="",
+        change="",
+        investment_meaning="",
+        source_label="",
+        source_url=source_url,
+        source=source,
+        structured=False,
+        title=title or _key_person_title(rest, block),
+        excerpt=excerpt,
+    )
+
+
+def _key_person_dedupe_key(entry: KeyPersonNews) -> tuple[str, str]:
+    heading = entry.title if not entry.structured else f"{entry.person} / {entry.topic}"
+    return entry.day, re.sub(r"\s+", " ", heading).strip()
+
+
+def discover_key_person_news() -> list[KeyPersonNews]:
+    """AI Key Person Watch の全記録を読む（#1199）。
+
+    - 読み込み: ``KEY_PERSON_SOURCE_DIRS`` の各ディレクトリの ``*.md`` と ``*/*.md``（README 除く）。
+    - 区切り: ``## YYYY-MM-DD`` で始まる見出し（時刻・JST・後続テキストは任意。時刻は補わない）。
+    - 個別記録 ``YYYY-MM-DD-*.md`` は、最初の日付見出しより前の本文を、ファイル名の日付と
+      ``# `` 見出しで1件の記録にする。
+    - 必須3項目が揃わない記録も捨てず、見出し・本文冒頭・最初の一次資料リンクで表示する。
+    - 同じ日付・同じ見出しの記録は、読み込み順で先の1件だけを残す。
+    """
+    entries: list[KeyPersonNews] = []
+    seen_keys: set[tuple[str, str]] = set()
+    for source in _key_person_source_files():
+        text = source.read_text(encoding="utf-8")
+        matches = list(KEY_PERSON_HEADING.finditer(text))
+        candidates: list[KeyPersonNews | None] = []
+        record_name = KEY_PERSON_RECORD_FILENAME.match(source.name)
+        if record_name:
+            preamble = text[: matches[0].start()] if matches else text
+            h1 = re.search(r"^# (.+?)\s*$", preamble, re.MULTILINE)
+            body = preamble[h1.end():] if h1 else preamble
+            candidates.append(
+                _key_person_entry(
+                    source,
+                    record_name.group(1),
+                    "",
+                    body,
+                    title=h1.group(1).strip() if h1 else None,
                 )
+            )
+        for index, match in enumerate(matches):
+            end = matches[index + 1].start() if index + 1 < len(matches) else len(text)
+            block = text[match.end():end].strip()
+            timestamp = match.group("day")
+            if match.group("time"):
+                timestamp = f"{timestamp} {match.group('time')} JST"
+            candidates.append(_key_person_entry(source, timestamp, match.group("rest"), block))
+        for entry in candidates:
+            if entry is None:
+                continue
+            key = _key_person_dedupe_key(entry)
+            if key in seen_keys:
+                continue
+            seen_keys.add(key)
+            entries.append(entry)
     return sorted(entries, key=lambda entry: entry.timestamp, reverse=True)
 
 
@@ -279,9 +436,39 @@ def person_anchor(person: str) -> str:
     return anchors.get(person, "other")
 
 
+def _key_person_text(value: str) -> str:
+    """HTML エスケープに加え、Liquid の区切り（{{ / {%）として解釈されないよう波括弧も実体参照にする。"""
+    return html.escape(value).replace("{", "&#123;").replace("}", "&#125;")
+
+
+def _render_key_person_excerpt(entry: KeyPersonNews) -> str:
+    if entry.source_url:
+        label = re.sub(r"^https?://", "", entry.source_url).split("/", 1)[0] or "一次資料"
+        source = (
+            f'<a href="{_key_person_text(entry.source_url)}" rel="noopener noreferrer">'
+            f"{_key_person_text(label)}</a>"
+        )
+    else:
+        source = "本文にリンクなし"
+    excerpt = (
+        f'<p class="watch-excerpt">{_key_person_text(entry.excerpt)}</p>' if entry.excerpt else ""
+    )
+    return (
+        '<article class="watch-card watch-card--excerpt" data-record-format="excerpt">'
+        f'<time datetime="{entry.timestamp[:16].replace(" ", "T")}">{html.escape(entry.timestamp)}</time>'
+        f"<h3>{_key_person_text(entry.title)}</h3>"
+        '<p class="watch-topic">本文冒頭の抜粋（項目別の要約なし）</p>'
+        f"{excerpt}"
+        f"<dl><dt>一次資料</dt><dd>{source}</dd></dl></article>"
+    )
+
+
 def render_key_person_entries(entries: list[KeyPersonNews]) -> str:
     cards: list[str] = []
     for entry in entries:
+        if not entry.structured:
+            cards.append(_render_key_person_excerpt(entry))
+            continue
         source = html.escape(entry.source_label)
         if entry.source_url:
             source = f'<a href="{html.escape(entry.source_url, quote=True)}" rel="noopener noreferrer">{source}</a>'
@@ -300,8 +487,43 @@ def render_key_person_entries(entries: list[KeyPersonNews]) -> str:
     return '<div class="watch-grid">\n' + "\n".join(cards) + "\n</div>\n"
 
 
-def build_key_person_watch() -> None:
+def _key_person_today() -> date:
+    """ページ生成日（JST）。"""
+    from datetime import datetime, timedelta, timezone
+
+    return datetime.now(timezone(timedelta(hours=9))).date()
+
+
+def render_key_person_freshness(entries: list[KeyPersonNews], today: date) -> str:
+    """最新記録の日付と、ページ生成時点での経過日数（新しい閾値は作らない。#1189 の方針）。"""
+    latest: date | None = None
+    for entry in entries:
+        try:
+            day = date.fromisoformat(entry.day)
+        except ValueError:
+            continue
+        if latest is None or day > latest:
+            latest = day
+    if latest is None:
+        return (
+            '<p class="watch-freshness" data-latest-date="unknown">'
+            "最新記録の日付: 不明</p>\n\n"
+        )
+    elapsed = (today - latest).days
+    if elapsed >= 0:
+        age = f"ページ生成時点（{today.isoformat()}）で{elapsed}日前"
+    else:
+        age = f"ページ生成日 {today.isoformat()} より後の日付"
+    return (
+        f'<p class="watch-freshness" data-latest-date="{latest.isoformat()}" data-age-days="{elapsed}">'
+        f'最新記録の日付: <time datetime="{latest.isoformat()}">{latest.isoformat()}</time>'
+        f"（{age}）</p>\n\n"
+    )
+
+
+def build_key_person_watch(today: date | None = None) -> None:
     entries = discover_key_person_news()
+    today = today or _key_person_today()
     url = "/research/ai-key-person-watch/"
     page = front_matter(
         "AI Key Person Watch",
@@ -315,6 +537,7 @@ def build_key_person_watch() -> None:
         "AI分野の主要人物による発言・戦略・企業方針のうち、"
         "日本企業と投資判断に関係する重要な差分だけを記録します。\n\n"
     )
+    page += render_key_person_freshness(entries, today)
     if not entries:
         page += '<div class="notice-card">重要な追加情報はまだ記録されていません。</div>\n'
         write(SITE / "research" / "ai-key-person-watch" / "index.md", page)
@@ -323,7 +546,8 @@ def build_key_person_watch() -> None:
     page += "## 最新ニュース\n\n" + render_key_person_entries(entries[:12])
     people: dict[str, list[KeyPersonNews]] = {}
     for entry in entries:
-        people.setdefault(entry.person, []).append(entry)
+        if entry.person:
+            people.setdefault(entry.person, []).append(entry)
     page += "\n## 人物別\n\n<nav class=\"watch-person-nav\" aria-label=\"人物別ニュース\">"
     page += "".join(
         f'<a href="#{person_anchor(person)}">{html.escape(person)}</a>'
