@@ -294,6 +294,28 @@ def test_non_ratio_action_in_period_is_unknown(action_type):
     assert t.adjustment_factor("9999", D("2026-06-01"), D("2026-12-01")).status == ca.STATUS_NOT_REQUIRED
 
 
+def test_double_entry_where_one_row_has_ex_rights_equal_to_effective_is_invalid():
+    # ❤️レイ P3-A: 行A ex_rights == effective、行B は同じ ex_rights で effective だけ違う → 係数25倍にしない
+    t = table(
+        row(ex_rights_date="2026-03-30", effective_date="2026-03-30"),
+        row(ex_rights_date="2026-03-30", effective_date="2026-04-01"),
+    )
+    assert not t.actions
+    assert {r.reasons for r in t.invalid} == {("conflict:same_code_same_boundary_date",)}
+    assert t.adjustment_factor("9999", D("2026-01-10"), D("2026-12-01")).status == ca.STATUS_UNKNOWN
+
+
+def test_non_ratio_actions_same_code_same_day_are_duplicates():
+    t = table(
+        row(action_type="DELISTING", ratio_from=None, ratio_to=None, ex_rights_date=None),
+        row(action_type="DELISTING", ratio_from=None, ratio_to=None, ex_rights_date=None),
+    )
+    assert not t.actions
+    assert {r.reasons for r in t.invalid} == {
+        ("duplicate:same_code_same_effective_date", "duplicate:same_code_same_boundary_date")
+    }
+
+
 def test_datetime_period_is_unknown_without_raising():
     from datetime import datetime
 

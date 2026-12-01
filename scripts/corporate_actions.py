@@ -358,8 +358,8 @@ def load_corporate_actions(document: Any) -> CorporateActionTable:
     groups: dict[tuple[str, str, date], list[CorporateAction]] = {}
     for action in valid:
         groups.setdefault((action.security_code, "effective", action.effective_date), []).append(action)
-        if action.boundary_date != action.effective_date:
-            groups.setdefault((action.security_code, "boundary", action.boundary_date), []).append(action)
+        # 全行に基準日キーを付ける（ex_rights == effective の行と ex_rights だけ同じ行の二重入力も拾う）。
+        groups.setdefault((action.security_code, "boundary", action.boundary_date), []).append(action)
     row_reasons: dict[int, list[str]] = {}
     by_index = {a.row_index: a for a in valid}
     for (_, key_kind, _), members in groups.items():
