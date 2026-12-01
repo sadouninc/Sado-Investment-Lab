@@ -1,0 +1,268 @@
+"""#795 統合 I2 slice A: 公開 Home の信用期日カード。"""
+from __future__ import annotations
+
+import copy
+import importlib.util
+import json
+import re
+import sys
+import tempfile
+import unittest
+from datetime import date, datetime, timezone
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+PAGES = ROOT / ".github" / "pages"
+if str(PAGES) not in sys.path:
+    sys.path.insert(0, str(PAGES))
+SPEC = importlib.util.spec_from_file_location("enrich_home_margin", PAGES / "enrich_home_margin.py")
+assert SPEC and SPEC.loader
+MODULE = importlib.util.module_from_spec(SPEC)
+sys.modules[SPEC.name] = MODULE
+SPEC.loader.exec_module(MODULE)
+
+AS_OF = date(2026, 12, 1)
+HOME_TEMPLATE = (
+    "# Home\n\n"
+    '  <section class="home-os-section home-today-focus" aria-labelledby="today-focus-title">\n'
+    "    focus\n  </section>\n\n"
+    '  <section class="home-os-section" aria-labelledby="map-title">\n'
+    "    map\n  </section>\n"
+)
+
+
+def _position(code, name, deadline, quantity=100, source="DERIVED", **extra):
+    row = {
+        "security_code": code,
+        "security_name": name,
+        "side": "BUY",
+        "quantity": quantity,
+        "quantity_source": source,
+        "repayment_deadline": deadline,
+    }
+    row.update(extra)
+    return row
+
+
+def _projection(positions, observed_at="2026-12-01T08:03:00+09:00"):
+    return {
+        "schema_version": 1,
+        "kind": "margin_positions_public_projection",
+        "observed_at": observed_at,
+        "source": {"type": "broker_screen_observation"},
+        "positions": positions,
+    }
+
+
+def _chips(section: str) -> list[str]:
+    return re.findall(r'<span class="codex-status-chip" data-state="([a-z]+)">([^<]*)</span>', section)
+
+
+class MarginViewTests(unittest.TestCase):
+    def _view(self, projection, as_of=AS_OF):
+        return MODULE.build_margin_view(projection, as_of)
+
+    def test_notice_within_30_days_is_active_alert(self):
+        view = self._view(_projection([_position("1111", "近い", "2026-12-20")]))
+        row = view.rows[0]
+        self.assertEqual(row.days_to_due, 19)
+        self.assertEqual(row.due_status, MODULE.DueStatus.NOTICE)
+        self.assertTrue(row.is_active_alert)
+        section = MODULE.render_margin_section(view)
+        self.assertIn('data-state="challenging"', section)
+        self.assertIn("30日以内に返済期限を迎える建玉: 1件", section)
+
+    def test_due_today_and_overdue(self):
+        view = self._view(
+            _projection([
+                _position("2222", "当日", "2026-12-01"),
+                _position("3333", "超過", "2026-11-28"),
+            ])
+        )
+        statuses = {r.security_code: (r.due_status, r.days_to_due) for r in view.rows}
+        self.assertEqual(statuses["2222"], (MODULE.DueStatus.DUE, 0))
+        self.assertEqual(statuses["3333"], (MODULE.DueStatus.OVERDUE, -3))
+        self.assertEqual(view.rows[0].security_code, "3333")  # 残り日数の少ない順
+        section = MODULE.render_margin_section(view)
+        self.assertIn("期日当日 / DUE", section)
+        self.assertIn("期日超過 / OVERDUE", section)
+        self.assertIn("期日から3日超過", section)
+        self.assertIn('<div class="codex-alert" data-state="critical">', section)
+
+    def test_observation_older_than_7_days_has_no_alert_and_note(self):
+        projection = _projection(
+            [_position("1111", "近い", "2026-12-05")], observed_at="2026-11-23T08:00:00+09:00"
+        )
+        view = self._view(projection)
+        self.assertEqual(view.freshness, MODULE.SourceFreshness.STALE)
+        self.assertFalse(any(r.is_active_alert for r in view.rows))
+        section = MODULE.render_margin_section(view)
+        self.assertIn("期日データは 2026-11-23 時点。最新の建玉は未確認", section)
+        self.assertNotIn('data-state="critical"', section)
+        self.assertNotIn('data-state="challenging"', section)
+        self.assertNotIn("30日以内に返済期限を迎える建玉:", section)
+
+    def test_observation_exactly_7_days_is_current(self):
+        projection = _projection(
+            [_position("1111", "近い", "2026-12-05")], observed_at="2026-11-24T23:59:00+09:00"
+        )
+        self.assertEqual(self._view(projection).freshness, MODULE.SourceFreshness.CURRENT)
+
+    def test_missing_or_invalid_observed_at_is_unknown_without_alert(self):
+        for observed in (None, "", "not-a-date", "2026-12-01T08:00:00", "2026-12-09T08:00:00+09:00"):
+            with self.subTest(observed=observed):
+                projection = _projection([_position("1111", "近い", "2026-12-05")], observed_at=observed)
+                view = self._view(projection)
+                self.assertEqual(view.freshness, MODULE.SourceFreshness.UNKNOWN)
+                self.assertFalse(any(r.is_active_alert for r in view.rows))
+                section = MODULE.render_margin_section(view)
+                self.assertIn("最新の建玉は未確認", section)
+                self.assertNotIn('data-state="critical"', section)
+
+    def test_missing_or_broken_file_shows_unverified_card(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            missing = Path(tmp) / "none.json"
+            broken = Path(tmp) / "broken.json"
+            broken.write_text("{not json", encoding="utf-8")
+            wrong_kind = Path(tmp) / "kind.json"
+            wrong_kind.write_text(json.dumps({"kind": "other", "positions": []}), encoding="utf-8")
+            empty = Path(tmp) / "empty.json"
+            empty.write_text(json.dumps(_projection([])), encoding="utf-8")
+            for path in (missing, broken, wrong_kind, empty):
+                with self.subTest(path=path.name):
+                    view = self._view(MODULE.load_projection(path))
+                    self.assertEqual(view.status, "UNVERIFIED")
+                    section = MODULE.render_margin_section(view)
+                    self.assertIn("信用期日データ未確認", section)
+                    self.assertIn('data-state="unavailable"', section)
+                    self.assertNotIn("home-margin-position", section)
+
+    def test_same_security_same_deadline_is_summed(self):
+        view = self._view(
+            _projection([
+                _position("6622", "ダイヘン", "2027-01-14", quantity=100),
+                _position("6622", "ダイヘン", "2027-01-14", quantity=200),
+                _position("6622", "ダイヘン", "2027-02-01", quantity=100),
+            ])
+        )
+        self.assertEqual(len(view.rows), 2)
+        self.assertEqual(view.rows[0].quantity, 300)
+        self.assertEqual(view.rows[0].repayment_deadline, "2027-01-14")
+        self.assertEqual(view.rows[1].quantity, 100)
+
+    def test_derived_quantity_note(self):
+        section = MODULE.render_margin_section(self._view(_projection([_position("1111", "A", "2027-03-01")])))
+        self.assertIn("株数: 100株（推定）", section)
+        self.assertIn("株数は推定です", section)
+        exact = MODULE.render_margin_section(
+            self._view(_projection([_position("1111", "A", "2027-03-01", source="EXACT")]))
+        )
+        self.assertIn("株数: 100株</p>", exact)
+        self.assertNotIn("株数は推定です", exact)
+
+    def test_missing_deadline_is_unknown_and_sorted_last(self):
+        view = self._view(
+            _projection([_position("1111", "期限なし", None), _position("2222", "期限あり", "2027-03-01")])
+        )
+        self.assertEqual([r.security_code for r in view.rows], ["2222", "1111"])
+        self.assertEqual(view.rows[1].due_status, MODULE.DueStatus.UNKNOWN)
+        self.assertIn("返済期限: 未確認", MODULE.render_margin_section(view))
+
+    def test_unknown_source_type_fails_closed(self):
+        projection = _projection([_position("1111", "近い", "2026-12-10")])
+        projection["source"] = {"type": "rumor"}
+        view = self._view(projection)
+        self.assertEqual(view.rows[0].due_status, MODULE.DueStatus.UNKNOWN)
+        self.assertFalse(view.rows[0].is_active_alert)
+
+    def test_no_trade_recommendation_language(self):
+        section = MODULE.render_margin_section(
+            self._view(_projection([_position("1111", "近い", "2026-12-03")]))
+        )
+        body = section.replace(MODULE.DISCLAIMER, "")
+        for word in ("BUY", "SELL", "HOLD", "推奨", "すべき", "しましょう", "現引", "ロール"):
+            self.assertNotIn(word, body)
+
+
+class PublicScopeTests(unittest.TestCase):
+    """AC3: 非公開項目が公開HTMLに出ないことを固定する。"""
+
+    SECRET_VALUES = {
+        "avg_open_price": 98765.4,
+        "unrealized_pnl": -4321987,
+        "cash": 55554444,
+        "buying_power": 77776666,
+        "margin_deposit": 33332222,
+        "maintenance_ratio": 287.65,
+        "restraints": "SECRET-RESTRAINT",
+    }
+
+    def test_private_fields_are_never_rendered(self):
+        positions = [_position("6622", "ダイヘン", "2027-01-14", **self.SECRET_VALUES)]
+        projection = _projection(positions)
+        projection.update(copy.deepcopy(self.SECRET_VALUES))
+        projection["source"]["private_reference"] = "Sado-Investment-Data manifests/PRIVATE-PATH.json"
+        section = MODULE.render_margin_section(MODULE.build_margin_view(projection, AS_OF))
+        for key, value in self.SECRET_VALUES.items():
+            self.assertNotIn(key, section)
+            self.assertNotIn(str(value), section)
+            if isinstance(value, (int, float)):
+                self.assertNotIn(f"{value:,}", section)
+        self.assertNotIn("PRIVATE-PATH", section)
+        for word in ("建単価:", "損益:", "評価損益", "保証金", "維持率", "買付余力"):
+            self.assertNotIn(word, section)
+
+    def test_names_are_escaped_including_liquid_braces(self):
+        projection = _projection([_position("1111", "<script>{{ site.secret }}</script>", "2027-03-01")])
+        section = MODULE.render_margin_section(MODULE.build_margin_view(projection, AS_OF))
+        self.assertNotIn("<script>", section)
+        self.assertNotIn("{{", section)
+
+
+class HomeInsertionTests(unittest.TestCase):
+    def test_inserted_before_focus_section_once(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp) / "index.md"
+            data = Path(tmp) / "margin.json"
+            home.write_text(HOME_TEMPLATE, encoding="utf-8")
+            data.write_text(json.dumps(_projection([_position("1111", "A", "2027-03-01")])), encoding="utf-8")
+            MODULE.enrich_home_margin(home, data, as_of=AS_OF)
+            MODULE.enrich_home_margin(home, data, as_of=AS_OF)
+            text = home.read_text(encoding="utf-8")
+        self.assertEqual(text.count(MODULE.MARGIN_MARKER), 1)
+        self.assertLess(text.index(MODULE.MARGIN_MARKER), text.index(MODULE.FOCUS_MARKER))
+
+    def test_falls_back_to_map_marker_and_raises_without_marker(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp) / "index.md"
+            home.write_text(HOME_TEMPLATE.replace(MODULE.FOCUS_MARKER, ""), encoding="utf-8")
+            MODULE.enrich_home_margin(home, Path(tmp) / "missing.json", as_of=AS_OF)
+            text = home.read_text(encoding="utf-8")
+            self.assertLess(text.index(MODULE.MARGIN_MARKER), text.index(MODULE.MAP_MARKER))
+            self.assertIn("信用期日データ未確認", text)
+            home.write_text("# no markers\n", encoding="utf-8")
+            with self.assertRaises(RuntimeError):
+                MODULE.enrich_home_margin(home, Path(tmp) / "missing.json", as_of=AS_OF)
+
+    def test_today_jst_uses_tokyo_date(self):
+        self.assertEqual(MODULE.today_jst(datetime(2026, 11, 30, 15, 30, tzinfo=timezone.utc)), date(2026, 12, 1))
+
+
+class RealProjectionTests(unittest.TestCase):
+    """AC2: main の公開投影で Daihen（2027-01-14）が先頭に出る。"""
+
+    def test_real_file_daihen_first(self):
+        projection = MODULE.load_projection(MODULE.MARGIN_POSITIONS)
+        self.assertIsNotNone(projection)
+        view = MODULE.build_margin_view(projection, AS_OF)
+        self.assertEqual(view.status, "OK")
+        self.assertEqual(view.freshness, MODULE.SourceFreshness.CURRENT)
+        first = view.rows[0]
+        self.assertEqual((first.security_code, first.repayment_deadline, first.quantity), ("6622", "2027-01-14", 300))
+        self.assertEqual(first.days_to_due, 44)
+        self.assertEqual(first.due_status, MODULE.DueStatus.OK)
+        self.assertEqual(len({r.security_code for r in view.rows}), len(view.rows))
+
+
+if __name__ == "__main__":
+    unittest.main()
