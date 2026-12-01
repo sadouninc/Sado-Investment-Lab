@@ -4,6 +4,7 @@ import importlib.util
 import sys
 import tempfile
 import unittest
+from datetime import date
 from pathlib import Path
 
 
@@ -14,6 +15,19 @@ build_site = importlib.util.module_from_spec(SPEC)
 sys.modules[SPEC.name] = build_site
 SPEC.loader.exec_module(build_site)
 
+REPO_ROOT = MODULE_PATH.resolve().parents[2]
+FIXTURE = REPO_ROOT / "tests" / "fixtures" / "ai_key_person_watch"
+def restore_module_paths(test: unittest.TestCase) -> None:
+    """build_site のモジュール変数を書き換えるテストで、終了時に元の値へ戻す。"""
+    test.addCleanup(setattr, build_site, "KEY_PERSON_SOURCE_DIRS", build_site.KEY_PERSON_SOURCE_DIRS)
+    test.addCleanup(setattr, build_site, "SITE", build_site.SITE)
+
+
+REAL_SOURCE_DIRS = (
+    REPO_ROOT / "06_Research" / "News" / "AI_Key_Person_Watch",
+    REPO_ROOT / "06_Research" / "News" / "AI_Key_Person",
+)
+
 
 class KeyPersonWatchTest(unittest.TestCase):
     def setUp(self) -> None:
@@ -22,6 +36,7 @@ class KeyPersonWatchTest(unittest.TestCase):
         root = Path(self.temp_dir.name)
         self.source = root / "news"
         self.site = root / "site"
+        restore_module_paths(self)
         build_site.KEY_PERSON_SOURCE_DIRS = (self.source,)
         build_site.SITE = self.site
 
@@ -50,17 +65,194 @@ class KeyPersonWatchTest(unittest.TestCase):
         self.assertIn('markdown="1"', index)
         self.assertIn("https://example.com/news", archive)
 
-    def test_no_update_and_incomplete_records_are_not_published(self) -> None:
-        self.write_month(
-            "## 2026-08-08 18:00 JST\n\n### リサ・スー / AI半導体\n\n追加情報なし\n\n"
-            "## 2026-08-08 17:00 JST\n\n### 孫正義 / AI\n\n- 何が変わったか: Sourceなし。\n"
-        )
+    def test_no_update_record_is_not_published(self) -> None:
+        self.write_month("## 2026-08-08 18:00 JST\n\n### リサ・スー / AI半導体\n\n追加情報なし\n\n")
 
         self.assertEqual([], build_site.discover_key_person_news())
-        build_site.build_key_person_watch()
+        build_site.build_key_person_watch(today=date(2026, 12, 2))
         index = (self.site / "research" / "ai-key-person-watch" / "index.md").read_text(encoding="utf-8")
         self.assertIn("重要な追加情報はまだ記録されていません", index)
         self.assertNotIn("追加情報なし", index)
+        self.assertIn("最新記録の日付: 不明", index)
+
+    def test_incomplete_record_is_shown_as_excerpt_instead_of_dropped(self) -> None:
+        # #1199: 必須3項目が揃わない記録も捨てない（修正前は0件になっていた）。
+        self.write_month(
+            "## 2026-08-08 17:00 JST\n\n### 孫正義 / AI\n\n"
+            "- 何が変わったか: Sourceなし。\n- 一次資料: https://example.com/primary\n"
+        )
+
+        entries = build_site.discover_key_person_news()
+        self.assertEqual(1, len(entries))
+        self.assertFalse(entries[0].structured)
+        self.assertEqual("孫正義 / AI", entries[0].title)
+        self.assertEqual("https://example.com/primary", entries[0].source_url)
+        self.assertIn("Sourceなし。", entries[0].excerpt)
+        html = build_site.render_key_person_entries(entries)
+        self.assertIn('data-record-format="excerpt"', html)
+        self.assertIn("本文冒頭の抜粋", html)
+        self.assertNotIn("<dt>投資上の意味</dt>", html)
+
+    def test_excerpt_escapes_html_and_liquid(self) -> None:
+        self.write_month(
+            "## 2026-08-09 — <script>alert(1)</script> {{ site.title }}\n\n"
+            "- 本文 {% raw %} <b>太字</b>\n"
+        )
+
+        html = build_site.render_key_person_entries(build_site.discover_key_person_news())
+        self.assertNotIn("<script>", html)
+        self.assertNotIn("<b>", html)
+        self.assertNotIn("{{", html)
+        self.assertNotIn("{%", html)
+        self.assertIn("&lt;script&gt;", html)
+
+
+class KeyPersonWatchFixtureTest(unittest.TestCase):
+    """合成 fixture（tests/fixtures/ai_key_person_watch/）で、実際の記録の書式ゆれを固定する（#1199）。"""
+
+    def setUp(self) -> None:
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp_dir.cleanup)
+        self.site = Path(self.temp_dir.name) / "site"
+        restore_module_paths(self)
+        build_site.KEY_PERSON_SOURCE_DIRS = (
+            FIXTURE / "AI_Key_Person_Watch",
+            FIXTURE / "AI_Key_Person",
+        )
+        build_site.SITE = self.site
+        self.entries = build_site.discover_key_person_news()
+        self.by_title = {entry.title or entry.person: entry for entry in self.entries}
+
+    def test_reads_files_without_year_folder(self) -> None:
+        self.assertIn("合成：磁気テープ投資の二手先", self.by_title)
+        self.assertEqual(
+            FIXTURE / "AI_Key_Person_Watch" / "2026-11.md",
+            self.by_title["合成：磁気テープ投資の二手先"].source,
+        )
+
+    def test_readme_is_not_read_as_record(self) -> None:
+        self.assertNotIn("README の見出しは記録として読まない", self.by_title)
+        self.assertTrue(all(entry.source.name != "README.md" for entry in self.entries))
+
+    def test_heading_with_trailing_text_keeps_time_and_takes_title_after_dash(self) -> None:
+        entry = self.by_title["合成：磁気テープ投資の二手先"]
+        self.assertEqual("2026-11-02 09:26 JST", entry.timestamp)
+        self.assertIn("磁気テープに100億円", entry.excerpt)
+        self.assertNotIn("**", entry.excerpt)
+        self.assertEqual("https://example.com/tape-release", entry.source_url)
+
+    def test_heading_without_time_is_not_given_a_time(self) -> None:
+        entry = self.by_title["合成：時刻なしの決算確認"]
+        self.assertEqual("2026-11-18", entry.timestamp)
+        self.assertEqual("https://example.com/earnings-q3", entry.source_url)
+        html = build_site.render_key_person_entries([entry])
+        self.assertIn('<time datetime="2026-11-18">2026-11-18</time>', html)
+
+    def test_no_update_heading_is_skipped(self) -> None:
+        self.assertTrue(all("追加情報なし" not in (entry.title + entry.excerpt) for entry in self.entries))
+        self.assertTrue(all(not entry.timestamp.startswith("2026-11-20") for entry in self.entries))
+
+    def test_individual_record_and_its_dated_update_are_read(self) -> None:
+        record = self.by_title["合成：信用リスク指標の上昇"]
+        self.assertEqual("2026-09-16", record.timestamp)
+        self.assertEqual("https://example.com/individual-record", record.source_url)
+        self.assertIn("信用指標が上昇", record.excerpt)
+        self.assertNotIn("MATERIAL_DELTA", record.excerpt)
+        update = self.by_title["合成：個別記録への追記"]
+        self.assertEqual("2026-09-20", update.timestamp)
+        self.assertEqual("https://example.com/individual-update", update.source_url)
+
+    def test_duplicate_record_is_kept_once_in_fixed_order(self) -> None:
+        duplicates = [entry for entry in self.entries if entry.title == "合成：重複する記録"]
+        self.assertEqual(1, len(duplicates))
+        # KEY_PERSON_SOURCE_DIRS の並びで先に読む AI_Key_Person_Watch 側を残す。
+        self.assertEqual("https://example.com/duplicate-watch-dir", duplicates[0].source_url)
+
+    def test_structured_record_keeps_previous_display(self) -> None:
+        structured = [entry for entry in self.entries if entry.structured]
+        self.assertEqual(1, len(structured))
+        html = build_site.render_key_person_entries(structured)
+        self.assertIn("<h3>合成人物A</h3>", html)
+        self.assertIn("<dt>何が変わったか</dt><dd>合成の方針変更を公表。</dd>", html)
+        self.assertIn('<a href="https://example.com/structured" rel="noopener noreferrer">Example News, 2026-08-07</a>', html)
+
+    def test_entries_are_sorted_newest_first(self) -> None:
+        self.assertEqual(
+            [
+                "2026-11-25",
+                "2026-11-18",
+                "2026-11-02 09:26 JST",
+                "2026-09-20",
+                "2026-09-16",
+                "2026-08-08 12:34 JST",
+            ],
+            [entry.timestamp for entry in self.entries],
+        )
+
+    def test_latest_month_appears_in_latest_news_and_archive(self) -> None:
+        build_site.build_key_person_watch(today=date(2026, 12, 2))
+        index = (self.site / "research" / "ai-key-person-watch" / "index.md").read_text(encoding="utf-8")
+        latest_news = index.split("## 最新ニュース", 1)[1].split("## 人物別", 1)[0]
+        self.assertIn("合成：重複する記録", latest_news)
+        archive_section = index.split("## 月別アーカイブ", 1)[1]
+        for month in ("2026-11", "2026-09", "2026-08"):
+            self.assertIn(f"<strong>{month}</strong>", archive_section)
+        self.assertLess(archive_section.index("2026-11"), archive_section.index("2026-08"))
+        november = (self.site / "research" / "ai-key-person-watch" / "2026" / "2026-11" / "index.md").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("合成：時刻なしの決算確認", november)
+        self.assertNotIn("duplicate-year-dir", november)
+        # 人物別は項目別の要約がある記録だけ（抜粋の記録を人物名なしで並べない）。
+        people = index.split("## 人物別", 1)[1].split("## 主なテーマ", 1)[0]
+        self.assertIn("合成人物A", people)
+        self.assertNotIn("合成：", people)
+
+    def test_latest_record_date_and_age_are_shown(self) -> None:
+        build_site.build_key_person_watch(today=date(2026, 12, 2))
+        index = (self.site / "research" / "ai-key-person-watch" / "index.md").read_text(encoding="utf-8")
+        self.assertIn('data-latest-date="2026-11-25"', index)
+        self.assertIn('data-age-days="7"', index)
+        self.assertIn("最新記録の日付: <time datetime=\"2026-11-25\">2026-11-25</time>", index)
+        self.assertIn("ページ生成時点（2026-12-02）で7日前", index)
+        self.assertLess(index.index("最新記録の日付"), index.index("## 最新ニュース"))
+
+
+class KeyPersonWatchModuleStateTest(unittest.TestCase):
+    def test_other_tests_restore_module_paths(self) -> None:
+        # 各テストの setUp が書き換えたモジュール変数は addCleanup で元に戻る。
+        self.assertEqual(REAL_SOURCE_DIRS, build_site.KEY_PERSON_SOURCE_DIRS)
+        self.assertEqual(REPO_ROOT / "site-src", build_site.SITE)
+
+
+class KeyPersonWatchRealRecordsTest(unittest.TestCase):
+    """main の実記録で、既存 2026-08 の7件の表示が変わらないことを固定する（#1199 AC2）。"""
+
+    def setUp(self) -> None:
+        restore_module_paths(self)
+        build_site.KEY_PERSON_SOURCE_DIRS = REAL_SOURCE_DIRS
+
+    def test_existing_august_structured_records_are_unchanged(self) -> None:
+        structured = [
+            entry for entry in build_site.discover_key_person_news()
+            if entry.structured and entry.month == "2026-08"
+        ]
+        self.assertEqual(
+            [
+                ("2026-08-15 23:33 JST", "ジェンスン・フアン"),
+                ("2026-08-13 17:00 JST", "Sony"),
+                ("2026-08-12 08:30 JST", "Sony"),
+                ("2026-08-11 03:33 JST", "ジェンスン・フアン"),
+                ("2026-08-09 01:31 JST", "デミス・ハサビス"),
+                ("2026-08-09 00:32 JST", "イーロン・マスク"),
+                ("2026-08-08 12:34 JST", "孫正義"),
+            ],
+            [(entry.timestamp, entry.person) for entry in structured],
+        )
+
+    def test_records_after_august_are_discovered(self) -> None:
+        months = {entry.month for entry in build_site.discover_key_person_news()}
+        self.assertTrue({"2026-09", "2026-10", "2026-11"} <= months)
 
 
 if __name__ == "__main__":
