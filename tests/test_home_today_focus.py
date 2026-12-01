@@ -25,6 +25,7 @@ SPEC.loader.exec_module(home_focus)
 class HomeTodayFocusTest(unittest.TestCase):
     def dataset(self, status="OK"):
         return {
+            "as_of": "2026-11-30",
             "source_status": [{"name": "watchlist", "status": status, "as_of": "2026-08-12"}],
             "watchlist": {
                 "items": [
@@ -332,6 +333,49 @@ class HomeFocusDeltaTest(unittest.TestCase):
             home_focus.enrich_home_focus(HomeTodayFocusTest().dataset(), home_path=path, focus_read_model=model_zero())
             self.assertIn("確認済み・候補0件", path.read_text(encoding="utf-8"))
 
+
+    # --- #1143 / ミナ条件 P2・P3 -------------------------------------------------
+
+    def test_unreadable_base_date_shows_record_not_today(self):
+        for as_of in (None, "", "2026/11/30", "2026-11-30T00:00:00", "2026-02-30", 20261130):
+            rendered = self.render(model_normal(), as_of=as_of)
+            alert_start = rendered.index('<div class="codex-alert" data-state="unknown">')
+            alert = rendered[alert_start:rendered.index("</div>", alert_start)]
+            self.assertTrue(alert.split(">", 1)[1].startswith(
+                "<strong>基準日を確認できないため、今日の結果かどうか分かりません。記録として表示します。</strong>"))
+            self.assertIn('data-state="unknown">基準日未確認 / OK', alert)
+            self.assertIn('data-state="stale">新規 / ADDED', rendered)
+            self.assertIn('data-state="stale">継続 / CONTINUED', rendered)
+            self.assertIn('data-state="stale">除外 / REMOVED', rendered)
+            self.assertNotIn('data-state="normal"', rendered)
+            self.assertNotIn("基準日と不一致", rendered)
+
+    def test_unreadable_base_date_zero_is_not_confirmed_zero(self):
+        rendered = self.render(model_zero(), as_of="not-a-date")
+        self.assertNotIn("確認済み・候補0件", rendered)
+        self.assertIn('data-state="unknown">基準日未確認 / OK', rendered)
+        self.assertIn("基準日を確認できないため", rendered)
+        self.assertNotIn('data-state="normal"', rendered)
+
+    def test_unreadable_base_date_does_not_override_conflict_or_unknown(self):
+        conflict = build_cockpit_focus_read_model(
+            delta_input(normal_securities()), persistence_input(normal_focuses(), latest="2026-11-27"))
+        rendered = self.render(conflict, as_of=None)
+        self.assertIn('data-state="critical">矛盾あり / CONFLICT', rendered)
+        self.assertNotIn("基準日未確認", rendered)
+        unknown = self.render(model_stale(), as_of=None)
+        self.assertIn("未確認 / UNKNOWN", unknown)
+        self.assertNotIn("基準日未確認", unknown)
+
+    def test_zero_chip_keeps_upstream_status(self):
+        partial_zero = build_cockpit_focus_read_model(delta_input([]), None)
+        self.assertEqual(partial_zero["status"], "PARTIAL")
+        same_day = self.render(partial_zero)
+        self.assertIn('data-state="caution">確認済み・候補0件 / PARTIAL', same_day)
+        self.assertNotIn("/ OK", same_day)
+        other_day = self.render(partial_zero, as_of="2026-12-01")
+        self.assertIn('data-state="stale">基準日と不一致 / PARTIAL', other_day)
+        self.assertNotIn("/ OK", other_day)
 
 if __name__ == "__main__":
     unittest.main()

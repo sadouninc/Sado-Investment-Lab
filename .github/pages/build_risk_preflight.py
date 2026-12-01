@@ -471,6 +471,60 @@ def verify_daihen_publish_contract() -> None:
         raise RuntimeError("#257 publish contract: cockpit safety notice is missing")
 
 
+def build_home_focus_read_model(dataset: object) -> dict | None:
+    """#1143 slice A: join today's dataset with its embedded previous snapshot.
+
+    Uses the existing read models unchanged: #1043 delta -> #1044 persistence
+    -> #1114 cockpit read model. Without a usable previous snapshot the delta
+    is reported as upstream UNKNOWN with the snapshot status as its reason, so
+    Home keeps showing "未確認" (never a confirmed zero).
+    """
+    from scripts.cockpit_focus_read_model import build_cockpit_focus_read_model
+    from scripts.focus_persistence_diagnostics import build_focus_persistence
+    from scripts.morning_focus_delta import build_focus_delta
+
+    if not isinstance(dataset, dict):
+        return None
+    current = {
+        key: value
+        for key, value in dataset.items()
+        if key not in {"previous_snapshot", "previous_snapshot_status"}
+    }
+    previous = dataset.get("previous_snapshot")
+    snapshot_status = dataset.get("previous_snapshot_status")
+    if snapshot_status != "OK" or not isinstance(previous, dict):
+        if snapshot_status == "OK":
+            reason = "INVALID"  # status claims OK but no usable snapshot object
+        elif isinstance(snapshot_status, str) and snapshot_status:
+            reason = snapshot_status
+        else:
+            reason = "MISSING"
+        delta = {
+            "schema": "morning_focus_delta_v1",
+            "status": "UNKNOWN",
+            "unknown_reason": f"PREVIOUS_SNAPSHOT_{reason}",
+            "previous": {"as_of": None},
+            "current": {"as_of": current.get("as_of")},
+            "securities": [],
+            "counts": None,
+        }
+        return build_cockpit_focus_read_model(delta, None)
+    delta = build_focus_delta(previous, current)
+    persistence = build_focus_persistence([previous, current])
+    return build_cockpit_focus_read_model(delta, persistence)
+
+
+def load_morning_dataset() -> dict | None:
+    import json
+
+    path = ROOT / "data" / "generated" / "public" / "morning-dataset.json"
+    try:
+        loaded = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, RecursionError):
+        return None
+    return loaded if isinstance(loaded, dict) else None
+
+
 if __name__ == "__main__":
     build()
 
@@ -485,5 +539,6 @@ if __name__ == "__main__":
     build_daihen_cockpit()
     enhance_daihen_cockpit_links(load_daihen_model())
     enrich_home_from_morning()
-    enrich_home_focus()
+    morning_dataset = load_morning_dataset()
+    enrich_home_focus(morning_dataset, focus_read_model=build_home_focus_read_model(morning_dataset))
     verify_daihen_publish_contract()
