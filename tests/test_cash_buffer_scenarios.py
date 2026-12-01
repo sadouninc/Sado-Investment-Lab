@@ -76,7 +76,7 @@ def test_non_current_capital_result_is_unknown(status):
     r = run(capital(data_status=status))
     assert r["status"] == STATUS_UNKNOWN
     assert any(status in x for x in r["reasons"])
-    assert r["before"]["cash_available"] is None
+    assert r["before"] == {"cash_available": None, "portfolio_equity": None, "cash_share": None}
     assert all(s["status"] == STATUS_UNKNOWN and s["cash_after"] is None for s in r["scenarios"])
 
 
@@ -88,6 +88,7 @@ def test_missing_negative_or_invalid_cash_is_unknown(cash):
     assert r["status"] == STATUS_UNKNOWN
     assert any("cash_available" in x for x in r["reasons"])
     assert all(s["cash_after"] is None for s in r["scenarios"])
+    assert r["before"]["portfolio_equity"] is None
 
 
 @pytest.mark.parametrize("amount", [None, -1, float("nan"), float("inf"), True, "500000", 10**400])

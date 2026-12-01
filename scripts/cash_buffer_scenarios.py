@@ -146,7 +146,7 @@ def build_cash_buffer_scenarios(capital_result: Any, *, scenarios: Any, capital_
         "data_status": data_status if isinstance(data_status, str) else None,
         "account_type": account_type if isinstance(account_type, str) else None,
         "before": {"cash_available": None if whole_unknown else cash,
-                   "portfolio_equity": equity,
+                   "portfolio_equity": None if whole_unknown else equity,  # same untrusted baseline
                    "cash_share": None if whole_unknown else _share(cash, equity)},
         "margin_not_cash": {"values": margin,
                             "note": "margin exposure / deposit is not cash and is not changed by these scenarios"},
