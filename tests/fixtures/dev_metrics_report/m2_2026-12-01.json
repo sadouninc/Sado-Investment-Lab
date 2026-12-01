@@ -1,0 +1,85 @@
+{
+  "schema": "dev_metrics_v1",
+  "schema_version": 1,
+  "date": "2026-12-01",
+  "window": {
+    "start": "2026-12-01T00:00:00+09:00",
+    "end": "(synthetic)"
+  },
+  "status": "final",
+  "generated_at": "2026-12-01T23:52:00+09:00",
+  "sources": [
+    {
+      "id": "github_api",
+      "as_of": "2026-12-02T00:00:00+09:00",
+      "coverage": "complete",
+      "note": "synthetic",
+      "errors": []
+    }
+  ],
+  "metrics": {
+    "R1": {
+      "status": "UNKNOWN",
+      "reason": "block なし | 合成"
+    },
+    "Q1": {
+      "status": "MEASURED",
+      "value": 0.25,
+      "numerator": 1,
+      "denominator": 4,
+      "breakdown": {
+        "regressed": [
+          9001
+        ]
+      }
+    },
+    "Q2": {
+      "status": "MEASURED",
+      "value": 3,
+      "numerator": 2,
+      "denominator": 10
+    },
+    "Q3": {
+      "status": "NOT_APPLICABLE",
+      "reason": "対象日の merge が0件"
+    },
+    "Q4": {
+      "status": "UNKNOWN",
+      "reason": "機械可読な形式がない"
+    },
+    "F1": {
+      "status": "MEASURED",
+      "value": 5.0,
+      "numerator": null,
+      "denominator": null,
+      "breakdown": {
+        "unit": "hours",
+        "median": 5.0,
+        "p90": 9.0,
+        "n": 4
+      }
+    },
+    "F2": {
+      "status": "MEASURED",
+      "value": 120,
+      "numerator": null,
+      "denominator": null,
+      "breakdown": {
+        "unit": "worker_minutes"
+      }
+    },
+    "V1": {
+      "status": "MEASURED",
+      "value": 10,
+      "numerator": null,
+      "denominator": null,
+      "breakdown": {
+        "feat": 6,
+        "fix": 4
+      },
+      "evidence": [
+        "https://example.invalid/pr/9001"
+      ]
+    }
+  }
+}

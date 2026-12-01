@@ -1,0 +1,50 @@
+{
+  "schema": "dev_metrics_v1",
+  "schema_version": 1,
+  "date": "2026-11-30",
+  "window": {
+    "start": "2026-11-30T00:00:00+09:00",
+    "end": "(synthetic)"
+  },
+  "status": "final",
+  "generated_at": "2026-11-30T23:52:00+09:00",
+  "sources": [
+    {
+      "id": "github_api",
+      "as_of": "2026-12-01T00:00:00+09:00",
+      "coverage": "complete",
+      "note": "synthetic",
+      "errors": []
+    }
+  ],
+  "metrics": {
+    "Q1": {
+      "status": "MEASURED",
+      "value": 1.0,
+      "numerator": 1,
+      "denominator": 1
+    },
+    "Q2": {
+      "status": "MEASURED",
+      "value": 1,
+      "numerator": 1,
+      "denominator": 2
+    },
+    "F1": {
+      "status": "MEASURED",
+      "value": 3.0,
+      "breakdown": {
+        "unit": "hours",
+        "median": 3.0
+      }
+    },
+    "F2": {
+      "status": "UNKNOWN",
+      "reason": "履歴の穴"
+    },
+    "V1": {
+      "status": "MEASURED",
+      "value": 6
+    }
+  }
+}
