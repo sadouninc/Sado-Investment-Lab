@@ -232,6 +232,29 @@ class PrimaryRevisionViewTests(unittest.TestCase):
         self.assertEqual(self.view(rows)["primary_observation_count"], 1)
         self.assertEqual(rows, before)
 
+    # --- Rei #1157 (7956f28) P2/P3 ---
+    def test_basic_and_extended_as_of_forms_are_ordered_by_date(self):
+        rows = [primary(as_of="2026-12-01", value=100), primary(as_of="20261101", value=120)]
+        view = self.view(rows)
+        self.assertEqual(view["previous"]["as_of"], "2026-11-01")
+        self.assertEqual(view["previous"]["as_of_input"], "20261101")
+        self.assertEqual(view["latest"]["as_of"], "2026-12-01")
+        self.assertEqual(view["direction"], "DOWN")
+
+    def test_same_as_of_in_both_forms_is_one_time_point(self):
+        conflict = self.view([primary(as_of="2026-11-01", value=100), primary(as_of="20261101", value=120)])
+        self.assertEqual(conflict["status"], "UNKNOWN")
+        same = self.view([primary(as_of="2026-10-01"), primary(as_of="2026-11-01", value=100),
+                          primary(as_of="20261101", value=100)])
+        self.assertEqual((same["status"], same["primary_observation_count"]), ("OK", 2))
+
+    def test_int_and_float_of_same_value_are_not_a_conflict(self):
+        view = self.view([primary(as_of="2026-10-01", value=90), primary(as_of="2026-11-01", value=100),
+                          primary(as_of="2026-11-01", value=100.0)])
+        self.assertEqual(view["status"], "OK")
+        self.assertEqual(view["excluded"]["duplicates_collapsed"], 1)
+
+
 
 if __name__ == "__main__":
     unittest.main()

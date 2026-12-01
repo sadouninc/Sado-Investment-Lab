@@ -177,7 +177,8 @@ PRIMARY_VIEW_SCHEMA = "primary_revision_view_v1"
 
 def _source_fields(record: dict[str, Any]) -> dict[str, Any]:
     return {
-        "as_of": record["as_of"],
+        "as_of": date.fromisoformat(str(record["as_of"])).isoformat(),
+        "as_of_input": record["as_of"],
         "value": record.get("value"),
         "coverage_status": record["coverage"].get("status"),
         "source_ref": record["source_ref"],
@@ -236,7 +237,10 @@ def primary_revision_view(history: list[dict[str, Any]], *, template: dict[str, 
         if record["source_authority"] != "PRIMARY":
             non_primary += 1
             continue
-        copies = by_as_of.setdefault(str(record["as_of"]), {})
+        # validate_snapshot accepts any date.fromisoformat form (incl. basic "20261101" on 3.11+);
+        # group and order on the normalised YYYY-MM-DD so mixed forms cannot reverse the order
+        as_of = date.fromisoformat(str(record["as_of"])).isoformat()
+        copies = by_as_of.setdefault(as_of, {})
         if content in copies:
             duplicates += 1
         else:
@@ -247,7 +251,8 @@ def primary_revision_view(history: list[dict[str, Any]], *, template: dict[str, 
     series: list[dict[str, Any]] = []
     for as_of in sorted(by_as_of):
         copies = list(by_as_of[as_of].items())
-        if len({repr((r.get("value"), r["coverage"].get("status"))) for _, r in copies}) > 1:
+        values = {(None if r.get("value") is None else float(r["value"]), r["coverage"].get("status")) for _, r in copies}
+        if len(values) > 1:  # numeric comparison: 100 and 100.0 are the same value
             conflicts.append(as_of)
             continue
         # same value, different metadata (e.g. re-observed): keep the earliest observation, deterministically
