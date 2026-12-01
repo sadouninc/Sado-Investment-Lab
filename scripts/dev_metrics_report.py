@@ -313,7 +313,10 @@ def value_text(metric: Mapping[str, Any]) -> str:
         ):
             text += f"・値 {_with_unit(fmt_num(value), unit)}"
         return text
-    text = _with_unit(fmt_num(_number(metric["value"])), unit)
+    number = _number(metric.get("value"))
+    if number is None:
+        return "未計測（MEASURED だが値が数値でない）"
+    text = _with_unit(fmt_num(number), unit)
     if is_median(metric):
         text = f"中央値 {text}"
     return text
@@ -331,8 +334,10 @@ def diff_text(today: Mapping[str, Any] | None, yesterday: Mapping[str, Any] | No
         return fmt_signed(round(t_rate - y_rate, 1), "pt")
     if is_rate(today) != is_rate(yesterday):
         return "—"
-    delta = _number(today["value"]) - _number(yesterday["value"])
-    return _with_unit(fmt_signed(round(delta, 2)), unit_of(today))
+    t_val, y_val = _number(today.get("value")), _number(yesterday.get("value"))
+    if t_val is None or y_val is None:
+        return "—"
+    return _with_unit(fmt_signed(round(t_val - y_val, 2)), unit_of(today))
 
 
 def window_text(series: list[Mapping[str, Any] | None]) -> str:
@@ -349,7 +354,9 @@ def window_text(series: list[Mapping[str, Any] | None]) -> str:
         return f"Σ {num} / {den}（{fmt_pct(num, den)}、{tag}）"
     if any(is_rate(m) for m in measured):
         return f"—（率と非率が混在、{tag}）"
-    values = [_number(m["value"]) for m in measured]
+    values = [v for v in (_number(m.get("value")) for m in measured) if v is not None]
+    if len(values) != n:
+        return f"—（値が数値でない日がある、{tag}）"
     unit = unit_of(measured[-1])
     if all(is_median(m) for m in measured):
         low, high = min(values), max(values)
