@@ -11,6 +11,7 @@ from scripts.expectation_revision import (
     load_history,
     primary_revision_view,
     revision_delta,
+    summarize_revision_direction,
     validate_snapshot,
 )
 
@@ -71,6 +72,45 @@ class ExpectationRevisionTests(unittest.TestCase):
         mismatched = validate_snapshot(snapshot(as_of="2026-08-01", value=330, unit="JPY_MN", metric="NET_INCOME"))
         with self.assertRaises(ExpectationContractError):
             revision_delta(old, mismatched)
+
+    def test_revision_delta_non_finite_difference_is_unknown(self):
+        old = validate_snapshot(snapshot(as_of="2026-07-01", value=10**308))
+        new = validate_snapshot(snapshot(as_of="2026-08-01", value=-(10**308)))
+        self.assertEqual(revision_delta(old, new), {"absolute": None, "pct": None, "direction": "UNKNOWN"})
+
+    def test_revision_delta_non_finite_pct_is_none_and_keeps_direction(self):
+        old = validate_snapshot(snapshot(as_of="2026-07-01", value=1e-300))
+        new = validate_snapshot(snapshot(as_of="2026-08-01", value=1e10))
+        delta = revision_delta(old, new)
+        self.assertIsNone(delta["pct"])
+        self.assertEqual(delta["direction"], "UP")
+        self.assertEqual(delta["absolute"], 1e10)
+
+    def test_revision_delta_unconvertible_value_is_contract_error(self):
+        old = snapshot(as_of="2026-07-01", value=10**400)
+        new = snapshot(as_of="2026-08-01", value=300)
+        with self.assertRaises(ExpectationContractError):
+            revision_delta(old, new)
+        with self.assertRaises(ExpectationContractError):
+            revision_delta(new, old)
+
+    def test_summary_with_unknown_interval_is_unknown_not_mixed(self):
+        rows = [
+            validate_snapshot(snapshot(as_of="2026-06-01", value=300)),
+            validate_snapshot(snapshot(as_of="2026-07-01", value=10**308)),
+            validate_snapshot(snapshot(as_of="2026-08-01", value=-(10**308))),
+        ]
+        self.assertEqual(summarize_revision_direction(rows), "UNKNOWN")
+        view = latest_revision_view(rows, template=rows[-1])
+        self.assertEqual(view["direction"], "UNKNOWN")
+        self.assertEqual(view["revision_since_previous"]["direction"], "UNKNOWN")
+
+    def test_summary_without_unknown_interval_is_unchanged(self):
+        up = [validate_snapshot(snapshot(as_of=d, value=v)) for d, v in (("2026-06-01", 280), ("2026-07-01", 300), ("2026-08-01", 300))]
+        self.assertEqual(summarize_revision_direction(up), "UP")
+        flat = [validate_snapshot(snapshot(as_of=d, value=300)) for d in ("2026-06-01", "2026-07-01")]
+        self.assertEqual(summarize_revision_direction(flat), "FLAT")
+        self.assertEqual(summarize_revision_direction(flat[:1]), "UNKNOWN")
 
     def test_revision_view_reports_mixed_and_no_fake_acceleration(self):
         rows = [
