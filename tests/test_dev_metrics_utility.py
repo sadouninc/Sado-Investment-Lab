@@ -182,6 +182,7 @@ class DevMetricsUtilityTest(unittest.TestCase):
         self.assertEqual((1, 3), (revision["numerator"], revision["denominator"]))  # 9999 is not held
         self.assertEqual("2026-12-01", revision["observed"])
         self.assertEqual((4, 9), (u2["numerator"], u2["denominator"]))
+        self.assertEqual("3/3", u2["measured_items"])
 
     def test_u2_confirmed_coverage_turns_rest_into_confirmed_none(self):
         self.root.edit("data/events/sources/earnings.json", lambda d: d.update(coverage_confirmed=True))
@@ -200,7 +201,12 @@ class DevMetricsUtilityTest(unittest.TestCase):
         self.assertEqual("UNKNOWN", u2["items"]["earnings_revision"]["status"])
         self.assertEqual("UNKNOWN", u2["items"]["margin_deadline"]["status"])
         self.assertEqual(["earnings_revision", "margin_deadline"], u2["unknown_items"])
-        self.assertEqual((1, 3), (u2["numerator"], u2["denominator"]))  # only earnings_schedule measured
+        # only earnings_schedule measured: no combined rate, the item keeps its own numbers
+        self.assertEqual("UNKNOWN", u2["status"])
+        self.assertEqual((None, None, None), (u2["value"], u2["numerator"], u2["denominator"]))
+        self.assertEqual("1/3", u2["measured_items"])
+        self.assertEqual((1, 3), (u2["items"]["earnings_schedule"]["numerator"],
+                                  u2["items"]["earnings_schedule"]["denominator"]))
 
     def test_u2_unknown_without_public_holdings(self):
         self.root.edit("data/portfolio/margin-positions.json", lambda d: d.update(observed_at="2026-12-01T08:00:00"))
@@ -209,6 +215,54 @@ class DevMetricsUtilityTest(unittest.TestCase):
         report = self.root.report()
         self.assertEqual("UNKNOWN", report["metrics"]["U2"]["status"])
         self.assertEqual("UNKNOWN", report["metrics"]["U5"]["status"])
+
+    def test_u2_combined_rate_withheld_when_one_item_unknown(self):
+        # #1216 P3: a 2-of-3 rate must not read like the whole coverage.
+        self.root.edit("data/candidates/earnings-change.json", lambda d: d.pop("updated_at"))
+        u2 = self.root.report()["metrics"]["U2"]
+        self.assertEqual(["earnings_revision"], u2["unknown_items"])
+        self.assertIsNone(u2["value"])
+        self.assertEqual("UNKNOWN", u2["status"])
+        self.assertEqual("2/3", u2["measured_items"])
+        self.assertIsNone(u2["numerator"])
+        self.assertIsNone(u2["denominator"])
+        self.assertIn("earnings_revision", u2["reason"])
+        # per-item numerators/denominators are still reported
+        self.assertEqual((2, 3), (u2["items"]["margin_deadline"]["numerator"],
+                                  u2["items"]["margin_deadline"]["denominator"]))
+        self.assertEqual((1, 3), (u2["items"]["earnings_schedule"]["numerator"],
+                                  u2["items"]["earnings_schedule"]["denominator"]))
+
+    def test_earnings_status_other_than_confirmed_or_scheduled_is_unconfirmed(self):
+        # #1216 P3: TENTATIVE / CANCELLED / unknown values are not "scheduled" in U2 or U5.
+        def statuses(data):
+            data["coverage_confirmed"] = True
+            data["events"][0]["status"] = "TENTATIVE"
+            data["events"].append({"title": "Synthetic C", "security_code": "9003", "date": "2026-12-12",
+                                   "source_checked_at": "2026-12-01T00:00:00Z", "status": "CANCELLED"})
+            data["events"].append({"title": "Synthetic B", "security_code": "9002", "date": "2026-12-14",
+                                   "source_checked_at": "2026-12-01T00:00:00Z", "status": ["odd"]})
+        self.root.edit("data/events/sources/earnings.json", statuses)
+        report = self.root.report()
+        earnings = report["metrics"]["U2"]["items"]["earnings_schedule"]
+        self.assertEqual(0, earnings["confirmed_present"])
+        self.assertEqual(0, earnings["confirmed_none"])  # coverage_confirmed does not turn them into "none"
+        self.assertEqual(["9001", "9002", "9003"], earnings["unconfirmed_codes"])
+        self.assertEqual((0, 3), (earnings["numerator"], earnings["denominator"]))
+        self.assertEqual({("9001", "TENTATIVE"), ("9002", "['odd']"), ("9003", "CANCELLED")},
+                         {(row["security_code"], row["status"]) for row in earnings["unconfirmed_status"]})
+        u5 = report["metrics"]["U5"]
+        self.assertEqual([], [e for e in u5["events"] if e["kind"] == "earnings"])
+        self.assertIsNone(u5["min_lead_days"])
+        undetected = u5["undetected_known_targets"]["earnings"]
+        self.assertEqual(["9001", "9002", "9003"], undetected["codes"])
+        self.assertEqual(3, len(undetected["unconfirmed_status"]))
+        # SCHEDULED is counted like CONFIRMED
+        self.root.edit("data/events/sources/earnings.json",
+                       lambda d: d["events"][0].update(status="SCHEDULED"))
+        report = self.root.report()
+        self.assertEqual(1, report["metrics"]["U2"]["items"]["earnings_schedule"]["confirmed_present"])
+        self.assertEqual(9, report["metrics"]["U5"]["min_lead_days"])
 
     # -- U3 ---------------------------------------------------------------
 
@@ -306,8 +360,11 @@ class DevMetricsUtilityTest(unittest.TestCase):
             ("margin_deadline", "9002", "2027-03-01"),
         ], keys)
         self.assertEqual(9, u5["events"][0]["lead_days"])
-        self.assertEqual(19, u5["events"][1]["lead_days"])
+        self.assertEqual("source_checked_at", u5["events"][0]["known_by_basis"])
+        self.assertIsNone(u5["events"][1]["lead_days"])  # margin: first-known time unknown
+        self.assertEqual(19, u5["events"][1]["days_to_deadline"])
         self.assertEqual(9, u5["min_lead_days"])
+        self.assertEqual(9, u5["min_days_to_deadline"])
         self.assertEqual(["9002", "9003"], u5["undetected_known_targets"]["earnings"]["codes"])
         self.assertIsNone(u5["events"][0]["available_at"])
 
@@ -317,7 +374,28 @@ class DevMetricsUtilityTest(unittest.TestCase):
         u5 = self.root.report()["metrics"]["U5"]
         earnings = next(e for e in u5["events"] if e["kind"] == "earnings")
         self.assertIsNone(earnings["lead_days"])
-        self.assertEqual(1, u5["undated_known_at"])
+        self.assertIsNone(earnings["known_by_basis"])
+        self.assertEqual(9, earnings["days_to_deadline"])
+        self.assertEqual(3, u5["undated_known_at"])  # the earnings event and both margin deadlines
+
+    def test_u5_margin_deadline_lead_is_unknown_not_days_left(self):
+        # #1216 P2: today's projection time is not when the deadline first became known.
+        self.root.edit("data/events/sources/earnings.json",
+                       lambda d: d["events"][0].pop("source_checked_at"))
+        u5 = self.root.report()["metrics"]["U5"]
+        margin = [e for e in u5["events"] if e["kind"] == "margin_deadline"]
+        self.assertEqual(2, len(margin))
+        for event in margin:
+            self.assertIsNone(event["lead_days"])
+            self.assertEqual("current_observation", event["known_by_basis"])
+        self.assertEqual([19, 90], [e["days_to_deadline"] for e in margin])
+        # days left is never mixed into the lead minimum
+        self.assertIsNone(u5["min_lead_days"])
+        self.assertEqual(9, u5["min_days_to_deadline"])
+        # a later report shows fewer days left but no change in lead
+        later = du.build_report(self.root.path, date(2026, 12, 5), now=NOW)["metrics"]["U5"]
+        self.assertEqual([15, 86], [e["days_to_deadline"] for e in later["events"] if e["kind"] == "margin_deadline"])
+        self.assertIsNone(later["min_lead_days"])
 
     # -- boundaries -------------------------------------------------------
 
