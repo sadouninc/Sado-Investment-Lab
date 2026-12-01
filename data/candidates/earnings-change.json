@@ -58,6 +58,24 @@
       "updated_at": "2026-12-01"
     },
     {
+      "security_code": "6232",
+      "company_name": "ACSL",
+      "reason": "2026-11-13 の2026年12月期第3四半期決算短信で累計売上高が前年同期比 +84.0%。営業・経常は赤字のまま、通期予想は修正なし。",
+      "signals": {
+        "investment_relevance": 55,
+        "change_signal": 40,
+        "valuation_interest": null
+      },
+      "signal_reasons": {
+        "investment_relevance": "👑Owner Pick（data/candidates/owner-picks.json）で、黒字化・資金繰り改善が監視テーマ。",
+        "change_signal": "1〜9月累計: 売上高 2,294百万円（+84.0%）・営業利益 △456百万円・経常利益 △559百万円・純利益 △196百万円。通期予想: 売上高 4,000百万円（+53.9%）・営業利益 △1,360百万円・経常利益 △950百万円・純利益 △600百万円、「直近に公表されている業績予想からの修正の有無：無」。"
+      },
+      "source_url": "https://www2.jpx.co.jp/disc/62320/140120261113578530.pdf",
+      "source_checked_at": "2026-12-01T14:30:00Z",
+      "disclosed_at": "2026-11-13",
+      "updated_at": "2026-12-01"
+    },
+    {
       "security_code": "6376",
       "company_name": "日機装",
       "reason": "2026-11-13 の2026年12月期第3四半期決算短信で累計営業利益が前年同期比 +70.7%。通期予想は修正なし。",
