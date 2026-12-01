@@ -90,9 +90,7 @@ def _currency_check(rows: Iterable[Any]) -> tuple[str | None, list[str]]:
 
     present: set[str] = set()
     missing = 0
-    total = 0
     for row in rows:
-        total += 1
         raw = _get(row, "currency") if _has_key(row, "currency") else None
         text = str(raw).strip().upper() if raw is not None else ""
         if text:
