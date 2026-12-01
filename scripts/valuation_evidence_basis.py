@@ -27,7 +27,7 @@ Missing or non-comparable evidence is explicit, never filled in:
   ``NOT_MARKET_EVIDENCE`` for a user-supplied ``CUSTOM`` simulator price;
 * the assumption basis is ``UNAVAILABLE`` without a basis date, and ``MIXED``
   when scenario provenance dates disagree with each other or with the research
-  date;
+  date, and ``INVALID`` when any scenario provenance date cannot be read;
 * a timestamp that is not ``YYYY-MM-DD`` or a timezone-aware ISO-8601 instant is
   ``INVALID`` (dates are compared in JST);
 * any of the above makes ``timing.relation`` ``NOT_COMPARABLE`` with reasons.
@@ -148,6 +148,7 @@ def _from_simulation(result: Mapping[str, Any], reasons: list[str]) -> tuple[dic
     scenarios_in = result.get("scenario_results") if isinstance(result.get("scenario_results"), Mapping) else {}
     scenarios: dict[str, Any] = {}
     other_days: set[str] = set()
+    invalid_scenarios: list[str] = []
     for name in SCENARIOS:
         item = scenarios_in.get(name)
         provenance = item.get("provenance") if isinstance(item, Mapping) else None
@@ -156,10 +157,13 @@ def _from_simulation(result: Mapping[str, Any], reasons: list[str]) -> tuple[dic
         entry = {"source_type": _text(provenance.get("source_type")),
                  "source_refs": [str(r) for r in refs] if isinstance(refs, (list, tuple)) else None,
                  "as_of": _raw(provenance.get("as_of")), "as_of_date_jst": None, "status": EVIDENCE_UNAVAILABLE}
-        if provenance.get("as_of") is not None:
-            day, problem = _jst_date(provenance.get("as_of"))
+        day, problem = _jst_date(provenance.get("as_of"))
+        if problem == "missing":  # absent or empty: UNAVAILABLE, like research/price as-of
+            entry["as_of"] = None
+        else:
             if problem is not None:
                 entry["status"] = EVIDENCE_INVALID
+                invalid_scenarios.append(name)
                 reasons.append(f"scenario {name} provenance as-of is invalid ({problem})")
             else:
                 entry.update(status=EVIDENCE_OK, as_of_date_jst=day.isoformat())
@@ -172,6 +176,9 @@ def _from_simulation(result: Mapping[str, Any], reasons: list[str]) -> tuple[dic
                        + ", ".join(sorted(other_days | ({research_day} if research_day else set()))))
         if assumption["status"] in (EVIDENCE_OK, EVIDENCE_UNAVAILABLE):
             assumption["status"] = EVIDENCE_MIXED  # an INVALID research date stays INVALID; the reason is still listed
+    if invalid_scenarios and assumption["status"] in (EVIDENCE_OK, EVIDENCE_UNAVAILABLE):
+        # fail closed: an unreadable scenario basis date means the assumption basis is not established
+        assumption["status"] = EVIDENCE_INVALID
     share_basis = result.get("share_basis") if isinstance(result.get("share_basis"), Mapping) else {}
     assumption.update({"scenarios": scenarios, "share_basis_as_of": _raw(share_basis.get("as_of")),
                        "target_fiscal_year": _text(result.get("target_fiscal_year"))})

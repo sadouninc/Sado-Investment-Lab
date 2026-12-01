@@ -188,6 +188,8 @@ def test_invalid_scenario_provenance_date_is_reported():
     r = build(simulate(payload))
     assert r["assumption_basis"]["scenarios"]["bear"]["status"] == EVIDENCE_INVALID
     assert any("scenario bear" in x for x in r["reasons"])
+    assert r["assumption_basis"]["status"] == EVIDENCE_INVALID
+    assert r["status"] == STATUS_UNKNOWN and r["timing"]["relation"] == RELATION_NOT_COMPARABLE
 
 
 # --- contract -----------------------------------------------------------------------------
@@ -255,3 +257,34 @@ def test_non_string_timestamps_through_simulate_input_are_invalid(field, value):
     assert r[which]["status"] == EVIDENCE_INVALID
     assert r["timing"]["relation"] == RELATION_NOT_COMPARABLE
     json.dumps(r, allow_nan=False)
+
+
+# --- Rei #1159 (a91b09b) P1 / P3 ---------------------------------------------------------
+
+@pytest.mark.parametrize("bad", ["2025/11/20", "2025-11-20T00:00:00"])  # slash form, naive instant
+def test_invalid_scenario_date_fails_closed_for_the_whole_result(bad):
+    payload = sim_input(research_as_of="2026-11-20", price_as_of="2026-11-30")
+    payload["scenarios"]["bull"]["provenance"]["as_of"] = bad
+    r = build(simulate(payload))
+    assert r["assumption_basis"]["scenarios"]["bull"]["status"] == EVIDENCE_INVALID
+    assert r["assumption_basis"]["status"] == EVIDENCE_INVALID
+    assert r["status"] == STATUS_UNKNOWN
+    assert r["timing"] == {"relation": RELATION_NOT_COMPARABLE, "days_price_after_assumption": None}
+
+
+def test_mixed_takes_precedence_over_invalid_scenario_date():
+    payload = sim_input(research_as_of="2026-08-09", provenance_as_of="2026-07-01")
+    payload["scenarios"]["bull"]["provenance"]["as_of"] = "bad"
+    r = build(simulate(payload))
+    assert r["assumption_basis"]["status"] == EVIDENCE_MIXED
+    assert r["timing"]["relation"] == RELATION_NOT_COMPARABLE
+
+
+@pytest.mark.parametrize("empty", ["", "   "])
+def test_empty_scenario_date_is_unavailable_like_other_fields(empty):
+    payload = sim_input(provenance_as_of="2026-08-09")
+    payload["scenarios"]["bear"]["provenance"]["as_of"] = empty
+    r = build(simulate(payload))
+    bear = r["assumption_basis"]["scenarios"]["bear"]
+    assert bear["status"] == EVIDENCE_UNAVAILABLE and bear["as_of"] is None
+    assert r["assumption_basis"]["status"] == EVIDENCE_OK and r["status"] == STATUS_OK
