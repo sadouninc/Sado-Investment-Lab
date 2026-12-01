@@ -141,6 +141,7 @@ class VolumeAndQualityTest(unittest.TestCase):
         self.assertEqual(2, q2["value"])
         self.assertEqual({"formal": 1, "verdict": 1, "total": 2}, q2["breakdown"]["per_pr"]["105"])
         self.assertEqual(1, q2["breakdown"]["prs_with_changes"])
+        self.assertEqual((1, 3), (q2["numerator"], q2["denominator"]))
 
     def test_q2_permission_denied_is_unknown(self):
         fx = load_fixture()
@@ -236,6 +237,27 @@ class FlowAndReachTest(unittest.TestCase):
         self.assertIsNone(features["#201"]["dod_verified"])
         self.assertEqual((1, 2), (r1["numerator"], r1["denominator"]))
         self.assertEqual([106], r1["breakdown"]["unknown_prs"])
+
+
+    def test_f1_cited_handoff_after_pr_open_falls_back(self):
+        fx = load_fixture()
+        route = fx["responses"][f"{REPO_PATH}/issues/comments/9000000001"]["json"]
+        route["created_at"] = "2026-12-02T02:00:00Z"  # after #105 opened (01:00Z)
+        fx["responses"][f"{REPO_PATH}/issues/200"] = {"json": {"created_at": "2026-12-01T00:00:00Z", "body": "x"}}
+        f1 = run(fx)[0]["metrics"]["F1"]
+        self.assertIn(105, f1["breakdown"]["excluded"]["handoff_not_found"])
+
+    def test_f1_long_comment_id_is_accepted(self):
+        fx = load_fixture()
+        responses = fx["responses"]
+        responses[f"{REPO_PATH}/issues/comments/1234567890123"] = responses.pop(f"{REPO_PATH}/issues/comments/9000000001")
+        body_pages = responses[f"{REPO_PATH}/pulls"]["pages"]
+        for page in body_pages:
+            for item in page:
+                if item["number"] == 105:
+                    item["body"] = item["body"].replace("9000000001", "1234567890123")
+        f1 = run(fx)[0]["metrics"]["F1"]
+        self.assertEqual("comment 1234567890123", f1["breakdown"]["per_pr"]["105"]["source"])
 
 
 class FailureAndEdgeTest(unittest.TestCase):

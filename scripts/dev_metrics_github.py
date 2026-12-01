@@ -76,7 +76,7 @@ DOD_RANK = {"L1": 1.0, "L2": 2.0, "L3": 3.0, "L4": 4.0, "L5-R": 4.5, "L5": 5.0, 
 _BLOCK_RE = re.compile(r"<!--\s*dev-metrics-v1\b(.*?)-->", re.S)
 _ISSUE_REF_RE = re.compile(r"#(\d+)")
 _TITLE_ISSUE_RE = re.compile(r"\(#(\d+)\)")
-_HANDOFF_ID_RE = re.compile(r"handoff\s*(?:comment\s*)?(\d{9,12})", re.I)
+_HANDOFF_ID_RE = re.compile(r"handoff\s*(?:comment\s*)?(\d{9,})", re.I)
 # Handoff status lines: plain, bulleted or bold; READY_AFTER_PREFLIGHT is a
 # conditional handoff (READY after a fresh preflight + ACK) and is reported
 # separately via ``kind``.
@@ -457,7 +457,7 @@ def metric_q2(reader: Reader, day_prs: list[PR]) -> dict[str, Any]:
     return metric(
         MEASURED,
         value=sum(v["total"] for v in known),
-        numerator=None,
+        numerator=breakdown["prs_with_changes"],
         denominator=len(day_prs),
         breakdown=breakdown,
         note=note,
@@ -547,7 +547,8 @@ def _find_handoff(reader: Reader, pr: PR) -> tuple[datetime | None, str, str | N
             continue
         created = parse_ts(comment.get("created_at")) if isinstance(comment, Mapping) else None
         status = _READY_STATUS_RE.search(str(comment.get("body") or "")) if created else None
-        if created and created <= pr.merged_at and status:
+        # Same bound as the Issue path: a handoff must exist before the PR opened.
+        if created and created <= pr.created_at and status:
             return created, f"comment {comment_id}", status.group(1)
     issue = _linked_issue(pr)
     if issue is None:
