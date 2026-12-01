@@ -69,7 +69,8 @@ class MarginViewTests(unittest.TestCase):
         self.assertEqual(row.due_status, MODULE.DueStatus.NOTICE)
         self.assertTrue(row.is_active_alert)
         section = MODULE.render_margin_section(view)
-        self.assertIn('data-state="challenging"', section)
+        self.assertEqual(_chips(section), [("challenging", "30日以内 / NOTICE")])
+        self.assertIn('<div class="codex-alert" data-state="challenging">', section)
         self.assertIn("30日以内に返済期限を迎える建玉: 1件", section)
 
     def test_due_today_and_overdue(self):
@@ -249,19 +250,46 @@ class HomeInsertionTests(unittest.TestCase):
 
 
 class RealProjectionTests(unittest.TestCase):
-    """AC2: main の公開投影で Daihen（2027-01-14）が先頭に出る。"""
+    """AC2: 公開投影での表示。
 
-    def test_real_file_daihen_first(self):
-        projection = MODULE.load_projection(MODULE.MARGIN_POSITIONS)
-        self.assertIsNotNone(projection)
-        view = MODULE.build_margin_view(projection, AS_OF)
-        self.assertEqual(view.status, "OK")
+    12/1 観測時点の内容（ダイヘン 100株+200株、2027-01-14）は固定 fixture で検証し、
+    main の実ファイルは観測日を基準日として構造上の不変条件だけを確認する
+    （実ファイルが更新されても壊れないようにする）。
+    """
+
+    SNAPSHOT_2026_12_01 = [
+        _position("6622", "ダイヘン", "2027-01-14", quantity=100),
+        _position("6622", "ダイヘン", "2027-01-14", quantity=200),
+        _position("4063", "信越化学工業", "2027-01-26"),
+        _position("4204", "積水化学工業", "2027-02-04"),
+    ]
+
+    def test_snapshot_2026_12_01_daihen_first(self):
+        view = MODULE.build_margin_view(_projection(self.SNAPSHOT_2026_12_01), AS_OF)
         self.assertEqual(view.freshness, MODULE.SourceFreshness.CURRENT)
         first = view.rows[0]
         self.assertEqual((first.security_code, first.repayment_deadline, first.quantity), ("6622", "2027-01-14", 300))
         self.assertEqual(first.days_to_due, 44)
         self.assertEqual(first.due_status, MODULE.DueStatus.OK)
-        self.assertEqual(len({r.security_code for r in view.rows}), len(view.rows))
+        section = MODULE.render_margin_section(view)
+        self.assertEqual(_chips(section)[0], ("normal", "30日超 / OK"))
+        self.assertIn("最も近い期限は ダイヘン の 2027-01-14（残り44日）です。", section)
+
+    def test_real_file_invariants(self):
+        projection = MODULE.load_projection(MODULE.MARGIN_POSITIONS)
+        self.assertIsNotNone(projection)
+        observed_on = MODULE._parse_observed_on(projection.get("observed_at"))
+        self.assertIsNotNone(observed_on)
+        view = MODULE.build_margin_view(projection, observed_on)
+        self.assertEqual(view.status, "OK")
+        self.assertEqual(view.freshness, MODULE.SourceFreshness.CURRENT)
+        keys = [(r.security_code, r.side, r.repayment_deadline) for r in view.rows]
+        self.assertEqual(len(keys), len(set(keys)))
+        days = [r.days_to_due for r in view.rows if r.days_to_due is not None]
+        self.assertEqual(days, sorted(days))
+        section = MODULE.render_margin_section(view)
+        for key in projection.get("publication_scope", {}).get("never_public", []):
+            self.assertNotIn(key, section)
 
 
 if __name__ == "__main__":
