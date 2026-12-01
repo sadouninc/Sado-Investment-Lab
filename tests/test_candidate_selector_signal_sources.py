@@ -286,6 +286,80 @@ class StructuredSourceFailClosedTests(unittest.TestCase):
         self.assertEqual(status["rejected_count"], 80)
         self.assertEqual(len(status["rejected"]), 50)
 
+    # --- #1169: text fields must be strings, never stringified containers -----
+
+    NON_STRING_VALUES = (["x"], {"a": "b"}, 1, 1.5, True, False)
+
+    def test_non_string_company_name_and_reason_are_rejected(self) -> None:
+        for field in ("company_name", "reason"):
+            for value in self.NON_STRING_VALUES:
+                with self.subTest(field=field, value=value):
+                    bad = {"company_name": "x", "reason": "r", field: value}
+                    self.assert_single_invalid_row_dropped(bad, f"{field} must be a string")
+
+    def test_missing_null_and_blank_text_fields_keep_required_message(self) -> None:
+        for field in ("company_name", "reason"):
+            for value in (None, "", "   "):
+                with self.subTest(field=field, value=value):
+                    bad = {"company_name": "x", "reason": "r", field: value}
+                    self.assert_single_invalid_row_dropped(bad, f"{field} is required")
+
+    def test_non_string_updated_at_is_rejected(self) -> None:
+        for value in (["2026-12-01"], {"d": "2026-12-01"}, 20261201, True):
+            with self.subTest(value=value):
+                bad = {"company_name": "x", "reason": "r", "updated_at": value}
+                self.assert_single_invalid_row_dropped(bad, "updated_at must be a string")
+
+    def test_non_string_security_code_is_rejected(self) -> None:
+        for value in (["6758"], {"code": "6758"}, True, False, 6758.0, -1):
+            with self.subTest(value=value):
+                bad = {"company_name": "x", "reason": "r", "security_code": value}
+                self.assert_single_invalid_row_dropped(bad, "security_code must be")
+
+    def test_integer_security_code_is_accepted_as_decimal_text(self) -> None:
+        rows, status = self.load(self.write_rows([{"company_name": "ソニー", "reason": "r", "security_code": 6758}]))
+        self.assertEqual(status["status"], "OK")
+        self.assertEqual(rows[0]["security_code"], "6758")
+
+    def test_missing_null_and_blank_optional_fields_stay_none(self) -> None:
+        for value in (None, "", "  "):
+            with self.subTest(value=value):
+                row = {"company_name": "x", "reason": "r", "security_code": value, "updated_at": value}
+                rows, status = self.load(self.write_rows([row]))
+                self.assertEqual(status["status"], "OK")
+                self.assertIsNone(rows[0]["security_code"])
+                self.assertIsNone(rows[0]["updated_at"])
+
+    def test_non_string_signal_reason_for_scored_signal_is_rejected(self) -> None:
+        for value in (["a", "b"], {"a": 1}, 1, True):
+            with self.subTest(value=value):
+                bad = {
+                    "company_name": "x",
+                    "reason": "r",
+                    "signals": {"investment_relevance": 80},
+                    "signal_reasons": {"investment_relevance": value},
+                }
+                self.assert_single_invalid_row_dropped(bad, "signal_reasons.investment_relevance must be a string")
+
+    def test_signal_reason_falls_back_to_reason_when_missing_or_null(self) -> None:
+        for reasons in ({}, {"investment_relevance": None}):
+            with self.subTest(reasons=reasons):
+                row = {"company_name": "x", "reason": "共通理由", "signals": {"investment_relevance": 80}, "signal_reasons": reasons}
+                rows, status = self.load(self.write_rows([row]))
+                self.assertEqual(status["status"], "OK")
+                self.assertEqual(rows[0]["signal_reasons"]["investment_relevance"], ["共通理由"])
+
+    def test_reason_attached_to_null_signal_is_ignored_as_before(self) -> None:
+        row = {
+            "company_name": "x",
+            "reason": "r",
+            "signals": {"investment_relevance": 80, "change_signal": None},
+            "signal_reasons": {"change_signal": ["ignored"]},
+        }
+        rows, status = self.load(self.write_rows([row]))
+        self.assertEqual(status["status"], "OK")
+        self.assertEqual(rows[0]["signal_reasons"]["change_signal"], [])
+
     def test_build_all_sources_continues_when_one_source_is_broken(self) -> None:
         current = self.base / "Current_Status.md"
         current.write_text("# Current Status\n", encoding="utf-8")
