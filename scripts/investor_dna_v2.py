@@ -170,6 +170,122 @@ def period_metrics(rows: list[dict], env: dict) -> dict:
     }
 
 
+BASIS_NOTE = (
+    "open_basis / close_basis / split_by_carryover are three independent views. "
+    "Within each view every trade is counted exactly once (environment buckets plus UNKNOWN); "
+    "never add counts across views. open_basis uses the same assignment as style_periods. "
+    "Differences between environments are descriptive only and do not establish causation."
+)
+
+
+def close_date(row: dict) -> str | None:
+    value = row.get("close_date") or row.get("exit_date")
+    return str(value)[:10] if value else None
+
+
+def _env_index(environments: list[dict], value: str | None) -> int | None:
+    env = env_for_date(environments, value)
+    if env is None:
+        return None
+    for index, candidate in enumerate(environments):
+        if candidate is env:
+            return index
+    return None
+
+
+def bucket_metrics(rows: list[dict]) -> dict:
+    """Comparable metrics for one bucket (counts, win rate, PF, holding, long/short)."""
+    holds = [float(row.get("holding_days")) for row in rows if row.get("holding_days") is not None]
+    wins = sum(pnl(row) > 0 for row in rows)
+    pf = profit_factor(rows) if rows else None
+    return {
+        "sample_count": len(rows),
+        "win_rate": None if not rows else round(wins / len(rows), 6),
+        "profit_factor": None if pf is None else round(float(pf), 4),
+        "median_holding_days": median(holds),
+        "net_pnl": round(sum(pnl(row) for row in rows), 2),
+        "sides": side_metrics(rows),
+        "confidence": confidence_for(len(rows)) if rows else 0.0,
+    }
+
+
+def _env_bucket(env: dict, rows: list[dict]) -> dict:
+    return {
+        "period_key": str(env.get("environment_key")),
+        "effective_from": env.get("effective_from"),
+        "effective_to": env.get("effective_to"),
+        **bucket_metrics(rows),
+    }
+
+
+def _partition_by(rows: list[dict], environments: list[dict], date_of) -> dict:
+    groups: list[list[dict]] = [[] for _ in environments]
+    unknown: list[dict] = []
+    for row in rows:
+        index = _env_index(environments, date_of(row))
+        if index is None:
+            unknown.append(row)
+        else:
+            groups[index].append(row)
+    return {
+        "periods": [_env_bucket(env, groups[i]) for i, env in enumerate(environments)],
+        "unknown": bucket_metrics(unknown),
+    }
+
+
+def style_periods_by_basis(rows: list[dict], environments: list[dict]) -> dict:
+    """#1148 slice A: compare environments by open date, by close date, and with carryovers split out.
+
+    - open_basis: same assignment as ``style_periods`` (open/entry/trade date).
+    - close_basis: assignment by close/exit date.
+    - split_by_carryover: ``within`` (opened and closed in the same environment),
+      ``carryover`` (opened in an earlier environment, closed in a later one; never
+      mixed into either environment), and ``unknown`` (missing/out-of-range dates or
+      close before open). Dates are never guessed.
+    """
+    within: list[list[dict]] = [[] for _ in environments]
+    transitions: dict[tuple[int, int], list[dict]] = defaultdict(list)
+    unknown: list[dict] = []
+    for row in rows:
+        opened, closed = trade_date(row), close_date(row)
+        open_index = _env_index(environments, opened)
+        close_index = _env_index(environments, closed)
+        if open_index is None or close_index is None or closed < opened or close_index < open_index:
+            unknown.append(row)
+        elif open_index == close_index:
+            within[open_index].append(row)
+        else:
+            transitions[(open_index, close_index)].append(row)
+
+    carryover = []
+    for (open_index, close_index), subset in sorted(transitions.items()):
+        carryover.append({
+            "open_period_key": str(environments[open_index].get("environment_key")),
+            "close_period_key": str(environments[close_index].get("environment_key")),
+            **bucket_metrics(subset),
+        })
+
+    open_basis = _partition_by(rows, environments, trade_date)
+    close_basis = _partition_by(rows, environments, close_date)
+    split_total = sum(len(group) for group in within) + sum(len(s) for s in transitions.values()) + len(unknown)
+    return {
+        "basis_note": BASIS_NOTE,
+        "open_basis": open_basis,
+        "close_basis": close_basis,
+        "split_by_carryover": {
+            "within": [_env_bucket(env, within[i]) for i, env in enumerate(environments)],
+            "carryover": carryover,
+            "unknown": bucket_metrics(unknown),
+        },
+        "reconciliation": {
+            "total_trades": len(rows),
+            "open_basis_total": sum(p["sample_count"] for p in open_basis["periods"]) + open_basis["unknown"]["sample_count"],
+            "close_basis_total": sum(p["sample_count"] for p in close_basis["periods"]) + close_basis["unknown"]["sample_count"],
+            "split_by_carryover_total": split_total,
+        },
+    }
+
+
 def native_dna(rows: list[dict]) -> dict:
     if not rows:
         return {"sample_count": 0, "strengths": [], "limitations": ["No trades available."]}
@@ -362,6 +478,7 @@ def build_report(trade_payload: dict, prices: dict[str, list[dict]] | None, env_
         "environment_fit_assessments": env_assessments,
         "current_environment_fit": current_env,
         "style_periods": style_periods,
+        "style_periods_by_basis": style_periods_by_basis(rows, environments),
         "security_lifetime_contributions": contributions,
         "theme_lifetime_contributions": theme_contributions,
         "risk_patterns": alerts,
