@@ -152,11 +152,15 @@ class MarginViewTests(unittest.TestCase):
         self.assertEqual(view.rows[1].quantity, 100)
 
     def test_derived_quantity_note(self):
-        section = MODULE.render_margin_section(self._view(_projection([_position("1111", "A", "2027-03-01")])))
+        # カード（30日以内）と折りたたみ一覧（30日超）の両方で推定を明記する。
+        section = MODULE.render_margin_section(
+            self._view(_projection([_position("1111", "A", "2026-12-20"), _position("2222", "B", "2027-03-01")]))
+        )
         self.assertIn("株数: 100株（推定）", section)
+        self.assertIn("B（2222）買建 — 2027-03-01・残り90日・100株（推定）", section)
         self.assertIn("株数は推定です", section)
         exact = MODULE.render_margin_section(
-            self._view(_projection([_position("1111", "A", "2027-03-01", source="EXACT")]))
+            self._view(_projection([_position("1111", "A", "2026-12-20", source="EXACT")]))
         )
         self.assertIn("株数: 100株</p>", exact)
         self.assertNotIn("株数は推定です", exact)
@@ -225,6 +229,54 @@ class UnknownSummaryTests(unittest.TestCase):
         self.assertNotIn('data-due-status="NOTICE"', section)
         current = self._section(_projection([_position("1111", "近い", "2026-12-05")]))
         self.assertIn('data-due-status="URGENT"', current)
+
+
+class CollapseOkRowsTests(unittest.TestCase):
+    """⭐️ミナ review 6142235218 B1: 30日超（OK）の建玉は折りたたみ、対応が要るものはカードのまま。"""
+
+    def _section(self, projection):
+        return MODULE.render_margin_section(MODULE.build_margin_view(projection, AS_OF))
+
+    def test_ok_rows_collapsed_and_others_stay_cards(self):
+        section = self._section(
+            _projection([
+                _position("1111", "近い", "2026-12-20"),
+                _position("2222", "期限なし", None),
+                _position("3333", "遠い", "2027-03-01"),
+                _position("4444", "もっと遠い", "2027-04-01"),
+            ])
+        )
+        cards = re.findall(r'data-due-status="([A-Z]+)"><span class="codex-status-chip"', section)
+        self.assertEqual(cards, ["NOTICE", "UNKNOWN"])
+        self.assertIn('<details class="codex-disclosure home-margin-ok">', section)
+        self.assertNotIn("<details open", section)
+        self.assertIn("<summary>30日超の建玉（2件）を見る</summary>", section)
+        details = section[section.index("<details"):section.index("</details>")]
+        self.assertIn("遠い（3333）", details)
+        self.assertIn("もっと遠い（4444）", details)
+        self.assertNotIn("近い（1111）", details)
+        self.assertNotIn("期限なし", details)
+        # 注記は折りたたみの外
+        tail = section[section.index("</details>"):]
+        self.assertIn("出典: 証券会社画面の観測", tail)
+        self.assertIn(MODULE.DISCLAIMER, tail)
+
+    def test_no_ok_rows_means_no_details(self):
+        section = self._section(_projection([_position("1111", "近い", "2026-12-20")]))
+        self.assertNotIn("<details", section)
+        self.assertIn("home-margin-grid", section)
+
+    def test_all_ok_rows_means_no_card_grid(self):
+        section = self._section(_projection([_position("3333", "遠い", "2027-03-01")]))
+        self.assertNotIn("home-margin-grid", section)
+        self.assertIn("<summary>30日超の建玉（1件）を見る</summary>", section)
+
+    def test_stale_observation_keeps_all_cards(self):
+        section = self._section(
+            _projection([_position("3333", "遠い", "2027-03-01")], observed_at="2026-11-20T08:00:00+09:00")
+        )
+        self.assertNotIn("<details", section)
+        self.assertIn('data-due-status="STALE"', section)
 
 
 class PublicScopeTests(unittest.TestCase):
@@ -314,8 +366,12 @@ class RealProjectionTests(unittest.TestCase):
         self.assertEqual(first.days_to_due, 44)
         self.assertEqual(first.due_status, MODULE.DueStatus.OK)
         section = MODULE.render_margin_section(view)
-        self.assertEqual(_chips(section)[0], ("normal", "30日超 / OK"))
+        self.assertEqual(_chips(section), [])  # 全件 30日超 → カードなし
         self.assertIn("最も近い期限は ダイヘン の 2027-01-14（残り44日）です。", section)
+        self.assertIn("<summary>30日超の建玉（3件）を見る</summary>", section)
+        items = re.findall(r'<li data-due-status="OK">([^<]*)</li>', section)
+        self.assertEqual(items[0], "ダイヘン（6622）買建 — 2027-01-14・残り44日・300株（推定）")
+        self.assertEqual(len(items), 3)
 
     def test_real_file_invariants(self):
         projection = MODULE.load_projection(MODULE.MARGIN_POSITIONS)

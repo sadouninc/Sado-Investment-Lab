@@ -272,6 +272,17 @@ def _row_html(row: MarginRow, freshness: SourceFreshness) -> str:
     )
 
 
+def _ok_row_html(row: MarginRow) -> str:
+    """30日超（OK）の建玉を1行で表す。例: ダイヘン（6622）買建 — 2027-01-14・残り44日・300株（推定）"""
+    side = SIDE_LABELS.get(row.side, "方向未確認")
+    if row.quantity is None:
+        quantity = "株数未確認"
+    else:
+        quantity = f"{row.quantity:,}株" + ("（推定）" if row.quantity_derived else "")
+    text = f"{row.security_name}（{row.security_code}）{side} — {row.repayment_deadline}・残り{row.days_to_due}日・{quantity}"
+    return f'          <li data-due-status="{_e(row.due_status.value)}">{_e(text)}</li>'
+
+
 def _summary_html(view: MarginView) -> str:
     observed = view.observed_on.isoformat() if view.observed_on else "観測日不明"
     if view.freshness is not SourceFreshness.CURRENT:
@@ -339,7 +350,33 @@ def render_margin_section(view: MarginView) -> str:
   </section>
 
 """
-    cards = "\n".join(_row_html(row, view.freshness) for row in view.rows)
+    # ⭐️ミナ review 6142235218 B1: 観測が CURRENT のとき、30日超（OK）の建玉は対応不要なので
+    # 1行ずつの一覧に折りたたむ。30日以内・期限不明（OK 以外）はカードのまま見せる。
+    # 観測が CURRENT でないときは段階を確定できないため、全件をカードで見せる（従来どおり）。
+    if view.freshness is SourceFreshness.CURRENT:
+        card_rows = [row for row in view.rows if row.due_status is not DueStatus.OK]
+        ok_rows = [row for row in view.rows if row.due_status is DueStatus.OK]
+    else:
+        card_rows, ok_rows = list(view.rows), []
+    cards_html = ""
+    if card_rows:
+        cards = "\n".join(_row_html(row, view.freshness) for row in card_rows)
+        cards_html = f"""
+    <div class="summary-grid home-margin-grid">
+{cards}
+    </div>"""
+    ok_html = ""
+    if ok_rows:
+        items = "\n".join(_ok_row_html(row) for row in ok_rows)
+        ok_html = f"""
+    <details class="codex-disclosure home-margin-ok">
+      <summary>30日超の建玉（{len(ok_rows)}件）を見る</summary>
+      <div class="codex-disclosure__body">
+        <ul class="home-margin-ok-list">
+{items}
+        </ul>
+      </div>
+    </details>"""
     observed = view.observed_on.isoformat() if view.observed_on else "観測日不明"
     derived_note = (
         "<p class=\"codex-evidence__meta\">株数は推定です（証券会社画面に株数が表示されないため、表示額から100株単位で推定）。</p>"
@@ -347,10 +384,7 @@ def render_margin_section(view: MarginView) -> str:
         else ""
     )
     return f"""{head}    <p>建玉ごとの返済期限と、{_e(view.as_of.isoformat())} 時点の残り日数を期限の近い順に表示します。同じ銘柄・同じ期限の明細は株数を合計しています。</p>
-    {_summary_html(view)}
-    <div class="summary-grid home-margin-grid">
-{cards}
-    </div>
+    {_summary_html(view)}{cards_html}{ok_html}
     <div class="codex-evidence">
       <p class="codex-evidence__meta">出典: 証券会社画面の観測（{_e(observed)}）。建単価・損益・資金は表示しません。</p>
       {derived_note}
