@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -22,69 +23,160 @@ ALLOWED_SIGNALS = {
 }
 
 
+MAX_REJECTED_DETAILS = 50
+
+
+class InvalidRow(ValueError):
+    """A single structured candidate row is invalid and must be dropped."""
+
+
 def _score(value: Any, *, field: str) -> float | None:
     if value is None:
         return None
-    if not isinstance(value, (int, float)) or not 0 <= value <= 100:
-        raise ValueError(f"{field} must be null or within 0..100")
+    # bool is a subclass of int; a true/false flag is not a 0..100 score.
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise InvalidRow(f"{field} must be null or a number within 0..100")
+    if isinstance(value, float) and not math.isfinite(value):
+        raise InvalidRow(f"{field} must be finite")
+    if not 0 <= value <= 100:
+        raise InvalidRow(f"{field} must be null or within 0..100")
     return float(value)
+
+
+def _reject_json_constant(name: str) -> Any:
+    raise ValueError(f"non-standard JSON constant is not allowed: {name}")
+
+
+def _status(
+    *,
+    status: str,
+    path: Path | None,
+    reason: str | None,
+    reason_code: str | None,
+    count: int,
+    rejected: list[dict[str, Any]] | None = None,
+    rejected_count: int = 0,
+) -> dict[str, Any]:
+    return {
+        "status": status,
+        "source_reference": str(path) if path else None,
+        "reason": reason,
+        "reason_code": reason_code,
+        "count": count,
+        "rejected": list(rejected or []),
+        "rejected_count": rejected_count,
+    }
+
+
+def _build_row(item: Any, *, source: str) -> dict[str, Any]:
+    if not isinstance(item, dict):
+        raise InvalidRow("candidate must be an object")
+    name = str(item.get("company_name") or "").strip()
+    reason = str(item.get("reason") or "").strip()
+    if not name:
+        raise InvalidRow("company_name is required")
+    if not reason:
+        raise InvalidRow("reason is required")
+    scores = item.get("signals")
+    if scores is None:
+        scores = {}
+    if not isinstance(scores, dict):
+        raise InvalidRow("signals must be an object")
+    signal_reasons = item.get("signal_reasons")
+    if signal_reasons is None:
+        signal_reasons = {}
+    if not isinstance(signal_reasons, dict):
+        raise InvalidRow("signal_reasons must be an object")
+    unexpected = set(scores) - ALLOWED_SIGNALS[source]
+    if unexpected:
+        raise InvalidRow(f"unsupported signals: {sorted(str(key) for key in unexpected)}")
+    # Validate every signal before building the row, so an invalid value never
+    # leaves a partially-filled (null/0) row behind.
+    values = {key: _score(scores.get(key), field=f"{source}.{key}") for key in ALLOWED_SIGNALS[source]}
+
+    code = str(item.get("security_code") or "").strip() or None
+    row = candidate_record(
+        company_name=name,
+        security_code=code,
+        source=source,
+        reason=reason,
+    )
+    for key in ALLOWED_SIGNALS[source]:
+        value = values[key]
+        row["signals"][key] = value
+        if value is not None:
+            detail = str(signal_reasons.get(key) or reason).strip()
+            row["signal_reasons"][key] = [detail]
+    updated_at = str(item.get("updated_at") or "").strip()
+    row["updated_at"] = updated_at or None
+    return row
 
 
 def load_structured_candidates(path: Path | None, *, source: str) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     if source not in ALLOWED_SIGNALS:
         raise ValueError(f"unsupported source: {source}")
     if path is None or not path.is_file():
-        return [], {
-            "status": "MISSING",
-            "source_reference": str(path) if path else None,
-            "reason": "structured candidate source not found",
-            "count": 0,
-        }
+        return [], _status(
+            status="MISSING",
+            path=path,
+            reason="structured candidate source not found",
+            reason_code="NOT_FOUND",
+            count=0,
+        )
 
-    payload = json.loads(path.read_text(encoding="utf-8"))
+    try:
+        text = path.read_text(encoding="utf-8")
+        payload = json.loads(text, parse_constant=_reject_json_constant)
+    except (OSError, UnicodeDecodeError, ValueError, RecursionError) as exc:
+        return [], _status(
+            status="MISSING",
+            path=path,
+            reason=f"{source} source is unreadable or not valid JSON: {type(exc).__name__}",
+            reason_code="INVALID_SOURCE",
+            count=0,
+        )
     items = payload.get("candidates") if isinstance(payload, dict) else payload
     if not isinstance(items, list):
-        raise ValueError(f"{source} source must be a list or object with candidates list")
+        return [], _status(
+            status="MISSING",
+            path=path,
+            reason=f"{source} source must be a list or object with candidates list",
+            reason_code="INVALID_SOURCE",
+            count=0,
+        )
 
     rows: list[dict[str, Any]] = []
-    for item in items:
-        if not isinstance(item, dict):
-            raise ValueError(f"{source} candidate must be an object")
-        name = str(item.get("company_name") or "").strip()
-        reason = str(item.get("reason") or "").strip()
-        if not name:
-            raise ValueError(f"{source} company_name is required")
-        if not reason:
-            raise ValueError(f"{source} reason is required")
-        code = str(item.get("security_code") or "").strip() or None
-        row = candidate_record(
-            company_name=name,
-            security_code=code,
-            source=source,
-            reason=reason,
-        )
-        scores = item.get("signals") or {}
-        if not isinstance(scores, dict):
-            raise ValueError(f"{source} signals must be an object")
-        unexpected = set(scores) - ALLOWED_SIGNALS[source]
-        if unexpected:
-            raise ValueError(f"{source} unsupported signals: {sorted(unexpected)}")
-        for key in ALLOWED_SIGNALS[source]:
-            value = _score(scores.get(key), field=f"{source}.{key}")
-            row["signals"][key] = value
-            if value is not None:
-                detail = str((item.get("signal_reasons") or {}).get(key) or reason).strip()
-                row["signal_reasons"][key] = [detail]
-        updated_at = str(item.get("updated_at") or "").strip()
-        row["updated_at"] = updated_at or None
-        rows.append(row)
+    rejected: list[dict[str, Any]] = []
+    rejected_count = 0
+    for index, item in enumerate(items):
+        try:
+            rows.append(_build_row(item, source=source))
+        except InvalidRow as exc:
+            rejected_count += 1
+            if len(rejected) < MAX_REJECTED_DETAILS:
+                rejected.append({"index": index, "reason": str(exc)})
 
-    return rows, {
-        "status": "OK",
-        "source_reference": str(path),
-        "reason": None,
-        "count": len(rows),
-    }
+    if rejected_count and not rows:
+        return [], _status(
+            status="MISSING",
+            path=path,
+            reason=f"{source} source has no valid candidates: all {rejected_count} rows rejected",
+            reason_code="INVALID_SOURCE",
+            count=0,
+            rejected=rejected,
+            rejected_count=rejected_count,
+        )
+    if rejected_count:
+        return rows, _status(
+            status="PARTIAL",
+            path=path,
+            reason=f"{source} source rejected {rejected_count} of {len(items)} rows",
+            reason_code="ROWS_REJECTED",
+            count=len(rows),
+            rejected=rejected,
+            rejected_count=rejected_count,
+        )
+    return rows, _status(status="OK", path=path, reason=None, reason_code=None, count=len(rows))
 
 
 def build_all_candidate_sources(
