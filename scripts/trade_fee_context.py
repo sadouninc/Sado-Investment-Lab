@@ -20,7 +20,11 @@ Principles:
   If rows carry a ``currency`` key, mixed values or a partial presence reject the
   whole summary (``CURRENCY_MISMATCH``) instead of adding different currencies.
 - Negative fees, non-finite numbers and inconsistent quantities make the lot
-  ``INVALID``; other lots are still reported.
+  ``INVALID``; other lots are still reported. This includes several lots that
+  together draw more than an execution's quantity (``*_execution_overallocated``:
+  every lot referencing that execution is INVALID, because costs would be counted
+  twice) and a lot whose ``security_code`` / ``account`` differs from a referenced
+  execution when both sides carry a value.
 - No database writes, thresholds, judgements or orders.
 """
 
@@ -82,7 +86,9 @@ def _row_id(value: Any) -> Any:
     if isinstance(value, int):
         return value
     text = str(value).strip()
-    return int(text) if text.isdigit() else None
+    if not (text.isascii() and text.isdecimal()):
+        return None
+    return int(text)
 
 
 def _currency_check(rows: Iterable[Any]) -> tuple[str | None, list[str]]:
@@ -127,7 +133,45 @@ def _execution_cost(execution: Any) -> tuple[Decimal | None, Decimal | None, lis
     return values["fee"], values["tax"], unknown, invalid
 
 
-def _lot_status(lot: Any, executions: Mapping[int, Any]) -> dict[str, Any]:
+def _identity_mismatches(lot: Any, opening: Any, closing: Any) -> list[str]:
+    """Fields present on both the lot and an execution that do not match."""
+
+    reasons: list[str] = []
+    for field in ("security_code", "account"):
+        expected = _get(lot, field)
+        if expected is None or str(expected).strip() == "":
+            continue
+        for role, execution in (("open", opening), ("close", closing)):
+            actual = _get(execution, field)
+            if actual is None or str(actual).strip() == "":
+                continue
+            if str(actual).strip() != str(expected).strip():
+                reasons.append(f"{role}_{field}_mismatch")
+    return reasons
+
+
+def _execution_usage(lots: Iterable[Any]) -> dict[int, Decimal]:
+    """Total closed quantity that all lots draw from each execution id."""
+
+    usage: dict[int, Decimal] = {}
+    for lot in lots:
+        try:
+            quantity = _number(_get(lot, "quantity"))
+        except ValueError:
+            continue
+        if quantity is None or quantity <= 0:
+            continue
+        ids = {_row_id(_get(lot, "open_execution_id")), _row_id(_get(lot, "close_execution_id"))}
+        for row_id in ids - {None}:
+            usage[row_id] = usage.get(row_id, Decimal(0)) + quantity
+    return usage
+
+
+def _lot_status(
+    lot: Any,
+    executions: Mapping[int, Any],
+    usage: Mapping[int, Decimal] | None = None,
+) -> dict[str, Any]:
     open_id = _row_id(_get(lot, "open_execution_id"))
     close_id = _row_id(_get(lot, "close_execution_id"))
     result: dict[str, Any] = {
@@ -173,6 +217,7 @@ def _lot_status(lot: Any, executions: Mapping[int, Any]) -> dict[str, Any]:
 
     if reasons:
         return result
+    reasons.extend(_identity_mismatches(lot, opening, closing))
 
     fee_total = Decimal(0)
     tax_total = Decimal(0)
@@ -187,6 +232,12 @@ def _lot_status(lot: Any, executions: Mapping[int, Any]) -> dict[str, Any]:
             continue
         if quantity - exec_qty > TOLERANCE:
             reasons.append(f"lot_quantity_exceeds_{role}_execution")
+            continue
+        used = (usage or {}).get(_row_id(_get(execution, "id")))
+        if used is not None and used - exec_qty > TOLERANCE:
+            # Several lots together draw more than the execution quantity, so the
+            # pro-rata costs would be counted more than once.
+            reasons.append(f"{role}_execution_overallocated")
             continue
         fee, tax, missing, invalid = _execution_cost(execution)
         reasons.extend(f"{role}_{reason}" for reason in invalid)
@@ -257,7 +308,8 @@ def summarize_trade_fee_context(
         base.update(status=STATUS_REJECTED, lots=[], counts=None, totals=None)
         return base
 
-    lots = [_lot_status(lot, by_id) for lot in lot_rows]
+    usage = _execution_usage(lot_rows)
+    lots = [_lot_status(lot, by_id, usage) for lot in lot_rows]
     counts = {
         LOT_CONFIRMED: sum(1 for lot in lots if lot["status"] == LOT_CONFIRMED),
         LOT_COST_UNKNOWN: sum(1 for lot in lots if lot["status"] == LOT_COST_UNKNOWN),

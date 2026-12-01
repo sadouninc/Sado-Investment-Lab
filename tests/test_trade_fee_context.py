@@ -264,3 +264,75 @@ def test_reads_canonical_sqlite_rows_without_writing():
     assert result["currency"] == CONTRACT_CURRENCY_NOTE
     assert result["lots"][0]["status"] == LOT_COST_UNKNOWN
     assert result["lots"][0]["unknown_fields"] == ["close.fee"]
+
+
+def test_open_execution_overallocated_across_lots_is_invalid():
+    # Rei review 6128579115 P2: two lots draw 200 from a 100-share opening execution.
+    result = summarize_trade_fee_context(
+        [execution(1, fee=100, tax=10), execution(2), execution(3)],
+        [lot(1, 2), lot(1, 3)],
+    )
+    assert [item["status"] for item in result["lots"]] == [LOT_INVALID, LOT_INVALID]
+    assert all("open_execution_overallocated" in item["reasons"] for item in result["lots"])
+    assert result["status"] == STATUS_PARTIAL
+    assert result["totals"]["allocated_costs"] == 0
+    assert result["totals"]["confirmed_lot_count"] == 0
+
+
+def test_close_execution_overallocated_across_lots_is_invalid():
+    result = summarize_trade_fee_context(
+        [execution(1), execution(2), execution(3, fee=90)],
+        [lot(1, 3), lot(2, 3)],
+    )
+    assert all(item["status"] == LOT_INVALID for item in result["lots"])
+    assert all("close_execution_overallocated" in item["reasons"] for item in result["lots"])
+
+
+def test_partial_closes_summing_exactly_to_execution_stay_confirmed():
+    result = summarize_trade_fee_context(
+        [execution(1, quantity=300, fee=300), execution(2, fee=10), execution(3, quantity=200, fee=20)],
+        [lot(1, 2, quantity=100, gross=1000), lot(1, 3, quantity=200, gross=2000)],
+    )
+    assert [item["status"] for item in result["lots"]] == [LOT_CONFIRMED, LOT_CONFIRMED]
+    # 300 + 10 + 20: each execution's fee is allocated exactly once in total.
+    assert result["totals"]["allocated_costs"] == pytest.approx(330)
+    assert result["status"] == STATUS_COMPLETE
+
+
+def test_overallocated_execution_does_not_hide_unrelated_lots():
+    result = summarize_trade_fee_context(
+        [execution(1), execution(2), execution(3), execution(4), execution(5)],
+        [lot(1, 2), lot(1, 3), lot(4, 5, gross=500)],
+    )
+    assert [item["status"] for item in result["lots"]] == [LOT_INVALID, LOT_INVALID, LOT_CONFIRMED]
+    assert result["totals"]["net_pnl"] == pytest.approx(500)
+
+
+@pytest.mark.parametrize(
+    "open_extra, close_extra, lot_extra, reason",
+    [
+        ({"security_code": "8001"}, {"security_code": "9999"}, {}, "open_security_code_mismatch"),
+        ({"security_code": "9999"}, {"security_code": "8001"}, {}, "close_security_code_mismatch"),
+        ({"account": "特定"}, {"account": "一般"}, {"account": "特定"}, "close_account_mismatch"),
+    ],
+)
+def test_lot_and_execution_identity_mismatch_is_invalid(open_extra, close_extra, lot_extra, reason):
+    result = summarize_trade_fee_context(
+        [execution(1, **open_extra), execution(2, **close_extra)], [lot(1, 2, **lot_extra)]
+    )
+    assert result["lots"][0]["status"] == LOT_INVALID
+    assert reason in result["lots"][0]["reasons"]
+
+
+def test_identity_is_not_checked_when_one_side_is_blank():
+    result = summarize_trade_fee_context(
+        [execution(1, security_code=None), execution(2, security_code="9999")],
+        [lot(1, 2, account=None)],
+    )
+    assert result["lots"][0]["status"] == LOT_CONFIRMED
+
+
+def test_non_ascii_digit_id_rejects_without_crashing():
+    result = summarize_trade_fee_context([execution("²"), execution(2)], [lot(1, 2)])
+    assert result["status"] == STATUS_REJECTED
+    assert "EXECUTION_ID_INVALID" in result["problems"]
