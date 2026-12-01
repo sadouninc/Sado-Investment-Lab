@@ -1,0 +1,20 @@
+{
+  "as_of": "2026-12-01",
+  "coverage_confirmed": false,
+  "events": [
+    {
+      "title": "Synthetic A earnings",
+      "security_code": "9001",
+      "date": "2026-12-10",
+      "source_checked_at": "2026-12-01T00:00:00Z",
+      "status": "CONFIRMED"
+    },
+    {
+      "title": "Synthetic B old earnings",
+      "security_code": "9002",
+      "date": "2026-11-10",
+      "source_checked_at": "2026-11-01T00:00:00Z",
+      "status": "CONFIRMED"
+    }
+  ]
+}

@@ -1,0 +1,106 @@
+{
+  "schema_version": "1.0",
+  "generated_at": "2026-11-30T21:00:00+00:00",
+  "as_of": "2026-12-01",
+  "source_status": [
+    {
+      "name": "market",
+      "status": "OK",
+      "as_of": "2026-11-30T21:00:00+00:00",
+      "reason": null
+    },
+    {
+      "name": "portfolio",
+      "status": "OK",
+      "as_of": "2026-11-30",
+      "reason": null
+    },
+    {
+      "name": "capital",
+      "status": "MISSING",
+      "as_of": null,
+      "reason": "synthetic: capital table absent"
+    },
+    {
+      "name": "candidates",
+      "status": "OK",
+      "as_of": "2026-12-01",
+      "reason": null
+    },
+    {
+      "name": "investor_dna",
+      "status": "OK",
+      "as_of": "2026-11-01",
+      "reason": null
+    },
+    {
+      "name": "events",
+      "status": "PARTIAL",
+      "as_of": "2026-12-01",
+      "reason": "synthetic: coverage not confirmed"
+    },
+    {
+      "name": "watchlist",
+      "status": "OK",
+      "as_of": "2026-11-20",
+      "reason": null
+    },
+    {
+      "name": "sector_rotation",
+      "status": "OK",
+      "as_of": "2026-11-30",
+      "reason": null
+    }
+  ],
+  "market": {
+    "indices": {
+      "jp_index": {
+        "symbol": "^N225",
+        "kind": "index",
+        "as_of": "2026-11-30T00:00:00+00:00",
+        "value": 1.0
+      },
+      "jp_etf": {
+        "symbol": "1306.T",
+        "kind": "etf_proxy",
+        "as_of": "2026-11-30T00:00:00+00:00",
+        "value": 1.0
+      },
+      "us_index": {
+        "symbol": "^GSPC",
+        "kind": "index",
+        "as_of": "2026-11-30T14:30:00+00:00",
+        "value": 1.0
+      }
+    }
+  },
+  "candidates": [
+    {
+      "security_code": "9001",
+      "status": "CURRENT",
+      "last_researched_at": "2026-11-30"
+    },
+    {
+      "security_code": "9002",
+      "status": "STALE",
+      "last_researched_at": "2026-10-01"
+    },
+    {
+      "security_code": "9101",
+      "status": "NOT_STARTED",
+      "last_researched_at": null
+    }
+  ],
+  "previous_snapshot": {
+    "as_of": "2026-11-30",
+    "candidates": [
+      {
+        "security_code": "9001"
+      },
+      {
+        "security_code": "9102"
+      }
+    ]
+  },
+  "previous_snapshot_status": "OK"
+}
