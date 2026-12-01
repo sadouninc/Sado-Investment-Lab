@@ -171,9 +171,10 @@ class CapitalProvider:
                 data=payload,
             )
         if age.days > self.max_age_days:
-            return ProviderResult.unavailable(
+            return ProviderResult.stale_by_age(
                 self.name,
-                status="STALE",
+                age_days=age.days,
+                freshness_limit_days=self.max_age_days,
                 as_of=as_of,
                 source_reference=str(self.path),
                 reason=with_invalid(f"capital snapshot is {age.days} days old (freshness limit {self.max_age_days})"),

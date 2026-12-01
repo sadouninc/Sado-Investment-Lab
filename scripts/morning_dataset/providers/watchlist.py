@@ -79,7 +79,7 @@ class WatchlistProvider:
         if malformed:
             return ProviderResult.unavailable(self.name, status="PARTIAL", as_of=as_of, source_reference=str(self.path), reason=f"{malformed} Current Focus line(s) were not parseable", data=payload)
         if age.days > self.max_age_days:
-            return ProviderResult.unavailable(self.name, status="STALE", as_of=as_of, source_reference=str(self.path), reason=f"watchlist snapshot is {age.days} days old (freshness limit {self.max_age_days})", data=payload)
+            return ProviderResult.stale_by_age(self.name, age_days=age.days, freshness_limit_days=self.max_age_days, as_of=as_of, source_reference=str(self.path), reason=f"watchlist snapshot is {age.days} days old (freshness limit {self.max_age_days})", data=payload)
         return ProviderResult.ok(self.name, payload, as_of=as_of, source_reference=str(self.path))
 
     @staticmethod
