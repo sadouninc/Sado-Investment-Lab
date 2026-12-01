@@ -85,5 +85,34 @@ class PortfolioStateTest(unittest.TestCase):
         self.assertEqual({"特定", "NISA(成)"}, {row["account_type"] for row in result["positions"]})
 
 
+class QuantityTechnicalLimitTest(unittest.TestCase):
+    """#1174: technical data-validity limits on the canonical quantity helper."""
+
+    def test_extreme_or_non_finite_quantity_is_rejected_as_invalid(self):
+        from scripts.portfolio_state import _quantity
+        for value in ("1e9999999", "1e5000", "1e400", "1e15", "1000000000000000", "NaN", "sNaN",
+                      "Infinity", "-Infinity", float("nan"), float("inf"), "1." + "1" * 28):
+            with self.subTest(value=value), self.assertRaises(PortfolioStateError):
+                _quantity(value)
+
+    def test_realistic_quantities_are_unchanged(self):
+        from decimal import Decimal
+
+        from scripts.portfolio_state import _quantity
+        for value, expected in ((100, "100"), ("100.000", "100.000"), (0.5, "0.5"), ("999999999999999", "999999999999999"),
+                                ("1." + "1" * 27, "1." + "1" * 27), ("0.000001", "0.000001")):
+            with self.subTest(value=value):
+                self.assertEqual(_quantity(value), Decimal(expected))
+
+    def test_build_state_rejects_extreme_trade_quantity_with_contract_error(self):
+        snapshot = {"verification_status": "VERIFIED", "as_of": "2026-01-01",
+                    "positions": [{"security_code": "9001", "security_name": "合成A",
+                                   "position_type": "cash", "account_type": "特定", "quantity": 100}]}
+        trade = {"trade_id": "t1", "security_code": "9001", "security_name": "合成A", "position_type": "cash",
+                 "account_type": "特定", "action": "buy", "quantity": "1e9999999", "executed_at": "2026-01-02"}
+        with self.assertRaises(PortfolioStateError):
+            build_state(snapshot, [trade])
+
+
 if __name__ == "__main__":
     unittest.main()
