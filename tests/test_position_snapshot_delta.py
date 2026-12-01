@@ -350,5 +350,23 @@ class PositionSnapshotDeltaTest(unittest.TestCase):
                 self.assertEqual(main(["--previous", str(Path(tmp, "missing.json")), "--current", str(curr_path)]), 2)
 
 
+class ExtremeQuantityRowTest(unittest.TestCase):
+    """#1174: extreme quantities become row-level invalid; other rows keep their results."""
+
+    def test_extreme_quantities_are_row_invalid_and_output_is_json_safe(self) -> None:
+        for bad in ("1e9999999", "1e5000", "1e400", "NaN", "Infinity", "1." + "1" * 28):
+            with self.subTest(bad=bad):
+                previous = _snapshot("verified-2026-01-09", "2026-01-09",
+                                     [_pos("9001", "合成A", 100), _pos("9002", "合成B", 200)])
+                current = _snapshot("verified-2026-01-16", "2026-01-16",
+                                    [_pos("9001", "合成A", bad), _pos("9002", "合成B", 250)])
+                result = compute_position_snapshot_delta(previous, current)
+                self.assertEqual(_row(result, "9001")["unknown_reasons"], ["invalid_quantity"])
+                other = _row(result, "9002")
+                self.assertEqual(other["unknown_reasons"], [])
+                self.assertEqual(other["current_quantity"], 250)
+                json.dumps(result, allow_nan=False)
+
+
 if __name__ == "__main__":
     unittest.main()

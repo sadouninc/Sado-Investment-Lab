@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 
 import pytest
@@ -336,3 +337,34 @@ def test_non_ascii_digit_id_rejects_without_crashing():
     result = summarize_trade_fee_context([execution("²"), execution(2)], [lot(1, 2)])
     assert result["status"] == STATUS_REJECTED
     assert "EXECUTION_ID_INVALID" in result["problems"]
+
+
+# --- #1174: technical limit on numbers -------------------------------------------------
+
+@pytest.mark.parametrize("field,value", [
+    ("gross", "1e400"), ("gross", "1e15"), ("gross", "1." + "1" * 28),
+    ("quantity", "1e9999999"), ("quantity", "1e5000"),
+])
+def test_extreme_lot_value_is_invalid_without_inf_and_other_lots_continue(field, value):
+    bad = lot(1, 2, **({"gross": value} if field == "gross" else {"quantity": value}))
+    good = lot(3, 4)
+    result = summarize_trade_fee_context([execution(1), execution(2), execution(3), execution(4)], [bad, good])
+    statuses = {(row["open_execution_id"], row["status"]) for row in result["lots"]}
+    assert (1, LOT_INVALID) in statuses and (3, LOT_CONFIRMED) in statuses
+    assert result["totals"]["confirmed_lot_count"] == 1
+    json.dumps(result, allow_nan=False)
+
+
+@pytest.mark.parametrize("value", ["1e400", "1e15", "Infinity", "1." + "1" * 28])
+def test_extreme_execution_fee_marks_lot_invalid(value):
+    result = summarize_trade_fee_context([execution(1, fee=value), execution(2)], [lot(1, 2)])
+    assert result["lots"][0]["status"] == LOT_INVALID
+    assert "open_fee_not_finite" in result["lots"][0]["reasons"]
+    json.dumps(result, allow_nan=False)
+
+
+def test_values_just_under_the_limit_are_unchanged():
+    result = summarize_trade_fee_context([execution(1, fee=999.5), execution(2)],
+                                         [lot(1, 2, gross=999999999999999.0)])
+    assert result["lots"][0]["status"] == LOT_CONFIRMED
+    assert result["lots"][0]["gross_pnl"] == 999999999999999.0

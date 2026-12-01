@@ -19,7 +19,9 @@ Principles:
 - The executions contract has no currency column (amounts are imported in yen).
   If rows carry a ``currency`` key, mixed values or a partial presence reject the
   whole summary (``CURRENCY_MISMATCH``) instead of adding different currencies.
-- Negative fees, non-finite numbers and inconsistent quantities make the lot
+- Negative fees, non-finite numbers, numbers at or beyond the technical limit
+  (``|x| >= 10**15`` or more than 28 significant digits, #1174) and inconsistent
+  quantities make the lot
   ``INVALID``; other lots are still reported. This includes several lots that
   together draw more than an execution's quantity (``*_execution_overallocated``:
   every lot referencing that execution is INVALID, because costs would be counted
@@ -36,6 +38,8 @@ from typing import Any, Iterable, Mapping
 SCHEMA = "trade_fee_context_v1"
 CONTRACT_CURRENCY_NOTE = "executions契約（通貨列なし・円建て取込）"
 TOLERANCE = Decimal("0.000000001")
+NUMBER_ABS_LIMIT = Decimal(10) ** 15  # technical limit shared with portfolio_state (#1174)
+NUMBER_MAX_SIGNIFICANT_DIGITS = 28
 
 LOT_CONFIRMED = "CONFIRMED"
 LOT_COST_UNKNOWN = "COST_UNKNOWN"
@@ -61,6 +65,22 @@ def _has_key(row: Mapping[str, Any] | Any, key: str) -> bool:
     return bool(keys) and key in keys()
 
 
+def _significant_digits(number: Decimal) -> int:
+    """Significant digits of a finite Decimal, counted exactly.
+
+    ``normalize()`` is not used because it rounds to the context precision (28), which
+    would hide a 29th digit. Trailing zeros of the coefficient are not counted.
+    """
+    digits = number.as_tuple().digits
+    end = len(digits)
+    while end > 1 and digits[end - 1] == 0:
+        end -= 1
+    start = 0
+    while start < end - 1 and digits[start] == 0:
+        start += 1
+    return end - start
+
+
 def _number(value: Any) -> Decimal | None:
     """Explicit finite number as Decimal; ``None`` stays ``None``.
 
@@ -77,6 +97,12 @@ def _number(value: Any) -> Decimal | None:
         raise ValueError(f"not a number: {value!r}") from exc
     if not number.is_finite():
         raise ValueError(f"not a finite number: {value!r}")
+    # Same technical data-validity limit as portfolio_state._quantity (#1174): values this
+    # large or long would turn into inf / lose precision; the lot becomes INVALID instead.
+    if number.copy_abs() >= NUMBER_ABS_LIMIT:  # copy_abs: no context, so no decimal.Overflow
+        raise ValueError(f"exceeds technical limit (|x| < 10**15): {value!r}")
+    if _significant_digits(number) > NUMBER_MAX_SIGNIFICANT_DIGITS:
+        raise ValueError(f"more than {NUMBER_MAX_SIGNIFICANT_DIGITS} significant digits: {value!r}")
     return number
 
 

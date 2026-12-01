@@ -21,13 +21,42 @@ class PositionKey:
     account_type: str | None
 
 
+# Technical data-validity limits (#1174), not investment thresholds: real share / unit
+# counts are far below them. Larger or longer values are rejected as invalid rows instead
+# of overflowing later arithmetic (decimal.Overflow) or JSON output (inf).
+QUANTITY_ABS_LIMIT = Decimal(10) ** 15
+QUANTITY_MAX_SIGNIFICANT_DIGITS = 28
+
+
+def _significant_digits(number: Decimal) -> int:
+    """Significant digits of a finite Decimal, counted exactly.
+
+    ``normalize()`` is not used because it rounds to the context precision (28), which
+    would hide a 29th digit. Trailing zeros of the coefficient are not counted.
+    """
+    digits = number.as_tuple().digits
+    end = len(digits)
+    while end > 1 and digits[end - 1] == 0:
+        end -= 1
+    start = 0
+    while start < end - 1 and digits[start] == 0:
+        start += 1
+    return end - start
+
+
 def _quantity(value: Any) -> Decimal:
     try:
         quantity = Decimal(str(value))
     except (InvalidOperation, TypeError, ValueError) as exc:
         raise PortfolioStateError(f"invalid quantity: {value!r}") from exc
+    if not quantity.is_finite():  # before any comparison: NaN comparisons raise InvalidOperation
+        raise PortfolioStateError(f"quantity must be finite: {value!r}")
     if quantity <= 0:
         raise PortfolioStateError(f"quantity must be positive: {value!r}")
+    if quantity >= QUANTITY_ABS_LIMIT:
+        raise PortfolioStateError(f"quantity exceeds technical limit (< 10**15): {value!r}")
+    if _significant_digits(quantity) > QUANTITY_MAX_SIGNIFICANT_DIGITS:
+        raise PortfolioStateError(f"quantity has more than {QUANTITY_MAX_SIGNIFICANT_DIGITS} significant digits: {value!r}")
     return quantity
 
 
