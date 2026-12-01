@@ -21,7 +21,8 @@ Non-comparable values are never forced into a delta:
   different bases, e.g. across a split) → ``NOT_COMPARABLE``;
 * net income is compared only when both sides declare the same unit in
   provenance (``net_income_unit_output`` from the #117 research adapter, or
-  ``net_income_unit``); an undeclared or different unit is ``NOT_COMPARABLE``;
+  ``net_income_unit``, compared case-insensitively); an undeclared or
+  different unit is ``NOT_COMPARABLE``;
 * EPS / PER the simulator derived from net income (``NET_INCOME_DIV_SHARES``)
   is compared only when that side declares the net income unit as ``jpy``;
 * EPS that is non-positive on either side makes PER ``NOT_COMPARABLE`` (``N/M``);
@@ -102,7 +103,10 @@ def _simulate(snapshot: Mapping[str, Any]) -> tuple[dict[str, Any] | None, str |
 
 def _unit(scenario: Mapping[str, Any] | None) -> str | None:
     provenance = (scenario or {}).get("provenance") or {}
-    return _text(provenance.get("net_income_unit_output")) or _text(provenance.get("net_income_unit"))
+    unit = _text(provenance.get("net_income_unit_output")) or _text(provenance.get("net_income_unit"))
+    # producers differ only in case ("jpy" from forward_per_research_adapter, "JPY" from
+    # earnings_driver_forward_per_adapter), so units are compared case-insensitively
+    return unit.casefold() if unit else None
 
 
 def _basis(snapshot: Mapping[str, Any]) -> str | None:
@@ -229,7 +233,7 @@ def build_valuation_assumption_delta(before: Any, after: Any) -> dict[str, Any]:
             "net_income": {**_pair(raw["before"].get("net_income"), raw["after"].get("net_income"),
                                    blocked=whole_blocker or unit_blocker, digits=0),
                            "unit": units},
-            "confidence": {s: sim[s]["confidence"] for s in _SIDES},
+            "confidence": {s: _text(sim[s]["confidence"]) for s in _SIDES},  # labels only; never non-finite numbers
             "simulator_warnings": {s: list(sim[s]["warnings"]) for s in _SIDES},
         }
 

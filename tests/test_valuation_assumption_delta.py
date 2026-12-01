@@ -208,3 +208,26 @@ def test_deterministic_and_inputs_not_mutated():
     assert b == before_copy and a == after_copy
     assert json.dumps(first, sort_keys=True) == json.dumps(second, sort_keys=True)
     json.dumps(first, allow_nan=False)
+
+
+# --- Rei #1154 (3215fc8) P2/P3 ---------------------------------------------------
+
+UPPER_JPY = {"net_income_unit_input": "JPY_MN", "net_income_unit_output": "JPY"}  # earnings_driver adapter
+
+
+def test_unit_is_compared_case_insensitively_across_producers():
+    r = build(snap(bear={"eps": None, "net_income": 30_000_000_000, "provenance": UPPER_JPY}),
+              after(bear={"eps": None, "net_income": 33_000_000_000, "provenance": UPPER_JPY}))
+    bear = r["scenarios"]["bear"]
+    assert bear["eps"]["status"] == STATUS_OK and bear["eps"]["delta"] == 30
+    assert bear["forward_per"]["status"] == STATUS_OK
+    mixed = build(snap(), after(base={"eps": 400, "net_income": 44_000_000_000, "provenance": UPPER_JPY}))
+    assert mixed["scenarios"]["base"]["net_income"]["status"] == STATUS_OK
+    assert mixed["scenarios"]["base"]["net_income"]["unit"] == {"before": "jpy", "after": "jpy"}
+
+
+@pytest.mark.parametrize("confidence", [float("nan"), float("inf"), 5, True, ["LOW"]])
+def test_non_label_confidence_is_dropped_and_output_stays_json_safe(confidence):
+    r = build(snap(bull={"eps": 500, "confidence": confidence}), after())
+    assert r["scenarios"]["bull"]["confidence"]["before"] is None
+    json.dumps(r, allow_nan=False)
