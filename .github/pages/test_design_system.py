@@ -48,6 +48,8 @@ def _resolve(value: str, tokens: dict[str, str]) -> str:
         match = re.fullmatch(r"var\((--[\w-]+)\)", value.strip())
         if not match:
             break
+        if match.group(1) not in tokens:
+            raise AssertionError(f"unresolved CSS variable: {match.group(1)!r}")
         value = tokens[match.group(1)]
     value = value.strip().lower()
     if value in ("#fff", "white"):
@@ -101,6 +103,9 @@ def _primary_action_colors(rules, theme: str, state: str) -> tuple[str, str]:
                     rank = (_specificity(selector), order, declarations[prop])
                     if key not in winners or rank[:2] >= winners[key][:2]:
                         winners[key] = rank
+    for key in ("color", "background"):
+        if key not in winners:
+            raise AssertionError(f"no {key} rule matched .codex-action--primary ({theme}, {state or 'default'})")
     return _resolve(winners["color"][2], tokens), _resolve(winners["background"][2], tokens)
 
 
