@@ -1,0 +1,59 @@
+{
+  "schema": "dev_metrics_v1",
+  "schema_version": 1,
+  "date": "2026-12-01",
+  "window": {
+    "start": "2026-12-01T00:00:00+09:00",
+    "end": "(synthetic)"
+  },
+  "status": "final",
+  "generated_at": "2026-12-01T23:52:00+09:00",
+  "sources": [
+    {
+      "id": "morning_dataset",
+      "as_of": "2026-12-01",
+      "coverage": "complete"
+    },
+    {
+      "id": "earnings_events",
+      "as_of": "2026-12-01",
+      "coverage": "partial"
+    }
+  ],
+  "metrics": {
+    "U1": {
+      "status": "MEASURED",
+      "value": 1,
+      "numerator": 1,
+      "denominator": 8
+    },
+    "U2": {
+      "status": "MEASURED",
+      "value": 1.0,
+      "numerator": 9,
+      "denominator": 9
+    },
+    "U3": {
+      "status": "UNKNOWN",
+      "reason": "site を検査していない"
+    },
+    "U4": {
+      "status": "PENDING",
+      "reason": "前日の候補がまだない"
+    },
+    "U5": {
+      "status": "MEASURED",
+      "value": 4,
+      "numerator": null,
+      "denominator": null,
+      "events": [
+        {
+          "kind": "margin_deadline",
+          "security_code": "9999",
+          "deadline": "2027-01-01"
+        }
+      ]
+    }
+  },
+  "layer": "1A"
+}

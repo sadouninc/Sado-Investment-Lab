@@ -1,0 +1,26 @@
+{
+  "schema": "dev_metrics_v1",
+  "schema_version": 1,
+  "date": "2026-11-29",
+  "window": {
+    "start": "2026-11-29T00:00:00+09:00",
+    "end": "(synthetic)"
+  },
+  "status": "provisional",
+  "generated_at": "2026-11-29T23:52:00+09:00",
+  "sources": [
+    {
+      "id": "github_api",
+      "as_of": "2026-11-29T23:52:00+09:00",
+      "coverage": "partial",
+      "note": "synthetic",
+      "errors": []
+    }
+  ],
+  "metrics": {
+    "V1": {
+      "status": "MEASURED",
+      "value": 100
+    }
+  }
+}
