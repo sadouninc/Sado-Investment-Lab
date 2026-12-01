@@ -9,10 +9,10 @@
   --codex-accent-primary: #284b3b;
   --codex-accent-brass: #8c6f3d;
   --codex-state-supportive: #476b58;
-  --codex-state-challenging: #9a6b2f;
+  --codex-state-challenging: #8d622b;
   --codex-state-critical: #8a443b;
-  --codex-state-stale: #786f62;
-  --codex-state-unavailable: #746f69;
+  --codex-state-stale: #72695d;
+  --codex-state-unavailable: #6f6a64;
   --codex-state-unknown: #686c70;
   --codex-scenario-bear: #7c594d;
   --codex-scenario-base: #596b63;
@@ -179,6 +179,8 @@
   text-decoration: none;
 }
 .codex-action--primary { color: #fff; background: var(--codex-accent-primary); }
+/* #1187: dark accent is light green, so white text falls to 2.92; use the dark canvas (6.16). */
+:root[data-theme="dark"] .codex-action--primary { color: var(--codex-surface-canvas); }
 .codex-action--secondary { color: var(--codex-accent-primary); background: transparent; }
 .codex-action:focus-visible,
 .codex-evidence a:focus-visible,
