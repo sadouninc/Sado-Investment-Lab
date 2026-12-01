@@ -219,6 +219,94 @@ class InvestorDnaV2Test(unittest.TestCase):
         for forbidden in ("security_code", "security_name", "account", "quantity", "\"A\""):
             self.assertNotIn(forbidden, text)
 
+    # --- #1148 slice A2: overlapping periods and non-finite P/L --------------
+
+    OVERLAP_ENVS = {
+        "environments": [
+            {"environment_key": "old", "effective_from": "2024-01-01", "effective_to": "2026-04-05"},
+            {"environment_key": "new", "effective_from": "2026-04-01", "effective_to": None},
+        ]
+    }
+
+    def test_overlapping_period_dates_are_unknown_not_first_match(self) -> None:
+        trades = [
+            self._t(10_000, "2026-03-10", "2026-03-12"),   # old only
+            self._t(20_000, "2026-04-02", "2026-04-03"),   # both open and close in the overlap
+            self._t(-4_000, "2026-03-20", "2026-04-03"),   # close in the overlap
+            self._t(5_000, "2026-04-10", "2026-04-11"),    # new only
+        ]
+        report = build_report({"trades": trades}, {}, self.OVERLAP_ENVS)
+        view = report["style_periods_by_basis"]
+        old, new = view["open_basis"]["periods"]
+        self.assertEqual((old["sample_count"], new["sample_count"]), (2, 1))
+        self.assertEqual(view["open_basis"]["unknown"]["sample_count"], 1)
+        old, new = view["close_basis"]["periods"]
+        self.assertEqual((old["sample_count"], new["sample_count"]), (1, 1))
+        self.assertEqual(view["close_basis"]["unknown"]["sample_count"], 2)
+        split = view["split_by_carryover"]
+        self.assertEqual([p["sample_count"] for p in split["within"]], [1, 1])
+        self.assertEqual(split["carryover"], [])
+        self.assertEqual(split["unknown"]["sample_count"], 2)
+        self.assertEqual(split["unknown"]["net_pnl"], 16_000)
+        self.assertEqual(view["reconciliation"]["split_by_carryover_total"], 4)
+        self.assertIn("more than one environment period", view["basis_note"])
+        # legacy style_periods keep their existing per-period behaviour (overlap counted in both)
+        self.assertEqual([p["sample_count"] for p in report["style_periods"]], [3, 2])
+
+    def test_non_finite_pnl_is_excluded_and_counted_not_zero_filled(self) -> None:
+        import json as _json
+
+        trades = [
+            self._t(10_000, "2026-03-10", "2026-03-12"),
+            self._t(-5_000, "2026-04-10", "2026-04-11", direction="SHORT"),
+        ]
+        bad = []
+        for value in (float("nan"), float("inf"), float("-inf"), "NaN", "Infinity", "-inf"):
+            row = self._t(0, "2026-04-12", "2026-04-13")
+            row["net_pnl"] = value
+            row["return_rate"] = 0.0
+            bad.append(row)
+        clean = build_report({"trades": trades}, {}, self.ENVS)
+        report = build_report({"trades": trades + bad}, {}, self.ENVS)
+        self.assertEqual(report["data_quality"]["non_finite_pnl_count"], len(bad))
+        self.assertEqual(clean["data_quality"]["non_finite_pnl_count"], 0)
+        for key in ("style_periods", "style_periods_by_basis", "security_lifetime_contributions",
+                    "theme_lifetime_contributions", "native_dna", "securities"):
+            self.assertEqual(report[key], clean[key], key)
+        self.assertEqual(report["style_periods_by_basis"]["reconciliation"]["total_trades"], 2)
+        _json.dumps(report, allow_nan=False)  # strict JSON writable
+
+    def test_missing_pnl_keeps_existing_zero_behaviour(self) -> None:
+        row = self._t(0, "2026-04-10", "2026-04-11")
+        row["net_pnl"] = None
+        report = build_report({"trades": [row]}, {}, self.ENVS)
+        self.assertEqual(report["data_quality"]["non_finite_pnl_count"], 0)
+        self.assertEqual(report["style_periods_by_basis"]["open_basis"]["periods"][1]["sample_count"], 1)
+
+    def test_main_writes_strict_json(self) -> None:
+        import json as _json
+        import subprocess
+        import tempfile
+
+        trades = [self._t(10_000, "2026-03-10", "2026-03-12")]
+        nan_row = self._t(0, "2026-04-10", "2026-04-11")
+        nan_row["net_pnl"] = "NaN"
+        with tempfile.TemporaryDirectory() as tmp:
+            trade_json = Path(tmp) / "trades.json"
+            env_json = Path(tmp) / "envs.json"
+            out = Path(tmp) / "dna.json"
+            trade_json.write_text(_json.dumps({"trades": trades + [nan_row]}), encoding="utf-8")
+            env_json.write_text(_json.dumps(self.ENVS), encoding="utf-8")
+            subprocess.run([sys.executable, str(SCRIPTS / "investor_dna_v2.py"), "--trade-json", str(trade_json),
+                            "--environment-json", str(env_json), "--output", str(out)], check=True,
+                           capture_output=True, text=True)
+            text = out.read_text(encoding="utf-8")
+        def reject(token):
+            raise AssertionError(f"non-finite JSON constant written: {token}")
+
+        strict = _json.loads(text, parse_constant=reject)
+        self.assertEqual(strict["data_quality"]["non_finite_pnl_count"], 1)
+
     def test_daily_fit_penalizes_execution_difficulty(self) -> None:
         dna = {"X": {"compatibility_score": 90, "confidence": 0.8}}
         env = {"score": 50}
