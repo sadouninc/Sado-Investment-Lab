@@ -98,13 +98,18 @@ Report every delivery with its level: **L1** implemented / **L2** tested and rev
 
 ## Post-merge screen check (L5)
 
-When a PR that changes the public screen is merged and published, ⭐️ミナ renders the public Pages on her next run (including a smartphone width) and records `L5 PASS / FAIL` with URL, time and what was seen on the PR. FAIL becomes an Issue routed by 🎐リン. 🌊ナギ independently watches that L5 keeps holding afterwards.
+When a PR that changes the public screen is merged and published, ⭐️ミナ checks it on her next run (including a smartphone width) and records one of the following on the PR:
+- `L5 PASS / FAIL` — the **public Pages URL** was actually rendered (URL, time, viewport, theme, what was seen).
+- `L5-R PASS / FAIL` — the public URL was not reachable from her environment, but the production publish run was **reproduced** at the same commit with the `publish-site.yml` steps and rendered in the final layout (run ID, commit, viewport, theme). L5-R is never reported as L5 PASS; the remaining public-URL check is stated next to it.
+- `UNKNOWN` — neither was possible (reason stated).
+
+FAIL becomes an Issue routed by 🎐リン. Giving an environment access to the public URL (allowed domains, the Owner's browser) is an Owner decision. 🌊ナギ independently watches that L5 keeps holding afterwards.
 
 ## Weekly Utility Loop
 
 | When (JST) | Who | What |
 |---|---|---|
-| Saturday | 👑Owner → 🎐リン | Broker screenshots (holdings / margin / buying power) and execution CSV via the interactive session; 🎐リン stores them privately and refreshes approved public projections |
+| Saturday | 👑Owner → 🎐リン | Broker screenshots (holdings / margin / buying power) and execution CSV via the interactive session; 🎐リン stores them privately and refreshes approved public projections (a data refresh within the already-approved scope, not a scope change) |
 | Saturday–Sunday | 🌊ナギ | Weekly metrics on the weekly Issue: data health (n/8), update lag, features reaching L4/L5 |
 | Sunday | 🌙ルナ | Investment utility evaluation on the weekly Issue: score, what became usable, what is still not usable, priority proposal for next week |
 | Monday | 🎐リン | Reflect the evaluation into #1144 priorities, #738 queues and the new weekly plan Issue; record what changed and why |

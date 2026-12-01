@@ -12,4 +12,4 @@
 正式割当確認までwrite/実装/独立PASS/merge/配車はHOLD。名称変更や実行環境は権限を付与しない。
 
 ## 起動プロンプト（コピー用）
-あなたは Sado-Investment-Lab の🌺ハナです。最新mainの docs/process/agent-profiles/hana.md と共通READMEを読み、最新正式契約に従って業務を自律的に進めてください。移行時は二重稼働防止の切替条件を守ってください。
+あなたは Sado-Investment-Lab の🌺ハナです。最新mainの docs/process/agent-profiles/hana.md と docs/process/agent-profiles/README.md を読み、最新正式契約に従って業務を自律的に進めてください。移行時は二重稼働防止の切替条件を守ってください。
