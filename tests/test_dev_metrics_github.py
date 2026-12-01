@@ -16,6 +16,8 @@ REPO_PATH = "/repos/example/lab"
 class FakeTransport:
     """Network-free GET transport driven by the synthetic fixture."""
 
+    honor_created = True
+
     def __init__(self, responses):
         self.responses = responses
         self.calls = []
@@ -32,6 +34,12 @@ class FakeTransport:
             return route["json"]
         page = params.get("page", 1)
         pages = route["pages"]
+        if "created" in params and self.honor_created:
+            # GitHub's ``created=>=YYYY-MM-DD`` filter, applied before paging.
+            floor = params["created"].removeprefix(">=")
+            kept = [item for page_items in pages for item in page_items if item.get("created_at", "") >= floor]
+            size = params["per_page"]
+            pages = [kept[i : i + size] for i in range(0, len(kept), size)] or [[]]
         if page > len(pages):
             if route.get("strict_pages"):
                 raise dm.ApiError(500, path, f"page {page} should not be requested")
@@ -45,16 +53,53 @@ def load_fixture():
     return json.loads(FIXTURE.read_text(encoding="utf-8"))
 
 
-def run(fixture=None, now=None):
+def run(fixture=None, now=None, transport_cls=None, **kwargs):
     fx = fixture or load_fixture()
-    transport = FakeTransport(fx["responses"])
+    transport = (transport_cls or FakeTransport)(fx["responses"])
     reader = dm.Reader(transport, fx["repo"], per_page=fx["per_page"])
     report = dm.build_report(
         reader,
         date.fromisoformat(fx["date"]),
         now=dm.parse_ts(now or fx["now"]),
+        **kwargs,
     )
     return report, transport
+
+
+class IgnoresCreatedTransport(FakeTransport):
+    """The pre-#1213 request shape: the server returns every run of the branch."""
+
+    honor_created = False
+
+
+INDEX_PATH = f"{REPO_PATH}/issues/738/comments"
+
+
+def _index_comments(fx):
+    return [c for page in fx["responses"][INDEX_PATH]["pages"] for c in page]
+
+
+def _set_index_author(fx, login):
+    for comment in _index_comments(fx):
+        if "revision" in comment["body"]:
+            comment["user"] = {"login": login}
+
+
+def _forged_index(revision, created_at, login):
+    body = (
+        f"WORKER_QUEUE_INDEX_V1 revision {revision}\n```json\n"
+        + json.dumps(
+            {
+                "schema": "worker_queue_index_v1",
+                "revision": revision,
+                "authority": "LUNA",
+                "semantics": "discovery_only",
+                "workers": {"KAI": {"review_prs": [], "now": [], "next": [], "reserve": []}},
+            }
+        )
+        + "\n```\n"
+    )
+    return {"id": 99, "created_at": created_at, "user": {"login": login}, "body": body}
 
 
 class ContractTest(unittest.TestCase):
@@ -285,6 +330,175 @@ class FailureAndEdgeTest(unittest.TestCase):
         report, _ = run(fx)
         self.assertEqual("complete", report["sources"][0]["coverage"])
         self.assertEqual("2026-12-03T00:00:00+09:00", report["sources"][0]["as_of"])
+
+
+class AccuracyFixTest(unittest.TestCase):
+    """#1213 (M2.1): F2 targets, R1 cutoff, index authors, Q2/Q3 edges."""
+
+    # -- F2: target workers ---------------------------------------------------
+
+    def _with_unassigned_worker(self):
+        fx = load_fixture()
+        for comment in _index_comments(fx):
+            if "revision" not in comment["body"]:
+                continue
+            head, rest = comment["body"].split("```json\n", 1)
+            payload, tail = rest.split("\n```", 1)
+            data = json.loads(payload)
+            data["workers"]["ANTIGRAVITY_LOCAL"] = {"review_prs": [], "now": [], "next": [], "reserve": []}
+            comment["body"] = head + "```json\n" + json.dumps(data) + "\n```" + tail
+        return fx
+
+    def test_f2_default_targets_only_workers_with_items(self):
+        f2 = run(self._with_unassigned_worker())[0]["metrics"]["F2"]
+        self.assertEqual("MEASURED", f2["status"])
+        b = f2["breakdown"]
+        self.assertEqual("assigned_in_window", b["worker_selection"])
+        self.assertEqual(["KAI", "SORA_SCHEDULED"], b["target_workers"])
+        # Every worker is still listed; the unassigned one is excluded from value.
+        self.assertEqual(
+            {"ANTIGRAVITY_LOCAL": 1440.0, "KAI": 540.0, "SORA_SCHEDULED": 360.0}, b["per_worker_idle_minutes"]
+        )
+        self.assertEqual(["ANTIGRAVITY_LOCAL"], list(b["excluded_workers"]))
+        self.assertIn("割当なし", b["excluded_workers"]["ANTIGRAVITY_LOCAL"])
+        self.assertEqual(900.0, f2["value"])
+
+    def test_f2_workers_argument_selects_value(self):
+        f2 = run(self._with_unassigned_worker(), workers=["KAI"])[0]["metrics"]["F2"]
+        b = f2["breakdown"]
+        self.assertEqual("argument", b["worker_selection"])
+        self.assertEqual(540.0, f2["value"])
+        self.assertEqual({"ANTIGRAVITY_LOCAL", "SORA_SCHEDULED"}, set(b["excluded_workers"]))
+        self.assertEqual(3, len(b["per_worker_idle_minutes"]))
+
+    def test_f2_unknown_requested_worker_is_unknown_not_zero(self):
+        f2 = run(workers=["KAI", "NOBODY"])[0]["metrics"]["F2"]
+        self.assertEqual("UNKNOWN", f2["status"])
+        self.assertIn("NOBODY", f2["reason"])
+        self.assertNotIn("value", f2)
+
+    def test_cli_parses_workers_and_authors(self):
+        args = dm._parse_args(
+            ["--date", "2026-12-02", "--workers", "KAI, SORA_SCHEDULED,KAI", "--index-authors", "lin-bot"]
+        )
+        self.assertEqual(["KAI", "SORA_SCHEDULED"], args.workers)
+        self.assertEqual(["lin-bot"], args.index_authors)
+        self.assertIsNone(dm._parse_args(["--date", "2026-12-02"]).workers)
+
+    # -- R1: DOD_VERIFIED posted by as_of ---------------------------------------
+
+    def test_r1_ignores_proofs_after_as_of_and_without_timestamp(self):
+        r1 = run()[0]["metrics"]["R1"]
+        b = r1["breakdown"]
+        self.assertEqual("2026-12-03T00:00:00+09:00", b["verified_cutoff"])
+        self.assertEqual(1, b["ignored_posts_after_cutoff"])  # L6 posted 01:00 JST next day
+        self.assertEqual(1, b["ignored_posts_without_timestamp"])
+        self.assertEqual("L5-R", b["features"]["#200 S1"]["dod_verified"])  # not L6
+        self.assertIsNone(b["features"]["#201"]["dod_verified"])
+
+    def test_r1_final_is_stable_when_rerun_later(self):
+        first = run(now="2026-12-03T00:30:00Z")[0]["metrics"]["R1"]
+        later = run(now="2026-12-10T00:00:00Z")[0]["metrics"]["R1"]
+        self.assertEqual(first, later)
+
+    def test_r1_cutoff_boundary(self):
+        fx = load_fixture()
+        comments = fx["responses"][f"{REPO_PATH}/issues/200/comments"]["pages"][0]
+        comments[0]["created_at"] = "2026-12-02T15:00:00Z"  # exactly as_of -> counted
+        comments[1]["created_at"] = "2026-12-02T15:00:01Z"  # 1s later -> not counted
+        b = run(fx)[0]["metrics"]["R1"]["breakdown"]
+        levels = [v["level"] for v in b["features"]["#200 S1"]["verified"]]
+        self.assertEqual(["L4", "L5-R"], levels)
+        self.assertEqual(1, b["ignored_posts_after_cutoff"])
+
+    def test_r1_review_uses_submitted_at(self):
+        fx = load_fixture()
+        fx["responses"][f"{REPO_PATH}/pulls/105/reviews"]["pages"][0].append(
+            {"id": 5, "state": "COMMENTED", "submitted_at": "2026-12-02T10:00:00Z",
+             "body": "DOD_VERIFIED: L5 feature=#200 S1 evidence=review-shot"}
+        )
+        features = run(fx)[0]["metrics"]["R1"]["breakdown"]["features"]
+        self.assertEqual("L5", features["#200 S1"]["dod_verified"])
+
+    # -- #738 index authors -----------------------------------------------------
+
+    def test_index_authors_default_is_unverified_note(self):
+        report, _ = run()
+        self.assertIn("投稿者未検証", report["sources"][0]["note"])
+        self.assertFalse(report["metrics"]["F2"]["breakdown"]["index_authors_verified"])
+
+    def test_forged_index_without_allow_list_breaks_history(self):
+        fx = load_fixture()
+        _set_index_author(fx, "lin-bot")
+        fx["responses"][INDEX_PATH]["pages"][1].insert(1, _forged_index(99, "2026-12-02T03:00:00Z", "mallory"))
+        self.assertEqual("UNKNOWN", run(fx)[0]["metrics"]["F2"]["status"])
+
+    def test_index_authors_ignore_other_posters_and_report_count(self):
+        baseline = run()[0]["metrics"]["F2"]
+        fx = load_fixture()
+        _set_index_author(fx, "lin-bot")
+        fx["responses"][INDEX_PATH]["pages"][1].insert(1, _forged_index(99, "2026-12-02T03:00:00Z", "mallory"))
+        report, _ = run(fx, index_authors=["lin-bot"])
+        f2 = report["metrics"]["F2"]
+        self.assertEqual("MEASURED", f2["status"])
+        self.assertEqual(baseline["value"], f2["value"])
+        self.assertEqual([10, 11, 12], f2["breakdown"]["revisions"])
+        self.assertTrue(f2["breakdown"]["index_authors_verified"])
+        source = report["sources"][0]
+        self.assertIn(
+            {"path": INDEX_PATH, "status": "index_author_not_allowed", "count": 1}, source["errors"]
+        )
+        self.assertNotIn("投稿者未検証", source["note"])
+        # Filtering is not a fetch failure: coverage stays complete.
+        self.assertEqual("complete", source["coverage"])
+
+    def test_index_authors_reject_posts_without_user(self):
+        fx = load_fixture()  # fixture index comments carry no ``user``
+        f2 = run(fx, index_authors=["lin-bot"])[0]["metrics"]["F2"]
+        self.assertEqual("UNKNOWN", f2["status"])  # nothing accepted -> history hole, not 0
+
+    # -- Q2 / Q3 ------------------------------------------------------------------
+
+    def test_q2_not_applicable_without_merges(self):
+        fx = load_fixture()
+        fx["date"] = "2026-11-28"
+        fx["responses"][f"{REPO_PATH}/pulls"]["strict_pages"] = False
+        q2 = run(fx, now="2026-11-29T03:00:00Z")[0]["metrics"]["Q2"]
+        self.assertEqual("NOT_APPLICABLE", q2["status"])
+        self.assertNotIn("value", q2)
+
+    def test_q2_verdict_line_in_backticks(self):
+        for body in (
+            "## 技術判定: `CHANGES_REQUIRED`",
+            "技術判定： ``CHANGES_REQUIRED``（P1 1件）",
+            "Verdict: **`REQUEST_CHANGES`**",
+        ):
+            self.assertTrue(dm._VERDICT_RE.search(body), body)
+        self.assertIsNone(dm._VERDICT_RE.search("## 技術判定: `PASS_WITH_SCOPE`"))
+
+    def test_q3_created_filter_same_result_fewer_calls(self):
+        def with_old_runs():
+            fx = load_fixture()
+            route = fx["responses"][f"{REPO_PATH}/actions/runs?branch=feat-200"]
+            old = [
+                {"id": 400 + i, "head_branch": "feat-200", "created_at": f"2026-11-2{i}T00:00:00Z",
+                 "run_attempt": 1, "conclusion": "failure"}
+                for i in range(4)
+            ]
+            # A reused branch name: older runs fill later pages (newest first).
+            runs = [item for page in route["pages"] for item in page] + old
+            route["pages"] = [runs[i : i + 2] for i in range(0, len(runs), 2)]
+            return fx
+
+        runs_path = f"{REPO_PATH}/actions/runs"
+        new_report, new_t = run(with_old_runs())
+        old_report, old_t = run(with_old_runs(), transport_cls=IgnoresCreatedTransport)
+        self.assertEqual(old_report["metrics"]["Q3"], new_report["metrics"]["Q3"])
+        new_calls = [p for _, path, p in new_t.calls if path == runs_path]
+        old_calls = [p for _, path, p in old_t.calls if path == runs_path]
+        self.assertLess(len(new_calls), len(old_calls))
+        self.assertTrue(all(p["created"].startswith(">=") for p in new_calls))
+        self.assertIn({"branch": "feat-200", "created": ">=2026-12-02", "per_page": 2, "page": 1}, new_calls)
 
 
 class BlockParsingTest(unittest.TestCase):
