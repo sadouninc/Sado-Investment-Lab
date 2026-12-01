@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import html
 import json
+import re
+from datetime import date
 from pathlib import Path
 from typing import Any, Mapping
 
@@ -54,6 +56,10 @@ DELTA_NOTE = (
     "新規・継続・除外は前日との差分の分類で、推奨・順位・売買判断ではありません。"
     "値は #1114 read model をそのまま表示し、Homeで再計算しません。"
 )
+
+
+DATE_UNKNOWN_NOTICE = "基準日を確認できないため、今日の結果かどうか分かりません。記録として表示します。"
+_ISO_DATE_RE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
 
 
 def _e(value: Any) -> str:
@@ -170,15 +176,28 @@ def project_focus_delta(read_model: Any) -> dict[str, Any]:
     }
 
 
+def _readable_iso_date(value: Any) -> bool:
+    if not isinstance(value, str) or not _ISO_DATE_RE.fullmatch(value):
+        return False
+    try:
+        date.fromisoformat(value)
+    except ValueError:
+        return False
+    return True
+
+
 def render_focus_delta(read_model: Any, *, dataset_as_of: Any = None) -> str:
     projection = project_focus_delta(read_model)
     status = projection["status"]
     token, label = DELTA_STATUS_LABELS[status]
     observed = projection["observation_date"]
+    # #1143 / ミナ条件 P2: when the Morning Dataset base date cannot be read as
+    # an ISO date, the delta cannot be tied to today and is shown as a record.
+    date_unknown = not _readable_iso_date(dataset_as_of)
     # #1051 Design review B1/B2: a delta observed on a different day than the
     # Morning Dataset base date is never shown as today's confirmed result.
     date_mismatch = (
-        isinstance(dataset_as_of, str)
+        not date_unknown
         and isinstance(observed, str)
         and bool(observed)
         and observed != dataset_as_of
@@ -188,18 +207,32 @@ def render_focus_delta(read_model: Any, *, dataset_as_of: Any = None) -> str:
         '<p>この差分を今日の注目候補として扱わず、記録として表示します。</p>'
         if date_mismatch else ""
     )
+    unknown_date_notice = f'<strong>{_e(DATE_UNKNOWN_NOTICE)}</strong>' if date_unknown else ""
     header = (
         '<div class="home-focus-delta">'
         '<p class="eyebrow">FOCUS DELTA</p>'
         '<h3 id="today-focus-delta-title">注目候補の前日差分</h3>'
     )
 
+    if projection["confirmed_zero"] and date_unknown:
+        return (
+            header
+            + '<div class="codex-alert" data-state="unknown">'
+            + unknown_date_notice
+            + f'<span class="codex-status-chip" data-state="unknown">基準日未確認 / {_e(status)}</span>'
+            f'<p>観測日 {_e(_text(observed))} の結果では0件でした。今日の結果かどうかは確認できません。</p>'
+            '<p>新しい推奨がないことを示すものではありません。</p>'
+            '</div>'
+            f'<p class="codex-evidence__meta">{_e(DELTA_NOTE)}</p>'
+            '</div>'
+        )
+
     if projection["confirmed_zero"] and date_mismatch:
         return (
             header
             + '<div class="codex-alert" data-state="stale">'
             + mismatch_notice
-            + '<span class="codex-status-chip" data-state="stale">基準日と不一致 / OK</span>'
+            + f'<span class="codex-status-chip" data-state="stale">基準日と不一致 / {_e(status)}</span>'
             f'<p>観測日 {_e(observed)} の結果では0件でした。今日（基準日 {_e(dataset_as_of)}）の結果ではありません。</p>'
             '<p>未確認ではありません。新しい推奨がないことを示すものでもありません。</p>'
             '</div>'
@@ -208,10 +241,11 @@ def render_focus_delta(read_model: Any, *, dataset_as_of: Any = None) -> str:
         )
 
     if projection["confirmed_zero"]:
+        zero_token = "normal" if status == "OK" else "caution"
         return (
             header
-            + '<div class="codex-alert" data-state="normal">'
-            '<span class="codex-status-chip" data-state="normal">確認済み・候補0件 / OK</span>'
+            + f'<div class="codex-alert" data-state="{zero_token}">'
+            f'<span class="codex-status-chip" data-state="{zero_token}">確認済み・候補0件 / {_e(status)}</span>'
             f'<p>観測日 {_e(_text(observed))} の注目候補は、前日（{_e(_text(projection["previous_date"]))}）と比べて確認済みで0件です。</p>'
             '<p>未確認ではありません。新しい推奨がないことを示すものでもありません。</p>'
             '</div>'
@@ -234,7 +268,7 @@ def render_focus_delta(read_model: Any, *, dataset_as_of: Any = None) -> str:
         )
 
     # CONFLICT / UNKNOWN keep their own treatment; the date mismatch never overrides them.
-    stale_view = date_mismatch and status not in {"CONFLICT", "UNKNOWN"}
+    stale_view = (date_mismatch or date_unknown) and status not in {"CONFLICT", "UNKNOWN"}
     group_token = "stale" if stale_view else "normal"
     if projection["counts"] is not None:
         counts = projection["counts"]
@@ -281,12 +315,17 @@ def render_focus_delta(read_model: Any, *, dataset_as_of: Any = None) -> str:
     )
     alert_token = "critical" if status == "CONFLICT" else ("caution" if status == "PARTIAL" else "normal")
     chip_token, chip_label = token, label
-    if stale_view:
+    notice = ""
+    if stale_view and date_unknown:
+        alert_token, chip_token, chip_label = "unknown", "unknown", "基準日未確認"
+        notice = unknown_date_notice
+    elif stale_view:
         alert_token, chip_token, chip_label = "stale", "stale", "基準日と不一致"
+        notice = mismatch_notice
     return (
         header
         + f'<div class="codex-alert" data-state="{alert_token}">'
-        + mismatch_notice
+        + notice
         + f'<span class="codex-status-chip" data-state="{chip_token}">{_e(chip_label)} / {_e(status)}</span>'
         f'<p>観測日: {_e(_text(observed))} / 前日: {_e(_text(projection["previous_date"]))}</p>'
         f'<p>{count_text}</p>{missing_html}'

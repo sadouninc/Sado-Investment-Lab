@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 from datetime import date
+import json
 from pathlib import Path
 import re
 import sys
@@ -119,6 +120,101 @@ class InvestorDnaFileProvider:
             reason=meta["reason"],
             data=result.data,
         )
+
+
+# #1143 slice A: previous-day snapshot embedded in the new dataset.
+# Only fields the focus delta (#1043) and persistence diagnostics (#1044) read
+# are copied, and all of them are already public in the previous dataset.
+PREVIOUS_SNAPSHOT_OK = "OK"
+PREVIOUS_SNAPSHOT_SAME_DAY = "SAME_DAY"
+PREVIOUS_SNAPSHOT_INVALID = "INVALID"
+PREVIOUS_SNAPSHOT_MISSING = "MISSING"
+PREVIOUS_SNAPSHOT_CANDIDATE_KEYS = (
+    "security_code",
+    "company_name",
+    "status",
+    "rank",
+    "total_priority",
+    "last_researched_at",
+    "reasons",
+)
+PREVIOUS_SNAPSHOT_SOURCE_KEYS = ("name", "status", "as_of", "reason")
+
+
+def load_previous_dataset(path: Path) -> tuple[Any, str | None]:
+    """Read the dataset about to be overwritten: ``(payload, failure_status)``."""
+    if not path.is_file():
+        return None, PREVIOUS_SNAPSHOT_MISSING
+    try:
+        return json.loads(path.read_text(encoding="utf-8")), None
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, RecursionError):
+        return None, PREVIOUS_SNAPSHOT_INVALID
+
+
+def build_previous_snapshot(existing: Any, *, target_date: date) -> tuple[dict[str, Any] | None, str]:
+    """Return ``(snapshot, status)`` from the previous Morning dataset.
+
+    The snapshot is embedded only when the existing dataset's ``as_of`` is a
+    strict ``YYYY-MM-DD`` date before ``target_date``. A same-day file
+    (recovery re-generation) is ``SAME_DAY``; a future, unreadable or
+    structurally broken file is ``INVALID``. Freshness beyond "earlier date" is
+    left to the existing read model and is not corrected here. Candidate rows
+    are copied verbatim (status included), so a STALE / non-CURRENT row is
+    never upgraded; a malformed row is kept as-is so absence is never proven
+    from a dropped row.
+    """
+    if not isinstance(existing, dict):
+        return None, PREVIOUS_SNAPSHOT_INVALID
+    raw_as_of = existing.get("as_of")
+    if not isinstance(raw_as_of, str) or not _ISO_DATE.fullmatch(raw_as_of):
+        return None, PREVIOUS_SNAPSHOT_INVALID
+    try:
+        previous_date = date.fromisoformat(raw_as_of)
+    except ValueError:
+        return None, PREVIOUS_SNAPSHOT_INVALID
+    if previous_date == target_date:
+        return None, PREVIOUS_SNAPSHOT_SAME_DAY
+    if previous_date > target_date:
+        return None, PREVIOUS_SNAPSHOT_INVALID
+    candidates = existing.get("candidates")
+    statuses = existing.get("source_status")
+    if not isinstance(candidates, list) or not isinstance(statuses, list):
+        return None, PREVIOUS_SNAPSHOT_INVALID
+    candidate_sources = [
+        {key: row[key] for key in PREVIOUS_SNAPSHOT_SOURCE_KEYS if key in row}
+        for row in statuses
+        if isinstance(row, dict) and row.get("name") == "candidates"
+    ]
+    rows = [
+        {key: row[key] for key in PREVIOUS_SNAPSHOT_CANDIDATE_KEYS if key in row}
+        if isinstance(row, dict)
+        else row
+        for row in candidates
+    ]
+    generated_at = existing.get("generated_at")
+    snapshot = {
+        "as_of": previous_date.isoformat(),
+        "generated_at": generated_at if isinstance(generated_at, str) else None,
+        "source_status": candidate_sources,
+        "candidates": rows,
+    }
+    try:
+        json.dumps(snapshot, ensure_ascii=False, allow_nan=False)
+    except (TypeError, ValueError, OverflowError, RecursionError):
+        return None, PREVIOUS_SNAPSHOT_INVALID
+    return snapshot, PREVIOUS_SNAPSHOT_OK
+
+
+def attach_previous_snapshot(dataset: dict[str, Any], output: Path, *, target_date: date) -> dict[str, Any]:
+    """Embed the to-be-overwritten dataset's summary before writing ``output``."""
+    existing, failure = load_previous_dataset(output)
+    if failure is not None:
+        snapshot, status = None, failure
+    else:
+        snapshot, status = build_previous_snapshot(existing, target_date=target_date)
+    dataset["previous_snapshot"] = snapshot
+    dataset["previous_snapshot_status"] = status
+    return dataset
 
 
 def main() -> None:
@@ -250,6 +346,7 @@ def main() -> None:
             source_metadata=source_metadata,
         )
 
+    attach_previous_snapshot(dataset, Path(args.output), target_date=target_date)
     path = write_dataset(dataset, Path(args.output))
     print(f"Morning Dataset: {path}")
     quality = dataset.get("data_quality") or {}
