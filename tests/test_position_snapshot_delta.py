@@ -150,6 +150,53 @@ class PositionSnapshotDeltaTest(unittest.TestCase):
         self.assertEqual(_row(result, "9001")["unknown_reasons"], ["invalid_quantity"])
         self.assertEqual(_row(result, "9002")["unknown_reasons"], ["invalid_quantity"])
 
+    def test_non_finite_quantity_is_row_unknown_not_a_crash(self) -> None:
+        values = ("NaN", "sNaN", "Infinity", "-Infinity", float("nan"), float("inf"))
+        for side in ("previous", "current", "both"):
+            for bad in values:
+                with self.subTest(side=side, value=bad):
+                    prev, curr = copy.deepcopy(self.previous), copy.deepcopy(self.current)
+                    if side in ("previous", "both"):
+                        prev["positions"][1]["quantity"] = bad
+                    if side in ("current", "both"):
+                        curr["positions"][1]["quantity"] = bad
+                    result = compute_position_snapshot_delta(prev, curr)
+                    b = _row(result, "9002")
+                    self.assertEqual(b["status"], "UNKNOWN")
+                    self.assertEqual(b["unknown_reasons"], ["invalid_quantity"])
+                    self.assertIsNone(b["quantity_delta"])
+                    self.assertEqual(result["status"], "PARTIAL")
+                    self.assertEqual(_row(result, "9001")["quantity_delta"], 50)
+                    self.assertEqual(_row(result, "9005")["status"], "REMOVED")
+                    json.dumps(result, allow_nan=False)
+
+    def test_non_finite_quantity_on_one_side_only_positions(self) -> None:
+        for bad in ("Infinity", "NaN", float("inf")):
+            with self.subTest(value=bad):
+                curr = copy.deepcopy(self.current)
+                curr["positions"][4]["quantity"] = bad  # 9006, current only
+                prev = copy.deepcopy(self.previous)
+                prev["positions"][4]["quantity"] = bad  # 9005, previous only
+                result = compute_position_snapshot_delta(prev, curr)
+                for code in ("9005", "9006"):
+                    row = _row(result, code)
+                    self.assertEqual(row["status"], "UNKNOWN")
+                    self.assertEqual(row["unknown_reasons"], ["invalid_quantity"])
+
+    def test_cli_handles_json_nan_literal_as_unknown(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            prev_path = Path(tmp, "prev.json")
+            curr_path = Path(tmp, "curr.json")
+            prev_path.write_text(json.dumps(self.previous, ensure_ascii=False), encoding="utf-8")
+            curr = copy.deepcopy(self.current)
+            curr["positions"][1]["quantity"] = float("nan")
+            curr_path.write_text(json.dumps(curr, ensure_ascii=False), encoding="utf-8")
+            self.assertIn("NaN", curr_path.read_text(encoding="utf-8"))
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(main(["--previous", str(prev_path), "--current", str(curr_path)]), 0)
+            self.assertEqual(json.loads(out.getvalue())["counts"]["UNKNOWN"], 1)
+
     def test_missing_scope_makes_presence_unknown(self) -> None:
         del self.previous["verification_scope"]
         result = compute_position_snapshot_delta(self.previous, self.current)
@@ -161,6 +208,15 @@ class PositionSnapshotDeltaTest(unittest.TestCase):
             self.assertEqual(row["unknown_reasons"], ["verification_scope_unknown"])
         # Positions present on both sides keep a measured delta.
         self.assertEqual(_row(result, "9001")["quantity_delta"], 50)
+        self.assertEqual(result["status"], "PARTIAL")
+
+    def test_unknown_scope_is_never_complete_even_without_presence_changes(self) -> None:
+        prev = _snapshot("p", "2026-01-09", [_pos("9001", "合成A", 100)])
+        curr = _snapshot("c", "2026-01-16", [_pos("9001", "合成A", 120)])
+        del curr["verification_scope"]
+        result = compute_position_snapshot_delta(prev, curr)
+        self.assertEqual(result["counts"]["UNKNOWN"], 0)
+        self.assertFalse(result["presence_verifiable"])
         self.assertEqual(result["status"], "PARTIAL")
 
     def test_unidentified_row_makes_presence_unknown(self) -> None:
@@ -220,7 +276,7 @@ class PositionSnapshotDeltaTest(unittest.TestCase):
         same_day = dict(self.current, as_of="2026-01-09")
         with self.assertRaises(PositionSnapshotDeltaError):
             compute_position_snapshot_delta(self.previous, same_day)
-        for bad in ("20260116", "2026/01/16", "2026-02-30", None):
+        for bad in ("20260116", "2026/01/16", "2026-02-30", "2026-W03-5", None):
             with self.subTest(as_of=bad), self.assertRaises(PositionSnapshotDeltaError):
                 compute_position_snapshot_delta(self.previous, dict(self.current, as_of=bad))
 

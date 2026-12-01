@@ -25,7 +25,7 @@ import argparse
 import json
 import sys
 from datetime import date
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any, Mapping
 
@@ -71,9 +71,22 @@ def _iso_date(value: Any, label: str) -> date:
     if not isinstance(value, str) or len(value) != 10:
         raise PositionSnapshotDeltaError(f"{label} snapshot as_of must be YYYY-MM-DD: {value!r}")
     try:
-        return date.fromisoformat(value)
+        parsed = date.fromisoformat(value)
     except ValueError as exc:
         raise PositionSnapshotDeltaError(f"{label} snapshot as_of must be YYYY-MM-DD: {value!r}") from exc
+    if parsed.isoformat() != value:  # rejects ISO week dates such as 2026-W01-1
+        raise PositionSnapshotDeltaError(f"{label} snapshot as_of must be YYYY-MM-DD: {value!r}")
+    return parsed
+
+
+def _row_quantity(value: Any) -> Decimal | None:
+    """Canonical quantity, or None when it is invalid or not finite (NaN / Infinity)."""
+
+    try:
+        quantity = _quantity(value)
+    except (PortfolioStateError, InvalidOperation):
+        return None
+    return quantity if quantity.is_finite() else None
 
 
 def _parse_snapshot(snapshot: Any, label: str) -> dict[str, Any]:
@@ -108,10 +121,7 @@ def _parse_snapshot(snapshot: Any, label: str) -> dict[str, Any]:
             continue
         if key in quantities:
             duplicates.add(key)
-        try:
-            quantities[key] = _quantity(row.get("quantity"))
-        except PortfolioStateError:
-            quantities[key] = None
+        quantities[key] = _row_quantity(row.get("quantity"))
     return {
         "snapshot_id": snapshot_id.strip(),
         "as_of": as_of,
@@ -245,7 +255,7 @@ def compute_position_snapshot_delta(previous: Any, current: Any) -> dict[str, An
         "current": describe(curr),
         "scope_status": scope_status,
         "presence_verifiable": not presence_blockers,
-        "status": "COMPLETE" if counts[STATUS_UNKNOWN] == 0 and not unidentified else "PARTIAL",
+        "status": "COMPLETE" if counts[STATUS_UNKNOWN] == 0 and not presence_blockers else "PARTIAL",
         "counts": counts,
         "changes": changes,
         "unidentified_rows": unidentified,
