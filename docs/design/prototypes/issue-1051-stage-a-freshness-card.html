@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>鮮度カード 改善案 — 設計試作 #1051 Stage A</title>
+<link rel="stylesheet" href="../../../.github/pages/design-system.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:var(--codex-surface-canvas);color:var(--codex-text-primary);font:16px/1.6 system-ui,sans-serif}
+.demo{display:flex;flex-wrap:wrap;gap:var(--codex-space-3);padding:var(--codex-space-3);border-bottom:1px solid var(--codex-border-subtle)}
+.demo label{display:flex;flex-direction:column;font-weight:700;font-size:.9rem}
+.demo p{margin:0;flex-basis:100%;font-size:.85rem;color:var(--codex-text-muted)}
+select{font:inherit;min-height:44px;padding:.5rem;background:var(--codex-surface-panel);color:var(--codex-text-primary);border:1px solid var(--codex-border-emphasis);border-radius:6px}
+main{max-width:46rem;margin:0 auto;padding:var(--codex-space-3)}
+.eyebrow{letter-spacing:.12em;font-size:.75rem;color:var(--codex-text-muted);margin:0}
+h3{margin:.25rem 0 .75rem}
+.time{margin:.25rem 0}
+.time small{color:var(--codex-text-muted)}
+.summary{display:flex;flex-wrap:wrap;gap:.5rem;margin:.75rem 0;padding:0;list-style:none}
+.src{list-style:none;margin:0;padding:0}
+.src li{padding:.75rem 0;border-top:1px solid var(--codex-border-subtle)}
+.src .head{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem}
+.src .name{font-weight:700}
+.src .code{font-size:.8rem;color:var(--codex-text-muted)}
+.src .why{margin:.25rem 0 0}
+.src .meta{margin:.15rem 0 0;font-size:.85rem;color:var(--codex-text-muted)}
+details{margin-top:.75rem}
+summary{min-height:44px;display:flex;align-items:center;cursor:pointer}
+.before li{padding:.35rem 0}
+</style></head>
+<body>
+<div class="demo">
+  <label for="mode">表示<select id="mode"><option value="after">改善案</option><option value="before">現状（2026-12-01 公開版の再現）</option></select></label>
+  <label for="theme">テーマ<select id="theme"><option value="light">ライト</option><option value="dark">ダーク</option></select></label>
+  <p>設計試作。source の状態・日付・理由は 2026-12-01 公開版（main f9b7bac）の Morning Dataset と同じ値を例として使用。本番ではなく、値の再計算や新しい判定はしない。</p>
+</div>
+<main><div id="view"></div></main>
+<script>
+// 公開版 Morning Dataset の source_status と #1117 の基準日比較（alignment）を写した例。値はそのまま。
+const dataset={generated_at:"2026-11-30T23:47:42+00:00",as_of:"2026-12-01"};
+const sources=[
+ {name:"market",status:"OK",as_of:"2026-11-30T23:47:39+00:00",alignment:"SAME_DAY",lag:null,nc:[],reason:null},
+ {name:"portfolio",status:"STALE",as_of:"2026-08-08",alignment:"NOT_COMPARABLE",lag:null,nc:["STATUS_NOT_OK"],reason:"portfolio snapshot is 115 days old (freshness limit 3)"},
+ {name:"capital",status:"MISSING",as_of:null,alignment:"NOT_COMPARABLE",lag:null,nc:["STATUS_NOT_OK"],reason:"capital_snapshots table not found in canonical history database"},
+ {name:"candidates",status:"PARTIAL",as_of:"2026-12-01",alignment:"NOT_COMPARABLE",lag:null,nc:["STATUS_NOT_OK"],reason:"Candidate Selector snapshot has no scored priorities; candidate order is not a verified ranking"},
+ {name:"investor_dna",status:"OK",as_of:"2026-08-06",alignment:"BEHIND",lag:117,nc:[],reason:null},
+ {name:"events",status:"MISSING",as_of:"2026-12-01",alignment:"NOT_COMPARABLE",lag:null,nc:["STATUS_NOT_OK"],reason:"event calendar contains no valid events and is not a verified empty day: empty_confirmed is not true; coverage is not explicitly complete"},
+ {name:"watchlist",status:"STALE",as_of:"2026-08-11",alignment:"NOT_COMPARABLE",lag:null,nc:["STATUS_NOT_OK"],reason:"watchlist snapshot is 112 days old (freshness limit 3)"},
+ {name:"sector_rotation",status:"OK",as_of:"2026-11-30",alignment:"BEHIND",lag:1,nc:[],reason:null},
+];
+// 表示だけの対応表（新しい判定はしない）
+const NAME_JA={market:"市場",portfolio:"保有",capital:"資金",candidates:"注目候補",investor_dna:"投資家DNA",events:"イベント予定",watchlist:"監視リスト",sector_rotation:"セクター循環"};
+// 状態の呼び方をサイト全体で1つに揃える案。色は design-system.css に定義のある state だけを使う（caution は未定義のため challenging）。
+const STATUS={OK:{ja:"正常",token:"normal",order:4},PARTIAL:{ja:"一部欠損",token:"challenging",order:3},STALE:{ja:"鮮度不足",token:"stale",order:2},MISSING:{ja:"未取得",token:"unavailable",order:1}};
+const NC_JA={STATUS_NOT_OK:"状態が正常でないため、日付の比較はしていません",AS_OF_MISSING:"日付がないため比較できません",AS_OF_INVALID:"日付の形式が読めないため比較できません",AS_OF_TIMEZONE_UNKNOWN:"時刻のタイムゾーンが不明なため比較できません",AS_OF_AFTER_DATASET:"基準日より新しい日付のため比較できません",SOURCE_CONFLICT:"同じ source の行が矛盾しているため比較できません",SOURCE_ROW_INVALID:"行の形式が不正なため比較できません"};
+// 上流の英語の理由に、日本語の要約を添える（表示用の対応表。原文は折りたたみに残す）
+function reasonJa(s){const r=s.reason||"";let m;
+ if((m=r.match(/(\d+) days old \(freshness limit (\d+)\)/)))return `${m[1]}日前のデータです（上限 ${m[2]}日）`;
+ if(/table not found/.test(r))return "保存先のデータが見つかりません";
+ if(/no scored priorities/.test(r))return "候補の採点がなく、並び順は検証済みではありません";
+ if(/no valid events/.test(r))return "予定が0件で、「予定のない日」だと確認できていません";
+ return r?"理由は原文を確認してください":null;}
+function jst(iso){const d=new Date(iso);if(isNaN(d))return null;const f=new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}).format(d);return f.replace(/\//g,'-')+' JST';}
+function compareText(s){if(s.alignment==="SAME_DAY")return "基準日と同じ日付（日付の一致で、新しさの保証ではありません）";
+ if(s.alignment==="BEHIND")return Number.isInteger(s.lag)?`基準日より${s.lag}日前`:"基準日との比較: 未確認";
+ return (s.nc.map(c=>NC_JA[c]).filter(Boolean)[0])||"基準日と比較できません（理由不明）";}
+// DOM API と textContent だけで描画する
+function el(tag,attrs,...kids){const n=document.createElement(tag);for(const[k,v]of Object.entries(attrs||{})){if(k==='class')n.className=v;else n.setAttribute(k,v);}for(const c of kids.flat()){if(c==null||c===false)continue;n.append(c instanceof Node?c:document.createTextNode(String(c)));}return n;}
+const chip=(token,text)=>el('span',{class:'codex-status-chip','data-state':token},text);
+function row(s){const st=STATUS[s.status]||{ja:"状態不明",token:"unknown"};const why=reasonJa(s);
+ return el('li',null,
+  el('div',{class:'head'},chip(st.token,`${st.ja} / ${s.status}`),el('span',{class:'name'},NAME_JA[s.name]||s.name),el('span',{class:'code'},s.name)),
+  why?el('p',{class:'why'},why):null,
+  el('p',{class:'meta'},`データの日付: ${s.as_of?(s.as_of.includes('T')?jst(s.as_of):s.as_of):"なし"} ／ ${compareText(s)}`));}
+function after(){
+ const sorted=[...sources].sort((a,b)=>(STATUS[a.status]?.order??0)-(STATUS[b.status]?.order??0));
+ const bad=sorted.filter(s=>s.status!=="OK"),ok=sorted.filter(s=>s.status==="OK");
+ const counts=["MISSING","STALE","PARTIAL","OK"].map(k=>[k,sources.filter(s=>s.status===k).length]).filter(([,n])=>n);
+ const reasons=sources.filter(s=>s.reason).map(s=>el('li',null,`${NAME_JA[s.name]}（${s.name}）: ${s.reason}`));
+ return el('article',{class:'codex-summary-card','aria-labelledby':'fresh-title'},
+  el('p',{class:'eyebrow'},'FRESHNESS'),
+  el('h3',{id:'fresh-title'},'データの鮮度と基準日'),
+  el('p',{class:'time'},'観測日（基準日）: ',el('strong',null,dataset.as_of)),
+  el('p',{class:'time'},'生成: ',el('strong',null,jst(dataset.generated_at)),' ',el('small',null,`（UTC ${dataset.generated_at}）`)),
+  el('ul',{class:'summary','aria-label':'状態の件数'},counts.map(([k,n])=>el('li',null,chip(STATUS[k].token,`${STATUS[k].ja} ${n}`)))),
+  el('h4',null,`確認が必要なデータ（${bad.length}件）`),
+  el('ul',{class:'src'},bad.map(row)),
+  el('details',{class:'codex-disclosure'},el('summary',null,`正常なデータ（${ok.length}件）を見る`),el('ul',{class:'src'},ok.map(row))),
+  el('details',{class:'codex-disclosure'},el('summary',null,'上流の理由（原文）を見る'),el('ul',null,reasons),el('p',{class:'codex-evidence__meta'},'営業日の取得状況（欠損の有無）は未接続のため未確認です。欠損0件とは扱いません。')),
+  el('p',{class:'codex-evidence__meta'},'状態は上流の source_status をそのまま表示しています。Home では鮮度を判定しません。日付が基準日と同じでも、情報が新しいことの保証ではありません。'));}
+function before(){ // 2026-12-01 公開版の表示を再現
+ const TOK={OK:"normal",STALE:"stale",MISSING:"unknown",PARTIAL:"caution"},JA={OK:"正常",STALE:"鮮度不足",MISSING:"未確認",PARTIAL:"一部欠損"};
+ const at=s=>s.alignment==="SAME_DAY"?"基準日と同じ日付（日付の一致であり、鮮度の保証ではありません）":s.alignment==="BEHIND"?`基準日より${s.lag}日前の日付`:"基準日と比較できません";
+ return el('article',{class:'codex-summary-card before'},el('p',{class:'eyebrow'},'FRESHNESS'),el('h3',null,'鮮度と基準日'),
+  el('p',null,'生成時刻: ',el('strong',null,dataset.generated_at)),el('p',null,'観測日（基準日）: ',el('strong',null,dataset.as_of)),
+  el('p',{class:'codex-evidence__meta'},'生成時刻と観測日は別の値です。基準日が一致していても、情報が新しいことの保証ではありません。各sourceの状態は上流の source_status をそのまま表示し、Homeでは鮮度を判定しません。'),
+  el('ul',null,sources.map(s=>el('li',null,chip(TOK[s.status],`${JA[s.status]} / ${s.status}`),' ',el('strong',null,s.name),el('span',{class:'codex-evidence__meta'},` source as of: ${s.as_of||'未確認'} / 基準日との比較: ${at(s)}`)))),
+  el('details',{class:'codex-disclosure'},el('summary',null,'sourceごとの理由を見る'),el('ul',null,sources.filter(s=>s.reason).map(s=>el('li',null,`${s.name}: ${s.reason}`)))));}
+function render(){document.documentElement.dataset.theme=document.getElementById('theme').value;
+ document.getElementById('view').replaceChildren(document.getElementById('mode').value==='before'?before():after());}
+document.getElementById('mode').addEventListener('change',render);
+document.getElementById('theme').addEventListener('change',render);
+render();
+</script>
+</body></html>
