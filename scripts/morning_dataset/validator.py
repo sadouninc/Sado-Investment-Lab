@@ -5,7 +5,7 @@ import json
 import math
 from typing import Any
 
-from .schema import SCHEMA_VERSION, STATUS_VALUES, TOP_LEVEL_FIELDS
+from .schema import SCHEMA_VERSION, STATUS_VALUES, TOP_LEVEL_FIELDS, freshness_field_errors
 
 
 # The eight deterministic source slots the generator reports in source_status.
@@ -69,6 +69,12 @@ def _validate_source_status(source_status: object) -> dict[str, int]:
         seen.append(name)
         _require(_is_status(source.get("status")), f"invalid source status for {name}")
         counts[source["status"]] += 1
+        # #1051 slice C2: the optional freshness fields (age_days /
+        # freshness_limit_days / reason_code) are checked here with the same
+        # schema rule the generator path uses, so a hand-edited or otherwise
+        # produced dataset cannot carry contradictory "how old" numbers.
+        freshness_errors = freshness_field_errors(source)
+        _require(not freshness_errors, "; ".join(freshness_errors))
     missing = [name for name in CANONICAL_SOURCE_NAMES if name not in seen]
     _require(not missing, f"missing source status entries: {', '.join(missing)}")
     return counts
