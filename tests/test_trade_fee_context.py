@@ -372,3 +372,41 @@ def test_values_just_under_the_limit_are_unchanged():
                                          [lot(1, 2, gross=999999999999999.0)])
     assert result["lots"][0]["status"] == LOT_CONFIRMED
     assert result["lots"][0]["gross_pnl"] == 999999999999999.0
+
+
+# --- #1179: technical lower bound for non-zero numbers ------------------------------------
+
+def test_review_repro_tiny_execution_quantity_does_not_stop_the_summary():
+    # Rei PR #1177 review 6130044002: exec quantity 1e-9999999 with lot quantity 1e-12 raised
+    # decimal.Overflow in share = quantity / exec_qty and stopped the whole summary.
+    result = summarize_trade_fee_context(
+        [execution(1, quantity="1e-9999999"), execution(2), execution(3), execution(4)],
+        [lot(1, 2, quantity="1e-12"), lot(3, 4)],
+    )
+    statuses = {row["open_execution_id"]: row["status"] for row in result["lots"]}
+    assert statuses == {1: LOT_INVALID, 3: LOT_CONFIRMED}
+    assert "open_execution_invalid_quantity" in result["lots"][0]["reasons"]
+    json.dumps(result, allow_nan=False)
+
+
+@pytest.mark.parametrize("value", ["1e-9999999", "1e-500", "1e-13", "9.99e-13", "-1e-13"])
+def test_tiny_non_zero_fee_is_out_of_range(value):
+    result = summarize_trade_fee_context([execution(1, fee=value), execution(2)], [lot(1, 2)])
+    assert result["lots"][0]["status"] == LOT_INVALID
+    assert result["lots"][0]["reasons"] == ["open_fee_out_of_range"]
+    json.dumps(result, allow_nan=False)
+
+
+@pytest.mark.parametrize("value", ["1e-500", "1e-13"])
+def test_tiny_lot_quantity_is_invalid_and_other_lots_continue(value):
+    result = summarize_trade_fee_context([execution(i) for i in (1, 2, 3, 4)], [lot(1, 2, quantity=value), lot(3, 4)])
+    statuses = {row["open_execution_id"]: row["status"] for row in result["lots"]}
+    assert statuses == {1: LOT_INVALID, 3: LOT_CONFIRMED}
+    json.dumps(result, allow_nan=False)
+
+
+def test_lower_bound_boundary_and_zero_are_unchanged():
+    at_bound = summarize_trade_fee_context([execution(1, fee="1e-12"), execution(2)], [lot(1, 2)])
+    assert at_bound["lots"][0]["status"] == LOT_CONFIRMED
+    zero = summarize_trade_fee_context([execution(1, fee=0), execution(2, tax="0")], [lot(1, 2)])
+    assert zero["lots"][0]["status"] == LOT_CONFIRMED and zero["lots"][0]["fee"] == 0.0
