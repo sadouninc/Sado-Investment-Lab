@@ -1,0 +1,886 @@
+"""Read-only daily development metrics from the GitHub API (#1207 M2, #1210).
+
+Implements layers 2-5 of ``docs/process/dev-metrics.md`` (dev-metrics-v1):
+R1 / R2 (reach), Q1-Q4 (quality), F1 / F2 (flow) and V1 (volume) for one JST
+day (00:00-24:00), and prints a ``dev_metrics_v1`` JSON document.
+
+Contract points this module keeps:
+
+* **Read-only.**  The only network verb is ``GET``; nothing on GitHub or in the
+  repository is changed.  Output goes to stdout or ``--output``.
+* **UNKNOWN is never 0.**  A value that could not be fetched or derived is
+  reported as ``status: UNKNOWN`` with a reason.  A value that is genuinely
+  zero (no merges that day) is a measured zero or ``NOT_APPLICABLE`` for rates.
+* **Observation windows.**  Q1 counts only merges whose 7-day observation
+  window has finished at ``as_of``; the rest are ``pending``.
+* **De-duplication.**  PRs by number, reviews by id, workflow attempts by
+  (run id, attempt), DOD_VERIFIED lines by (feature, level, evidence),
+  features by their stable ID.
+
+Usage::
+
+    python -m scripts.dev_metrics_github --date 2026-12-02 [--output PATH]
+        [--status provisional|final] [--repo OWNER/NAME]
+
+The token is read from ``GITHUB_TOKEN`` or ``GH_TOKEN`` (optional for public
+repositories, but rate limits are much lower without one).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import os
+import re
+import statistics
+import sys
+from dataclasses import dataclass, field
+from datetime import date, datetime, time, timedelta, timezone
+from typing import Any, Callable, Iterable, Mapping, Protocol
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
+from zoneinfo import ZoneInfo
+
+from scripts.worker_queue_index_reader import (
+    DEFAULT_AUTHORITIES,
+    MALFORMED,
+    QUEUE_LANES,
+    READY_STATE,
+    UNCLOSED,
+    extract_index_payloads,
+    publication_markers,
+    validate_index,
+)
+
+SCHEMA = "dev_metrics_v1"
+SCHEMA_VERSION = 1
+JST = ZoneInfo("Asia/Tokyo")
+API_ROOT = "https://api.github.com"
+DEFAULT_REPO = "sadouninc/Sado-Investment-Lab"
+DEFAULT_QUEUE_ISSUE = 738
+
+MEASURED = "MEASURED"
+UNKNOWN = "UNKNOWN"
+NOT_APPLICABLE = "NOT_APPLICABLE"
+PENDING = "PENDING"
+
+PR_TYPES = ("feat", "fix", "test", "data", "docs", "design", "process", "mixed", "unknown")
+FIX_CAUSES = ("regression", "defect", "hardening", "review_followup", "unknown")
+Q1_CAUSES = frozenset({"regression", "defect"})
+Q1_WINDOW = timedelta(days=7)
+CI_FAILURE_CONCLUSIONS = frozenset({"failure", "timed_out", "startup_failure"})
+DOD_RANK = {"L1": 1.0, "L2": 2.0, "L3": 3.0, "L4": 4.0, "L5-R": 4.5, "L5": 5.0, "L6": 6.0}
+
+_BLOCK_RE = re.compile(r"<!--\s*dev-metrics-v1\b(.*?)-->", re.S)
+_ISSUE_REF_RE = re.compile(r"#(\d+)")
+_TITLE_ISSUE_RE = re.compile(r"\(#(\d+)\)")
+_HANDOFF_ID_RE = re.compile(r"handoff\s*(?:comment\s*)?(\d{9,})", re.I)
+# Handoff status lines: plain, bulleted or bold; READY_AFTER_PREFLIGHT is a
+# conditional handoff (READY after a fresh preflight + ACK) and is reported
+# separately via ``kind``.
+_READY_STATUS_RE = re.compile(
+    r"^[ \t>*-]*\**Status\**[ \t]*[:：][ \t]*[*`]*(READY_FOR_IMPLEMENTATION|READY_AFTER_PREFLIGHT)\b", re.M
+)
+_VERDICT_RE = re.compile(
+    r"^\s*#*\s*(?:技術判定|判定|Verdict)\s*[:：]\s*\**\s*(CHANGES_REQUIRED|CHANGES_REQUESTED|REQUEST_CHANGES)\b",
+    re.M | re.I,
+)
+_DOD_VERIFIED_RE = re.compile(
+    r"DOD_VERIFIED:\s*(L[1-6](?:-R)?)\s+feature=(.+?)\s+evidence=(\S+)", re.M
+)
+
+
+# --------------------------------------------------------------------------
+# Transport (GET only)
+# --------------------------------------------------------------------------
+
+
+class ApiError(RuntimeError):
+    """A GitHub GET that did not return usable data (status 0 = network)."""
+
+    def __init__(self, status: int, path: str, detail: str = "") -> None:
+        super().__init__(f"GitHub GET {path} failed: {status} {detail}".strip())
+        self.status = status
+        self.path = path
+
+
+class Transport(Protocol):
+    def get(self, path: str, params: Mapping[str, Any]) -> Any:  # pragma: no cover - protocol
+        ...
+
+
+class UrllibTransport:
+    """Minimal HTTPS transport.  It can only issue GET requests."""
+
+    def __init__(self, token: str | None, *, api_root: str = API_ROOT, timeout: float = 30.0) -> None:
+        self.token = token
+        self.api_root = api_root.rstrip("/")
+        self.timeout = timeout
+
+    def build_request(self, path: str, params: Mapping[str, Any]) -> Request:
+        query = urlencode(sorted((k, v) for k, v in params.items() if v is not None))
+        url = f"{self.api_root}{path}" + (f"?{query}" if query else "")
+        headers = {
+            "Accept": "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2022-11-28",
+            "User-Agent": "sado-investment-lab-dev-metrics",
+        }
+        if self.token:
+            headers["Authorization"] = f"Bearer {self.token}"
+        return Request(url, method="GET", headers=headers)
+
+    def get(self, path: str, params: Mapping[str, Any]) -> Any:
+        request = self.build_request(path, params)
+        try:
+            with urlopen(request, timeout=self.timeout) as response:
+                return json.loads(response.read().decode("utf-8"))
+        except HTTPError as exc:
+            raise ApiError(exc.code, path, exc.reason or "") from exc
+        except (URLError, TimeoutError, OSError, ValueError) as exc:
+            raise ApiError(0, path, str(exc)) from exc
+
+
+@dataclass
+class Reader:
+    """Paginating, caching wrapper that records every failed fetch."""
+
+    transport: Transport
+    repo: str
+    per_page: int = 100
+    max_pages: int = 50
+    errors: list[dict[str, Any]] = field(default_factory=list)
+    _cache: dict[tuple[str, tuple[tuple[str, Any], ...]], Any] = field(default_factory=dict)
+
+    def path(self, suffix: str) -> str:
+        return f"/repos/{self.repo}{suffix}"
+
+    def get(self, path: str, params: Mapping[str, Any] | None = None) -> Any:
+        params = dict(params or {})
+        key = (path, tuple(sorted(params.items())))
+        if key in self._cache:
+            return self._cache[key]
+        try:
+            data = self.transport.get(path, params)
+        except ApiError as exc:
+            self.errors.append({"path": path, "status": exc.status})
+            raise
+        self._cache[key] = data
+        return data
+
+    def paginate(
+        self,
+        path: str,
+        params: Mapping[str, Any] | None = None,
+        *,
+        list_key: str | None = None,
+        stop: Callable[[list[Any]], bool] | None = None,
+    ) -> list[Any]:
+        """Collect every page.  ``stop(page_items)`` ends early after a page."""
+
+        items: list[Any] = []
+        for page in range(1, self.max_pages + 1):
+            payload = self.get(path, {**(params or {}), "per_page": self.per_page, "page": page})
+            chunk = payload.get(list_key) if list_key and isinstance(payload, Mapping) else payload
+            if not isinstance(chunk, list):
+                self.errors.append({"path": path, "status": "unexpected_shape"})
+                raise ApiError(-1, path, "unexpected response shape")
+            items.extend(chunk)
+            if len(chunk) < self.per_page or (stop is not None and stop(chunk)):
+                return items
+        self.errors.append({"path": path, "status": "pagination_limit"})
+        raise ApiError(-2, path, "pagination safety limit reached")
+
+
+# --------------------------------------------------------------------------
+# Small helpers
+# --------------------------------------------------------------------------
+
+
+def parse_ts(value: Any) -> datetime | None:
+    if not isinstance(value, str) or not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        return None
+    return parsed.astimezone(timezone.utc)
+
+
+def iso_jst(value: datetime) -> str:
+    return value.astimezone(JST).isoformat(timespec="seconds")
+
+
+def day_window(day: date) -> tuple[datetime, datetime]:
+    start = datetime.combine(day, time.min, tzinfo=JST).astimezone(timezone.utc)
+    return start, start + timedelta(days=1)
+
+
+def hours(delta: timedelta) -> float:
+    return round(delta.total_seconds() / 3600, 2)
+
+
+def nearest_rank(values: list[float], pct: float) -> float:
+    ordered = sorted(values)
+    return ordered[max(0, math.ceil(pct * len(ordered)) - 1)]
+
+
+def metric(status: str, **fields: Any) -> dict[str, Any]:
+    out: dict[str, Any] = {"status": status}
+    out.update({k: v for k, v in fields.items() if v is not None or k in {"numerator", "denominator", "value"}})
+    if status != MEASURED:
+        for key in ("value", "numerator", "denominator"):
+            if out.get(key) is None:
+                out.pop(key, None)
+    return out
+
+
+def unknown(reason: str, **fields: Any) -> dict[str, Any]:
+    return metric(UNKNOWN, reason=reason, **fields)
+
+
+def parse_block(body: Any) -> dict[str, Any] | None:
+    """Parse the PR body ``dev-metrics-v1`` block.  Missing/ambiguous -> None."""
+
+    if not isinstance(body, str):
+        return None
+    blocks = _BLOCK_RE.findall(body)
+    if len(blocks) != 1:
+        return None
+    fields: dict[str, str] = {}
+    for raw in blocks[0].splitlines():
+        line = raw.split("#", 1)[0] if raw.strip().startswith(("type", "dod_", "fix_cause")) else raw
+        line = re.sub(r"\s+#\s.*$", "", line).strip()
+        if ":" not in line:
+            continue
+        key, value = line.split(":", 1)
+        key = key.strip().lower()
+        if key in fields:  # duplicated key -> ambiguous block
+            return None
+        fields[key] = value.strip()
+    pr_type = fields.get("type", "").lower()
+    if pr_type not in PR_TYPES:
+        pr_type = "unknown"
+    cause = fields.get("fix_cause", "").lower()
+    features = [f.strip() for f in fields.get("feature", "").split(",") if f.strip()]
+    return {
+        "type": pr_type,
+        "features": features,
+        "dod_target": _dod_level(fields.get("dod_target")),
+        "dod_claimed": _dod_level(fields.get("dod_claimed")),
+        "fix_of": [int(n) for n in _ISSUE_REF_RE.findall(fields.get("fix_of", ""))],
+        "fix_cause": cause if cause in FIX_CAUSES else ("unknown" if pr_type == "fix" else None),
+    }
+
+
+def _dod_level(value: Any) -> str | None:
+    if not isinstance(value, str):
+        return None
+    token = value.strip().split()[0] if value.strip() else ""
+    return token if token in DOD_RANK else None
+
+
+def _max_level(levels: Iterable[str | None]) -> str | None:
+    known = [lvl for lvl in levels if lvl in DOD_RANK]
+    return max(known, key=lambda lvl: DOD_RANK[lvl]) if known else None
+
+
+def _feature_issue(feature: str) -> int | None:
+    match = _ISSUE_REF_RE.search(feature)
+    return int(match.group(1)) if match else None
+
+
+def _normalize_feature(feature: str) -> str:
+    return re.sub(r"\s+", " ", feature.strip())
+
+
+@dataclass
+class PR:
+    number: int
+    title: str
+    body: str | None
+    url: str
+    created_at: datetime
+    merged_at: datetime
+    head_ref: str | None
+    block: dict[str, Any] | None
+
+    @property
+    def pr_type(self) -> str:
+        return self.block["type"] if self.block else "unknown"
+
+
+# --------------------------------------------------------------------------
+# Collection
+# --------------------------------------------------------------------------
+
+
+def fetch_merged_prs(reader: Reader, since: datetime) -> list[PR]:
+    """Every PR merged at or after ``since`` (closed PRs sorted by update)."""
+
+    def page_is_older(chunk: list[Any]) -> bool:
+        last = parse_ts(chunk[-1].get("updated_at")) if chunk and isinstance(chunk[-1], Mapping) else None
+        return last is not None and last < since
+
+    raw = reader.paginate(
+        reader.path("/pulls"),
+        {"state": "closed", "sort": "updated", "direction": "desc"},
+        stop=page_is_older,
+    )
+    seen: dict[int, PR] = {}
+    for item in raw:
+        if not isinstance(item, Mapping) or not isinstance(item.get("number"), int):
+            continue
+        merged = parse_ts(item.get("merged_at"))
+        created = parse_ts(item.get("created_at"))
+        if merged is None or created is None or merged < since or item["number"] in seen:
+            continue
+        head = item.get("head") if isinstance(item.get("head"), Mapping) else {}
+        seen[item["number"]] = PR(
+            number=item["number"],
+            title=str(item.get("title") or ""),
+            body=item.get("body") if isinstance(item.get("body"), str) else None,
+            url=str(item.get("html_url") or ""),
+            created_at=created,
+            merged_at=merged,
+            head_ref=head.get("ref") if isinstance(head.get("ref"), str) else None,
+            block=parse_block(item.get("body")),
+        )
+    return sorted(seen.values(), key=lambda pr: (pr.merged_at, pr.number))
+
+
+# --------------------------------------------------------------------------
+# Metrics
+# --------------------------------------------------------------------------
+
+
+def metric_v1(day_prs: list[PR]) -> dict[str, Any]:
+    breakdown = {t: 0 for t in PR_TYPES}
+    for pr in day_prs:
+        breakdown[pr.pr_type] += 1
+    return metric(
+        MEASURED,
+        value=len(day_prs),
+        numerator=None,
+        denominator=None,
+        breakdown={k: v for k, v in breakdown.items() if v},
+        evidence=[pr.url for pr in day_prs],
+        dedup_unit="PR number",
+    )
+
+
+def metric_q1(prs: list[PR], cohort_start: datetime, cohort_end: datetime, as_of: datetime) -> dict[str, Any]:
+    cohort = [pr for pr in prs if cohort_start <= pr.merged_at < cohort_end]
+    complete = [pr for pr in cohort if pr.merged_at + Q1_WINDOW <= as_of]
+    pending = [pr.number for pr in cohort if pr.merged_at + Q1_WINDOW > as_of]
+    fixes = [
+        pr
+        for pr in prs
+        if pr.block and pr.block["type"] == "fix" and pr.block.get("fix_cause") in Q1_CAUSES
+    ]
+    regressed: list[int] = []
+    fixed_by: dict[str, list[int]] = {}
+    unknown_in_window: set[int] = set()
+    for target in complete:
+        window_end = target.merged_at + Q1_WINDOW
+        hits = sorted(
+            f.number
+            for f in fixes
+            if target.number in f.block["fix_of"] and target.merged_at < f.merged_at <= window_end
+        )
+        if hits:
+            regressed.append(target.number)
+            fixed_by[str(target.number)] = hits
+        unknown_in_window.update(
+            p.number for p in prs if p.block is None and target.merged_at < p.merged_at <= window_end
+        )
+    detail = {
+        "cohort": f"merged {iso_jst(cohort_start)} .. {iso_jst(cohort_end)}",
+        "pending": pending,
+        "fixed_by": fixed_by,
+        "unknown_block_prs_in_observation": sorted(unknown_in_window),
+        "numerator_is_lower_bound": bool(unknown_in_window),
+    }
+    if not complete:
+        status = PENDING if pending else NOT_APPLICABLE
+        reason = "観測7日が完了した merge がない" if pending else "対象 cohort の merge が0件"
+        return metric(status, reason=reason, detail=detail)
+    return metric(
+        MEASURED,
+        value=round(len(regressed) / len(complete), 4),
+        numerator=len(regressed),
+        denominator=len(complete),
+        breakdown={"regressed": regressed, "clean": sorted({p.number for p in complete} - set(regressed))},
+        evidence=[p.url for p in complete],
+        detail=detail,
+        dedup_unit="PR number (target), PR number (fix)",
+    )
+
+
+def _review_counts(reader: Reader, pr: PR) -> dict[str, int]:
+    reviews = reader.paginate(reader.path(f"/pulls/{pr.number}/reviews"))
+    formal = verdict = 0
+    seen: set[Any] = set()
+    for review in reviews:
+        if not isinstance(review, Mapping) or review.get("id") in seen:
+            continue
+        seen.add(review.get("id"))
+        if review.get("state") == "CHANGES_REQUESTED":
+            formal += 1
+        elif _VERDICT_RE.search(str(review.get("body") or "")):
+            verdict += 1
+    return {"formal": formal, "verdict": verdict, "total": formal + verdict}
+
+
+def metric_q2(reader: Reader, day_prs: list[PR]) -> dict[str, Any]:
+    per_pr: dict[str, Any] = {}
+    failed: list[int] = []
+    for pr in day_prs:
+        try:
+            per_pr[str(pr.number)] = _review_counts(reader, pr)
+        except ApiError:
+            per_pr[str(pr.number)] = UNKNOWN
+            failed.append(pr.number)
+    known = [v for v in per_pr.values() if isinstance(v, dict)]
+    breakdown = {
+        "per_pr": per_pr,
+        "prs_with_changes": sum(1 for v in known if v["total"] > 0),
+        "formal_changes_requested": sum(v["formal"] for v in known),
+        "verdict_changes_required": sum(v["verdict"] for v in known),
+    }
+    note = "正式な CHANGES_REQUESTED と、レビュー本文の判定行（CHANGES_REQUIRED 等）を別に数える。発見能力でもあるため単独で悪化と見ない"
+    if failed:
+        return unknown(f"レビューを取得できない PR: {failed}", partial=breakdown, note=note)
+    return metric(
+        MEASURED,
+        value=sum(v["total"] for v in known),
+        numerator=breakdown["prs_with_changes"],
+        denominator=len(day_prs),
+        breakdown=breakdown,
+        note=note,
+        dedup_unit="review id",
+    )
+
+
+def _attempts_for_pr(reader: Reader, pr: PR) -> list[tuple[int, int, str | None]]:
+    if not pr.head_ref:
+        raise ApiError(-3, f"pull {pr.number}", "head ref unknown")
+    runs = reader.paginate(reader.path("/actions/runs"), {"branch": pr.head_ref}, list_key="workflow_runs")
+    attempts: dict[tuple[int, int], str | None] = {}
+    for run in runs:
+        if not isinstance(run, Mapping) or not isinstance(run.get("id"), int):
+            continue
+        created = parse_ts(run.get("created_at"))
+        if run.get("head_branch") != pr.head_ref or created is None:
+            continue
+        if not (pr.created_at <= created <= pr.merged_at):
+            continue
+        latest = run.get("run_attempt") if isinstance(run.get("run_attempt"), int) else 1
+        attempts[(run["id"], latest)] = run.get("conclusion")
+        for n in range(1, latest):
+            prior = reader.get(reader.path(f"/actions/runs/{run['id']}/attempts/{n}"))
+            attempts[(run["id"], n)] = prior.get("conclusion") if isinstance(prior, Mapping) else None
+    return [(rid, n, c) for (rid, n), c in sorted(attempts.items())]
+
+
+def metric_q3(reader: Reader, day_prs: list[PR]) -> dict[str, Any]:
+    per_pr: dict[str, Any] = {}
+    failed: list[int] = []
+    for pr in day_prs:
+        try:
+            attempts = _attempts_for_pr(reader, pr)
+        except ApiError:
+            per_pr[str(pr.number)] = UNKNOWN
+            failed.append(pr.number)
+            continue
+        per_pr[str(pr.number)] = {
+            "attempts": len(attempts),
+            "failed_attempts": sum(1 for _, _, c in attempts if c in CI_FAILURE_CONCLUSIONS),
+            "unfinished_attempts": sum(1 for _, _, c in attempts if c is None),
+        }
+    known = [v for v in per_pr.values() if isinstance(v, dict)]
+    breakdown = {
+        "per_pr": per_pr,
+        "attempts": sum(v["attempts"] for v in known),
+        "failed_attempts": sum(v["failed_attempts"] for v in known),
+        "prs_with_failure": sum(1 for v in known if v["failed_attempts"]),
+    }
+    note = (
+        "attempt 単位（workflow run の各 attempt）と PR 単位（失敗 attempt が1つ以上ある PR）を分ける。"
+        "対象は PR 作成から merge までに head branch で作られた run。失敗 = failure / timed_out / startup_failure"
+    )
+    if failed:
+        return unknown(f"CI 実行履歴を取得できない PR: {failed}", partial=breakdown, note=note)
+    if not day_prs:
+        return metric(NOT_APPLICABLE, reason="対象日の merge が0件", breakdown=breakdown)
+    return metric(
+        MEASURED,
+        value=breakdown["prs_with_failure"],
+        numerator=breakdown["prs_with_failure"],
+        denominator=len(day_prs),
+        breakdown=breakdown,
+        note=note,
+        dedup_unit="(run id, attempt) / PR number",
+    )
+
+
+def _linked_issue(pr: PR) -> int | None:
+    if pr.block:
+        for feature in pr.block["features"]:
+            number = _feature_issue(feature)
+            if number:
+                return number
+    match = _TITLE_ISSUE_RE.search(pr.title)
+    return int(match.group(1)) if match else None
+
+
+def _find_handoff(reader: Reader, pr: PR) -> tuple[datetime | None, str, str | None]:
+    """Return (handoff time, how it was found or why not, handoff kind)."""
+
+    for comment_id in _HANDOFF_ID_RE.findall(pr.body or ""):
+        try:
+            comment = reader.get(reader.path(f"/issues/comments/{comment_id}"))
+        except ApiError:
+            continue
+        created = parse_ts(comment.get("created_at")) if isinstance(comment, Mapping) else None
+        status = _READY_STATUS_RE.search(str(comment.get("body") or "")) if created else None
+        # Same bound as the Issue path: a handoff must exist before the PR opened.
+        if created and created <= pr.created_at and status:
+            return created, f"comment {comment_id}", status.group(1)
+    issue = _linked_issue(pr)
+    if issue is None:
+        return None, "handoff_not_found", None
+    candidates: list[tuple[datetime, str, str]] = []
+    try:
+        meta = reader.get(reader.path(f"/issues/{issue}"))
+        comments = reader.paginate(reader.path(f"/issues/{issue}/comments"))
+    except ApiError:
+        return None, "api_error", None
+    created = parse_ts(meta.get("created_at")) if isinstance(meta, Mapping) else None
+    status = _READY_STATUS_RE.search(str(meta.get("body") or "")) if isinstance(meta, Mapping) else None
+    if created and status:
+        candidates.append((created, f"issue #{issue} body", status.group(1)))
+    for comment in comments:
+        if not isinstance(comment, Mapping):
+            continue
+        when = parse_ts(comment.get("created_at"))
+        status = _READY_STATUS_RE.search(str(comment.get("body") or ""))
+        if when and status:
+            candidates.append((when, f"comment {comment.get('id')}", status.group(1)))
+    before = [c for c in candidates if c[0] <= pr.created_at]
+    if not before:
+        return None, "handoff_not_found", None
+    return max(before, key=lambda c: c[0])
+
+
+def metric_f1(reader: Reader, day_prs: list[PR]) -> dict[str, Any]:
+    leads: list[float] = []
+    to_open: list[float] = []
+    to_merge: list[float] = []
+    rows: dict[str, Any] = {}
+    excluded: dict[str, list[int]] = {}
+    kinds: dict[str, int] = {}
+    for pr in day_prs:
+        when, how, kind = _find_handoff(reader, pr)
+        if when is None:
+            excluded.setdefault(how, []).append(pr.number)
+            continue
+        lead = hours(pr.merged_at - when)
+        leads.append(lead)
+        to_open.append(max(0.0, hours(pr.created_at - when)))
+        to_merge.append(hours(pr.merged_at - pr.created_at))
+        kinds[kind] = kinds.get(kind, 0) + 1
+        rows[str(pr.number)] = {"handoff": iso_jst(when), "source": how, "kind": kind, "lead_hours": lead}
+    note = (
+        "handoff（Status: READY_FOR_IMPLEMENTATION / READY_AFTER_PREFLIGHT。kind で区別）→ merge。handoff_to_pr_open は実装中、"
+        "pr_open_to_merge は CI・レビュー・Owner・依存待ちの合計。待ちの内訳は v1 では分離しない"
+    )
+    if not day_prs:
+        return metric(NOT_APPLICABLE, reason="対象日の merge が0件")
+    if not leads:
+        return unknown("handoff を特定できた PR がない", excluded=excluded, note=note)
+    return metric(
+        MEASURED,
+        value=round(statistics.median(leads), 2),
+        numerator=None,
+        denominator=None,
+        breakdown={
+            "unit": "hours",
+            "median": round(statistics.median(leads), 2),
+            "p90": nearest_rank(leads, 0.9),
+            "n": len(leads),
+            "excluded": excluded,
+            "excluded_count": sum(len(v) for v in excluded.values()),
+            "handoff_kinds": dict(sorted(kinds.items())),
+            "handoff_to_pr_open_median": round(statistics.median(to_open), 2),
+            "pr_open_to_merge_median": round(statistics.median(to_merge), 2),
+            "per_pr": rows,
+        },
+        note=note,
+        dedup_unit="PR number",
+    )
+
+
+def _index_timeline(comments: list[Any]) -> tuple[list[tuple[datetime, int, dict[str, Any]]], list[str]]:
+    timeline: list[tuple[datetime, int, dict[str, Any]]] = []
+    problems: list[str] = []
+    for comment in comments:
+        if not isinstance(comment, Mapping):
+            continue
+        body = str(comment.get("body") or "")
+        when = parse_ts(comment.get("created_at"))
+        if not publication_markers(body)["is_publication"] or when is None:
+            continue
+        payloads = extract_index_payloads(body)
+        valid = [p for p in payloads if p not in (MALFORMED, UNCLOSED) and not validate_index(p, DEFAULT_AUTHORITIES)]
+        if len(valid) != 1:
+            problems.append(f"{iso_jst(when)} comment {comment.get('id')}: index を一意に読めない")
+            continue
+        timeline.append((when, valid[0]["revision"], valid[0]))
+    timeline.sort(key=lambda row: row[0])
+    accepted: list[tuple[datetime, int, dict[str, Any]]] = []
+    for row in timeline:
+        if accepted and row[1] <= accepted[-1][1]:
+            problems.append(f"{iso_jst(row[0])} revision {row[1]} が後退・重複")
+            continue
+        accepted.append(row)
+    return accepted, problems
+
+
+def _has_ready(table: Any) -> bool:
+    if not isinstance(table, Mapping):
+        return False
+    return any(
+        isinstance(item, Mapping) and item.get("state") == READY_STATE
+        for lane in QUEUE_LANES
+        for item in (table.get(lane) or [])
+    )
+
+
+def metric_f2(reader: Reader, queue_issue: int, start: datetime, end: datetime) -> dict[str, Any]:
+    try:
+        comments = reader.paginate(reader.path(f"/issues/{queue_issue}/comments"))
+    except ApiError as exc:
+        return unknown(f"#{queue_issue} のコメントを取得できない（{exc.status}）")
+    timeline, problems = _index_timeline(comments)
+    in_window_problems = [p for p in problems if start <= _problem_time(p) < end] if problems else []
+    before = [row for row in timeline if row[0] <= start]
+    if not before:
+        return unknown(f"対象日開始時点の #{queue_issue} index がない（履歴の穴）")
+    if in_window_problems:
+        return unknown("対象日内に読めない index 公開がある（履歴の穴）", problems=in_window_problems)
+    segments: list[tuple[datetime, datetime, dict[str, Any]]] = []
+    active = [before[-1]] + [row for row in timeline if start < row[0] < end]
+    for pos, (when, _rev, payload) in enumerate(active):
+        seg_start = max(when, start)
+        seg_end = active[pos + 1][0] if pos + 1 < len(active) else end
+        if seg_end > seg_start:
+            segments.append((seg_start, seg_end, payload))
+    idle: dict[str, float] = {}
+    for seg_start, seg_end, payload in segments:
+        for worker, table in payload["workers"].items():
+            minutes = round((seg_end - seg_start).total_seconds() / 60, 1)
+            idle.setdefault(worker, 0.0)
+            if not _has_ready(table):
+                idle[worker] = round(idle[worker] + minutes, 1)
+    return metric(
+        MEASURED,
+        value=round(sum(idle.values()), 1),
+        numerator=None,
+        denominator=None,
+        breakdown={
+            "unit": "worker_minutes",
+            "per_worker_idle_minutes": dict(sorted(idle.items())),
+            "revisions": [rev for _, rev, _ in active],
+            "observed_until": iso_jst(end),
+        },
+        note=(
+            "index に載っている worker ごとに、now/next/reserve に READY_FOR_IMPLEMENTATION がない時間。"
+            "競合・稼働可否は index から判定できないため、READY の有無だけを見る"
+        ),
+        dedup_unit="index revision",
+    )
+
+
+def _problem_time(problem: str) -> datetime:
+    try:
+        return datetime.fromisoformat(problem.split(" ", 1)[0]).astimezone(timezone.utc)
+    except ValueError:
+        return datetime.min.replace(tzinfo=timezone.utc)
+
+
+def _verified_lines(texts: Iterable[str]) -> set[tuple[str, str, str]]:
+    found: set[tuple[str, str, str]] = set()
+    for text in texts:
+        for level, feature, evidence in _DOD_VERIFIED_RE.findall(text or ""):
+            found.add((_normalize_feature(feature), level, evidence))
+    return found
+
+
+def metric_r1(reader: Reader, day_prs: list[PR]) -> dict[str, Any]:
+    if not day_prs:
+        return metric(NOT_APPLICABLE, reason="対象日の merge が0件")
+    with_block = [pr for pr in day_prs if pr.block and pr.block["features"]]
+    unknown_prs = [pr.number for pr in day_prs if not (pr.block and pr.block["features"])]
+    if not with_block:
+        return unknown("feature を書いた dev-metrics-v1 ブロックのある PR がない", unknown_prs=unknown_prs)
+    features: dict[str, dict[str, Any]] = {}
+    for pr in with_block:
+        for feature in pr.block["features"]:
+            key = _normalize_feature(feature)
+            row = features.setdefault(key, {"prs": [], "targets": [], "claims": []})
+            row["prs"].append(pr.number)
+            row["targets"].append(pr.block["dod_target"])
+            row["claims"].append(pr.block["dod_claimed"])
+    texts: list[str] = []
+    fetch_failed: list[str] = []
+    sources = {f"/pulls/{n}/reviews" for row in features.values() for n in row["prs"]}
+    sources |= {f"/issues/{n}/comments" for row in features.values() for n in row["prs"]}
+    sources |= {f"/issues/{_feature_issue(f)}/comments" for f in features if _feature_issue(f)}
+    for suffix in sorted(sources):
+        try:
+            texts.extend(str(item.get("body") or "") for item in reader.paginate(reader.path(suffix)) if isinstance(item, Mapping))
+        except ApiError:
+            fetch_failed.append(suffix)
+    verified = _verified_lines(texts)
+    rows = {}
+    for key, row in sorted(features.items()):
+        hits = sorted({(lvl, ev) for feat, lvl, ev in verified if feat == key}, key=lambda h: (DOD_RANK[h[0]], h[1]))
+        rows[key] = {
+            "prs": sorted(set(row["prs"])),
+            "dod_target": _max_level(row["targets"]),
+            "dod_claimed": _max_level(row["claims"]),
+            "dod_verified": _max_level(lvl for lvl, _ in hits),
+            "verified": [{"level": lvl, "evidence": ev} for lvl, ev in hits],
+        }
+    breakdown = {
+        "features": rows,
+        "verified_features": sum(1 for r in rows.values() if r["dod_verified"]),
+        "unknown_prs": unknown_prs,
+    }
+    if fetch_failed:
+        return unknown(f"DOD_VERIFIED の確認元を取得できない: {fetch_failed}", partial=breakdown)
+    return metric(
+        MEASURED,
+        value=len(rows),
+        numerator=breakdown["verified_features"],
+        denominator=len(rows),
+        breakdown=breakdown,
+        note="対象日に merge された PR が触れた機能ごとに、宣言（dod_target / dod_claimed）と検証者の DOD_VERIFIED を別に示す。L5-R は L5 と区別する",
+        dedup_unit="feature ID / (feature, level, evidence)",
+    )
+
+
+def metric_r2() -> dict[str, Any]:
+    return unknown("#1144 の I1〜I5 は機械可読な一覧になっていない（件数は概数の表）。M4 以降で台帳化が必要")
+
+
+def metric_q4() -> dict[str, Any]:
+    return unknown("🌊ナギの異常登録（#1192）にラベル・marker などの機械可読な形式がまだない")
+
+
+# --------------------------------------------------------------------------
+# Report
+# --------------------------------------------------------------------------
+
+
+def build_report(
+    reader: Reader,
+    day: date,
+    *,
+    now: datetime,
+    status: str = "provisional",
+    queue_issue: int = DEFAULT_QUEUE_ISSUE,
+) -> dict[str, Any]:
+    start, end = day_window(day)
+    as_of = min(now.astimezone(timezone.utc), end)
+    cohort_start, cohort_end = start - Q1_WINDOW, end - Q1_WINDOW
+    metrics: dict[str, Any] = {}
+    try:
+        prs = fetch_merged_prs(reader, cohort_start)
+    except ApiError as exc:
+        prs = None
+        reason = f"merge 済み PR 一覧を取得できない（{exc.status}）"
+        for key in ("V1", "Q1", "Q2", "Q3", "F1", "R1"):
+            metrics[key] = unknown(reason)
+    if prs is not None:
+        day_prs = [pr for pr in prs if start <= pr.merged_at < min(end, as_of + timedelta(microseconds=1))]
+        metrics["V1"] = metric_v1(day_prs)
+        metrics["Q1"] = metric_q1(prs, cohort_start, cohort_end, as_of)
+        metrics["Q2"] = metric_q2(reader, day_prs)
+        metrics["Q3"] = metric_q3(reader, day_prs)
+        metrics["F1"] = metric_f1(reader, day_prs)
+        metrics["R1"] = metric_r1(reader, day_prs)
+    metrics["F2"] = metric_f2(reader, queue_issue, start, as_of)
+    metrics["R2"] = metric_r2()
+    metrics["Q4"] = metric_q4()
+
+    if prs is None:
+        coverage = "unknown"
+    elif reader.errors or as_of < end:
+        coverage = "partial"
+    else:
+        coverage = "complete"
+    notes = []
+    if as_of < end:
+        notes.append(f"対象日が終わる前に集計（{iso_jst(as_of)} まで）")
+    if reader.errors:
+        notes.append(f"取得失敗 {len(reader.errors)} 件")
+    order = ("R1", "R2", "Q1", "Q2", "Q3", "Q4", "F1", "F2", "V1")
+    return {
+        "schema": SCHEMA,
+        "schema_version": SCHEMA_VERSION,
+        "date": day.isoformat(),
+        "window": {"start": iso_jst(start), "end": iso_jst(end)},
+        "status": status,
+        "generated_at": iso_jst(now),
+        "sources": [
+            {
+                "id": "github_api",
+                "repo": reader.repo,
+                "as_of": iso_jst(as_of),
+                "coverage": coverage,
+                "note": "; ".join(notes) or "GET のみ",
+                "errors": reader.errors,
+            }
+        ],
+        "metrics": {key: metrics[key] for key in order},
+    }
+
+
+def _parse_args(argv: list[str] | None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="dev_metrics_v1 (layers 2-5) from the GitHub API, read-only")
+    parser.add_argument("--date", required=True, type=date.fromisoformat, help="JST date YYYY-MM-DD")
+    parser.add_argument("--output", help="write JSON here instead of stdout")
+    parser.add_argument("--status", choices=("provisional", "final"), default="provisional")
+    parser.add_argument("--repo", default=DEFAULT_REPO)
+    parser.add_argument("--queue-issue", type=int, default=DEFAULT_QUEUE_ISSUE)
+    parser.add_argument("--now", help=argparse.SUPPRESS)
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None, transport: Transport | None = None) -> int:
+    args = _parse_args(argv)
+    now = parse_ts(args.now) if args.now else datetime.now(timezone.utc)
+    if now is None:
+        print("--now must be an ISO 8601 timestamp with timezone", file=sys.stderr)
+        return 2
+    if transport is None:
+        transport = UrllibTransport(os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN"))
+    report = build_report(
+        Reader(transport, args.repo), args.date, now=now, status=args.status, queue_issue=args.queue_issue
+    )
+    text = json.dumps(report, ensure_ascii=False, indent=2) + "\n"
+    if args.output:
+        with open(args.output, "w", encoding="utf-8") as handle:
+            handle.write(text)
+    else:
+        sys.stdout.write(text)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,339 @@
+{
+ "repo": "example/lab",
+ "date": "2026-12-02",
+ "now": "2026-12-03T00:30:00Z",
+ "per_page": 2,
+ "responses": {
+  "/repos/example/lab/pulls": {
+   "pages": [
+    [
+     {
+      "number": 104,
+      "title": "feat(#300): next day",
+      "body": "<!-- dev-metrics-v1\ntype: feat\nfeature: #300\n-->",
+      "html_url": "https://github.com/example/lab/pull/104",
+      "created_at": "2026-12-02T10:00:00Z",
+      "merged_at": "2026-12-02T15:00:00Z",
+      "updated_at": "2026-12-02T15:00:00Z",
+      "head": {
+       "ref": "b104"
+      }
+     },
+     {
+      "number": 105,
+      "title": "feat(#200): slice S1",
+      "body": "handoff 9000000001 に基づく実装\n\n<!-- dev-metrics-v1\ntype: feat\nfeature: #200 S1            # 対象機能\ndod_target: L4\ndod_claimed: L3\n-->",
+      "html_url": "https://github.com/example/lab/pull/105",
+      "created_at": "2026-12-02T01:00:00Z",
+      "merged_at": "2026-12-02T14:59:59Z",
+      "updated_at": "2026-12-02T14:59:59Z",
+      "head": {
+       "ref": "feat-200"
+      }
+     }
+    ],
+    [
+     {
+      "number": 106,
+      "title": "chore: tidy",
+      "body": null,
+      "html_url": "https://github.com/example/lab/pull/106",
+      "created_at": "2026-12-02T04:00:00Z",
+      "merged_at": "2026-12-02T05:00:00Z",
+      "updated_at": "2026-12-02T05:00:00Z",
+      "head": {
+       "ref": "misc"
+      }
+     },
+     {
+      "number": 101,
+      "title": "closed without merge",
+      "body": "",
+      "html_url": "https://github.com/example/lab/pull/101",
+      "created_at": "2026-12-01T09:00:00Z",
+      "merged_at": null,
+      "updated_at": "2026-12-01T16:00:00Z",
+      "head": {
+       "ref": "closed"
+      }
+     }
+    ],
+    [
+     {
+      "number": 106,
+      "title": "chore: tidy",
+      "body": null,
+      "html_url": "https://github.com/example/lab/pull/106",
+      "created_at": "2026-12-02T04:00:00Z",
+      "merged_at": "2026-12-02T05:00:00Z",
+      "updated_at": "2026-12-02T05:00:00Z",
+      "head": {
+       "ref": "misc"
+      }
+     },
+     {
+      "number": 103,
+      "title": "fix(#201): regression of #90",
+      "body": "<!-- dev-metrics-v1\ntype: fix\nfeature: #201\ndod_target: L3\ndod_claimed: L3\nfix_of: #90\nfix_cause: regression\n-->",
+      "html_url": "https://github.com/example/lab/pull/103",
+      "created_at": "2026-12-01T11:00:00Z",
+      "merged_at": "2026-12-01T15:00:00Z",
+      "updated_at": "2026-12-01T15:00:00Z",
+      "head": {
+       "ref": "fix-201"
+      }
+     }
+    ],
+    [
+     {
+      "number": 102,
+      "title": "docs: old",
+      "body": "no block",
+      "html_url": "https://github.com/example/lab/pull/102",
+      "created_at": "2026-12-01T10:00:00Z",
+      "merged_at": "2026-12-01T14:59:00Z",
+      "updated_at": "2026-12-01T14:59:00Z",
+      "head": {
+       "ref": "old"
+      }
+     },
+     {
+      "number": 90,
+      "title": "feat(#190): base",
+      "body": "<!-- dev-metrics-v1\ntype: feat\nfeature: #190\n-->",
+      "html_url": "https://github.com/example/lab/pull/90",
+      "created_at": "2026-11-24T20:00:00Z",
+      "merged_at": "2026-11-25T03:00:00Z",
+      "updated_at": "2026-11-26T00:00:00Z",
+      "head": {
+       "ref": "f90"
+      }
+     }
+    ],
+    [
+     {
+      "number": 91,
+      "title": "feat(#191): other",
+      "body": "<!-- dev-metrics-v1\ntype: feat\nfeature: #191\n-->",
+      "html_url": "https://github.com/example/lab/pull/91",
+      "created_at": "2026-11-25T05:00:00Z",
+      "merged_at": "2026-11-25T10:00:00Z",
+      "updated_at": "2026-11-25T10:00:00Z",
+      "head": {
+       "ref": "f91"
+      }
+     },
+     {
+      "number": 92,
+      "title": "feat(#192): older",
+      "body": "<!-- dev-metrics-v1\ntype: feat\nfeature: #192\n-->",
+      "html_url": "https://github.com/example/lab/pull/92",
+      "created_at": "2026-11-24T10:00:00Z",
+      "merged_at": "2026-11-24T14:00:00Z",
+      "updated_at": "2026-11-24T14:00:00Z",
+      "head": {
+       "ref": "f92"
+      }
+     }
+    ]
+   ],
+   "strict_pages": true
+  },
+  "/repos/example/lab/pulls/105/reviews": {
+   "pages": [
+    [
+     {
+      "id": 1,
+      "state": "CHANGES_REQUESTED",
+      "body": "please fix"
+     },
+     {
+      "id": 2,
+      "state": "COMMENTED",
+      "body": "担当: ❤️レイ\n## 技術判定: CHANGES_REQUIRED\n- P1"
+     }
+    ],
+    [
+     {
+      "id": 3,
+      "state": "COMMENTED",
+      "body": "## 技術判定: PASS_WITH_SCOPE\n前回 CHANGES_REQUIRED は解消"
+     },
+     {
+      "id": 2,
+      "state": "COMMENTED",
+      "body": "duplicate id"
+     }
+    ]
+   ]
+  },
+  "/repos/example/lab/pulls/103/reviews": {
+   "pages": [
+    []
+   ]
+  },
+  "/repos/example/lab/pulls/106/reviews": {
+   "pages": [
+    []
+   ]
+  },
+  "/repos/example/lab/actions/runs?branch=feat-200": {
+   "pages": [
+    [
+     {
+      "id": 501,
+      "head_branch": "feat-200",
+      "created_at": "2026-12-02T02:00:00Z",
+      "run_attempt": 2,
+      "conclusion": "success"
+     },
+     {
+      "id": 502,
+      "head_branch": "feat-200",
+      "created_at": "2026-12-02T03:00:00Z",
+      "run_attempt": 1,
+      "conclusion": "failure"
+     }
+    ],
+    [
+     {
+      "id": 500,
+      "head_branch": "feat-200",
+      "created_at": "2026-12-01T00:00:00Z",
+      "run_attempt": 1,
+      "conclusion": "failure"
+     }
+    ]
+   ],
+   "list_key": "workflow_runs"
+  },
+  "/repos/example/lab/actions/runs/501/attempts/1": {
+   "json": {
+    "id": 501,
+    "run_attempt": 1,
+    "conclusion": "failure"
+   }
+  },
+  "/repos/example/lab/actions/runs?branch=fix-201": {
+   "pages": [
+    [
+     {
+      "id": 601,
+      "head_branch": "fix-201",
+      "created_at": "2026-12-01T12:00:00Z",
+      "run_attempt": 1,
+      "conclusion": "success"
+     }
+    ]
+   ],
+   "list_key": "workflow_runs"
+  },
+  "/repos/example/lab/actions/runs?branch=misc": {
+   "pages": [
+    []
+   ],
+   "list_key": "workflow_runs"
+  },
+  "/repos/example/lab/issues/comments/9000000001": {
+   "json": {
+    "id": 9000000001,
+    "created_at": "2026-12-01T23:00:00Z",
+    "body": "種別: Implementation handoff\nStatus: READY_FOR_IMPLEMENTATION\nAutonomy: STANDARD"
+   }
+  },
+  "/repos/example/lab/issues/201": {
+   "json": {
+    "number": 201,
+    "created_at": "2026-11-29T00:00:00Z",
+    "body": "draft issue"
+   }
+  },
+  "/repos/example/lab/issues/201/comments": {
+   "pages": [
+    [
+     {
+      "id": 1,
+      "created_at": "2026-11-30T15:00:00Z",
+      "body": "Status: READY_FOR_IMPLEMENTATION"
+     },
+     {
+      "id": 2,
+      "created_at": "2026-12-01T10:00:00Z",
+      "body": "再handoff\n- Status: READY_AFTER_PREFLIGHT → READY_FOR_IMPLEMENTATION only after preflight"
+     },
+     {
+      "id": 4,
+      "created_at": "2026-12-01T10:30:00Z",
+      "body": "prose: Status READY_FOR_IMPLEMENTATION として着手"
+     }
+    ],
+    [
+     {
+      "id": 3,
+      "created_at": "2026-12-01T12:00:00Z",
+      "body": "Status: READY_FOR_IMPLEMENTATION (after PR open)"
+     }
+    ]
+   ]
+  },
+  "/repos/example/lab/issues/200/comments": {
+   "pages": [
+    [
+     {
+      "id": 7,
+      "created_at": "2026-12-02T15:30:00Z",
+      "body": "DOD_VERIFIED: L4 feature=#200 S1 evidence=run-123 by=🌊ナギ"
+     }
+    ]
+   ]
+  },
+  "/repos/example/lab/issues/105/comments": {
+   "pages": [
+    [
+     {
+      "id": 8,
+      "body": "DOD_VERIFIED: L5-R feature=#200 S1 evidence=https://example.test/shot by=⭐️ミナ"
+     },
+     {
+      "id": 9,
+      "body": "DOD_VERIFIED: L5-R feature=#200 S1 evidence=https://example.test/shot by=⭐️ミナ"
+     }
+    ]
+   ]
+  },
+  "/repos/example/lab/issues/103/comments": {
+   "pages": [
+    []
+   ]
+  },
+  "/repos/example/lab/issues/738/comments": {
+   "pages": [
+    [
+     {
+      "id": 71,
+      "created_at": "2026-12-01T12:00:00Z",
+      "body": "WORKER_QUEUE_INDEX_V1 revision 10\n```json\n{\n  \"schema\": \"worker_queue_index_v1\",\n  \"revision\": 10,\n  \"authority\": \"LUNA\",\n  \"semantics\": \"discovery_only\",\n  \"workers\": {\n    \"SORA_SCHEDULED\": {\n      \"review_prs\": [],\n      \"now\": [],\n      \"next\": [\n        {\n          \"issue\": 10,\n          \"state\": \"READY_FOR_IMPLEMENTATION\"\n        }\n      ],\n      \"reserve\": []\n    },\n    \"KAI\": {\n      \"review_prs\": [],\n      \"now\": [],\n      \"next\": [],\n      \"reserve\": []\n    }\n  }\n}\n```\n"
+     },
+     {
+      "id": 72,
+      "created_at": "2026-12-01T13:00:00Z",
+      "body": "prose mention of WORKER_QUEUE_INDEX_V1 only"
+     }
+    ],
+    [
+     {
+      "id": 73,
+      "created_at": "2026-12-02T00:00:00Z",
+      "body": "WORKER_QUEUE_INDEX_V1 revision 11\n```json\n{\n  \"schema\": \"worker_queue_index_v1\",\n  \"revision\": 11,\n  \"authority\": \"LUNA\",\n  \"semantics\": \"discovery_only\",\n  \"workers\": {\n    \"SORA_SCHEDULED\": {\n      \"review_prs\": [],\n      \"now\": [],\n      \"next\": [\n        {\n          \"issue\": 10,\n          \"state\": \"DEPENDENCY_HOLD\"\n        }\n      ],\n      \"reserve\": []\n    },\n    \"KAI\": {\n      \"review_prs\": [],\n      \"now\": [],\n      \"next\": [\n        {\n          \"issue\": 10,\n          \"state\": \"READY_FOR_IMPLEMENTATION\"\n        }\n      ],\n      \"reserve\": []\n    }\n  }\n}\n```\n"
+     },
+     {
+      "id": 74,
+      "created_at": "2026-12-02T06:00:00Z",
+      "body": "WORKER_QUEUE_INDEX_V1 revision 12\n```json\n{\n  \"schema\": \"worker_queue_index_v1\",\n  \"revision\": 12,\n  \"authority\": \"LUNA\",\n  \"semantics\": \"discovery_only\",\n  \"workers\": {\n    \"SORA_SCHEDULED\": {\n      \"review_prs\": [],\n      \"now\": [],\n      \"next\": [\n        {\n          \"issue\": 10,\n          \"state\": \"DEPENDENCY_HOLD\"\n        },\n        {\n          \"issue\": 11,\n          \"state\": \"READY_FOR_IMPLEMENTATION\"\n        }\n      ],\n      \"reserve\": []\n    },\n    \"KAI\": {\n      \"review_prs\": [],\n      \"now\": [],\n      \"next\": [\n        {\n          \"issue\": 10,\n          \"state\": \"READY_FOR_IMPLEMENTATION\"\n        }\n      ],\n      \"reserve\": []\n    }\n  }\n}\n```\n"
+     }
+    ],
+    []
+   ]
+  }
+ }
+}
