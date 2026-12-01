@@ -25,6 +25,9 @@ class PositionKey:
 # counts are far below them. Larger or longer values are rejected as invalid rows instead
 # of overflowing later arithmetic (decimal.Overflow) or JSON output (inf).
 QUANTITY_ABS_LIMIT = Decimal(10) ** 15
+# Technical lower bound for non-zero values (#1179): smaller magnitudes underflow or overflow
+# later arithmetic (e.g. a pro-rata share of 1e-12 / 1e-9999999).
+QUANTITY_MIN_NONZERO = Decimal("1e-12")
 QUANTITY_MAX_SIGNIFICANT_DIGITS = 28
 
 
@@ -55,6 +58,8 @@ def _quantity(value: Any) -> Decimal:
         raise PortfolioStateError(f"quantity must be positive: {value!r}")
     if quantity >= QUANTITY_ABS_LIMIT:
         raise PortfolioStateError(f"quantity exceeds technical limit (< 10**15): {value!r}")
+    if quantity < QUANTITY_MIN_NONZERO:  # exact comparison: no context, no Underflow
+        raise PortfolioStateError(f"quantity is below technical limit (>= 1e-12): {value!r}")
     if _significant_digits(quantity) > QUANTITY_MAX_SIGNIFICANT_DIGITS:
         raise PortfolioStateError(f"quantity has more than {QUANTITY_MAX_SIGNIFICANT_DIGITS} significant digits: {value!r}")
     return quantity

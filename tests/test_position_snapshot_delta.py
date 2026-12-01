@@ -368,5 +368,22 @@ class ExtremeQuantityRowTest(unittest.TestCase):
                 json.dumps(result, allow_nan=False)
 
 
+class TinyQuantityRowTest(unittest.TestCase):
+    """#1179: tiny non-zero quantities become row-level invalid; other rows keep their results."""
+
+    def test_tiny_quantities_are_row_invalid_and_output_is_json_safe(self) -> None:
+        for bad in ("1e-9999999", "1e-500", "1e-13"):
+            with self.subTest(bad=bad):
+                previous = _snapshot("verified-2026-01-09", "2026-01-09",
+                                     [_pos("9001", "合成A", 100), _pos("9002", "合成B", 200)])
+                current = _snapshot("verified-2026-01-16", "2026-01-16",
+                                    [_pos("9001", "合成A", bad), _pos("9002", "合成B", 250)])
+                result = compute_position_snapshot_delta(previous, current)
+                self.assertEqual(_row(result, "9001")["unknown_reasons"], ["invalid_quantity"])
+                self.assertEqual(_row(result, "9002")["unknown_reasons"], [])
+                self.assertEqual(_row(result, "9002")["current_quantity"], 250)
+                json.dumps(result, allow_nan=False)
+
+
 if __name__ == "__main__":
     unittest.main()

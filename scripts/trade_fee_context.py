@@ -19,8 +19,9 @@ Principles:
 - The executions contract has no currency column (amounts are imported in yen).
   If rows carry a ``currency`` key, mixed values or a partial presence reject the
   whole summary (``CURRENCY_MISMATCH``) instead of adding different currencies.
-- Negative fees, non-finite numbers, numbers at or beyond the technical limit
-  (``|x| >= 10**15`` or more than 28 significant digits, #1174) and inconsistent
+- Negative fees, non-finite numbers, numbers outside the technical limits
+  (``|x| >= 10**15``, more than 28 significant digits (#1174), or non-zero
+  ``|x| < 1e-12`` (#1179)) and inconsistent
   quantities make the lot
   ``INVALID``; other lots are still reported. This includes several lots that
   together draw more than an execution's quantity (``*_execution_overallocated``:
@@ -39,6 +40,7 @@ SCHEMA = "trade_fee_context_v1"
 CONTRACT_CURRENCY_NOTE = "executions契約（通貨列なし・円建て取込）"
 TOLERANCE = Decimal("0.000000001")
 NUMBER_ABS_LIMIT = Decimal(10) ** 15  # technical limit shared with portfolio_state (#1174)
+NUMBER_MIN_NONZERO = Decimal("1e-12")  # technical lower bound for non-zero values (#1179)
 NUMBER_MAX_SIGNIFICANT_DIGITS = 28
 
 
@@ -105,6 +107,8 @@ def _number(value: Any) -> Decimal | None:
     # large or long would turn into inf / lose precision; the lot becomes INVALID instead.
     if number.copy_abs() >= NUMBER_ABS_LIMIT:  # copy_abs: no context, so no decimal.Overflow
         raise NumberOutOfRangeError(f"exceeds technical limit (|x| < 10**15): {value!r}")
+    if not number.is_zero() and number.copy_abs() < NUMBER_MIN_NONZERO:  # zero stays allowed
+        raise NumberOutOfRangeError(f"non-zero value below technical limit (|x| >= 1e-12): {value!r}")
     if _significant_digits(number) > NUMBER_MAX_SIGNIFICANT_DIGITS:
         raise NumberOutOfRangeError(f"more than {NUMBER_MAX_SIGNIFICANT_DIGITS} significant digits: {value!r}")
     return number

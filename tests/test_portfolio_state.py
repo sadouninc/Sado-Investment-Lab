@@ -114,5 +114,23 @@ class QuantityTechnicalLimitTest(unittest.TestCase):
             build_state(snapshot, [trade])
 
 
+class QuantityTechnicalLowerBoundTest(unittest.TestCase):
+    """#1179: non-zero quantities below 1e-12 are invalid; the boundary is fixed."""
+
+    def test_tiny_quantities_are_rejected(self):
+        from scripts.portfolio_state import _quantity
+        for value in ("1e-9999999", "1e-500", "1e-13", "9.99e-13"):
+            with self.subTest(value=value), self.assertRaises(PortfolioStateError):
+                _quantity(value)
+
+    def test_boundary_and_realistic_small_quantities_are_accepted(self):
+        from decimal import Decimal
+
+        from scripts.portfolio_state import _quantity
+        for value in ("1e-12", "0.000001", "0.5", "100"):
+            with self.subTest(value=value):
+                self.assertEqual(_quantity(value), Decimal(value))
+
+
 if __name__ == "__main__":
     unittest.main()
