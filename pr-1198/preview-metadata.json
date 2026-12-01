@@ -3,8 +3,8 @@
   "preview": true,
   "not_production": true,
   "pull_request": 1198,
-  "head_sha": "79d7aee60adf671e85a4fab0b07f89b52b9d4dca",
-  "built_at": "2026-12-01T13:22:26Z",
+  "head_sha": "4162606fe002663dadd30b99d5da92a3ea7ab77d",
+  "built_at": "2026-12-01T13:27:08Z",
   "namespace": "pr-1198",
   "html_files": 145
 }
