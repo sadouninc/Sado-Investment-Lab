@@ -355,11 +355,15 @@ def test_extreme_lot_value_is_invalid_without_inf_and_other_lots_continue(field,
     json.dumps(result, allow_nan=False)
 
 
-@pytest.mark.parametrize("value", ["1e400", "1e15", "Infinity", "1." + "1" * 28])
-def test_extreme_execution_fee_marks_lot_invalid(value):
+@pytest.mark.parametrize("value,reason", [
+    ("1e400", "open_fee_out_of_range"), ("1e15", "open_fee_out_of_range"),
+    ("1." + "1" * 28, "open_fee_out_of_range"),  # finite values beyond the technical limit
+    ("Infinity", "open_fee_not_finite"), ("NaN", "open_fee_not_finite"),
+])
+def test_extreme_execution_fee_marks_lot_invalid_with_accurate_reason(value, reason):
     result = summarize_trade_fee_context([execution(1, fee=value), execution(2)], [lot(1, 2)])
     assert result["lots"][0]["status"] == LOT_INVALID
-    assert "open_fee_not_finite" in result["lots"][0]["reasons"]
+    assert result["lots"][0]["reasons"] == [reason]
     json.dumps(result, allow_nan=False)
 
 

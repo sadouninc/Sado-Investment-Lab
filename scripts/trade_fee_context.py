@@ -41,6 +41,10 @@ TOLERANCE = Decimal("0.000000001")
 NUMBER_ABS_LIMIT = Decimal(10) ** 15  # technical limit shared with portfolio_state (#1174)
 NUMBER_MAX_SIGNIFICANT_DIGITS = 28
 
+
+class NumberOutOfRangeError(ValueError):
+    """A finite number beyond the technical data-validity limit (#1174)."""
+
 LOT_CONFIRMED = "CONFIRMED"
 LOT_COST_UNKNOWN = "COST_UNKNOWN"
 LOT_INVALID = "INVALID"
@@ -100,9 +104,9 @@ def _number(value: Any) -> Decimal | None:
     # Same technical data-validity limit as portfolio_state._quantity (#1174): values this
     # large or long would turn into inf / lose precision; the lot becomes INVALID instead.
     if number.copy_abs() >= NUMBER_ABS_LIMIT:  # copy_abs: no context, so no decimal.Overflow
-        raise ValueError(f"exceeds technical limit (|x| < 10**15): {value!r}")
+        raise NumberOutOfRangeError(f"exceeds technical limit (|x| < 10**15): {value!r}")
     if _significant_digits(number) > NUMBER_MAX_SIGNIFICANT_DIGITS:
-        raise ValueError(f"more than {NUMBER_MAX_SIGNIFICANT_DIGITS} significant digits: {value!r}")
+        raise NumberOutOfRangeError(f"more than {NUMBER_MAX_SIGNIFICANT_DIGITS} significant digits: {value!r}")
     return number
 
 
@@ -147,6 +151,10 @@ def _execution_cost(execution: Any) -> tuple[Decimal | None, Decimal | None, lis
     for field in ("fee", "tax"):
         try:
             values[field] = _number(_get(execution, field))
+        except NumberOutOfRangeError:  # finite, but beyond the technical limit (#1174)
+            values[field] = None
+            invalid.append(f"{field}_out_of_range")
+            continue
         except ValueError:
             values[field] = None
             invalid.append(f"{field}_not_finite")
