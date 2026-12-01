@@ -62,13 +62,24 @@ class CandidateSelectorSignalSourceTests(unittest.TestCase):
                     "signals": {"valuation_interest": 90},
                 }],
             )
-            with self.assertRaises(ValueError):
-                load_structured_candidates(path, source="NEWS_THEME")
+            rows, status = load_structured_candidates(path, source="NEWS_THEME")
+            self.assertEqual(rows, [])
+            self.assertEqual(status["status"], "MISSING")
+            self.assertEqual(status["reason_code"], "INVALID_SOURCE")
+            self.assertEqual(status["rejected_count"], 1)
+            self.assertIn("unsupported signals", status["rejected"][0]["reason"])
 
     def test_missing_source_is_explicit_not_zero_score(self) -> None:
         rows, status = load_structured_candidates(Path("does-not-exist.json"), source="QUANT_VALUATION")
         self.assertEqual(rows, [])
         self.assertEqual(status["status"], "MISSING")
+        self.assertEqual(status["reason_code"], "NOT_FOUND")
+        self.assertEqual(status["rejected_count"], 0)
+
+    def test_unsupported_source_argument_is_still_a_programming_error(self) -> None:
+        with self.assertRaises(ValueError):
+            load_structured_candidates(Path("does-not-exist.json"), source="NOT_A_SOURCE")
+
 
     def test_all_five_candidate_source_families_merge_by_security_code(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -117,6 +128,195 @@ class CandidateSelectorSignalSourceTests(unittest.TestCase):
             self.assertEqual(statuses["NEWS_THEME"]["status"], "OK")
             self.assertEqual(statuses["EARNINGS_CHANGE"]["status"], "OK")
             self.assertEqual(statuses["QUANT_VALUATION"]["status"], "OK")
+
+
+VALID_ROW = {
+    "security_code": "5803",
+    "company_name": "フジクラ",
+    "reason": "AI配線",
+    "signals": {"investment_relevance": 90},
+}
+
+
+class StructuredSourceFailClosedTests(unittest.TestCase):
+    """#1031: invalid structured input is dropped per row or per file, never crashes the build."""
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.base = Path(self._tmp.name)
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def write_text(self, text: str, name: str = "news-theme.json") -> Path:
+        path = self.base / name
+        path.write_text(text, encoding="utf-8")
+        return path
+
+    def write_rows(self, rows: list, name: str = "news-theme.json") -> Path:
+        return self.write_text(json.dumps({"schema_version": 1, "candidates": rows}, ensure_ascii=False), name)
+
+    def load(self, path: Path) -> tuple[list, dict]:
+        return load_structured_candidates(path, source="NEWS_THEME")
+
+    def assert_single_invalid_row_dropped(self, bad_row: object, reason_fragment: str) -> None:
+        rows, status = self.load(self.write_rows([VALID_ROW, bad_row]))
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["company_name"], "フジクラ")
+        self.assertEqual(rows[0]["signals"]["investment_relevance"], 90.0)
+        self.assertEqual(status["status"], "PARTIAL")
+        self.assertEqual(status["count"], 1)
+        self.assertEqual(status["rejected_count"], 1)
+        self.assertEqual(status["rejected"][0]["index"], 1)
+        self.assertIn(reason_fragment, status["rejected"][0]["reason"])
+
+    def signal_row(self, value: object) -> dict:
+        return {"company_name": "テスト", "reason": "test", "signals": {"change_signal": value}}
+
+    def test_bool_signal_is_rejected_not_scored_as_one(self) -> None:
+        self.assert_single_invalid_row_dropped(self.signal_row(True), "change_signal")
+        self.assert_single_invalid_row_dropped(self.signal_row(False), "change_signal")
+
+    def test_out_of_range_and_string_signals_are_rejected(self) -> None:
+        for value in (-1, 100.5, 101, "50", [], {}):
+            with self.subTest(value=value):
+                self.assert_single_invalid_row_dropped(self.signal_row(value), "change_signal")
+
+    def test_huge_integer_signal_is_rejected_without_overflow(self) -> None:
+        self.assert_single_invalid_row_dropped(self.signal_row(10**400), "change_signal")
+
+    def test_overflowing_float_literal_is_rejected(self) -> None:
+        text = '{"candidates": [%s, {"company_name": "x", "reason": "r", "signals": {"change_signal": 1e400}}]}' % json.dumps(
+            VALID_ROW, ensure_ascii=False
+        )
+        rows, status = self.load(self.write_text(text))
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(status["status"], "PARTIAL")
+        self.assertIn("finite", status["rejected"][0]["reason"])
+
+    def test_boundary_values_and_null_are_accepted(self) -> None:
+        row = {"company_name": "境界", "reason": "r", "signals": {"investment_relevance": 0, "change_signal": 100, "theme_relevance": None}}
+        rows, status = self.load(self.write_rows([row]))
+        self.assertEqual(status["status"], "OK")
+        self.assertEqual(rows[0]["signals"]["investment_relevance"], 0.0)
+        self.assertEqual(rows[0]["signals"]["change_signal"], 100.0)
+        self.assertIsNone(rows[0]["signals"]["theme_relevance"])
+
+    def test_nan_and_infinity_constants_invalidate_the_file(self) -> None:
+        for constant in ("NaN", "Infinity", "-Infinity"):
+            with self.subTest(constant=constant):
+                text = '{"candidates": [{"company_name": "x", "reason": "r", "signals": {"change_signal": %s}}]}' % constant
+                rows, status = self.load(self.write_text(text))
+                self.assertEqual(rows, [])
+                self.assertEqual(status["status"], "MISSING")
+                self.assertEqual(status["reason_code"], "INVALID_SOURCE")
+
+    def test_invalid_json_returns_missing_invalid_source(self) -> None:
+        rows, status = self.load(self.write_text("{bad"))
+        self.assertEqual(rows, [])
+        self.assertEqual(status["status"], "MISSING")
+        self.assertEqual(status["reason_code"], "INVALID_SOURCE")
+        self.assertIn("JSONDecodeError", status["reason"])
+
+    def test_invalid_utf8_returns_missing_invalid_source(self) -> None:
+        path = self.base / "news-theme.json"
+        path.write_bytes(b'{"candidates": ["\xff\xfe"]}')
+        rows, status = self.load(path)
+        self.assertEqual(rows, [])
+        self.assertEqual(status["status"], "MISSING")
+        self.assertEqual(status["reason_code"], "INVALID_SOURCE")
+
+    def test_wrong_top_level_type_returns_missing_invalid_source(self) -> None:
+        for text in ('"text"', "42", '{"candidates": {"a": 1}}', '{"other": []}', "null"):
+            with self.subTest(text=text):
+                rows, status = self.load(self.write_text(text))
+                self.assertEqual(rows, [])
+                self.assertEqual(status["status"], "MISSING")
+                self.assertEqual(status["reason_code"], "INVALID_SOURCE")
+
+    def test_row_level_shape_errors_drop_only_that_row(self) -> None:
+        cases = [
+            ("not-an-object", "object"),
+            ({"reason": "r"}, "company_name"),
+            ({"company_name": "  ", "reason": "r"}, "company_name"),
+            ({"company_name": "x"}, "reason"),
+            ({"company_name": "x", "reason": "r", "signals": [90]}, "signals"),
+            ({"company_name": "x", "reason": "r", "signal_reasons": ["why"]}, "signal_reasons"),
+            ({"company_name": "x", "reason": "r", "signals": {"valuation_interest": 50}}, "unsupported signals"),
+        ]
+        for bad_row, fragment in cases:
+            with self.subTest(bad_row=bad_row):
+                self.assert_single_invalid_row_dropped(bad_row, fragment)
+
+    def test_invalid_value_does_not_leave_a_partially_filled_row(self) -> None:
+        bad = {"company_name": "x", "reason": "r", "signals": {"investment_relevance": 80, "change_signal": True}}
+        rows, status = self.load(self.write_rows([bad]))
+        self.assertEqual(rows, [])
+        self.assertEqual(status["status"], "MISSING")
+
+    def test_all_rows_rejected_is_missing_invalid_source(self) -> None:
+        rows, status = self.load(self.write_rows([{"reason": "r"}, self.signal_row(True)]))
+        self.assertEqual(rows, [])
+        self.assertEqual(status["status"], "MISSING")
+        self.assertEqual(status["reason_code"], "INVALID_SOURCE")
+        self.assertEqual(status["count"], 0)
+        self.assertEqual(status["rejected_count"], 2)
+        self.assertEqual([entry["index"] for entry in status["rejected"]], [0, 1])
+
+    def test_valid_empty_list_stays_ok(self) -> None:
+        rows, status = self.load(self.write_rows([]))
+        self.assertEqual(rows, [])
+        self.assertEqual(status["status"], "OK")
+        self.assertEqual(status["rejected_count"], 0)
+
+    def test_all_valid_rows_are_ok_with_zero_rejections(self) -> None:
+        rows, status = self.load(self.write_rows([VALID_ROW]))
+        self.assertEqual(status["status"], "OK")
+        self.assertIsNone(status["reason"])
+        self.assertIsNone(status["reason_code"])
+        self.assertEqual(status["count"], 1)
+        self.assertEqual(status["rejected"], [])
+        self.assertEqual(status["rejected_count"], 0)
+
+    def test_rejected_details_are_capped_but_count_is_exact(self) -> None:
+        bad = [{"reason": "r"} for _ in range(80)]
+        rows, status = self.load(self.write_rows([VALID_ROW, *bad]))
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(status["status"], "PARTIAL")
+        self.assertEqual(status["rejected_count"], 80)
+        self.assertEqual(len(status["rejected"]), 50)
+
+    def test_build_all_sources_continues_when_one_source_is_broken(self) -> None:
+        current = self.base / "Current_Status.md"
+        current.write_text("# Current Status\n", encoding="utf-8")
+        research = self.base / "03_Companies"
+        research.mkdir()
+        owners = self.base / "owner-picks.json"
+        owners.write_text(
+            json.dumps({"owner_picks": [{"security_code": "6501", "company_name": "日立", "reason": "Owner Pick"}]}, ensure_ascii=False),
+            encoding="utf-8",
+        )
+        news = self.write_text("{bad", "news-theme.json")
+        earnings = self.write_rows([VALID_ROW, {"company_name": "", "reason": "r"}], "earnings-change.json")
+        quant = self.write_rows([{"company_name": "量子", "reason": "割安", "signals": {"valuation_interest": 70}}], "quant-valuation.json")
+
+        rows, statuses = build_all_candidate_sources(
+            current_status=current,
+            research_root=research,
+            owner_picks=owners,
+            news_theme=news,
+            earnings_change=earnings,
+            quant_valuation=quant,
+            as_of=date(2026, 12, 1),
+        )
+        sources = sorted({source for row in rows for source in row["candidate_sources"]})
+        self.assertEqual(sources, ["EARNINGS_CHANGE", "OWNER_PICK", "QUANT_VALUATION"])
+        self.assertEqual(statuses["OWNER_PICK"]["status"], "OK")
+        self.assertEqual(statuses["NEWS_THEME"]["status"], "MISSING")
+        self.assertEqual(statuses["NEWS_THEME"]["reason_code"], "INVALID_SOURCE")
+        self.assertEqual(statuses["EARNINGS_CHANGE"]["status"], "PARTIAL")
+        self.assertEqual(statuses["EARNINGS_CHANGE"]["count"], 1)
+        self.assertEqual(statuses["QUANT_VALUATION"]["status"], "OK")
 
 
 if __name__ == "__main__":
