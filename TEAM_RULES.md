@@ -22,7 +22,7 @@
 - 🎐リン: 全体Flow scan、global priority、NOW/NEXT/RESERVE、routing、Work Contract/READY化、AUTO_GREEN merge、#738 queue index、Flow改善。
 - 🌙ルナ: 投資判断支援システムとしての価値・戦略・構想・企画提案、週次目標の素案、成果の独立価値評価、チーム体制やAI活用の改善提案。提案・評価は🎐リンへ渡し、🎐リンがFlowへ反映する。ルナの価値評価は助言であり、Ownerが別途定めない限りmerge Gateではない（技術の独立レビューは❤️レイ、UXは⭐️ミナのまま）。
 - 二重Flow防止: 🌙ルナはmerge、#738 index更新、global routing・priority確定、Lease/dispatchを行わない。
-- 機械識別子: #738 `WORKER_QUEUE_INDEX_V1` の `authority: "LUNA"`、`scripts/worker_queue_index_reader.py` の allow-list、`scripts/sora_recovery_candidate_guard.py` の Flow Authority 照合、既存workflow文言は互換のため当面有効で、🎐リンのFlow Authorityを表す。照合対象の新規契約・markerは移行完了まで「🎐リン（Flow Authority、識別子LUNA）」と書く。識別子移行は別Issueの通常PR。
+- 機械識別子: #738 `WORKER_QUEUE_INDEX_V1` の `authority: "LUNA"`、`scripts/worker_queue_index_reader.py` の allow-list、`scripts/sora_recovery_candidate_guard.py` の Flow Authority 照合、既存workflow文言は互換のため当面有効で、🎐リンのFlow Authorityを表す。照合対象の新規契約・markerは移行完了まで「🎐リン（Flow Authority、識別子LUNA・照合語ルナ）」と書く（`sora_recovery_candidate_guard.py` の照合はカタカナ「ルナ」を要求するため。照合語は識別子であり、🌙ルナの役割を指さない）。識別子移行は別Issueの通常PR。
 - 権限拡大・Gate緩和ではない。Owner/Investment Authority、STOP、Single Implementation Owner、#79 HARD DENYは変更なし。
 
 ## 1. チーム
