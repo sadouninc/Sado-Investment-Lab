@@ -611,7 +611,11 @@ def _source_observation(root: Path, source: PageSource, target: date) -> tuple[d
     if source.field is None:
         if not path.is_dir():
             return None, "report directory missing"
-        days = sorted(m.group(1) for m in (_REPORT_FILE.match(p.name) for p in path.iterdir()) if m)
+        try:
+            entries = list(path.iterdir())
+        except OSError as exc:
+            return None, f"report directory unreadable: {exc.__class__.__name__}"
+        days = sorted(m.group(1) for m in (_REPORT_FILE.match(p.name) for p in entries) if m)
         days = [d for d in days if _valid_iso(d) and date.fromisoformat(d) <= target]
         return (date.fromisoformat(days[-1]), None) if days else (None, "no dated report on or before the target date")
     data, problem = load_json(path)
@@ -681,7 +685,12 @@ def metric_u3(root: Path, target: date, site_dir: Path | None) -> tuple[dict[str
         if file is None:
             pages_out.append({"route": page.route, "state": "NOT_FOUND", "method": None})
             continue
-        shown = _dates_on_page(file.read_text(encoding="utf-8", errors="replace"))
+        try:
+            shown = _dates_on_page(file.read_text(encoding="utf-8", errors="replace"))
+        except OSError as exc:
+            pages_out.append({"route": page.route, "state": "NOT_FOUND", "method": method,
+                              "reason": f"page unreadable: {exc.__class__.__name__}"})
+            continue
         undisclosed, disclosed, unknown_ids = [], [], []
         for source in page.sources:
             row = observations[source.id]

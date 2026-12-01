@@ -243,6 +243,30 @@ class DevMetricsUtilityTest(unittest.TestCase):
         self.assertEqual(1, u3["stale_data_count"])
         self.assertNotIn("numerator", u3)
 
+    def test_u3_unreadable_report_dir_and_page_do_not_crash(self):
+        from unittest import mock
+
+        real_iterdir, real_read = Path.iterdir, Path.read_text
+
+        def iterdir(path):
+            if path.name == "Morning":
+                raise PermissionError("synthetic")
+            return real_iterdir(path)
+
+        def read_text(path, *args, **kwargs):
+            if path.parent.name == "risk-preflight":
+                raise PermissionError("synthetic")
+            return real_read(path, *args, **kwargs)
+
+        with mock.patch.object(Path, "iterdir", iterdir), mock.patch.object(Path, "read_text", read_text):
+            u3 = self.root.report()["metrics"]["U3"]
+        sources = {row["source"]: row for row in u3["data_sources"]}
+        self.assertEqual("UNKNOWN", sources["morning_report"]["state"])
+        self.assertIn("unreadable", sources["morning_report"]["reason"])
+        pages = {row["route"]: row for row in u3["pages"]}
+        self.assertEqual("NOT_FOUND", pages["risk-preflight"]["state"])
+        self.assertEqual("UNKNOWN", pages["reports/morning"]["state"])
+
     def test_u3_archive_pages_are_not_in_the_fixed_list(self):
         self.assertTrue(all("market-analysis/20" not in page.route and "archive" not in page.route for page in du.PAGES))
 
