@@ -227,6 +227,30 @@ class PrimaryRevisionViewTests(unittest.TestCase):
         self.assertIsNone(view["revision_since_previous"])
         self.assertEqual(view["latest"]["coverage_status"], "UNAVAILABLE")
 
+    def test_non_finite_difference_is_unknown_with_reason_and_sources(self):
+        # #1164: both values exist but the difference overflows -> "compared, result unknown", not OK
+        view = self.view([primary(as_of="2026-07-01", value=10**308),
+                          primary(as_of="2026-08-01", value=-(10**308), source_ref="fixture://tdnet/revision")])
+        self.assertEqual(view["status"], "UNKNOWN")
+        self.assertEqual(len(view["reasons"]), 1)
+        self.assertIn("finite", view["reasons"][0])
+        self.assertEqual(view["direction"], "UNKNOWN")
+        self.assertEqual(view["revision_since_previous"], {"absolute": None, "pct": None, "direction": "UNKNOWN"})
+        self.assertEqual(view["previous"]["as_of"], "2026-07-01")
+        self.assertEqual(view["previous"]["source_ref"], "fixture://tdnet/guidance")
+        self.assertEqual(view["latest"]["as_of"], "2026-08-01")
+        self.assertEqual(view["latest"]["source_ref"], "fixture://tdnet/revision")
+        self.assertEqual(view["latest"]["source_authority"], "PRIMARY")
+
+    def test_only_pct_non_finite_stays_ok(self):
+        # absolute is finite, only pct overflows -> still a confirmed comparison
+        view = self.view([primary(as_of="2026-07-01", value=1e-300), primary(as_of="2026-08-01", value=1e10)])
+        self.assertEqual(view["status"], "OK")
+        self.assertEqual(view["reasons"], [])
+        self.assertEqual(view["direction"], "UP")
+        self.assertIsNone(view["revision_since_previous"]["pct"])
+        self.assertEqual(view["revision_since_previous"]["direction"], "UP")
+
     def test_secondary_and_internal_are_excluded_not_compared(self):
         rows = [primary(as_of="2026-07-01", value=300), primary(as_of="2026-08-01", value=400, authority="SECONDARY"),
                 primary(as_of="2026-08-02", value=500, authority="INTERNAL")]

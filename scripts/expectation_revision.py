@@ -306,8 +306,14 @@ def primary_revision_view(history: list[dict[str, Any]], *, template: dict[str, 
             status = "UNAVAILABLE"
             reasons.append("previous or latest PRIMARY record has no value (coverage UNAVAILABLE)")
         else:
-            status = "OK"
             revision = revision_delta(previous, latest)
+            if revision["direction"] == "UNKNOWN":
+                # both values exist but their difference is not a finite number (#1164):
+                # "compared, result unknown" must not be reported as a confirmed comparison
+                status = "UNKNOWN"
+                reasons.append("the difference between previous and latest PRIMARY values cannot be computed as a finite number")
+            else:
+                status = "OK"
 
     return {
         "schema": PRIMARY_VIEW_SCHEMA,
