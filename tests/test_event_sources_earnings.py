@@ -18,10 +18,16 @@ from scripts.event_calendar_collector import SourceSpec, collect, load_source
 
 SOURCE = Path(__file__).resolve().parents[1] / "data" / "events" / "sources" / "earnings.json"
 # Primary sources only: company IR sites and the exchange (TDnet / JPX).
+# Blocked secondary hosts are matched with all subdomains (www., s., ...).
 SECONDARY_HOSTS = {
-    "kabuyoho.jp", "kabutan.jp", "s.kabutan.jp", "minkabu.jp", "s.minkabu.jp",
-    "finance.yahoo.co.jp", "www.kabutore.biz", "scouter.monex.co.jp", "finance.matsui.co.jp",
+    "kabuyoho.jp", "kabutan.jp", "minkabu.jp", "finance.yahoo.co.jp",
+    "kabutore.biz", "scouter.monex.co.jp", "finance.matsui.co.jp",
 }
+
+
+def _is_secondary_host(hostname: str) -> bool:
+    host = hostname.lower().rstrip(".")
+    return any(host == h or host.endswith("." + h) for h in SECONDARY_HOSTS)
 
 
 def _raw() -> dict:
@@ -62,13 +68,20 @@ def test_each_event_has_required_primary_fields():
         assert day >= _plain_date(raw["as_of"]), "past events must not be listed as upcoming"
         assert event.get("status") == "CONFIRMED"
         url = urlparse(event["source_url"])
-        assert url.scheme == "https" and url.netloc
-        assert url.netloc not in SECONDARY_HOSTS
+        assert url.scheme == "https" and url.hostname
+        assert not _is_secondary_host(url.hostname), f"secondary host not allowed: {url.hostname}"
         checked = datetime.fromisoformat(event["source_checked_at"].replace("Z", "+00:00"))
         assert checked.tzinfo is not None
         key = (code, event["date"])
         assert key not in seen
         seen.add(key)
+
+
+def test_secondary_host_guard_matches_subdomains():
+    for host in ("kabutan.jp", "www.kabutan.jp", "s.kabutan.jp", "S.MINKABU.JP", "www.kabutore.biz"):
+        assert _is_secondary_host(host), host
+    for host in ("www.release.tdnet.info", "www.jpx.co.jp", "notkabutan.jp", "terra-drone.co.jp"):
+        assert not _is_secondary_host(host), host
 
 
 def test_collector_places_events_in_earnings_category():
