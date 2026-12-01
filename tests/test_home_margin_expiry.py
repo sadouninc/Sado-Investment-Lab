@@ -185,6 +185,48 @@ class MarginViewTests(unittest.TestCase):
             self.assertNotIn(word, body)
 
 
+class UnknownSummaryTests(unittest.TestCase):
+    """❤️レイ review 6133423925 P1: UNKNOWN を「該当なし」として見せない。"""
+
+    def _section(self, projection):
+        return MODULE.render_margin_section(MODULE.build_margin_view(projection, AS_OF))
+
+    def test_case_a_unknown_source_type_is_not_shown_as_none(self):
+        projection = _projection([_position("1111", "近い", "2026-12-05"), _position("2222", "遠い", "2027-03-01")])
+        projection["source"] = {"type": "manual_entry"}
+        section = self._section(projection)
+        self.assertNotIn("30日以内に返済期限を迎える建玉はありません", section)
+        self.assertNotIn('<div class="codex-alert" data-state="normal">', section)
+        self.assertIn('<div class="codex-alert" data-state="unavailable"><strong>信用期日データ未確認 / UNKNOWN</strong>', section)
+        self.assertIn("0件ではありません", section)
+
+    def test_case_b_one_missing_deadline_is_not_shown_as_none(self):
+        projection = _projection([_position("1111", "期限なし", None), _position("2222", "遠い", "2027-03-01")])
+        section = self._section(projection)
+        self.assertNotIn("30日以内に返済期限を迎える建玉はありません", section)
+        self.assertNotIn('<div class="codex-alert" data-state="normal">', section)
+        self.assertIn('<div class="codex-alert" data-state="unknown"><strong>返済期限を確認できない建玉: 1件</strong>', section)
+        self.assertIn("期限なし。期日の警告は、返済期限を確認できた建玉だけが対象です。", section)
+
+    def test_alert_and_unknown_are_shown_together(self):
+        projection = _projection([_position("1111", "期限なし", "bad-date"), _position("2222", "近い", "2026-12-20")])
+        section = self._section(projection)
+        self.assertIn('<div class="codex-alert" data-state="challenging"><strong>30日以内に返済期限を迎える建玉: 1件</strong>', section)
+        self.assertIn("返済期限を確認できない建玉: 1件", section)
+        self.assertNotIn("30日以内に返済期限を迎える建玉はありません", section)
+
+    def test_non_current_rows_do_not_expose_computed_stage_attribute(self):
+        projection = _projection(
+            [_position("1111", "近い", "2026-12-05")], observed_at="2026-11-20T08:00:00+09:00"
+        )
+        section = self._section(projection)
+        self.assertIn('data-due-status="STALE"', section)
+        self.assertNotIn('data-due-status="URGENT"', section)
+        self.assertNotIn('data-due-status="NOTICE"', section)
+        current = self._section(_projection([_position("1111", "近い", "2026-12-05")]))
+        self.assertIn('data-due-status="URGENT"', current)
+
+
 class PublicScopeTests(unittest.TestCase):
     """AC3: 非公開項目が公開HTMLに出ないことを固定する。"""
 

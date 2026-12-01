@@ -257,8 +257,11 @@ def _row_html(row: MarginRow, freshness: SourceFreshness) -> str:
         quantity = f"株数: {row.quantity:,}株" + ("（推定）" if row.quantity_derived else "")
     deadline = row.repayment_deadline or "未確認"
     side = SIDE_LABELS.get(row.side, "方向未確認")
+    # 観測が CURRENT でないときは計算上の段階（例 NOTICE）を属性に出さず、鮮度の状態を出す。
+    # 将来 CSS や検証スクリプトがこの属性を見ても警告として扱われないようにする。
+    due_attr = row.due_status.value if freshness is SourceFreshness.CURRENT else freshness.value
     return (
-        f'<article class="codex-summary-card home-margin-position" data-due-status="{_e(row.due_status.value)}">'
+        f'<article class="codex-summary-card home-margin-position" data-due-status="{_e(due_attr)}">'
         f'<span class="codex-status-chip" data-state="{token}">{_e(chip)}</span>'
         f'<p class="eyebrow">{_e(row.security_code)} / {_e(side)}</p>'
         f"<h3>{_e(row.security_name)}</h3>"
@@ -278,28 +281,48 @@ def _summary_html(view: MarginView) -> str:
             "<p>観測が古いか観測日を確認できないため、期日の警告は出しません。残り日数は観測時点の建玉での参考値です。</p>"
             "</div>"
         )
+    unknown_rows = [row for row in view.rows if row.due_status is DueStatus.UNKNOWN]
+    if unknown_rows and len(unknown_rows) == len(view.rows):
+        # 全建玉の段階が UNKNOWN: 「該当なし」とは見せず、データ未確認として扱う。
+        return (
+            '<div class="codex-alert" data-state="unavailable">'
+            f"<strong>{UNVERIFIED_TITLE} / UNKNOWN</strong>"
+            "<p>どの建玉も返済期限までの日数を確認できません。期日の警告は出しません（0件ではありません）。</p>"
+            "</div>"
+        )
+    parts = []
     alerts = [row for row in view.rows if row.is_active_alert]
-    if not alerts:
+    if alerts:
+        critical = any(row.due_status is not DueStatus.NOTICE for row in alerts)
+        names = "、".join(f"{row.security_name}（{row.repayment_deadline}）" for row in alerts)
+        parts.append(
+            f'<div class="codex-alert" data-state="{"critical" if critical else "challenging"}">'
+            f"<strong>30日以内に返済期限を迎える建玉: {len(alerts)}件</strong>"
+            f"<p>{_e(names)}</p>"
+            "</div>"
+        )
+    if unknown_rows:
+        names = "、".join(row.security_name for row in unknown_rows)
+        parts.append(
+            '<div class="codex-alert" data-state="unknown">'
+            f"<strong>返済期限を確認できない建玉: {len(unknown_rows)}件</strong>"
+            f"<p>{_e(names)}。期日の警告は、返済期限を確認できた建玉だけが対象です。</p>"
+            "</div>"
+        )
+    if not alerts and not unknown_rows:
         nearest = next((row for row in view.rows if row.days_to_due is not None), None)
         nearest_text = (
             f"最も近い期限は {nearest.security_name} の {nearest.repayment_deadline}（残り{nearest.days_to_due}日）です。"
             if nearest
             else ""
         )
-        return (
+        parts.append(
             '<div class="codex-alert" data-state="normal">'
             "<strong>30日以内に返済期限を迎える建玉はありません</strong>"
             f"<p>{_e(nearest_text)}</p>"
             "</div>"
         )
-    critical = any(row.due_status is not DueStatus.NOTICE for row in alerts)
-    names = "、".join(f"{row.security_name}（{row.repayment_deadline}）" for row in alerts)
-    return (
-        f'<div class="codex-alert" data-state="{"critical" if critical else "challenging"}">'
-        f"<strong>30日以内に返済期限を迎える建玉: {len(alerts)}件</strong>"
-        f"<p>{_e(names)}</p>"
-        "</div>"
-    )
+    return "".join(parts)
 
 
 def render_margin_section(view: MarginView) -> str:
