@@ -11,6 +11,7 @@ from scripts.expectation_revision import (
     load_history,
     primary_revision_view,
     revision_delta,
+    revision_series,
     summarize_revision_direction,
     validate_snapshot,
 )
@@ -320,6 +321,63 @@ class PrimaryRevisionViewTests(unittest.TestCase):
                           primary(as_of="2026-11-01", value=100.0)])
         self.assertEqual(view["status"], "OK")
         self.assertEqual(view["excluded"]["duplicates_collapsed"], 1)
+
+
+# --- #1162: revision_series orders by calendar date / actual instant, not by string ---
+
+
+class RevisionSeriesOrderTests(unittest.TestCase):
+    def test_mixed_as_of_forms_are_ordered_by_calendar_date(self):
+        rows = [
+            validate_snapshot(snapshot(as_of="2026-12-01", value=100, observed_at="2026-12-01T09:00:00+09:00")),
+            validate_snapshot(snapshot(as_of="20261101", value=120, observed_at="2026-11-01T09:00:00+09:00")),
+        ]
+        view = latest_revision_view(rows, template=rows[0])
+        self.assertEqual(view["previous"]["as_of"], "20261101")  # record content (input form) is unchanged
+        self.assertEqual(view["latest"]["as_of"], "2026-12-01")
+        self.assertEqual(view["revision_since_previous"]["direction"], "DOWN")
+        self.assertEqual(view["direction"], "DOWN")
+        series = revision_series(rows, template=rows[0])
+        self.assertEqual(summarize_revision_direction(series), "DOWN")
+
+    def test_same_as_of_with_mixed_timezones_is_ordered_by_actual_instant(self):
+        # 2026-11-01T09:30+09:00 == 00:30Z, which is earlier than 01:00Z even though "+09:00" sorts after "Z" textually
+        early = validate_snapshot(snapshot(as_of="2026-11-01", value=200, observed_at="2026-11-01T09:30:00+09:00"))
+        late = validate_snapshot(snapshot(as_of="2026-11-01", value=210, observed_at="2026-11-01T01:00:00Z"))
+        for history in ([early, late], [late, early]):
+            with self.subTest(order=[r["observed_at"] for r in history]):
+                series = revision_series(history, template=early)
+                self.assertEqual([r["value"] for r in series], [200, 210])
+                self.assertEqual(series[-1]["observed_at"], "2026-11-01T01:00:00Z")
+                self.assertEqual(latest_revision_view(history, template=early)["direction"], "UP")
+
+    def test_uniform_forms_keep_existing_order(self):
+        rows = [validate_snapshot(snapshot(as_of=d, value=v)) for d, v in
+                (("2026-08-01", 310), ("2026-06-01", 280), ("2026-07-01", 320))]
+        series = revision_series(rows, template=rows[0])
+        self.assertEqual([r["as_of"] for r in series], ["2026-06-01", "2026-07-01", "2026-08-01"])
+        self.assertEqual(latest_revision_view(rows, template=rows[0])["direction"], "MIXED")
+
+    def test_unparseable_as_of_or_observed_at_is_contract_error(self):
+        base = validate_snapshot(snapshot(as_of="2026-08-01"))
+        broken = [
+            {**base, "as_of": "2026/08/02"},
+            {**base, "as_of": None},
+            {**base, "observed_at": "not-a-date"},
+            {**base, "observed_at": "2026-08-02T09:00:00"},  # timezone-naive
+            {k: v for k, v in base.items() if k != "observed_at"},
+        ]
+        for row in broken:
+            with self.subTest(row={k: row.get(k) for k in ("as_of", "observed_at")}):
+                with self.assertRaises(ExpectationContractError):
+                    revision_series([base, row], template=base)
+                with self.assertRaises(ExpectationContractError):
+                    latest_revision_view([base, row], template=base)
+
+    def test_rows_outside_the_series_are_not_parsed(self):
+        base = validate_snapshot(snapshot(as_of="2026-08-01"))
+        other = {**snapshot(as_of="bad", expectation_type="SADO_SCENARIO"), "observed_at": "bad"}
+        self.assertEqual(revision_series([base, other], template=base), [base])
 
 
 
