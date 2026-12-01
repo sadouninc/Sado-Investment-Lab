@@ -38,6 +38,26 @@ def pnl(row: dict) -> float:
     return float(row.get("net_pnl") or 0.0)
 
 
+def has_non_finite_pnl(row: Any) -> bool:
+    """#1148 A2: ``net_pnl`` that parses to NaN / Infinity (number or string).
+
+    Missing (``None``) keeps its existing meaning (treated as 0 elsewhere) and is
+    not counted here; unparseable text keeps its existing behaviour.
+    """
+    if not isinstance(row, dict):
+        return False
+    value = row.get("net_pnl")
+    if value is None or isinstance(value, bool):
+        return False
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return False
+    except OverflowError:
+        return True
+    return not math.isfinite(number)
+
+
 def direction(row: dict) -> str:
     raw = str(row.get("direction") or row.get("position_side") or row.get("side") or "UNKNOWN").upper()
     if raw in {"LONG", "BUY", "買", "買い"}:
@@ -173,7 +193,11 @@ def period_metrics(rows: list[dict], env: dict) -> dict:
 BASIS_NOTE = (
     "open_basis / close_basis / split_by_carryover are three independent views. "
     "Within each view every trade is counted exactly once (environment buckets plus UNKNOWN); "
-    "never add counts across views. open_basis uses the same assignment as style_periods. "
+    "never add counts across views. open_basis uses the same assignment as style_periods, "
+    "except that a date covered by more than one environment period is never assigned by first match: "
+    "it is counted in UNKNOWN in every view (style_periods keeps its existing per-period behaviour). "
+    "Trades whose net_pnl is NaN / Infinity are excluded from every P/L aggregation and counted in "
+    "data_quality.non_finite_pnl_count; they are never filled with 0. "
     "Differences between environments are descriptive only and do not establish causation."
 )
 
@@ -184,13 +208,15 @@ def close_date(row: dict) -> str | None:
 
 
 def _env_index(environments: list[dict], value: str | None) -> int | None:
-    env = env_for_date(environments, value)
-    if env is None:
+    """Index of the single environment covering ``value``.
+
+    #1148 A2: a date covered by several (overlapping) periods is ambiguous and
+    returns None (UNKNOWN) instead of the first match.
+    """
+    if not value:
         return None
-    for index, candidate in enumerate(environments):
-        if candidate is env:
-            return index
-    return None
+    matches = [index for index, env in enumerate(environments) if env_for_date([env], value) is not None]
+    return matches[0] if len(matches) == 1 else None
 
 
 def bucket_metrics(rows: list[dict]) -> dict:
@@ -456,10 +482,15 @@ def daily_fit(candidate: dict, dna_lookup: dict[str, dict], current_env: dict | 
 
 
 def build_report(trade_payload: dict, prices: dict[str, list[dict]] | None, env_payload: dict, candidates: list[dict] | None = None) -> dict:
+    all_rows = list(trade_payload.get("trades") or [])
+    # #1148 A2: non-finite P/L is excluded from every aggregation (v1 included), never 0-filled.
+    rows = [row for row in all_rows if not has_non_finite_pnl(row)]
+    non_finite_count = len(all_rows) - len(rows)
+    if non_finite_count:
+        trade_payload = {**trade_payload, "trades": rows}
     base = build_v1_report(trade_payload, prices or {})
     base["schema_version"] = 2
     base["model_version"] = MODEL_VERSION
-    rows = list(trade_payload.get("trades") or [])
     environments = list(env_payload.get("environments") or [])
     env_assessments = [environment_fit(env) for env in environments]
     style_periods = [period_metrics(rows, env) for env in environments]
@@ -485,6 +516,12 @@ def build_report(trade_payload: dict, prices: dict[str, list[dict]] | None, env_
         "daily_dna_fit": daily,
         "v2_principle": "Separate proven native edge from the environment in which that edge can currently be executed.",
     })
+    quality = base.get("data_quality") if isinstance(base.get("data_quality"), dict) else {}
+    base["data_quality"] = {
+        **quality,
+        "non_finite_pnl_count": non_finite_count,
+        "non_finite_pnl_policy": "Trades with NaN / Infinity net_pnl are excluded from all P/L aggregations and are not filled with 0.",
+    }
     return base
 
 
@@ -550,7 +587,7 @@ def main() -> None:
         candidates = candidate_payload if isinstance(candidate_payload, list) else list(candidate_payload.get("candidates") or [])
     report = build_report(trade_payload, load_price_history(args.prices_json), load_environments(args.environment_json), candidates)
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False) + "\n", encoding="utf-8")
     if args.history_db:
         persist_v2(report, args.history_db)
     print(f"Investor DNA v2 report: {args.output}")
