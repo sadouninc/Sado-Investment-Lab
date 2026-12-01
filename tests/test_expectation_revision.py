@@ -9,6 +9,7 @@ from scripts.expectation_revision import (
     append_snapshot,
     latest_revision_view,
     load_history,
+    primary_revision_view,
     revision_delta,
     validate_snapshot,
 )
@@ -117,6 +118,142 @@ class ExpectationRevisionTests(unittest.TestCase):
             with self.subTest(unit=unit):
                 with self.assertRaises(ExpectationContractError):
                     validate_snapshot(snapshot(unit=unit))
+
+
+# --- #1064: primary_revision_view (additive; existing functions unchanged) ---
+
+
+def primary(*, as_of: str = "2026-08-01", value=300.0, authority: str = "PRIMARY", status: str = "OK",
+            observed_at: str | None = None, source_ref: str = "fixture://tdnet/guidance"):
+    row = snapshot(as_of=as_of, value=value, expectation_type="COMPANY_GUIDANCE", status=status,
+                   observed_at=observed_at)
+    row["source_authority"] = authority
+    row["source_ref"] = source_ref
+    return row
+
+
+class PrimaryRevisionViewTests(unittest.TestCase):
+    def view(self, history, template=None):
+        return primary_revision_view(history, template=template or primary())
+
+    def test_compares_latest_two_primary_records_and_keeps_sources(self):
+        rows = [primary(as_of="2026-05-01", value=280), primary(as_of="2026-08-01", value=330,
+                source_ref="fixture://tdnet/revision"), primary(as_of="2026-07-01", value=300)]
+        view = self.view(rows)
+        self.assertEqual(view["status"], "OK")
+        self.assertEqual(view["previous"]["as_of"], "2026-07-01")
+        self.assertEqual(view["latest"]["as_of"], "2026-08-01")
+        self.assertEqual(view["latest"]["source_ref"], "fixture://tdnet/revision")
+        self.assertEqual(view["latest"]["source_authority"], "PRIMARY")
+        self.assertEqual(view["previous"]["provenance"], {"fixture": True})
+        self.assertEqual(view["revision_since_previous"], revision_delta(validate_snapshot(rows[2]),
+                                                                         validate_snapshot(rows[1])))
+        self.assertEqual(view["direction"], "UP")
+        self.assertEqual(view["primary_observation_count"], 3)
+
+    def test_confirmed_flat_is_distinct_from_unconfirmed(self):
+        flat = self.view([primary(as_of="2026-07-01"), primary(as_of="2026-08-01")])
+        self.assertEqual((flat["status"], flat["direction"]), ("OK", "FLAT"))
+        one = self.view([primary()])
+        self.assertEqual((one["status"], one["direction"]), ("UNAVAILABLE", "UNKNOWN"))
+        self.assertIsNone(one["revision_since_previous"])
+        self.assertEqual(one["latest"]["as_of"], "2026-08-01")
+        none = self.view([])
+        self.assertEqual((none["status"], none["primary_observation_count"]), ("UNAVAILABLE", 0))
+        self.assertIsNone(none["latest"])
+
+    def test_unavailable_value_is_not_compared(self):
+        view = self.view([primary(as_of="2026-07-01"), primary(as_of="2026-08-01", value=None, status="UNAVAILABLE")])
+        self.assertEqual(view["status"], "UNAVAILABLE")
+        self.assertIsNone(view["revision_since_previous"])
+        self.assertEqual(view["latest"]["coverage_status"], "UNAVAILABLE")
+
+    def test_secondary_and_internal_are_excluded_not_compared(self):
+        rows = [primary(as_of="2026-07-01", value=300), primary(as_of="2026-08-01", value=400, authority="SECONDARY"),
+                primary(as_of="2026-08-02", value=500, authority="INTERNAL")]
+        view = self.view(rows)
+        self.assertEqual(view["status"], "UNAVAILABLE")
+        self.assertEqual(view["excluded"]["non_primary"], 2)
+        self.assertEqual(view["latest"]["value"], 300)
+
+    def test_other_series_are_ignored(self):
+        consensus = snapshot(as_of="2026-07-15", value=999)
+        consensus["source_authority"] = "PRIMARY"
+        rows = [primary(as_of="2026-07-01"), consensus, primary(as_of="2026-08-01", value=310)]
+        view = self.view(rows)
+        self.assertEqual(view["primary_observation_count"], 2)
+        self.assertEqual(view["excluded"]["non_primary"], 0)
+
+    def test_conflicting_values_for_same_as_of_are_unknown(self):
+        rows = [primary(as_of="2026-07-01"), primary(as_of="2026-08-01", value=330),
+                primary(as_of="2026-08-01", value=340)]
+        for ordered in (rows, list(reversed(rows))):
+            view = self.view(ordered)
+            self.assertEqual(view["status"], "UNKNOWN")
+            self.assertIn("2026-08-01", view["reasons"][0])
+            self.assertIsNone(view["revision_since_previous"])
+            self.assertIsNone(view["latest"])
+            self.assertIsNone(view["previous"])
+
+    def test_identical_and_same_value_duplicates_collapse(self):
+        rows = [primary(as_of="2026-07-01"), primary(as_of="2026-08-01", value=330), primary(as_of="2026-08-01", value=330),
+                primary(as_of="2026-08-01", value=330, observed_at="2026-08-01T08:00:00+09:00",
+                        source_ref="fixture://ir/earliest")]
+        for ordered in (rows, list(reversed(rows))):
+            view = self.view(ordered)
+            self.assertEqual(view["status"], "OK")
+            self.assertEqual(view["primary_observation_count"], 2)
+            self.assertEqual(view["excluded"]["duplicates_collapsed"], 2)
+            self.assertEqual(view["latest"]["source_ref"], "fixture://ir/earliest")
+
+    def test_invalid_records_are_excluded_with_reasons(self):
+        bad_value = primary(as_of="2026-07-15", value="300")
+        missing = primary(as_of="2026-07-20")
+        del missing["source_ref"]
+        rows = [primary(as_of="2026-07-01"), bad_value, missing, None, primary(as_of="2026-08-01", value=10**400),
+                primary(as_of="2026-08-01", value=330)]
+        view = self.view(rows)
+        self.assertEqual(view["status"], "OK")
+        self.assertEqual([item["index"] for item in view["excluded"]["invalid"]], [1, 2, 3, 4])
+        self.assertTrue(all(item["reason"] for item in view["excluded"]["invalid"]))
+        self.assertEqual(view["latest"]["value"], 330)
+
+    def test_invalid_arguments_raise_contract_error(self):
+        for history, template in (("x", primary()), ([], None), ([], {"security_code": "7974"})):
+            with self.subTest(history=history, template=template), self.assertRaises(ExpectationContractError):
+                primary_revision_view(history, template=template if template is not None else "x")
+
+    def test_existing_view_is_unchanged_and_inputs_not_mutated(self):
+        rows = [primary(as_of="2026-07-01"), primary(as_of="2026-08-01", value=400, authority="SECONDARY")]
+        before = [dict(r) for r in rows]
+        validated = [validate_snapshot(r) for r in rows]
+        legacy = latest_revision_view(validated, template=validated[0])
+        self.assertEqual(legacy["observation_count"], 2)  # legacy view still mixes authorities
+        self.assertEqual(self.view(rows)["primary_observation_count"], 1)
+        self.assertEqual(rows, before)
+
+    # --- Rei #1157 (7956f28) P2/P3 ---
+    def test_basic_and_extended_as_of_forms_are_ordered_by_date(self):
+        rows = [primary(as_of="2026-12-01", value=100), primary(as_of="20261101", value=120)]
+        view = self.view(rows)
+        self.assertEqual(view["previous"]["as_of"], "2026-11-01")
+        self.assertEqual(view["previous"]["as_of_input"], "20261101")
+        self.assertEqual(view["latest"]["as_of"], "2026-12-01")
+        self.assertEqual(view["direction"], "DOWN")
+
+    def test_same_as_of_in_both_forms_is_one_time_point(self):
+        conflict = self.view([primary(as_of="2026-11-01", value=100), primary(as_of="20261101", value=120)])
+        self.assertEqual(conflict["status"], "UNKNOWN")
+        same = self.view([primary(as_of="2026-10-01"), primary(as_of="2026-11-01", value=100),
+                          primary(as_of="20261101", value=100)])
+        self.assertEqual((same["status"], same["primary_observation_count"]), ("OK", 2))
+
+    def test_int_and_float_of_same_value_are_not_a_conflict(self):
+        view = self.view([primary(as_of="2026-10-01", value=90), primary(as_of="2026-11-01", value=100),
+                          primary(as_of="2026-11-01", value=100.0)])
+        self.assertEqual(view["status"], "OK")
+        self.assertEqual(view["excluded"]["duplicates_collapsed"], 1)
+
 
 
 if __name__ == "__main__":
