@@ -170,3 +170,116 @@ def latest_revision_view(history: list[dict[str, Any]], *, template: dict[str, A
         "acceleration": None,
         "acceleration_status": "INSUFFICIENT_OBSERVATIONS" if len([r for r in series if r.get("value") is not None]) < 3 else "NOT_IMPLEMENTED_V1",
     }
+
+
+PRIMARY_VIEW_SCHEMA = "primary_revision_view_v1"
+
+
+def _source_fields(record: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "as_of": record["as_of"],
+        "value": record.get("value"),
+        "coverage_status": record["coverage"].get("status"),
+        "source_ref": record["source_ref"],
+        "source_authority": record["source_authority"],
+        "observed_at": record["observed_at"],
+        "provenance": record.get("provenance"),
+        "expectation_id": record["expectation_id"],
+    }
+
+
+def primary_revision_view(history: list[dict[str, Any]], *, template: dict[str, Any]) -> dict[str, Any]:
+    """Compare the latest two PRIMARY-source snapshots of one series (#1064).
+
+    Additive companion to ``latest_revision_view`` (whose behaviour is unchanged):
+
+    * every record is checked with ``validate_snapshot``; invalid records are
+      excluded with a reason instead of raising;
+    * only ``source_authority == "PRIMARY"`` records of the template's series are
+      compared; SECONDARY / INTERNAL ones are counted as excluded;
+    * duplicates collapse to one (records with the same ``as_of`` and value but
+      different metadata keep the earliest ``observed_at``); two PRIMARY records
+      of the series with the same ``as_of`` but a different value or coverage
+      status make the view ``UNKNOWN`` with no comparison;
+    * fewer than two PRIMARY records, or a missing value (coverage
+      ``UNAVAILABLE``) on either side, is ``UNAVAILABLE`` (not confirmed) and
+      distinct from a confirmed ``FLAT`` revision;
+    * the source of the previous and latest records is kept.
+
+    Raises ``ExpectationContractError`` only for invalid arguments.
+    """
+    if not isinstance(history, list):
+        raise ExpectationContractError("history must be a list of snapshot records")
+    if not isinstance(template, dict):
+        raise ExpectationContractError("template must be a snapshot-like object")
+    try:
+        key = same_series_key(template)
+    except KeyError as exc:
+        raise ExpectationContractError(f"template is missing series field: {exc.args[0]}") from exc
+
+    invalid: list[dict[str, Any]] = []
+    non_primary = 0
+    duplicates = 0
+    by_as_of: dict[str, dict[str, dict[str, Any]]] = {}
+    for index, raw in enumerate(history):
+        if not isinstance(raw, dict):
+            invalid.append({"index": index, "reason": "record is not an object"})
+            continue
+        try:
+            record = validate_snapshot(raw)
+            content = json.dumps(record, ensure_ascii=False, sort_keys=True, default=str)
+        except (ExpectationContractError, TypeError, ValueError, OverflowError) as exc:
+            invalid.append({"index": index, "reason": str(exc) or type(exc).__name__})
+            continue
+        if same_series_key(record) != key:
+            continue
+        if record["source_authority"] != "PRIMARY":
+            non_primary += 1
+            continue
+        copies = by_as_of.setdefault(str(record["as_of"]), {})
+        if content in copies:
+            duplicates += 1
+        else:
+            copies[content] = record
+
+    reasons: list[str] = []
+    conflicts: list[str] = []
+    series: list[dict[str, Any]] = []
+    for as_of in sorted(by_as_of):
+        copies = list(by_as_of[as_of].items())
+        if len({repr((r.get("value"), r["coverage"].get("status"))) for _, r in copies}) > 1:
+            conflicts.append(as_of)
+            continue
+        # same value, different metadata (e.g. re-observed): keep the earliest observation, deterministically
+        duplicates += len(copies) - 1
+        series.append(min(copies, key=lambda item: (str(item[1]["observed_at"]), item[0]))[1])
+
+    previous = latest = revision = None
+    if conflicts:
+        status = "UNKNOWN"
+        reasons.append("conflicting PRIMARY values for the same as_of: " + ", ".join(conflicts))
+    elif len(series) < 2:
+        status = "UNAVAILABLE"
+        latest = series[-1] if series else None
+        reasons.append(f"{len(series)} PRIMARY record(s) in the series; at least 2 are needed to compare")
+    else:
+        previous, latest = series[-2], series[-1]
+        if previous.get("value") is None or latest.get("value") is None:
+            status = "UNAVAILABLE"
+            reasons.append("previous or latest PRIMARY record has no value (coverage UNAVAILABLE)")
+        else:
+            status = "OK"
+            revision = revision_delta(previous, latest)
+
+    return {
+        "schema": PRIMARY_VIEW_SCHEMA,
+        "status": status,
+        "reasons": reasons,
+        "series_key": list(key),
+        "previous": None if previous is None else _source_fields(previous),
+        "latest": None if latest is None else _source_fields(latest),
+        "revision_since_previous": revision,
+        "direction": revision["direction"] if revision else "UNKNOWN",
+        "primary_observation_count": len(series),
+        "excluded": {"non_primary": non_primary, "invalid": invalid, "duplicates_collapsed": duplicates},
+    }
