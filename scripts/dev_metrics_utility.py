@@ -15,7 +15,9 @@ document:
   repayment deadline and earnings revision, item by item, with numerator,
   denominator, observation date and evidence file.  "Confirmed none" and
   "unconfirmed" are kept apart; values that need the private canonical data
-  are UNKNOWN.
+  are UNKNOWN.  The combined rate is shown only when all three items were
+  measured (``measured_items`` says how many were).  Earnings events count as
+  scheduled only with status CONFIRMED / SCHEDULED.
 * **U3** - pages that show stale data without showing its age, checked by
   static inspection of a generated site directory (``--site-dir``) against a
   fixed page list.  Archives are not in the list.
@@ -24,6 +26,9 @@ document:
   never reported as an outcome.
 * **U5** - advance detection of deadlines / events for the public holdings
   (when it became known vs the deadline) and known targets with no detection.
+  ``lead_days`` is set only from a first-known time (``known_by_basis``); a
+  margin deadline seen only in today's projection has ``lead_days: null`` and
+  its days left in ``days_to_deadline``.
 
 Contract points kept here:
 
@@ -115,6 +120,13 @@ FOREIGN_INDEX_HARD_LIMIT_DAYS = 4
 # is 3 days for the snapshot; research evidence uses the same horizon here).
 CANDIDATE_EVIDENCE_MAX_AGE_DAYS = 3
 CANDIDATE_STALE_STATES = frozenset({"STALE", "NOT_STARTED", "UNKNOWN", "MISSING"})
+# Earnings events count as "scheduled" only with one of these statuses.  Any
+# other value (TENTATIVE, CANCELLED, unknown strings, missing) is left on the
+# unconfirmed side for both U2 and U5 (#1216).
+EARNINGS_COUNTED_STATUSES = frozenset({"CONFIRMED", "SCHEDULED"})
+# U2 combines this many coverage items; the combined rate is shown only when
+# every item was measured (#1216).
+U2_ITEM_KEYS = ("margin_deadline", "earnings_schedule", "earnings_revision")
 
 _ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _REPORT_FILE = re.compile(r"^(\d{4}-\d{2}-\d{2})\.md$")
@@ -451,8 +463,13 @@ def _earnings_events(root: Path, target: date) -> tuple[dict[str, list[dict[str,
             "date": when,
             "known_at": event.get("source_checked_at") if isinstance(event.get("source_checked_at"), str) else None,
             "status": event.get("status"),
+            "counted": isinstance(event.get("status"), str) and event["status"] in EARNINGS_COUNTED_STATUSES,
         })
     return by_code, as_of, confirmed, None
+
+
+def _status_label(value: Any) -> str:
+    return value if isinstance(value, str) else repr(value)
 
 
 def _earnings_revisions(root: Path) -> tuple[set[str], date | None, str | None]:
@@ -513,15 +530,25 @@ def metric_u2(root: Path, target: date, holdings: Holdings) -> tuple[dict[str, A
         items["earnings_schedule"] = unknown("earnings source as_of is after the target date",
                                              denominator=denominator, evidence=[str(EARNINGS_EVENTS)])
     else:
-        present = [code for code in codes if any(ev["date"] >= target for ev in events.get(code, []))]
-        rest = [code for code in codes if code not in present]
+        upcoming = {code: [ev for ev in events.get(code, []) if ev["date"] >= target] for code in codes}
+        present = [code for code in codes if any(ev["counted"] for ev in upcoming[code])]
+        # An upcoming event whose status is not CONFIRMED/SCHEDULED is neither
+        # "scheduled" nor a confirmed "no event": it stays unconfirmed even when
+        # the source claims full coverage.
+        status_unconfirmed = [code for code in codes if code not in present and upcoming[code]]
+        rest = [code for code in codes if code not in present and code not in status_unconfirmed]
         confirmed_none = rest if events_confirmed else []
-        unconfirmed = [] if events_confirmed else rest
+        unconfirmed = status_unconfirmed + ([] if events_confirmed else rest)
+        unconfirmed = [code for code in codes if code in unconfirmed]
         items["earnings_schedule"] = {
             "status": MEASURED, "numerator": len(present) + len(confirmed_none), "denominator": denominator,
             "value": ratio(len(present) + len(confirmed_none), denominator),
             "confirmed_present": len(present), "confirmed_none": len(confirmed_none),
             "unconfirmed": len(unconfirmed), "unconfirmed_codes": unconfirmed,
+            "unconfirmed_status": [
+                {"security_code": code, "date": ev["date"].isoformat(), "status": _status_label(ev["status"])}
+                for code in status_unconfirmed for ev in upcoming[code]],
+            "counted_statuses": sorted(EARNINGS_COUNTED_STATUSES),
             "observed": events_as_of.isoformat(), "evidence": [str(EARNINGS_EVENTS)],
         }
 
@@ -550,22 +577,31 @@ def metric_u2(root: Path, target: date, holdings: Holdings) -> tuple[dict[str, A
         }
 
     measured = {key: item for key, item in items.items() if item["status"] == MEASURED}
+    unknown_items = sorted(key for key, item in items.items() if item["status"] != MEASURED)
+    # The combined rate is only shown when every item was measured.  Dropping an
+    # UNKNOWN item from the denominator would make a 2-of-3 rate read like the
+    # whole coverage (#1216); per-item numerators/denominators stay in `items`.
+    complete = not unknown_items and len(measured) == len(U2_ITEM_KEYS)
     numerator = sum(item["numerator"] for item in measured.values())
     total = sum(item["denominator"] for item in measured.values())
     metric: dict[str, Any] = {
-        "status": MEASURED if measured else UNKNOWN,
-        "value": ratio(numerator, total) if measured else None,
-        "numerator": numerator if measured else None,
-        "denominator": total if measured else None,
+        "status": MEASURED if complete else UNKNOWN,
+        "value": ratio(numerator, total) if complete else None,
+        "numerator": numerator if complete else None,
+        "denominator": total if complete else None,
+        "measured_items": f"{len(measured)}/{len(U2_ITEM_KEYS)}",
         "holdings_scope": "credit positions in the public margin projection; cash holdings are excluded "
                           "because their public snapshot is not current (private canonical data required)",
         "holdings_count": denominator,
         "items": items,
-        "unknown_items": sorted(key for key, item in items.items() if item["status"] != MEASURED),
+        "unknown_items": unknown_items,
         "evidence": sorted({path for item in items.values() for path in item.get("evidence", [])}),
     }
     if not measured:
         metric["reason"] = "no coverage item could be measured"
+    elif not complete:
+        metric["reason"] = (f"combined rate withheld: {len(unknown_items)} of {len(U2_ITEM_KEYS)} coverage items "
+                            f"are UNKNOWN ({', '.join(unknown_items)}); see items for per-item rates")
     return metric, records
 
 
@@ -834,24 +870,38 @@ def metric_u5(root: Path, target: date, holdings: Holdings) -> dict[str, Any]:
         for deadline in holdings.deadlines[code]:
             if deadline is None or deadline < target:
                 continue
+            # The public projection only says the deadline was known by today's
+            # observation, not when it first became known.  Using that time as
+            # `known_by` would turn lead time into "days left" (it shrinks by one
+            # every day), so the lead stays UNKNOWN and days left is a separate
+            # field (#1216).
             events.append({"kind": "margin_deadline", "security_code": code, "deadline": deadline.isoformat(),
-                           "known_by": known_at_margin, "lead_days": (deadline - holdings.observed).days,
+                           "known_by": known_at_margin, "known_by_basis": "current_observation",
+                           "lead_days": None, "days_to_deadline": (deadline - target).days,
                            "available_at": None})
     by_code, events_as_of, _confirmed, problem = _earnings_events(root, target)
     undetected: list[str] = []
+    status_unconfirmed: list[dict[str, Any]] = []
     if problem is None:
         for code in holdings.codes:
             upcoming = [ev for ev in by_code.get(code, []) if ev["date"] >= target]
-            if not upcoming:
+            counted = [ev for ev in upcoming if ev["counted"]]
+            if not counted:
                 undetected.append(code)
-            for ev in upcoming:
+            status_unconfirmed.extend(
+                {"security_code": code, "date": ev["date"].isoformat(), "status": _status_label(ev["status"])}
+                for ev in upcoming if not ev["counted"])
+            for ev in counted:
                 known = parse_day(ev["known_at"]) if ev["known_at"] else None
                 events.append({"kind": "earnings", "security_code": code, "deadline": ev["date"].isoformat(),
                                "known_by": ev["known_at"],
+                               "known_by_basis": "source_checked_at" if ev["known_at"] else None,
                                "lead_days": (ev["date"] - known).days if known else None,
+                               "days_to_deadline": (ev["date"] - target).days,
                                "available_at": None})
     events = _dedupe_events(events)
     lead = [ev["lead_days"] for ev in events if isinstance(ev["lead_days"], int)]
+    days_left = [ev["days_to_deadline"] for ev in events]
     metric: dict[str, Any] = {
         "status": MEASURED,
         "value": len(events),
@@ -859,11 +909,15 @@ def metric_u5(root: Path, target: date, holdings: Holdings) -> dict[str, Any]:
         "denominator": None,
         "events": events,
         "min_lead_days": min(lead) if lead else None,
+        "min_lead_days_basis": "events with a first-known time only; days left is never mixed in",
+        "min_days_to_deadline": min(days_left) if days_left else None,
         "undated_known_at": sum(1 for ev in events if ev["lead_days"] is None),
         "undetected_known_targets": {
             "earnings": unknown(f"earnings source unavailable: {problem}") if problem else
             {"status": MEASURED, "count": len(undetected), "codes": undetected,
-             "note": "holdings with no upcoming earnings date found; not a confirmed 'no event'"},
+             "unconfirmed_status": status_unconfirmed,
+             "counted_statuses": sorted(EARNINGS_COUNTED_STATUSES),
+             "note": "holdings with no upcoming CONFIRMED/SCHEDULED earnings date; not a confirmed 'no event'"},
         },
         "available_at_note": "time the item reached the public data is not recorded offline; left null",
         "dedupe_key": "(kind, security_code, deadline)",
