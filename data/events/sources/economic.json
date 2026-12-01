@@ -1,0 +1,6 @@
+{
+  "as_of": "2026-12-01",
+  "coverage_confirmed": false,
+  "coverage_note": "米CPI・雇用統計の公式日程（米労働統計局 www.bls.gov）は 2026-12-01 の作業環境から取得できず（HTTP 403）、一次資料で日付を確認できなかったため未記載。推測・二次情報では埋めない。coverage_confirmed=false。",
+  "events": []
+}

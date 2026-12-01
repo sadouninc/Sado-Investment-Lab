@@ -1,0 +1,108 @@
+{
+  "as_of": "2026-12-01",
+  "coverage_confirmed": false,
+  "coverage_note": "JPX の休業日一覧と取引最終日一覧から 2026-12〜2027-03 分のみ。SQ日は未記載。coverage_confirmed=false。",
+  "events": [
+    {
+      "title": "東証 休業日（休業日）",
+      "date": "2026-12-31",
+      "timezone": "Asia/Tokyo",
+      "country": "JP",
+      "source_url": "https://www.jpx.co.jp/corporate/about-jpx/calendar/index.html",
+      "source_checked_at": "2026-12-01T11:40:32Z",
+      "status": "SCHEDULED"
+    },
+    {
+      "title": "東証 休業日（元日）",
+      "date": "2027-01-01",
+      "timezone": "Asia/Tokyo",
+      "country": "JP",
+      "source_url": "https://www.jpx.co.jp/corporate/about-jpx/calendar/index.html",
+      "source_checked_at": "2026-12-01T11:40:32Z",
+      "status": "SCHEDULED"
+    },
+    {
+      "title": "東証 休業日（休業日）",
+      "date": "2027-01-02",
+      "timezone": "Asia/Tokyo",
+      "country": "JP",
+      "source_url": "https://www.jpx.co.jp/corporate/about-jpx/calendar/index.html",
+      "source_checked_at": "2026-12-01T11:40:32Z",
+      "status": "SCHEDULED"
+    },
+    {
+      "title": "東証 休業日（休業日）",
+      "date": "2027-01-03",
+      "timezone": "Asia/Tokyo",
+      "country": "JP",
+      "source_url": "https://www.jpx.co.jp/corporate/about-jpx/calendar/index.html",
+      "source_checked_at": "2026-12-01T11:40:32Z",
+      "status": "SCHEDULED"
+    },
+    {
+      "title": "東証 休業日（成人の日）",
+      "date": "2027-01-11",
+      "timezone": "Asia/Tokyo",
+      "country": "JP",
+      "source_url": "https://www.jpx.co.jp/corporate/about-jpx/calendar/index.html",
+      "source_checked_at": "2026-12-01T11:40:32Z",
+      "status": "SCHEDULED"
+    },
+    {
+      "title": "東証 休業日（建国記念の日）",
+      "date": "2027-02-11",
+      "timezone": "Asia/Tokyo",
+      "country": "JP",
+      "source_url": "https://www.jpx.co.jp/corporate/about-jpx/calendar/index.html",
+      "source_checked_at": "2026-12-01T11:40:32Z",
+      "status": "SCHEDULED"
+    },
+    {
+      "title": "東証 休業日（天皇誕生日）",
+      "date": "2027-02-23",
+      "timezone": "Asia/Tokyo",
+      "country": "JP",
+      "source_url": "https://www.jpx.co.jp/corporate/about-jpx/calendar/index.html",
+      "source_checked_at": "2026-12-01T11:40:32Z",
+      "status": "SCHEDULED"
+    },
+    {
+      "title": "東証 休業日（春分の日）",
+      "date": "2027-03-21",
+      "timezone": "Asia/Tokyo",
+      "country": "JP",
+      "source_url": "https://www.jpx.co.jp/corporate/about-jpx/calendar/index.html",
+      "source_checked_at": "2026-12-01T11:40:32Z",
+      "status": "SCHEDULED"
+    },
+    {
+      "title": "東証 休業日（振替休日）",
+      "date": "2027-03-22",
+      "timezone": "Asia/Tokyo",
+      "country": "JP",
+      "source_url": "https://www.jpx.co.jp/corporate/about-jpx/calendar/index.html",
+      "source_checked_at": "2026-12-01T11:40:32Z",
+      "status": "SCHEDULED"
+    },
+    {
+      "title": "日経225先物・TOPIX先物 取引最終日（2026年12月限）",
+      "date": "2026-12-10",
+      "timezone": "Asia/Tokyo",
+      "country": "JP",
+      "source_url": "https://www.jpx.co.jp/derivatives/rules/last-trading-day/index.html",
+      "source_checked_at": "2026-12-01T11:41:44Z",
+      "status": "SCHEDULED",
+      "source_note": "JPX 公表の取引最終日（添付 xlsx: 指数先物・オプション）。SQ日は公表一覧で確認できなかったため記載しない（推算しない）。"
+    },
+    {
+      "title": "日経225先物・TOPIX先物 取引最終日（2027年3月限）",
+      "date": "2027-03-11",
+      "timezone": "Asia/Tokyo",
+      "country": "JP",
+      "source_url": "https://www.jpx.co.jp/derivatives/rules/last-trading-day/index.html",
+      "source_checked_at": "2026-12-01T11:41:44Z",
+      "status": "SCHEDULED",
+      "source_note": "JPX 公表の取引最終日（添付 xlsx: 指数先物・オプション）。SQ日は公表一覧で確認できなかったため記載しない（推算しない）。"
+    }
+  ]
+}
