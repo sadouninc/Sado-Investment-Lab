@@ -137,10 +137,18 @@ def revision_delta(previous: dict[str, Any], current: dict[str, Any]) -> dict[st
         raise ExpectationContractError("revision comparison requires same fiscal/metric/type/unit basis")
     if previous.get("value") is None or current.get("value") is None:
         return {"absolute": None, "pct": None, "direction": "UNKNOWN"}
-    old = float(previous["value"])
-    new = float(current["value"])
+    try:
+        old = float(previous["value"])
+        new = float(current["value"])
+    except (TypeError, ValueError, OverflowError) as exc:  # e.g. int too large to convert to float
+        raise ExpectationContractError("revision values must be convertible to float") from exc
     absolute = new - old
+    if not math.isfinite(absolute):
+        # A difference that cannot be represented as a finite number is unknown, not a revision.
+        return {"absolute": None, "pct": None, "direction": "UNKNOWN"}
     pct = None if old == 0 else absolute / abs(old) * 100.0
+    if pct is not None and not math.isfinite(pct):
+        pct = None
     epsilon = 1e-12
     direction = "FLAT" if abs(absolute) <= epsilon else ("UP" if absolute > 0 else "DOWN")
     return {"absolute": round(absolute, 10), "pct": None if pct is None else round(pct, 6), "direction": direction}
@@ -151,6 +159,8 @@ def summarize_revision_direction(series: list[dict[str, Any]]) -> str:
     if len(available) < 2:
         return "UNKNOWN"
     directions = [revision_delta(a, b)["direction"] for a, b in zip(available, available[1:])]
+    if "UNKNOWN" in directions:
+        return "UNKNOWN"
     directional = {value for value in directions if value != "FLAT"}
     if not directional:
         return "FLAT"
