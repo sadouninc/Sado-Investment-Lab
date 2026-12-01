@@ -109,6 +109,116 @@ class InvestorDnaV2Test(unittest.TestCase):
         self.assertEqual(new["drift_reason"], "WORK_ENVIRONMENT_CHANGE")
         self.assertGreater(new["median_holding_days"], old["median_holding_days"])
 
+    # --- #1148 slice A: open/close basis and carryover split (synthetic only) ---
+
+    ENVS = {
+        "environments": [
+            {"environment_key": "old", "effective_from": "2024-01-01", "effective_to": "2026-03-31", "drift_reason": "BASELINE"},
+            {"environment_key": "new", "effective_from": "2026-04-01", "effective_to": None, "drift_reason": "WORK_ENVIRONMENT_CHANGE"},
+        ]
+    }
+
+    def _t(self, pnl: float, open_date, close_date, direction: str = "LONG", hold: int = 1) -> dict:
+        row = self._trade("A", pnl, open_date or "", direction=direction, hold=hold)
+        row["open_date"] = open_date
+        row["close_date"] = close_date
+        return row
+
+    def _basis_trades(self) -> list[dict]:
+        return [
+            self._t(10_000, "2026-03-10", "2026-03-12", hold=2),                    # within old
+            self._t(-5_000, "2026-03-11", "2026-03-11", direction="SHORT"),         # within old
+            self._t(30_000, "2026-03-30", "2026-04-02", hold=3),                    # carryover old->new
+            self._t(-8_000, "2026-03-31", "2026-04-15", direction="SHORT", hold=15),  # carryover old->new
+            self._t(7_000, "2026-04-10", "2026-04-11"),                             # within new
+            self._t(1_000, "2026-04-12", None),                                     # close date missing
+            self._t(2_000, None, "2026-04-20"),                                     # open date missing
+            self._t(3_000, "2026-04-20", "2026-04-18"),                             # close before open
+        ]
+
+    def test_open_basis_matches_existing_style_periods(self) -> None:
+        report = build_report({"trades": self._basis_trades()}, {}, self.ENVS)
+        basis = report["style_periods_by_basis"]["open_basis"]
+        for legacy, view in zip(report["style_periods"], basis["periods"]):
+            self.assertEqual(legacy["period_key"], view["period_key"])
+            for key in ("sample_count", "win_rate", "profit_factor", "median_holding_days", "confidence"):
+                self.assertEqual(legacy[key], view[key], key)
+            self.assertEqual(legacy["long_pnl"], view["sides"]["long"]["net_pnl"])
+            self.assertEqual(legacy["short_pnl"], view["sides"]["short"]["net_pnl"])
+        self.assertEqual(basis["unknown"]["sample_count"], 1)  # open date missing
+
+    def test_existing_style_periods_schema_and_values_unchanged(self) -> None:
+        report = build_report({"trades": self._basis_trades()}, {}, self.ENVS)
+        old, new = report["style_periods"]
+        self.assertEqual(set(old), {
+            "period_key", "effective_from", "effective_to", "sample_count", "win_rate", "profit_factor",
+            "median_holding_days", "average_holding_days", "long_pnl", "short_pnl", "drift_reason",
+            "confidence", "evidence",
+        })
+        # open-date assignment (unchanged): old has 4 trades, new has 3 (open missing is excluded)
+        self.assertEqual((old["sample_count"], new["sample_count"]), (4, 3))
+        self.assertEqual(old["long_pnl"], 40_000)
+        self.assertEqual(old["short_pnl"], -13_000)
+
+    def test_close_basis_assigns_by_close_date(self) -> None:
+        basis = build_report({"trades": self._basis_trades()}, {}, self.ENVS)["style_periods_by_basis"]["close_basis"]
+        old, new = basis["periods"]
+        self.assertEqual(old["sample_count"], 2)
+        # carryovers + within new + open-missing + close-before-open (close date 2026-04-18 is in new)
+        self.assertEqual(new["sample_count"], 5)
+        self.assertEqual(basis["unknown"]["sample_count"], 1)
+
+    def test_carryover_is_separate_and_not_mixed_into_either_period(self) -> None:
+        split = build_report({"trades": self._basis_trades()}, {}, self.ENVS)["style_periods_by_basis"]["split_by_carryover"]
+        old, new = split["within"]
+        self.assertEqual((old["sample_count"], new["sample_count"]), (2, 1))
+        self.assertEqual(len(split["carryover"]), 1)
+        carry = split["carryover"][0]
+        self.assertEqual((carry["open_period_key"], carry["close_period_key"]), ("old", "new"))
+        self.assertEqual(carry["sample_count"], 2)
+        self.assertEqual(carry["net_pnl"], 22_000)
+        self.assertEqual(carry["sides"]["long"]["net_pnl"], 30_000)
+        self.assertEqual(carry["sides"]["short"]["net_pnl"], -8_000)
+        self.assertEqual(carry["median_holding_days"], 9.0)
+
+    def test_missing_or_inconsistent_dates_are_unknown_not_guessed(self) -> None:
+        split = build_report({"trades": self._basis_trades()}, {}, self.ENVS)["style_periods_by_basis"]["split_by_carryover"]
+        self.assertEqual(split["unknown"]["sample_count"], 3)
+        self.assertEqual(split["unknown"]["net_pnl"], 6_000)
+
+    def test_every_view_counts_each_trade_exactly_once(self) -> None:
+        trades = self._basis_trades()
+        rec = build_report({"trades": trades}, {}, self.ENVS)["style_periods_by_basis"]["reconciliation"]
+        self.assertEqual(rec, {
+            "total_trades": len(trades),
+            "open_basis_total": len(trades),
+            "close_basis_total": len(trades),
+            "split_by_carryover_total": len(trades),
+        })
+
+    def test_long_short_are_separated_within_each_bucket(self) -> None:
+        within_old = build_report({"trades": self._basis_trades()}, {}, self.ENVS)["style_periods_by_basis"]["split_by_carryover"]["within"][0]
+        long = within_old["sides"]["long"]
+        self.assertEqual((long["sample_count"], long["net_pnl"], long["win_rate"]), (1, 10_000.0, 1.0))
+        self.assertEqual(within_old["sides"]["short"]["sample_count"], 1)
+        self.assertEqual(within_old["sides"]["short"]["net_pnl"], -5_000.0)
+
+    def test_small_samples_follow_existing_confidence_and_empty_is_zero(self) -> None:
+        split = build_report({"trades": self._basis_trades()}, {}, self.ENVS)["style_periods_by_basis"]["split_by_carryover"]
+        self.assertLess(split["within"][1]["confidence"], 0.4)
+        empty = build_report({"trades": []}, {}, self.ENVS)["style_periods_by_basis"]
+        self.assertEqual(empty["split_by_carryover"]["carryover"], [])
+        self.assertEqual(empty["open_basis"]["periods"][0]["confidence"], 0.0)
+        self.assertIsNone(empty["open_basis"]["periods"][0]["win_rate"])
+
+    def test_basis_view_adds_no_identifying_fields(self) -> None:
+        import json as _json
+
+        view = build_report({"trades": self._basis_trades()}, {}, self.ENVS)["style_periods_by_basis"]
+        text = _json.dumps(view, ensure_ascii=False, allow_nan=False)
+        for forbidden in ("security_code", "security_name", "account", "quantity", "\"A\""):
+            self.assertNotIn(forbidden, text)
+
     def test_daily_fit_penalizes_execution_difficulty(self) -> None:
         dna = {"X": {"compatibility_score": 90, "confidence": 0.8}}
         env = {"score": 50}
