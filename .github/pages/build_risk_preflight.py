@@ -493,9 +493,12 @@ def build_home_focus_read_model(dataset: object) -> dict | None:
     previous = dataset.get("previous_snapshot")
     snapshot_status = dataset.get("previous_snapshot_status")
     if snapshot_status != "OK" or not isinstance(previous, dict):
-        reason = snapshot_status if isinstance(snapshot_status, str) and snapshot_status else "MISSING"
         if snapshot_status == "OK":
-            reason = "INVALID"
+            reason = "INVALID"  # status claims OK but no usable snapshot object
+        elif isinstance(snapshot_status, str) and snapshot_status:
+            reason = snapshot_status
+        else:
+            reason = "MISSING"
         delta = {
             "schema": "morning_focus_delta_v1",
             "status": "UNKNOWN",
