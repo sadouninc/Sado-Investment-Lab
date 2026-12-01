@@ -17,6 +17,12 @@ SPEC.loader.exec_module(build_site)
 
 REPO_ROOT = MODULE_PATH.resolve().parents[2]
 FIXTURE = REPO_ROOT / "tests" / "fixtures" / "ai_key_person_watch"
+def restore_module_paths(test: unittest.TestCase) -> None:
+    """build_site のモジュール変数を書き換えるテストで、終了時に元の値へ戻す。"""
+    test.addCleanup(setattr, build_site, "KEY_PERSON_SOURCE_DIRS", build_site.KEY_PERSON_SOURCE_DIRS)
+    test.addCleanup(setattr, build_site, "SITE", build_site.SITE)
+
+
 REAL_SOURCE_DIRS = (
     REPO_ROOT / "06_Research" / "News" / "AI_Key_Person_Watch",
     REPO_ROOT / "06_Research" / "News" / "AI_Key_Person",
@@ -30,6 +36,7 @@ class KeyPersonWatchTest(unittest.TestCase):
         root = Path(self.temp_dir.name)
         self.source = root / "news"
         self.site = root / "site"
+        restore_module_paths(self)
         build_site.KEY_PERSON_SOURCE_DIRS = (self.source,)
         build_site.SITE = self.site
 
@@ -107,6 +114,7 @@ class KeyPersonWatchFixtureTest(unittest.TestCase):
         self.temp_dir = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp_dir.cleanup)
         self.site = Path(self.temp_dir.name) / "site"
+        restore_module_paths(self)
         build_site.KEY_PERSON_SOURCE_DIRS = (
             FIXTURE / "AI_Key_Person_Watch",
             FIXTURE / "AI_Key_Person",
@@ -210,12 +218,18 @@ class KeyPersonWatchFixtureTest(unittest.TestCase):
         self.assertLess(index.index("最新記録の日付"), index.index("## 最新ニュース"))
 
 
+class KeyPersonWatchModuleStateTest(unittest.TestCase):
+    def test_other_tests_restore_module_paths(self) -> None:
+        # 各テストの setUp が書き換えたモジュール変数は addCleanup で元に戻る。
+        self.assertEqual(REAL_SOURCE_DIRS, build_site.KEY_PERSON_SOURCE_DIRS)
+        self.assertEqual(REPO_ROOT / "site-src", build_site.SITE)
+
+
 class KeyPersonWatchRealRecordsTest(unittest.TestCase):
     """main の実記録で、既存 2026-08 の7件の表示が変わらないことを固定する（#1199 AC2）。"""
 
     def setUp(self) -> None:
-        self.original_dirs = build_site.KEY_PERSON_SOURCE_DIRS
-        self.addCleanup(setattr, build_site, "KEY_PERSON_SOURCE_DIRS", self.original_dirs)
+        restore_module_paths(self)
         build_site.KEY_PERSON_SOURCE_DIRS = REAL_SOURCE_DIRS
 
     def test_existing_august_structured_records_are_unchanged(self) -> None:
