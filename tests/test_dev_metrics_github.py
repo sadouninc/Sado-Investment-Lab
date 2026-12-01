@@ -186,8 +186,12 @@ class FlowAndReachTest(unittest.TestCase):
         self.assertEqual({"handoff_not_found": [106]}, b["excluded"])
         self.assertEqual(1, b["excluded_count"])
         self.assertEqual("comment 9000000001", b["per_pr"]["105"]["source"])
-        # Latest READY handoff created before the PR opened (not the later re-post).
+        # Latest handoff created before the PR opened (not the later re-post, not prose
+        # without "Status:"); a bulleted conditional handoff is kept with its kind.
         self.assertEqual("comment 2", b["per_pr"]["103"]["source"])
+        self.assertEqual("READY_AFTER_PREFLIGHT", b["per_pr"]["103"]["kind"])
+        self.assertEqual("READY_FOR_IMPLEMENTATION", b["per_pr"]["105"]["kind"])
+        self.assertEqual({"READY_AFTER_PREFLIGHT": 1, "READY_FOR_IMPLEMENTATION": 1}, b["handoff_kinds"])
         self.assertEqual(1.5, b["handoff_to_pr_open_median"])
 
     def test_f2_idle_minutes_from_index_history(self):

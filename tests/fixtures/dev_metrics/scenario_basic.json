@@ -259,7 +259,12 @@
      {
       "id": 2,
       "created_at": "2026-12-01T10:00:00Z",
-      "body": "再handoff\nStatus: READY_FOR_IMPLEMENTATION"
+      "body": "再handoff\n- Status: READY_AFTER_PREFLIGHT → READY_FOR_IMPLEMENTATION only after preflight"
+     },
+     {
+      "id": 4,
+      "created_at": "2026-12-01T10:30:00Z",
+      "body": "prose: Status READY_FOR_IMPLEMENTATION として着手"
      }
     ],
     [

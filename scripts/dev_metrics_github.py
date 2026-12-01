@@ -77,7 +77,12 @@ _BLOCK_RE = re.compile(r"<!--\s*dev-metrics-v1\b(.*?)-->", re.S)
 _ISSUE_REF_RE = re.compile(r"#(\d+)")
 _TITLE_ISSUE_RE = re.compile(r"\(#(\d+)\)")
 _HANDOFF_ID_RE = re.compile(r"handoff\s*(?:comment\s*)?(\d{9,12})", re.I)
-_READY_STATUS_RE = re.compile(r"^\s*Status:\s*READY_FOR_IMPLEMENTATION\b", re.M)
+# Handoff status lines: plain, bulleted or bold; READY_AFTER_PREFLIGHT is a
+# conditional handoff (READY after a fresh preflight + ACK) and is reported
+# separately via ``kind``.
+_READY_STATUS_RE = re.compile(
+    r"^[ \t>*-]*\**Status\**[ \t]*[:：][ \t]*[*`]*(READY_FOR_IMPLEMENTATION|READY_AFTER_PREFLIGHT)\b", re.M
+)
 _VERDICT_RE = re.compile(
     r"^\s*#*\s*(?:技術判定|判定|Verdict)\s*[:：]\s*\**\s*(CHANGES_REQUIRED|CHANGES_REQUESTED|REQUEST_CHANGES)\b",
     re.M | re.I,
@@ -532,8 +537,8 @@ def _linked_issue(pr: PR) -> int | None:
     return int(match.group(1)) if match else None
 
 
-def _find_handoff(reader: Reader, pr: PR) -> tuple[datetime | None, str]:
-    """Return (handoff time, how it was found or why not)."""
+def _find_handoff(reader: Reader, pr: PR) -> tuple[datetime | None, str, str | None]:
+    """Return (handoff time, how it was found or why not, handoff kind)."""
 
     for comment_id in _HANDOFF_ID_RE.findall(pr.body or ""):
         try:
@@ -541,30 +546,33 @@ def _find_handoff(reader: Reader, pr: PR) -> tuple[datetime | None, str]:
         except ApiError:
             continue
         created = parse_ts(comment.get("created_at")) if isinstance(comment, Mapping) else None
-        if created and created <= pr.merged_at and "READY_FOR_IMPLEMENTATION" in str(comment.get("body") or ""):
-            return created, f"comment {comment_id}"
+        status = _READY_STATUS_RE.search(str(comment.get("body") or "")) if created else None
+        if created and created <= pr.merged_at and status:
+            return created, f"comment {comment_id}", status.group(1)
     issue = _linked_issue(pr)
     if issue is None:
-        return None, "handoff_not_found"
-    candidates: list[tuple[datetime, str]] = []
+        return None, "handoff_not_found", None
+    candidates: list[tuple[datetime, str, str]] = []
     try:
         meta = reader.get(reader.path(f"/issues/{issue}"))
         comments = reader.paginate(reader.path(f"/issues/{issue}/comments"))
     except ApiError:
-        return None, "api_error"
+        return None, "api_error", None
     created = parse_ts(meta.get("created_at")) if isinstance(meta, Mapping) else None
-    if created and _READY_STATUS_RE.search(str(meta.get("body") or "")):
-        candidates.append((created, f"issue #{issue} body"))
+    status = _READY_STATUS_RE.search(str(meta.get("body") or "")) if isinstance(meta, Mapping) else None
+    if created and status:
+        candidates.append((created, f"issue #{issue} body", status.group(1)))
     for comment in comments:
         if not isinstance(comment, Mapping):
             continue
         when = parse_ts(comment.get("created_at"))
-        if when and _READY_STATUS_RE.search(str(comment.get("body") or "")):
-            candidates.append((when, f"comment {comment.get('id')}"))
+        status = _READY_STATUS_RE.search(str(comment.get("body") or ""))
+        if when and status:
+            candidates.append((when, f"comment {comment.get('id')}", status.group(1)))
     before = [c for c in candidates if c[0] <= pr.created_at]
     if not before:
-        return None, "handoff_not_found"
-    return max(before)
+        return None, "handoff_not_found", None
+    return max(before, key=lambda c: c[0])
 
 
 def metric_f1(reader: Reader, day_prs: list[PR]) -> dict[str, Any]:
@@ -573,8 +581,9 @@ def metric_f1(reader: Reader, day_prs: list[PR]) -> dict[str, Any]:
     to_merge: list[float] = []
     rows: dict[str, Any] = {}
     excluded: dict[str, list[int]] = {}
+    kinds: dict[str, int] = {}
     for pr in day_prs:
-        when, how = _find_handoff(reader, pr)
+        when, how, kind = _find_handoff(reader, pr)
         if when is None:
             excluded.setdefault(how, []).append(pr.number)
             continue
@@ -582,9 +591,10 @@ def metric_f1(reader: Reader, day_prs: list[PR]) -> dict[str, Any]:
         leads.append(lead)
         to_open.append(max(0.0, hours(pr.created_at - when)))
         to_merge.append(hours(pr.merged_at - pr.created_at))
-        rows[str(pr.number)] = {"handoff": iso_jst(when), "source": how, "lead_hours": lead}
+        kinds[kind] = kinds.get(kind, 0) + 1
+        rows[str(pr.number)] = {"handoff": iso_jst(when), "source": how, "kind": kind, "lead_hours": lead}
     note = (
-        "handoff（Status: READY_FOR_IMPLEMENTATION）→ merge。handoff_to_pr_open は実装中、"
+        "handoff（Status: READY_FOR_IMPLEMENTATION / READY_AFTER_PREFLIGHT。kind で区別）→ merge。handoff_to_pr_open は実装中、"
         "pr_open_to_merge は CI・レビュー・Owner・依存待ちの合計。待ちの内訳は v1 では分離しない"
     )
     if not day_prs:
@@ -603,6 +613,7 @@ def metric_f1(reader: Reader, day_prs: list[PR]) -> dict[str, Any]:
             "n": len(leads),
             "excluded": excluded,
             "excluded_count": sum(len(v) for v in excluded.values()),
+            "handoff_kinds": dict(sorted(kinds.items())),
             "handoff_to_pr_open_median": round(statistics.median(to_open), 2),
             "pr_open_to_merge_median": round(statistics.median(to_merge), 2),
             "per_pr": rows,
