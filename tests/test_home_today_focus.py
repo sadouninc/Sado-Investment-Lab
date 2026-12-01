@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 import importlib.util
 import sys
 import tempfile
@@ -7,6 +8,11 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from scripts.cockpit_focus_read_model import build_cockpit_focus_read_model  # noqa: E402
+
 MODULE_PATH = ROOT / ".github" / "pages" / "enrich_home_focus.py"
 CSS_PATH = ROOT / "assets" / "images" / "home-os-map.css"
 SPEC = importlib.util.spec_from_file_location("home_focus", MODULE_PATH)
@@ -82,6 +88,249 @@ class HomeTodayFocusTest(unittest.TestCase):
             self.assertLess(once.index("today-focus-title"), once.index("map-title"))
             self.assertIn("最大3件", once)
             self.assertIn("Home独自のscore・ranking", once)
+
+
+# --- #1051 Stage A: focus delta (5 display states) ---------------------------
+
+CLASSIFICATIONS = ("ADDED", "REMOVED", "CONTINUED", "EVIDENCE_CHANGED", "UNKNOWN")
+
+
+def delta_input(securities, *, current="2026-11-30", previous="2026-11-27"):
+    counts = {key: 0 for key in CLASSIFICATIONS}
+    for row in securities:
+        counts[row["classification"]] += 1
+    return {
+        "schema": "morning_focus_delta_v1",
+        "status": "OK",
+        "current": {"as_of": current},
+        "previous": {"as_of": previous},
+        "securities": securities,
+        "counts": counts,
+    }
+
+
+def persistence_input(focuses, *, latest="2026-11-30"):
+    return {
+        "schema": "focus_persistence_diagnostics_v1",
+        "latest_session_usable": True,
+        "calendar_supplied": True,
+        "latest_session": latest,
+        "data_gap_days": [],
+        "focuses": focuses,
+        "days": ["2026-11-26", "2026-11-27", latest],
+        "usable_days": 3,
+    }
+
+
+def focus_row(code, *, observed_days=1, run=1, evidence="2026-11-28", since="2026-11-30"):
+    return {
+        "security_code": code,
+        "observed_days": observed_days,
+        "first_observed": "2026-11-26" if observed_days > 1 else "2026-11-30",
+        "consecutive_sessions": run,
+        "consecutive_sessions_status": "EXACT",
+        "evidence_last_researched_at": evidence,
+        "evidence_unchanged_since_observation": since,
+        "evidence_last_changed_observed_on": since,
+        "evidence_date_regressed": False,
+    }
+
+
+def normal_securities():
+    return [
+        {"security_code": "6622", "company_name": "ダイヘン", "classification": "ADDED",
+         "current_evidence": {"last_researched_at": "2026-11-28"}, "previous_evidence": None},
+        {"security_code": "6504", "company_name": "富士電機", "classification": "CONTINUED",
+         "current_evidence": {"last_researched_at": "2026-11-20"},
+         "previous_evidence": {"last_researched_at": "2026-11-20"}},
+        {"security_code": "5805", "company_name": "SWCC", "classification": "REMOVED",
+         "current_evidence": None, "previous_evidence": {"last_researched_at": "2026-11-25"}},
+    ]
+
+
+def normal_focuses():
+    return [
+        focus_row("6622"),
+        focus_row("6504", observed_days=3, run=3, evidence="2026-11-20", since="2026-11-26"),
+    ]
+
+
+def model_normal():
+    return build_cockpit_focus_read_model(delta_input(normal_securities()), persistence_input(normal_focuses()))
+
+
+def model_partial():
+    # persistence not supplied: delta is shown, persistence is listed as missing
+    return build_cockpit_focus_read_model(delta_input(normal_securities()), None)
+
+
+def model_stale():
+    # #1043 reports UNKNOWN when either day is not fresh / verified
+    return build_cockpit_focus_read_model(
+        {"schema": "morning_focus_delta_v1", "status": "UNKNOWN", "unknown_reason": "SNAPSHOT_NOT_VERIFIED",
+         "current": {"as_of": "2026-11-30"}, "previous": {"as_of": "2026-11-27"}},
+        persistence_input([]),
+    )
+
+
+def model_zero():
+    return build_cockpit_focus_read_model(delta_input([]), persistence_input([]))
+
+
+class HomeFocusDeltaTest(unittest.TestCase):
+    def render(self, model, as_of="2026-11-30"):
+        return home_focus.render_focus_delta(model, dataset_as_of=as_of)
+
+    def test_normal_shows_added_continued_removed_with_evidence(self):
+        model = model_normal()
+        self.assertEqual(model["status"], "OK")
+        rendered = self.render(model)
+        self.assertIn("確認済み / OK", rendered)
+        self.assertIn("新規 / ADDED", rendered)
+        self.assertIn("継続 / CONTINUED", rendered)
+        self.assertIn("除外 / REMOVED", rendered)
+        self.assertIn("ダイヘン（6622）", rendered)
+        self.assertIn("根拠日: 2026-11-28", rendered)
+        self.assertIn("前日の根拠日: 2026-11-25", rendered)
+        self.assertIn("新規 1件 / 継続 1件 / 根拠更新 0件 / 除外 1件 / 分類未確認 0件", rendered)
+        self.assertIn("観測日: 2026-11-30 / 前日: 2026-11-27", rendered)
+
+    def test_persistence_diagnosis_is_distinct_from_new_recommendation(self):
+        rendered = self.render(model_normal())
+        self.assertIn("富士電機（6504）の固定化の診断を見る（推奨ではありません）", rendered)
+        self.assertIn("連続: 3営業日（営業日暦で確認）", rendered)
+        self.assertIn("新規の推奨ではありません", rendered)
+        self.assertIn('<details class="codex-disclosure">', rendered)
+        # removed securities carry no persistence diagnosis
+        self.assertNotIn("SWCC（5805）の固定化の診断", rendered)
+        for forbidden in ("BUY", "SELL", "HOLD", "買い", "売り", "最新"):
+            self.assertNotIn(forbidden, rendered)
+
+    def test_partial_lists_missing_input_and_never_hides_it_as_zero(self):
+        model = model_partial()
+        self.assertEqual(model["status"], "PARTIAL")
+        rendered = self.render(model)
+        self.assertIn("一部欠損 / PARTIAL", rendered)
+        self.assertIn("PERSISTENCE_UNAVAILABLE", rendered)
+        self.assertIn("新規 / ADDED", rendered)
+        self.assertNotIn("固定化の診断を見る", rendered)
+
+    def test_stale_upstream_is_not_shown_as_current_candidates(self):
+        model = model_stale()
+        rendered = self.render(model)
+        self.assertIn("未確認 / UNKNOWN", rendered)
+        self.assertIn("SNAPSHOT_NOT_VERIFIED", rendered)
+        self.assertIn("件数は表示しません（0件ではありません）", rendered)
+        self.assertNotIn("新規 / ADDED", rendered)
+        self.assertNotIn("確認済み・候補0件", rendered)
+
+    def test_unconnected_read_model_is_unknown_not_zero(self):
+        for value in (None, {}, {"schema": "other"}, "garbage"):
+            rendered = self.render(value)
+            self.assertIn("未確認 / UNKNOWN", rendered)
+            self.assertIn("未接続", rendered)
+            self.assertNotIn("0件です", rendered)
+            self.assertNotIn("確認済み・候補0件", rendered)
+
+    def test_confirmed_zero_is_distinct_from_unknown_in_text_and_chip(self):
+        model = model_zero()
+        self.assertEqual(model["status"], "OK")
+        zero = self.render(model)
+        unknown = self.render(None)
+        self.assertIn('data-state="normal">確認済み・候補0件 / OK', zero)
+        self.assertIn("未確認ではありません", zero)
+        self.assertIn('data-state="unknown">未確認 / UNKNOWN', unknown)
+        self.assertNotIn("確認済み・候補0件", unknown)
+        self.assertNotIn("未確認 / UNKNOWN", zero)
+
+    def test_observation_date_conflict_hides_classification(self):
+        model = build_cockpit_focus_read_model(
+            delta_input(normal_securities()), persistence_input(normal_focuses(), latest="2026-11-27"))
+        self.assertEqual(model["status"], "CONFLICT")
+        rendered = self.render(model)
+        self.assertIn("矛盾あり / CONFLICT", rendered)
+        self.assertIn("件数は表示しません（理由: OBSERVATION_DATE_MISMATCH）", rendered)
+        self.assertIn("未確認・矛盾", rendered)
+        self.assertNotIn("新規 / ADDED", rendered)
+
+    def test_delta_date_different_from_dataset_is_not_today(self):
+        rendered = self.render(model_normal(), as_of="2026-12-01")
+        self.assertIn("今日の注目候補として扱わず", rendered)
+        # B2: no chip keeps the "normal" (today's confirmed) colour
+        self.assertNotIn('data-state="normal"', rendered)
+        self.assertIn('data-state="stale">基準日と不一致 / OK', rendered)
+        self.assertIn('data-state="stale">新規 / ADDED', rendered)
+        self.assertIn('data-state="stale">継続 / CONTINUED', rendered)
+        self.assertIn('data-state="stale">除外 / REMOVED', rendered)
+        # the notice sits inside the top alert, first, not in a separate box
+        alert_start = rendered.index('<div class="codex-alert" data-state="stale">')
+        alert = rendered[alert_start:rendered.index("</div>", alert_start)]
+        self.assertTrue(alert.split(">", 1)[1].startswith("<strong>差分の観測日（2026-11-30）"))
+        self.assertIn("基準日（2026-12-01）", alert)
+        self.assertEqual(rendered.count('class="codex-alert"'), 1)
+
+    def test_confirmed_zero_on_other_day_is_not_todays_result(self):
+        # B1: the zero branch must not bypass the date comparison
+        rendered = self.render(model_zero(), as_of="2026-12-01")
+        self.assertIn("今日（基準日 2026-12-01）の結果ではありません", rendered)
+        self.assertIn("観測日 2026-11-30 の結果では0件でした", rendered)
+        self.assertNotIn('data-state="normal">確認済み・候補0件', rendered)
+        self.assertNotIn('data-state="normal"', rendered)
+        self.assertIn('data-state="stale">基準日と不一致 / OK', rendered)
+        self.assertIn("差分の観測日（2026-11-30）", rendered)
+        # same day keeps the confirmed-zero display
+        self.assertIn('data-state="normal">確認済み・候補0件 / OK', self.render(model_zero()))
+
+    def test_date_mismatch_does_not_override_conflict(self):
+        model = build_cockpit_focus_read_model(
+            delta_input(normal_securities()), persistence_input(normal_focuses(), latest="2026-11-27"))
+        rendered = self.render(model, as_of="2026-12-01")
+        self.assertIn('data-state="critical">矛盾あり / CONFLICT', rendered)
+        self.assertNotIn("基準日と不一致", rendered)
+
+    def test_partial_on_other_day_uses_stale_chip_and_keeps_upstream_code(self):
+        rendered = self.render(model_partial(), as_of="2026-12-01")
+        self.assertIn('data-state="stale">基準日と不一致 / PARTIAL', rendered)
+        self.assertNotIn('data-state="normal"', rendered)
+
+    def test_persistence_numbers_never_print_none(self):
+        row = {"security_code": "6622", "company_name": "ダイヘン", "persistence": {
+            "observed_days": None, "first_observed": None, "consecutive_sessions": None,
+            "consecutive_sessions_status": "UNKNOWN_NO_CALENDAR",
+            "evidence_unchanged_since_observation": None, "evidence_last_changed_observed_on": None,
+            "evidence_date_regressed": False}}
+        rendered = home_focus._persistence_disclosure(row)
+        self.assertNotIn("None", rendered)
+        self.assertIn("観測された日数: 未確認", rendered)
+        self.assertIn("連続: 未確認", rendered)
+
+    def test_html_is_escaped(self):
+        securities = [{"security_code": "9999", "company_name": "<img src=x onerror=alert(1)>",
+                       "classification": "ADDED", "current_evidence": {"last_researched_at": "2026-11-28"},
+                       "previous_evidence": None}]
+        model = build_cockpit_focus_read_model(delta_input(securities), persistence_input([focus_row("9999")]))
+        rendered = self.render(model)
+        self.assertNotIn("<img", rendered)
+        self.assertIn("&lt;img", rendered)
+
+    def test_read_model_input_is_not_mutated(self):
+        model = model_normal()
+        before = copy.deepcopy(model)
+        self.render(model)
+        self.assertEqual(model, before)
+
+    def test_focus_section_includes_delta_and_enrichment_passes_model(self):
+        rendered = home_focus.render_today_focus(HomeTodayFocusTest().dataset(), model_normal())
+        self.assertIn("注目候補の前日差分", rendered)
+        self.assertLess(rendered.index("today-focus-title"), rendered.index("today-focus-delta-title"))
+        missing = home_focus.render_today_focus(None)
+        self.assertIn("注目候補の前日差分", missing)
+        self.assertIn("未確認 / UNKNOWN", missing)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "index.md"
+            path.write_text("before\n" + home_focus.MAP_MARKER + "\nafter\n", encoding="utf-8")
+            home_focus.enrich_home_focus(HomeTodayFocusTest().dataset(), home_path=path, focus_read_model=model_zero())
+            self.assertIn("確認済み・候補0件", path.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":
