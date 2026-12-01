@@ -28,6 +28,10 @@ Fail closed (``UNKNOWN`` with reasons):
   its unit differs from ``capital_unit`` (the capital result carries no unit,
   so the caller states it; nothing is converted).
 
+``portfolio_equity`` and margin values are informational (never used for
+cash): when present but invalid they are hidden and listed in ``notes``,
+without making the result UNKNOWN.
+
 ``ValueError`` is raised only for invalid arguments (``capital_unit`` or the
 scenario list itself).
 """
@@ -90,27 +94,36 @@ def build_cash_buffer_scenarios(capital_result: Any, *, scenarios: Any, capital_
             "side_effects": "none (offline; no order, holdings update, threshold or persistence)"}
 
     before = capital_result.get("before") if isinstance(capital_result, Mapping) else None
-    if not isinstance(before, Mapping):
+    shaped = isinstance(before, Mapping)  # an empty before ({}) is still a capital result: judge its contents
+    if not shaped:
         reasons.append("capital result is not an object with a 'before' object "
                        "(expected portfolio_risk_preflight.calculate_trade_impact output)")
         before = {}
     data_status = capital_result.get("data_status") if isinstance(capital_result, Mapping) else None
-    if before and data_status != "CURRENT":
+    if shaped and data_status != "CURRENT":
         reasons.append(f"capital result data_status is {data_status!r}, not 'CURRENT'")
     raw_cash = before.get("cash_available")
     cash = _amount(raw_cash)
-    if before and cash is None:
+    if shaped and cash is None:
         reasons.append("cash_available is missing, negative or not a finite number"
                        if raw_cash is not None else "cash_available is missing")
+    whole_unknown = bool(reasons)
+
+    # informational fields: never used for cash, so an invalid value is hidden with a note, not UNKNOWN
+    notes: list[str] = []
     raw_equity = before.get("portfolio_equity")
     equity = _amount(raw_equity)
+    if raw_equity is not None and (equity is None or equity == 0):
+        notes.append("portfolio_equity is not a positive finite number; cash share not shown")
     if equity == 0:
         equity = None
     proposed = capital_result.get("proposed_action") if isinstance(capital_result, Mapping) else None
     account_type = proposed.get("account_type") if isinstance(proposed, Mapping) else None
 
     margin = {field: _amount(before.get(field)) for field in _MARGIN_FIELDS if field in before}
-    whole_unknown = bool(reasons)
+    for field, value in margin.items():
+        if value is None and before.get(field) is not None:
+            notes.append(f"{field} is negative or not a finite number; not shown")
 
     rows: list[dict[str, Any]] = []
     for item in items:
@@ -127,6 +140,8 @@ def build_cash_buffer_scenarios(capital_result: Any, *, scenarios: Any, capital_
         row: dict[str, Any] = {"label": label, "amount": amount, "unit": item_unit if isinstance(item_unit, str) else None,
                                "status": STATUS_UNKNOWN, "reasons": row_reasons, "cash_after": None,
                                "cash_change": None, "cash_share_after": None, "exceeds_available_cash": None}
+        if not row_reasons and cash is None:  # defensive: never subtract from an unknown baseline
+            row_reasons.append("baseline cash is UNKNOWN")
         if not row_reasons:
             after = cash - amount
             if isfinite(after):
@@ -143,6 +158,7 @@ def build_cash_buffer_scenarios(capital_result: Any, *, scenarios: Any, capital_
         **base,
         "status": status,
         "reasons": reasons,
+        "notes": notes,
         "data_status": data_status if isinstance(data_status, str) else None,
         "account_type": account_type if isinstance(account_type, str) else None,
         "before": {"cash_available": None if whole_unknown else cash,

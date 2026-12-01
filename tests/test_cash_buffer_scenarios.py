@@ -144,3 +144,45 @@ def test_deterministic_json_safe_and_inputs_not_mutated():
     a, b = run(result, scenarios), run(result, scenarios)
     assert result == before_result and scenarios == before_scenarios
     assert json.dumps(a, sort_keys=True, allow_nan=False) == json.dumps(b, sort_keys=True, allow_nan=False)
+
+
+# --- Rei #1168 (f46f4ee) P1 / P2 -----------------------------------------------------------
+
+@pytest.mark.parametrize("result", [{"before": {}, "data_status": "UNKNOWN"}, {"before": {}, "data_status": "CURRENT"}])
+def test_empty_before_is_unknown_without_raising(result):
+    r = run(result)
+    assert r["status"] == STATUS_UNKNOWN
+    assert any("cash_available is missing" in x for x in r["reasons"])
+    assert all(s["status"] == STATUS_UNKNOWN and s["cash_after"] is None for s in r["scenarios"])
+    json.dumps(r, allow_nan=False)
+
+
+def test_real_capital_result_without_before_is_unknown():
+    real = calculate_trade_impact({
+        "data_status": "UNKNOWN", "captured_at": "2026-12-01T08:00:00+09:00", "portfolio_ref": "p1",
+        "proposed_action": {"security_code": "9999", "action": "BUY", "account_type": "CASH",
+                            "quantity": 1, "price": 100}})
+    assert real["before"] == {}
+    r = run(real)
+    assert r["status"] == STATUS_UNKNOWN
+    assert any("data_status" in x for x in r["reasons"]) and any("cash_available" in x for x in r["reasons"])
+
+
+@pytest.mark.parametrize("field,value", [("portfolio_equity", -1), ("portfolio_equity", "5000000"),
+                                         ("portfolio_equity", 0), ("margin_exposure", -5),
+                                         ("margin_deposit", float("nan"))])
+def test_invalid_informational_values_are_hidden_with_a_note(field, value):
+    result = capital(margin_deposit=100)
+    result["before"][field] = value
+    r = run(result)
+    assert r["status"] == STATUS_OK  # cash comparison does not depend on these
+    assert any(field in note for note in r["notes"])
+    if field == "portfolio_equity":
+        assert r["before"]["portfolio_equity"] is None and r["before"]["cash_share"] is None
+    else:
+        assert r["margin_not_cash"]["values"][field] is None
+    json.dumps(r, allow_nan=False)
+
+
+def test_valid_inputs_have_no_notes():
+    assert run()["notes"] == []
