@@ -21,6 +21,7 @@ Usage::
 
     python -m scripts.dev_metrics_github --date 2026-12-02 [--output PATH]
         [--status provisional|final] [--repo OWNER/NAME]
+        [--workers KAI,SORA_SCHEDULED] [--index-authors LOGIN[,LOGIN]]
 
 The token is read from ``GITHUB_TOKEN`` or ``GH_TOKEN`` (optional for public
 repositories, but rate limits are much lower without one).
@@ -84,7 +85,7 @@ _READY_STATUS_RE = re.compile(
     r"^[ \t>*-]*\**Status\**[ \t]*[:：][ \t]*[*`]*(READY_FOR_IMPLEMENTATION|READY_AFTER_PREFLIGHT)\b", re.M
 )
 _VERDICT_RE = re.compile(
-    r"^\s*#*\s*(?:技術判定|判定|Verdict)\s*[:：]\s*\**\s*(CHANGES_REQUIRED|CHANGES_REQUESTED|REQUEST_CHANGES)\b",
+    r"^\s*#*\s*(?:技術判定|判定|Verdict)\s*[:：]\s*[*`]*\s*(CHANGES_REQUIRED|CHANGES_REQUESTED|REQUEST_CHANGES)\b",
     re.M | re.I,
 )
 _DOD_VERIFIED_RE = re.compile(
@@ -436,6 +437,9 @@ def _review_counts(reader: Reader, pr: PR) -> dict[str, int]:
 
 
 def metric_q2(reader: Reader, day_prs: list[PR]) -> dict[str, Any]:
+    if not day_prs:
+        # Same as Q3 / F1 / R1: 0/0 must not read as "no changes requested".
+        return metric(NOT_APPLICABLE, reason="対象日の merge が0件")
     per_pr: dict[str, Any] = {}
     failed: list[int] = []
     for pr in day_prs:
@@ -468,7 +472,13 @@ def metric_q2(reader: Reader, day_prs: list[PR]) -> dict[str, Any]:
 def _attempts_for_pr(reader: Reader, pr: PR) -> list[tuple[int, int, str | None]]:
     if not pr.head_ref:
         raise ApiError(-3, f"pull {pr.number}", "head ref unknown")
-    runs = reader.paginate(reader.path("/actions/runs"), {"branch": pr.head_ref}, list_key="workflow_runs")
+    # ``created`` narrows the listing server-side when a branch name is reused;
+    # the exact PR-lifetime bound below is still applied (UTC date is a lower bound).
+    runs = reader.paginate(
+        reader.path("/actions/runs"),
+        {"branch": pr.head_ref, "created": f">={pr.created_at.date().isoformat()}"},
+        list_key="workflow_runs",
+    )
     attempts: dict[tuple[int, int], str | None] = {}
     for run in runs:
         if not isinstance(run, Mapping) or not isinstance(run.get("id"), int):
@@ -624,15 +634,35 @@ def metric_f1(reader: Reader, day_prs: list[PR]) -> dict[str, Any]:
     )
 
 
-def _index_timeline(comments: list[Any]) -> tuple[list[tuple[datetime, int, dict[str, Any]]], list[str]]:
+def _comment_author(comment: Mapping[str, Any]) -> str | None:
+    user = comment.get("user")
+    login = user.get("login") if isinstance(user, Mapping) else None
+    return login if isinstance(login, str) and login else None
+
+
+def _index_timeline(
+    comments: list[Any], authors: frozenset[str] | None = None
+) -> tuple[list[tuple[datetime, int, dict[str, Any]]], list[str], int]:
+    """Accepted index publications, problems, and publications rejected by author.
+
+    ``authors`` empty/None keeps the pointer-only behaviour (every publication is
+    read, poster unverified).  With an allow-list, publications by anyone else
+    are ignored before the revision-order check, so a forged high revision
+    cannot make later genuine revisions look like a regression.
+    """
+
     timeline: list[tuple[datetime, int, dict[str, Any]]] = []
     problems: list[str] = []
+    rejected = 0
     for comment in comments:
         if not isinstance(comment, Mapping):
             continue
         body = str(comment.get("body") or "")
         when = parse_ts(comment.get("created_at"))
         if not publication_markers(body)["is_publication"] or when is None:
+            continue
+        if authors and _comment_author(comment) not in authors:
+            rejected += 1
             continue
         payloads = extract_index_payloads(body)
         valid = [p for p in payloads if p not in (MALFORMED, UNCLOSED) and not validate_index(p, DEFAULT_AUTHORITIES)]
@@ -647,7 +677,7 @@ def _index_timeline(comments: list[Any]) -> tuple[list[tuple[datetime, int, dict
             problems.append(f"{iso_jst(row[0])} revision {row[1]} が後退・重複")
             continue
         accepted.append(row)
-    return accepted, problems
+    return accepted, problems, rejected
 
 
 def _has_ready(table: Any) -> bool:
@@ -660,12 +690,39 @@ def _has_ready(table: Any) -> bool:
     )
 
 
-def metric_f2(reader: Reader, queue_issue: int, start: datetime, end: datetime) -> dict[str, Any]:
+def _has_items(table: Any) -> bool:
+    if not isinstance(table, Mapping):
+        return False
+    return any(table.get(lane) for lane in QUEUE_LANES)
+
+
+def metric_f2(
+    reader: Reader,
+    queue_issue: int,
+    start: datetime,
+    end: datetime,
+    *,
+    workers: Iterable[str] | None = None,
+    index_authors: Iterable[str] | None = None,
+    extra_errors: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Idle worker-minutes from the #738 index history.
+
+    ``workers`` selects which workers make up ``value``.  When omitted, the
+    targets are the workers that had at least one now/next/reserve item at any
+    point in the observed window; ``per_worker_idle_minutes`` always lists
+    every worker and the rest appear in ``excluded_workers`` with a reason.
+    """
+
+    path = reader.path(f"/issues/{queue_issue}/comments")
     try:
-        comments = reader.paginate(reader.path(f"/issues/{queue_issue}/comments"))
+        comments = reader.paginate(path)
     except ApiError as exc:
         return unknown(f"#{queue_issue} のコメントを取得できない（{exc.status}）")
-    timeline, problems = _index_timeline(comments)
+    authors = frozenset(a for a in (index_authors or ()) if a)
+    timeline, problems, rejected = _index_timeline(comments, authors or None)
+    if rejected and extra_errors is not None:
+        extra_errors.append({"path": path, "status": "index_author_not_allowed", "count": rejected})
     in_window_problems = [p for p in problems if start <= _problem_time(p) < end] if problems else []
     before = [row for row in timeline if row[0] <= start]
     if not before:
@@ -680,26 +737,50 @@ def metric_f2(reader: Reader, queue_issue: int, start: datetime, end: datetime) 
         if seg_end > seg_start:
             segments.append((seg_start, seg_end, payload))
     idle: dict[str, float] = {}
+    assigned: set[str] = set()
     for seg_start, seg_end, payload in segments:
         for worker, table in payload["workers"].items():
             minutes = round((seg_end - seg_start).total_seconds() / 60, 1)
             idle.setdefault(worker, 0.0)
+            if _has_items(table):
+                assigned.add(worker)
             if not _has_ready(table):
                 idle[worker] = round(idle[worker] + minutes, 1)
+    requested = [w for w in dict.fromkeys(workers or ()) if w]
+    if requested:
+        selection = "argument"
+        missing = [w for w in requested if w not in idle]
+        if missing:
+            return unknown(
+                f"--workers の worker が対象時間の index に載っていない: {missing}",
+                partial={"per_worker_idle_minutes": dict(sorted(idle.items()))},
+            )
+        targets = set(requested)
+        reason_out = "--workers の指定外"
+    else:
+        selection = "assigned_in_window"
+        targets = assigned
+        reason_out = "対象時間内に now/next/reserve の項目が一度もない（割当なし）"
+    excluded = {w: reason_out for w in sorted(idle) if w not in targets}
     return metric(
         MEASURED,
-        value=round(sum(idle.values()), 1),
+        value=round(sum(idle[w] for w in targets), 1),
         numerator=None,
         denominator=None,
         breakdown={
             "unit": "worker_minutes",
+            "worker_selection": selection,
+            "target_workers": sorted(targets),
+            "excluded_workers": excluded,
             "per_worker_idle_minutes": dict(sorted(idle.items())),
             "revisions": [rev for _, rev, _ in active],
             "observed_until": iso_jst(end),
+            "index_authors_verified": bool(authors),
         },
         note=(
-            "index に載っている worker ごとに、now/next/reserve に READY_FOR_IMPLEMENTATION がない時間。"
-            "競合・稼働可否は index から判定できないため、READY の有無だけを見る"
+            "value は target_workers の合計。worker ごとに、now/next/reserve に READY_FOR_IMPLEMENTATION がない時間。"
+            "競合・稼働可否は index から判定できないため、READY の有無だけを見る。"
+            "per_worker_idle_minutes は対象外の worker も含めて全員を出す"
         ),
         dedup_unit="index revision",
     )
@@ -720,7 +801,13 @@ def _verified_lines(texts: Iterable[str]) -> set[tuple[str, str, str]]:
     return found
 
 
-def metric_r1(reader: Reader, day_prs: list[PR]) -> dict[str, Any]:
+def _posted_at(item: Mapping[str, Any]) -> datetime | None:
+    """Comments carry ``created_at``; PR reviews carry ``submitted_at``."""
+
+    return parse_ts(item.get("created_at")) or parse_ts(item.get("submitted_at"))
+
+
+def metric_r1(reader: Reader, day_prs: list[PR], as_of: datetime) -> dict[str, Any]:
     if not day_prs:
         return metric(NOT_APPLICABLE, reason="対象日の merge が0件")
     with_block = [pr for pr in day_prs if pr.block and pr.block["features"]]
@@ -737,14 +824,30 @@ def metric_r1(reader: Reader, day_prs: list[PR]) -> dict[str, Any]:
             row["claims"].append(pr.block["dod_claimed"])
     texts: list[str] = []
     fetch_failed: list[str] = []
+    after_as_of = 0
+    no_timestamp = 0
     sources = {f"/pulls/{n}/reviews" for row in features.values() for n in row["prs"]}
     sources |= {f"/issues/{n}/comments" for row in features.values() for n in row["prs"]}
     sources |= {f"/issues/{_feature_issue(f)}/comments" for f in features if _feature_issue(f)}
     for suffix in sorted(sources):
         try:
-            texts.extend(str(item.get("body") or "") for item in reader.paginate(reader.path(suffix)) if isinstance(item, Mapping))
+            items = [item for item in reader.paginate(reader.path(suffix)) if isinstance(item, Mapping)]
         except ApiError:
             fetch_failed.append(suffix)
+            continue
+        for item in items:
+            body = str(item.get("body") or "")
+            if not _DOD_VERIFIED_RE.search(body):
+                continue
+            posted = _posted_at(item)
+            # Only proofs posted by as_of count, so re-running a past date gives
+            # the same ``final`` value.  No timestamp -> cannot prove it -> skip.
+            if posted is None:
+                no_timestamp += 1
+            elif posted > as_of:
+                after_as_of += 1
+            else:
+                texts.append(body)
     verified = _verified_lines(texts)
     rows = {}
     for key, row in sorted(features.items()):
@@ -760,6 +863,9 @@ def metric_r1(reader: Reader, day_prs: list[PR]) -> dict[str, Any]:
         "features": rows,
         "verified_features": sum(1 for r in rows.values() if r["dod_verified"]),
         "unknown_prs": unknown_prs,
+        "verified_cutoff": iso_jst(as_of),
+        "ignored_posts_after_cutoff": after_as_of,
+        "ignored_posts_without_timestamp": no_timestamp,
     }
     if fetch_failed:
         return unknown(f"DOD_VERIFIED の確認元を取得できない: {fetch_failed}", partial=breakdown)
@@ -769,7 +875,10 @@ def metric_r1(reader: Reader, day_prs: list[PR]) -> dict[str, Any]:
         numerator=breakdown["verified_features"],
         denominator=len(rows),
         breakdown=breakdown,
-        note="対象日に merge された PR が触れた機能ごとに、宣言（dod_target / dod_claimed）と検証者の DOD_VERIFIED を別に示す。L5-R は L5 と区別する",
+        note=(
+            "対象日に merge された PR が触れた機能ごとに、宣言（dod_target / dod_claimed）と検証者の DOD_VERIFIED を別に示す。"
+            "L5-R は L5 と区別する。DOD_VERIFIED は投稿時刻が verified_cutoff（as_of）以前のものだけ数える"
+        ),
         dedup_unit="feature ID / (feature, level, evidence)",
     )
 
@@ -794,8 +903,12 @@ def build_report(
     now: datetime,
     status: str = "provisional",
     queue_issue: int = DEFAULT_QUEUE_ISSUE,
+    workers: Iterable[str] | None = None,
+    index_authors: Iterable[str] | None = None,
 ) -> dict[str, Any]:
     start, end = day_window(day)
+    index_authors = [a for a in (index_authors or ()) if a]
+    filtered_errors: list[dict[str, Any]] = []
     as_of = min(now.astimezone(timezone.utc), end)
     cohort_start, cohort_end = start - Q1_WINDOW, end - Q1_WINDOW
     metrics: dict[str, Any] = {}
@@ -813,8 +926,16 @@ def build_report(
         metrics["Q2"] = metric_q2(reader, day_prs)
         metrics["Q3"] = metric_q3(reader, day_prs)
         metrics["F1"] = metric_f1(reader, day_prs)
-        metrics["R1"] = metric_r1(reader, day_prs)
-    metrics["F2"] = metric_f2(reader, queue_issue, start, as_of)
+        metrics["R1"] = metric_r1(reader, day_prs, as_of)
+    metrics["F2"] = metric_f2(
+        reader,
+        queue_issue,
+        start,
+        as_of,
+        workers=workers,
+        index_authors=index_authors,
+        extra_errors=filtered_errors,
+    )
     metrics["R2"] = metric_r2()
     metrics["Q4"] = metric_q4()
 
@@ -829,6 +950,10 @@ def build_report(
         notes.append(f"対象日が終わる前に集計（{iso_jst(as_of)} まで）")
     if reader.errors:
         notes.append(f"取得失敗 {len(reader.errors)} 件")
+    if not index_authors:
+        notes.append(f"#{queue_issue} index の投稿者未検証（--index-authors 未指定）")
+    # Author-filtered index posts are reported in ``errors`` but are not fetch
+    # failures, so they do not lower ``coverage``.
     order = ("R1", "R2", "Q1", "Q2", "Q3", "Q4", "F1", "F2", "V1")
     return {
         "schema": SCHEMA,
@@ -844,7 +969,7 @@ def build_report(
                 "as_of": iso_jst(as_of),
                 "coverage": coverage,
                 "note": "; ".join(notes) or "GET のみ",
-                "errors": reader.errors,
+                "errors": reader.errors + filtered_errors,
             }
         ],
         "metrics": {key: metrics[key] for key in order},
@@ -858,8 +983,24 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--status", choices=("provisional", "final"), default="provisional")
     parser.add_argument("--repo", default=DEFAULT_REPO)
     parser.add_argument("--queue-issue", type=int, default=DEFAULT_QUEUE_ISSUE)
+    parser.add_argument(
+        "--workers",
+        type=_csv,
+        default=None,
+        help="F2: comma-separated workers summed into value (default: workers with any now/next/reserve item in the window)",
+    )
+    parser.add_argument(
+        "--index-authors",
+        type=_csv,
+        default=None,
+        help="F2: comma-separated user.login allowed to publish the index (default: all, poster unverified)",
+    )
     parser.add_argument("--now", help=argparse.SUPPRESS)
     return parser.parse_args(argv)
+
+
+def _csv(value: str) -> list[str]:
+    return list(dict.fromkeys(part.strip() for part in value.split(",") if part.strip()))
 
 
 def main(argv: list[str] | None = None, transport: Transport | None = None) -> int:
@@ -871,7 +1012,13 @@ def main(argv: list[str] | None = None, transport: Transport | None = None) -> i
     if transport is None:
         transport = UrllibTransport(os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN"))
     report = build_report(
-        Reader(transport, args.repo), args.date, now=now, status=args.status, queue_issue=args.queue_issue
+        Reader(transport, args.repo),
+        args.date,
+        now=now,
+        status=args.status,
+        queue_issue=args.queue_issue,
+        workers=args.workers,
+        index_authors=args.index_authors,
     )
     text = json.dumps(report, ensure_ascii=False, indent=2) + "\n"
     if args.output:

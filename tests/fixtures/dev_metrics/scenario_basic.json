@@ -281,8 +281,19 @@
     [
      {
       "id": 7,
-      "created_at": "2026-12-02T15:30:00Z",
+      "created_at": "2026-12-02T14:30:00Z",
       "body": "DOD_VERIFIED: L4 feature=#200 S1 evidence=run-123 by=🌊ナギ"
+     },
+     {
+      "id": 10,
+      "created_at": "2026-12-02T16:00:00Z",
+      "body": "DOD_VERIFIED: L6 feature=#200 S1 evidence=after-cutoff by=🌊ナギ"
+     }
+    ],
+    [
+     {
+      "id": 11,
+      "body": "DOD_VERIFIED: L5 feature=#201 evidence=no-timestamp by=⭐️ミナ"
      }
     ]
    ]
@@ -292,10 +303,12 @@
     [
      {
       "id": 8,
+      "created_at": "2026-12-02T14:00:00Z",
       "body": "DOD_VERIFIED: L5-R feature=#200 S1 evidence=https://example.test/shot by=⭐️ミナ"
      },
      {
       "id": 9,
+      "created_at": "2026-12-02T14:00:00Z",
       "body": "DOD_VERIFIED: L5-R feature=#200 S1 evidence=https://example.test/shot by=⭐️ミナ"
      }
     ]
