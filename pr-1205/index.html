@@ -27,7 +27,7 @@
 <body>
 <div id="sado-pr-preview-banner" role="status" aria-label="Pull request preview">
   <strong>PR PREVIEW · #1205 · NOT PRODUCTION</strong>
-  <span>Head 23bb0a6a8a9c · Built 2026-12-01T14:37:41Z</span>
+  <span>Head f1407766bce3 · Built 2026-12-01T23:46:32Z</span>
 </div>
 <style>
   #sado-pr-preview-banner {
@@ -181,9 +181,10 @@
   <section class="home-os-section" aria-labelledby="status-title">
     <p class="eyebrow">STATUS</p>
     <h2 id="status-title">重要な変化・状態</h2>
-    <div class="codex-alert" data-state="caution">
-      <strong>Morning Dataset: 一部情報不足 / PARTIAL</strong>
-      <p>Dataset as of: 2026-12-01 / completeness: 3 / 8</p>
+    <div class="codex-alert" data-state="stale">
+      <strong>今日のMorning Datasetはまだ生成されていません / NOT_GENERATED_TODAY</strong>
+      <p>表示中: 2026-12-01 / 期待営業日: 2026-12-02</p>
+      <p>source completenessのPARTIALとは別の、当日pipeline未生成状態です。</p>
     </div>
     <div class="codex-summary-grid home-today-grid home-freshness">
       <article class="codex-summary-card" aria-labelledby="home-freshness-title">
@@ -198,7 +199,7 @@
     </div>
     <div class="codex-summary-grid home-primary-grid">
 <article class="codex-summary-card"><span class="codex-status-chip" data-state="normal">確認可能 / OK</span><h3>市場データ</h3><p>Morning Datasetの既存market source状態を表示します。</p><p class="codex-evidence__meta">as of: 2026-11-30T23:47:39+00:00</p></article>
-<article class="codex-summary-card"><span class="codex-status-chip" data-state="normal">確認可能 / OK</span><h3>Sector Rotation</h3><p>Canonical snapshot内の WARMING 1件 / INFLOW 0件。順位や推奨はHomeで生成しません。</p><p class="codex-evidence__meta">as of: 2026-11-30</p></article>
+<article class="codex-summary-card"><span class="codex-status-chip" data-state="stale">情報が古い / STALE</span><h3>Sector Rotation</h3><p>Morning Dataset全体が当日未生成または日付不正のため、過去のセクター状態件数を今日の値として集計しません。</p><p class="codex-evidence__meta">as of: 2026-11-30</p><p class="codex-evidence__meta">Home表示の確定日・payload検証が未成立。前営業日の確定値として表示できません。</p></article>
     </div>
 <div class="codex-alert" data-state="caution"><strong>既存Dataset warning</strong><ul><li>portfolio source is stale: portfolio snapshot is 115 days old (freshness limit 3)</li><li>capital source is missing: capital_snapshots table not found in canonical history database</li><li>candidates source is partial: Candidate Selector snapshot has no scored priorities; candidate order is not a verified ranking</li><li>events source is missing: event calendar contains no valid events and is not a verified empty day: empty_confirmed is not true; coverage is not explicitly complete</li><li>watchlist source is stale: watchlist snapshot is 112 days old (freshness limit 3)</li></ul></div>
   </section>
@@ -206,33 +207,10 @@
   <section class="home-os-section home-heatmap" aria-labelledby="heatmap-title">
     <p class="eyebrow">MARKET HEATMAP</p>
     <h2 id="heatmap-title">市場・テーマの動き</h2>
-    <p>TOPIX-17 Sector RotationはMorning Dataset基準日の前の日本市場営業日に確定したデータです。当日リアルタイムではありません。Homeで独自score・ranking・BUY/SELLは生成しません。</p>
-    <div class="codex-alert" data-state="normal">
-      <strong>Sector Rotation: 確認可能 / OK</strong>
-      <p>as of: 2026-11-30 / source: canonical sector-history.jsonl</p>
-    </div>
-    <div class="home-heatmap-grid" aria-label="TOPIX-17 Sector Rotation HeatMap">
-<article class="home-heatmap-cell" data-sector-state="cold"><span class="home-heatmap-cell__state">静穏 / COLD</span><h3>Automobiles &amp; Transportation Equipment</h3><p class="home-heatmap-cell__transition">COLD → COLD</p><p class="home-heatmap-cell__change">→ 継続</p></article>
-<article class="home-heatmap-cell" data-sector-state="cold"><span class="home-heatmap-cell__state">静穏 / COLD</span><h3>Banks</h3><p class="home-heatmap-cell__transition">COLD → COLD</p><p class="home-heatmap-cell__change">→ 継続</p></article>
-<article class="home-heatmap-cell" data-sector-state="cold"><span class="home-heatmap-cell__state">静穏 / COLD</span><h3>Commercial &amp; Wholesale Trade</h3><p class="home-heatmap-cell__transition">COLD → COLD</p><p class="home-heatmap-cell__change">→ 継続</p></article>
-<article class="home-heatmap-cell" data-sector-state="cold"><span class="home-heatmap-cell__state">静穏 / COLD</span><h3>Construction &amp; Materials</h3><p class="home-heatmap-cell__transition">COLD → COLD</p><p class="home-heatmap-cell__change">→ 継続</p></article>
-<article class="home-heatmap-cell" data-sector-state="cold"><span class="home-heatmap-cell__state">静穏 / COLD</span><h3>Electric Appliances &amp; Precision Instruments</h3><p class="home-heatmap-cell__transition">COLD → COLD</p><p class="home-heatmap-cell__change">→ 継続</p></article>
-<article class="home-heatmap-cell" data-sector-state="cold"><span class="home-heatmap-cell__state">静穏 / COLD</span><h3>Electric Power &amp; Gas</h3><p class="home-heatmap-cell__transition">COLD → COLD</p><p class="home-heatmap-cell__change">→ 継続</p></article>
-<article class="home-heatmap-cell" data-sector-state="cold"><span class="home-heatmap-cell__state">静穏 / COLD</span><h3>Energy Resources</h3><p class="home-heatmap-cell__transition">COLD → COLD</p><p class="home-heatmap-cell__change">→ 継続</p></article>
-<article class="home-heatmap-cell" data-sector-state="cold"><span class="home-heatmap-cell__state">静穏 / COLD</span><h3>Financials ex Banks</h3><p class="home-heatmap-cell__transition">COLD → COLD</p><p class="home-heatmap-cell__change">→ 継続</p></article>
-<article class="home-heatmap-cell" data-sector-state="cold"><span class="home-heatmap-cell__state">静穏 / COLD</span><h3>Foods</h3><p class="home-heatmap-cell__transition">COLD → COLD</p><p class="home-heatmap-cell__change">→ 継続</p></article>
-<article class="home-heatmap-cell" data-sector-state="cold"><span class="home-heatmap-cell__state">静穏 / COLD</span><h3>IT &amp; Services</h3><p class="home-heatmap-cell__transition">COLD → COLD</p><p class="home-heatmap-cell__change">→ 継続</p></article>
-<article class="home-heatmap-cell" data-sector-state="cold"><span class="home-heatmap-cell__state">静穏 / COLD</span><h3>Machinery</h3><p class="home-heatmap-cell__transition">COLD → COLD</p><p class="home-heatmap-cell__change">→ 継続</p></article>
-<article class="home-heatmap-cell" data-sector-state="cold"><span class="home-heatmap-cell__state">静穏 / COLD</span><h3>Pharmaceutical</h3><p class="home-heatmap-cell__transition">COLD → COLD</p><p class="home-heatmap-cell__change">→ 継続</p></article>
-<article class="home-heatmap-cell" data-sector-state="warming"><span class="home-heatmap-cell__state">温まり始め / WARMING</span><h3>Raw Materials &amp; Chemicals</h3><p class="home-heatmap-cell__transition">WARMING → WARMING</p><p class="home-heatmap-cell__change">→ 継続</p></article>
-<article class="home-heatmap-cell" data-sector-state="cold"><span class="home-heatmap-cell__state">静穏 / COLD</span><h3>Real Estate</h3><p class="home-heatmap-cell__transition">COLD → COLD</p><p class="home-heatmap-cell__change">→ 継続</p></article>
-<article class="home-heatmap-cell" data-sector-state="cold"><span class="home-heatmap-cell__state">静穏 / COLD</span><h3>Retail Trade</h3><p class="home-heatmap-cell__transition">COLD → COLD</p><p class="home-heatmap-cell__change">→ 継続</p></article>
-<article class="home-heatmap-cell" data-sector-state="cold"><span class="home-heatmap-cell__state">静穏 / COLD</span><h3>Steel &amp; Nonferrous Metals</h3><p class="home-heatmap-cell__transition">COLD → COLD</p><p class="home-heatmap-cell__change">→ 継続</p></article>
-<article class="home-heatmap-cell" data-sector-state="cold"><span class="home-heatmap-cell__state">静穏 / COLD</span><h3>Transportation &amp; Logistics</h3><p class="home-heatmap-cell__transition">COLD → COLD</p><p class="home-heatmap-cell__change">→ 継続</p></article>
-    </div>
-    <div class="codex-evidence home-heatmap-evidence">
-      <a href="/sadouninc/Sado-Investment-Lab/pages-previews/pr-1205/market-analysis/2026/sector-rotation/index.html">Sector Rotationの詳細を見る</a>
-      <p class="codex-evidence__meta">state / previous_state / as_of は既存Canonical値をそのまま表示しています。</p>
+    <p>今日の判断に影響しそうな変化を、既存Canonical stateだけで俯瞰します。</p>
+    <div class="codex-alert" data-state="stale">
+      <strong>Morning Datasetが古いためSector Rotationを表示しません</strong>
+      <p>Morning Dataset全体の鮮度が確認できないため、過去のセクター状態を今日の状態として表示しません。</p>
     </div>
   </section>
 
@@ -274,19 +252,24 @@
   <section class="home-os-section home-margin-expiry" aria-labelledby="margin-expiry-title">
     <p class="eyebrow">MARGIN EXPIRY</p>
     <h2 id="margin-expiry-title">信用建玉の返済期限</h2>
-    <p>建玉ごとの返済期限と、2026-12-01 時点の残り日数を期限の近い順に表示します。同じ銘柄・同じ期限の明細は株数を合計しています。</p>
-    <div class="codex-alert" data-state="normal"><strong>30日以内に返済期限を迎える建玉はありません</strong><p>最も近い期限は ダイヘン の 2027-01-14（残り44日）です。</p></div>
-    <div class="summary-grid home-margin-grid">
-<article class="codex-summary-card home-margin-position" data-due-status="OK"><span class="codex-status-chip" data-state="normal">30日超 / OK</span><p class="eyebrow">6622 / 買建</p><h3>ダイヘン</h3><p>返済期限: 2027-01-14</p><p>残り日数: 44日</p><p>株数: 300株（推定）</p></article>
-<article class="codex-summary-card home-margin-position" data-due-status="OK"><span class="codex-status-chip" data-state="normal">30日超 / OK</span><p class="eyebrow">4063 / 買建</p><h3>信越化学工業</h3><p>返済期限: 2027-01-26</p><p>残り日数: 56日</p><p>株数: 100株（推定）</p></article>
-<article class="codex-summary-card home-margin-position" data-due-status="OK"><span class="codex-status-chip" data-state="normal">30日超 / OK</span><p class="eyebrow">4204 / 買建</p><h3>積水化学工業</h3><p>返済期限: 2027-02-04</p><p>残り日数: 65日</p><p>株数: 100株（推定）</p></article>
-<article class="codex-summary-card home-margin-position" data-due-status="OK"><span class="codex-status-chip" data-state="normal">30日超 / OK</span><p class="eyebrow">6376 / 買建</p><h3>日機装</h3><p>返済期限: 2027-02-16</p><p>残り日数: 77日</p><p>株数: 100株（推定）</p></article>
-<article class="codex-summary-card home-margin-position" data-due-status="OK"><span class="codex-status-chip" data-state="normal">30日超 / OK</span><p class="eyebrow">7806 / 買建</p><h3>MTG</h3><p>返済期限: 2027-04-01</p><p>残り日数: 121日</p><p>株数: 100株（推定）</p></article>
-<article class="codex-summary-card home-margin-position" data-due-status="OK"><span class="codex-status-chip" data-state="normal">30日超 / OK</span><p class="eyebrow">278A / 買建</p><h3>Terra Drone</h3><p>返済期限: 2027-04-06</p><p>残り日数: 126日</p><p>株数: 100株（推定）</p></article>
-<article class="codex-summary-card home-margin-position" data-due-status="OK"><span class="codex-status-chip" data-state="normal">30日超 / OK</span><p class="eyebrow">7011 / 買建</p><h3>三菱重工業</h3><p>返済期限: 2027-04-07</p><p>残り日数: 127日</p><p>株数: 100株（推定）</p></article>
-<article class="codex-summary-card home-margin-position" data-due-status="OK"><span class="codex-status-chip" data-state="normal">30日超 / OK</span><p class="eyebrow">6524 / 買建</p><h3>湖北工業</h3><p>返済期限: 2027-04-13</p><p>残り日数: 133日</p><p>株数: 100株（推定）</p></article>
-<article class="codex-summary-card home-margin-position" data-due-status="OK"><span class="codex-status-chip" data-state="normal">30日超 / OK</span><p class="eyebrow">6504 / 買建</p><h3>富士電機</h3><p>返済期限: 2027-04-19</p><p>残り日数: 139日</p><p>株数: 100株（推定）</p></article>
-    </div>
+    <p>建玉ごとの返済期限と、2026-12-02 時点の残り日数を期限の近い順に表示します。同じ銘柄・同じ期限の明細は株数を合計しています。</p>
+    <div class="codex-alert" data-state="normal"><strong>30日以内に返済期限を迎える建玉はありません</strong><p>最も近い期限は ダイヘン の 2027-01-14（残り43日）です。</p></div>
+    <details class="codex-disclosure home-margin-ok">
+      <summary>30日超の建玉（9件）を見る</summary>
+      <div class="codex-disclosure__body">
+        <ul class="home-margin-ok-list">
+          <li data-due-status="OK">ダイヘン（6622）買建 — 2027-01-14・残り43日・300株（推定）</li>
+          <li data-due-status="OK">信越化学工業（4063）買建 — 2027-01-26・残り55日・100株（推定）</li>
+          <li data-due-status="OK">積水化学工業（4204）買建 — 2027-02-04・残り64日・100株（推定）</li>
+          <li data-due-status="OK">日機装（6376）買建 — 2027-02-16・残り76日・100株（推定）</li>
+          <li data-due-status="OK">MTG（7806）買建 — 2027-04-01・残り120日・100株（推定）</li>
+          <li data-due-status="OK">Terra Drone（278A）買建 — 2027-04-06・残り125日・100株（推定）</li>
+          <li data-due-status="OK">三菱重工業（7011）買建 — 2027-04-07・残り126日・100株（推定）</li>
+          <li data-due-status="OK">湖北工業（6524）買建 — 2027-04-13・残り132日・100株（推定）</li>
+          <li data-due-status="OK">富士電機（6504）買建 — 2027-04-19・残り138日・100株（推定）</li>
+        </ul>
+      </div>
+    </details>
     <div class="codex-evidence">
       <p class="codex-evidence__meta">出典: 証券会社画面の観測（2026-12-01）。建単価・損益・資金は表示しません。</p>
       <p class="codex-evidence__meta">株数は推定です（証券会社画面に株数が表示されないため、表示額から100株単位で推定）。</p>
