@@ -49,6 +49,9 @@ def dataset_inputs(results: dict[str, ProviderResult]) -> tuple[dict[str, Any], 
                 "as_of": None,
                 "source_reference": None,
                 "reason": "provider not configured",
+                "age_days": None,
+                "freshness_limit_days": None,
+                "reason_code": None,
             }
             continue
         values[name] = result.data

@@ -6,8 +6,8 @@ import json
 from pathlib import Path
 from typing import Any
 
-from .schema import EMPTY_DATASET, SCHEMA_VERSION
-from .validator import validate_dataset
+from .schema import EMPTY_DATASET, FRESHNESS_FIELDS, SCHEMA_VERSION, freshness_field_errors
+from .validator import MorningDatasetValidationError, validate_dataset
 
 
 def load_json_source(path: Path | None) -> dict[str, Any] | list[Any] | None:
@@ -24,15 +24,24 @@ def _source_record(
     as_of: str | None = None,
     status: str | None = None,
     reason: str | None = None,
+    freshness: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    return {
+    supplied = freshness or {}
+    record = {
         "name": name,
         "source": source_reference,
         "source_reference": source_reference,
         "as_of": as_of,
         "status": status or ("OK" if value is not None else "MISSING"),
         "reason": reason,
+        # #1051 slice C: passed through as given (null when absent), never
+        # re-derived from `reason`.
+        **{field: supplied.get(field) for field in FRESHNESS_FIELDS},
     }
+    errors = freshness_field_errors(record)
+    if errors:
+        raise MorningDatasetValidationError("; ".join(errors))
+    return record
 
 
 def _quality(source_status: list[dict[str, Any]]) -> dict[str, Any]:
@@ -124,6 +133,7 @@ def build_dataset(
                 as_of=row.get("as_of"),
                 status=row.get("status"),
                 reason=row.get("reason"),
+                freshness=row,
             )
         )
 

@@ -82,7 +82,7 @@ class PortfolioProvider:
         if malformed:
             return ProviderResult.unavailable(self.name, status="PARTIAL", as_of=as_of, source_reference=str(self.path), reason=f"{malformed} Portfolio line(s) were not parseable", data=payload)
         if age.days > self.max_age_days:
-            return ProviderResult.unavailable(self.name, status="STALE", as_of=as_of, source_reference=str(self.path), reason=f"portfolio snapshot is {age.days} days old (freshness limit {self.max_age_days})", data=payload)
+            return ProviderResult.stale_by_age(self.name, age_days=age.days, freshness_limit_days=self.max_age_days, as_of=as_of, source_reference=str(self.path), reason=f"portfolio snapshot is {age.days} days old (freshness limit {self.max_age_days})", data=payload)
         return ProviderResult.ok(self.name, payload, as_of=as_of, source_reference=str(self.path))
 
     def _collect_canonical_json(self) -> ProviderResult:
@@ -192,8 +192,8 @@ class PortfolioProvider:
                 reason="canonical portfolio JSON has malformed fields: " + "; ".join(problems), data=data,
             )
         if age.days > self.max_age_days:
-            return ProviderResult.unavailable(
-                self.name, status="STALE", as_of=as_of, source_reference=str(self.path),
+            return ProviderResult.stale_by_age(
+                self.name, age_days=age.days, freshness_limit_days=self.max_age_days, as_of=as_of, source_reference=str(self.path),
                 reason=f"portfolio snapshot is {age.days} days old (freshness limit {self.max_age_days})", data=data,
             )
         return ProviderResult.ok(self.name, data, as_of=as_of, source_reference=str(self.path))
