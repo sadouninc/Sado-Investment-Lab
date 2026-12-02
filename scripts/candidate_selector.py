@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 from copy import deepcopy
 from datetime import date, datetime
 from pathlib import Path
@@ -16,6 +17,13 @@ SIGNAL_KEYS = (
     "valuation_interest",
 )
 VALID_RESEARCH_STATUS = {"NOT_STARTED", "IN_PROGRESS", "CURRENT", "STALE"}
+
+# Evidence dating (#1234). Every piece of selection evidence keeps the raw date
+# fields it was given; the selector turns them into an observation date.
+EVIDENCE_DATED = "DATED"
+EVIDENCE_UNDATED = "UNDATED"
+EVIDENCE_FUTURE_ONLY = "FUTURE_ONLY"
+_EVIDENCE_DAY = re.compile(r"\d{4}-\d{2}-\d{2}(?:[T ].*)?")
 
 
 class CandidateSelectorError(ValueError):
@@ -130,7 +138,98 @@ def normalize_candidate(candidate: dict[str, Any]) -> dict[str, Any]:
     row["updated_at"] = str(updated).strip() if updated not in (None, "") else None
     row["selection_reason"] = str(row.get("selection_reason") or "")
     row["total_priority"] = row.get("total_priority")
+    row["evidence_sources"] = _normalize_evidence(row)
     return row
+
+
+def _normalize_evidence(row: dict[str, Any]) -> list[dict[str, Any]]:
+    """Return the row's selection evidence as ``{source, reference, dates}`` items.
+
+    Rows from the structured signal files carry ``evidence_sources`` explicitly.
+    Other rows (research index, portfolio, owner picks, comparisons) are
+    described from their own fields: each candidate source becomes one item,
+    and the research date is attached only where it belongs to that source (a
+    single-source row, or the RESEARCH_INDEX source of a multi-source row).
+    """
+    explicit = row.get("evidence_sources")
+    if explicit is not None:
+        if not isinstance(explicit, list) or not all(isinstance(item, dict) for item in explicit):
+            raise CandidateSelectorError("evidence_sources must be a list of objects")
+        items = []
+        for item in explicit:
+            dates = item.get("dates") or {}
+            if not isinstance(dates, dict):
+                raise CandidateSelectorError("evidence_sources[].dates must be an object")
+            reference = item.get("reference")
+            items.append(
+                {
+                    "source": str(item.get("source") or "").strip() or None,
+                    "reference": str(reference).strip() if reference not in (None, "") else None,
+                    "dates": {str(key): value for key, value in dates.items() if value is not None},
+                }
+            )
+        return items
+    sources = row["candidate_sources"] or [None]
+    items = []
+    for source in sources:
+        reasons = row["source_reasons"].get(source, []) if source else []
+        attach_research = len(sources) == 1 or source == "RESEARCH_INDEX"
+        dates = {"last_researched_at": row["last_researched_at"]} if attach_research and row["last_researched_at"] else {}
+        items.append({"source": source, "reference": reasons[0] if reasons else None, "dates": dates})
+    return items
+
+
+def _evidence_day(value: Any) -> date | None:
+    """Calendar date of a ``YYYY-MM-DD`` value (optionally followed by a time).
+
+    The declared calendar date is kept without time-zone conversion. Anything
+    else (compact forms, numbers, invalid dates) is not a usable date.
+    """
+    if not isinstance(value, str):
+        return None
+    text = value.strip()
+    if not _EVIDENCE_DAY.fullmatch(text):
+        return None
+    try:
+        return date.fromisoformat(text[:10])
+    except ValueError:
+        return None
+
+
+def date_evidence(items: Iterable[dict[str, Any]], *, as_of: date) -> tuple[str | None, list[dict[str, Any]], bool]:
+    """Return ``(evidence_as_of, dated items, has_undated)`` for one candidate.
+
+    ``evidence_as_of`` is the newest usable observation date among all
+    evidence items. A date after ``as_of`` cannot have been observed yet and is
+    not counted; an item whose dates are all missing, malformed or in the
+    future stays in the list as undated so the gap remains visible.
+    """
+    dated: list[dict[str, Any]] = []
+    newest: date | None = None
+    has_undated = False
+    for item in items:
+        usable: list[date] = []
+        future: list[str] = []
+        for key in sorted(item["dates"]):
+            day = _evidence_day(item["dates"][key])
+            if day is None:
+                continue
+            if day > as_of:
+                future.append(key)
+            else:
+                usable.append(day)
+        observed = max(usable) if usable else None
+        if observed is None:
+            has_undated = True
+            state = EVIDENCE_FUTURE_ONLY if future else EVIDENCE_UNDATED
+        else:
+            state = EVIDENCE_DATED
+            newest = observed if newest is None else max(newest, observed)
+        entry = dict(item, observed_at=observed.isoformat() if observed else None, date_state=state)
+        if future:
+            entry["ignored_future_dates"] = future
+        dated.append(entry)
+    return (newest.isoformat() if newest else None), dated, has_undated
 
 
 def _merge_unique(*values: Iterable[str]) -> list[str]:
@@ -167,6 +266,14 @@ def _merge_pair(left: dict[str, Any], right: dict[str, Any]) -> dict[str, Any]:
     result["last_researched_at"] = max(dates) if dates else None
     updated = [value for value in (left["updated_at"], right["updated_at"]) if value]
     result["updated_at"] = max(updated) if updated else None
+    evidence: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for item in [*left["evidence_sources"], *right["evidence_sources"]]:
+        key = json.dumps(item, sort_keys=True, ensure_ascii=False, default=str)
+        if key not in seen:
+            seen.add(key)
+            evidence.append(item)
+    result["evidence_sources"] = evidence
     return result
 
 
@@ -258,6 +365,10 @@ def build_selector(
         row["total_priority"] = calculate_priority(row, weights)
         row["selection_reason"] = selection_reason(row, weights)
         row["updated_at"] = row["updated_at"] or as_of.isoformat()
+        evidence_as_of, evidence, has_undated = date_evidence(row["evidence_sources"], as_of=as_of)
+        row["evidence_as_of"] = evidence_as_of
+        row["evidence_sources"] = evidence
+        row["evidence_has_undated"] = has_undated
 
     def sort_key(row: dict[str, Any]) -> tuple[Any, ...]:
         priority = row["total_priority"]

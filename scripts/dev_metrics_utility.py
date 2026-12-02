@@ -823,12 +823,27 @@ def metric_u4(root: Path, target: date) -> dict[str, Any]:
                        zero_state=UNKNOWN, evidence=[str(rel)])
 
     fresh, stale, undated = [], [], []
+    basis = {"evidence_as_of": 0, "last_researched_at": 0}
+    with_undated_evidence = 0
     for row in rows:
         code = row.get("security_code") if isinstance(row.get("security_code"), str) else "?"
-        researched = parse_day(row.get("last_researched_at"))
-        if researched is None or researched > target:
+        if "evidence_as_of" in row:
+            # #1234: the newest dated selection evidence (signal publication /
+            # update date or research date).  The research status describes the
+            # research note, not this evidence, so it does not demote the row.
+            basis["evidence_as_of"] += 1
+            observed = parse_day(row.get("evidence_as_of"))
+            research_stale = False
+            if row.get("evidence_has_undated") is not False:
+                with_undated_evidence += 1
+        else:
+            # Older datasets: only the research-note date is available.
+            basis["last_researched_at"] += 1
+            observed = parse_day(row.get("last_researched_at"))
+            research_stale = row.get("status") in CANDIDATE_STALE_STATES
+        if observed is None or observed > target:
             undated.append(code)
-        elif row.get("status") in CANDIDATE_STALE_STATES or (target - researched).days > CANDIDATE_EVIDENCE_MAX_AGE_DAYS:
+        elif research_stale or (target - observed).days > CANDIDATE_EVIDENCE_MAX_AGE_DAYS:
             stale.append(code)
         else:
             fresh.append(code)
@@ -846,6 +861,8 @@ def metric_u4(root: Path, target: date) -> dict[str, Any]:
         "numerator": len(fresh),
         "denominator": len(rows),
         "breakdown": {"latest_evidence": len(fresh), "stale_evidence": len(stale), "no_evidence_date": len(undated)},
+        "date_basis": basis,
+        "with_undated_evidence": with_undated_evidence if basis["evidence_as_of"] else None,
         "zero_state": "NOT_ZERO",
         "source_reported": reported,
         "previous_day_diff": diff,
