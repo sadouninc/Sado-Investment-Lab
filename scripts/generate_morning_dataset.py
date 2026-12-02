@@ -31,12 +31,17 @@ from scripts.morning_dataset.providers import (
     WatchlistProvider,
 )
 from scripts.morning_dataset.providers.base import ProviderResult
+from scripts.morning_dataset.schema import REASON_CODE_AGE_EXCEEDS_LIMIT
 from scripts.morning_dataset.session_coverage_inputs import (
     build_coverage_by_source,
     build_theme_coverage_by_id,
 )
 
 _ISO_DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+
+# #1233: Investor DNA is rebuilt from trade data imported once a week, so data more
+# than 7 days older than the dataset date is STALE (age_days / limit kept, #1219).
+INVESTOR_DNA_FRESHNESS_LIMIT_DAYS = 7
 
 
 def investor_dna_observation(data: Any, *, target_date: date) -> tuple[str | None, str | None]:
@@ -70,7 +75,11 @@ def investor_dna_metadata(
     target_date: date,
     source_reference: str | None,
 ) -> dict[str, Any]:
-    """Source-status metadata for Investor DNA based on its observation date."""
+    """Source-status metadata for Investor DNA based on its observation date.
+
+    OK only while the trade-data date is within ``INVESTOR_DNA_FRESHNESS_LIMIT_DAYS``
+    of the dataset date (#1233); older data is STALE with the exact age and limit.
+    """
     observed, reason = investor_dna_observation(data, target_date=target_date)
     if reason is not None:
         return {
@@ -78,6 +87,18 @@ def investor_dna_metadata(
             "as_of": None,
             "source_reference": source_reference,
             "reason": reason,
+        }
+    age_days = (target_date - date.fromisoformat(observed)).days
+    if age_days > INVESTOR_DNA_FRESHNESS_LIMIT_DAYS:
+        return {
+            "status": "STALE",
+            "as_of": observed,
+            "source_reference": source_reference,
+            "reason": (f"investor_dna source is {age_days} days old "
+                       f"(freshness limit {INVESTOR_DNA_FRESHNESS_LIMIT_DAYS})"),
+            "age_days": age_days,
+            "freshness_limit_days": INVESTOR_DNA_FRESHNESS_LIMIT_DAYS,
+            "reason_code": REASON_CODE_AGE_EXCEEDS_LIMIT,
         }
     return {
         "status": "OK",
@@ -116,6 +137,16 @@ class InvestorDnaFileProvider:
                 result.data,
                 as_of=meta["as_of"],
                 source_reference=result.source_reference,
+            )
+        if meta["status"] == "STALE":
+            return ProviderResult.stale_by_age(
+                self.name,
+                age_days=meta["age_days"],
+                freshness_limit_days=meta["freshness_limit_days"],
+                as_of=meta["as_of"],
+                source_reference=result.source_reference,
+                reason=meta["reason"],
+                data=result.data,
             )
         return ProviderResult.unavailable(
             self.name,
@@ -329,7 +360,7 @@ def main() -> None:
     ):
         providers = []
         if args.live_market:
-            providers.append(MarketProvider())
+            providers.append(MarketProvider(today=target_date))
         if args.repo_portfolio:
             providers.append(PortfolioProvider(Path("data/portfolio/current.json"), today=target_date))
         if args.repo_capital:
