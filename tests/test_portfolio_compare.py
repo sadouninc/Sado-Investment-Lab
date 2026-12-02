@@ -227,8 +227,27 @@ def test_duplicate_date_in_security_prices_is_unknown():
     rows = _rows(_linear(1000, 10))
     rows.append(dict(rows[-1]))
     sec = _sec(_build({"9001": rows}), "9001")
+    assert sec["windows"]["day"]["status"] == "UNKNOWN"
     assert sec["windows"]["day"]["reason"] == "DUPLICATE_DATE"
-    assert sec["day_high_pullback"]["status"] == "UNKNOWN"
+    assert sec["day_high_pullback"] == {"status": "UNKNOWN", "reason": "DUPLICATE_DATE", "pullback_pct": None}
+
+
+def test_rows_after_as_of_are_ignored_and_missing_as_of_row_is_stale():
+    rows = _rows(_linear(1000, 10))
+    # as_of より後の行があっても、as_of 時点の値として計算する
+    past = _build({"9001": rows}, as_of="2026-11-30")
+    sec = _sec(past, "9001")
+    assert sec["freshness"] == "FRESH"
+    assert sec["last_observation_date"] == "2026-11-30"
+    assert sec["last_completed_session"] == "2026-11-30"
+    assert sec["windows"]["5d_completed"]["end_date"] == "2026-11-30"
+    assert sec["windows"]["5d_completed"]["status"] == "OK"
+    assert past["benchmarks"]["topix"]["freshness"] == "FRESH"
+    # as_of（休場 11/23）の行がなく、後の行だけある → STALE（FRESH にしない）
+    holiday = _sec(_build({"9001": rows}, as_of="2026-11-23"), "9001")
+    assert holiday["freshness"] == "STALE"
+    assert holiday["last_observation_date"] == "2026-11-20"
+    assert all(w["status"] == "UNKNOWN" for w in holiday["windows"].values())
 
 
 def test_invalid_close_value_is_unknown():

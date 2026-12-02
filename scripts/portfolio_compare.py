@@ -362,7 +362,7 @@ def _window(
 
 def _day_high_pullback(as_of_row: Mapping[str, Any] | None) -> dict[str, Any]:
     if as_of_row is None:
-        return {"status": STATUS_UNKNOWN, "reason": REASON_SECURITY_STALE, "pullback_pct": None}
+        return {"status": STATUS_UNKNOWN, "reason": "AS_OF_ROW_MISSING", "pullback_pct": None}
     high, close = as_of_row.get("high"), as_of_row.get("close")
     if (
         not isinstance(high, (int, float)) or isinstance(high, bool)
@@ -442,7 +442,7 @@ def build_portfolio_compare(
     benchmark_status = {}
     for key, symbol, description in MARKET_BENCHMARKS:
         rows = benchmark_prices.get(symbol)
-        days = _dated(rows or [])
+        days = [d for d in _dated(rows or []) if d <= as_of_date]
         benchmark_status[key] = {
             "symbol": symbol,
             "description": description,
@@ -455,7 +455,8 @@ def build_portfolio_compare(
     for entry in universe:
         code = entry["security_code"]
         rows = list(prices.get(code) or [])
-        days = _dated(rows)
+        # as_of より後の行は使わない（過去日を as_of にした再実行でも同じ結果にする）。
+        days = [d for d in _dated(rows) if d <= as_of_date]
         tse33 = sector_of.get(code)
         sector_id = topix17_for(tse33)
         sector_sym = sector_symbol.get(sector_id) if sector_id else None
@@ -466,8 +467,8 @@ def build_portfolio_compare(
 
         if not days:
             freshness = MISSING
-        elif days[-1] < as_of_date:
-            freshness = STALE
+        elif days[-1] != as_of_date:
+            freshness = STALE  # as_of の行がない
         else:
             freshness = INTRADAY_PARTIAL if session_state == SESSION_OPEN else FRESH
         counts[freshness] += 1
@@ -512,10 +513,12 @@ def build_portfolio_compare(
                 security_rows=rows, benchmarks=benchmarks, table=corporate_actions,
             )
         record["windows"] = windows
-        as_of_rows = [r for r in rows if r.get("date") == as_of_date.isoformat()]
-        record["day_high_pullback"] = _day_high_pullback(as_of_rows[0] if len(as_of_rows) == 1 else None)
-        if len(as_of_rows) > 1:
-            record["day_high_pullback"]["reason"] = "DUPLICATE_DATE"
+        as_of_rows = [r for r in rows if _parse_iso_date(r.get("date")) == as_of_date]
+        if len(as_of_rows) == 1:
+            record["day_high_pullback"] = _day_high_pullback(as_of_rows[0])
+        else:  # freshness が FRESH なら 1 行以上あるので、ここは日付の重複
+            record["day_high_pullback"] = {"status": STATUS_UNKNOWN, "reason": "DUPLICATE_DATE",
+                                           "pullback_pct": None}
         record["window_high_20d"] = _window_high_position(rows, completed, 20, code, corporate_actions)
         securities.append(record)
 
