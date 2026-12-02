@@ -44,6 +44,7 @@ from scripts.market_session_coverage import compute_session_coverage
 
 TRADING_SESSIONS_PATH = Path("data/reference/jpx-trading-sessions.json")
 SECTOR_HISTORY_PATH = Path("data/generated/public/money-flow/sector-history.jsonl")
+THEME_HISTORY_PATH = Path("data/generated/public/money-flow/history.jsonl")
 TRADING_SESSIONS_SCHEMA = "jpx_trading_sessions_v1"
 
 # Identity used by #1117: must equal ``source_status[].name`` of the sector row
@@ -67,6 +68,11 @@ AS_OF_OUT_OF_SESSIONS_RANGE = "AS_OF_OUT_OF_SESSIONS_RANGE"
 SESSIONS_WINDOW_SHORT = "SESSIONS_WINDOW_SHORT"
 HISTORY_FILE_MISSING = "HISTORY_FILE_MISSING"
 HISTORY_FILE_UNREADABLE = "HISTORY_FILE_UNREADABLE"
+
+# #1143 slice A-1: key of the single whole-history entry in ``theme_coverage_by_id``
+# when the theme history cannot be read, so no theme id can be identified. The
+# mapping is then never empty (an empty mapping would read as "nothing missing").
+THEME_COVERAGE_ALL_THEMES = "*"
 
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
@@ -251,3 +257,117 @@ def build_coverage_by_source(
             as_of=as_of, sessions_path=sessions_path, history_path=history_path
         )
     }
+
+
+# --- #1143 slice A-1: per-theme coverage from the Money Flow theme history ---------
+
+
+def _read_history(path: Path) -> tuple[list[str] | None, str | None]:
+    if not path.is_file():
+        return None, HISTORY_FILE_MISSING
+    try:
+        return path.read_text(encoding="utf-8").splitlines(), None
+    except (OSError, UnicodeError):
+        return None, HISTORY_FILE_UNREADABLE
+
+
+def theme_day_observations(lines: list[str]) -> tuple[dict[str, list[dict[str, Any]]], list[dict[str, Any]]]:
+    """Per theme id, one observation per row: ``({theme id: observations}, unattributed)``.
+
+    Unlike the sector aggregation, rows are never merged across ids: a theme that
+    stopped updating must show its own missing days even when other themes were
+    observed (B2-A finding). The same id twice on one day is two observations,
+    which #1066 reports as ``DUPLICATE`` (identical rows) or ``CONFLICT``.
+
+    A row whose id is valid but date is not is an invalid observation of that
+    theme. A row that cannot be attributed to any theme (unparseable, not an
+    object, no id) goes to ``unattributed``; the caller passes it to every theme,
+    because any of them may be the one affected. Rows of another ``kind`` are
+    skipped (``kind`` absent counts as THEME, as in ``policy_state_sequence``).
+    """
+    by_theme: dict[str, list[dict[str, Any]]] = {}
+    unattributed: list[dict[str, Any]] = []
+    for line_no, line in enumerate(lines, start=1):
+        if not line.strip():
+            continue
+        try:
+            row = json.loads(line)
+        except (json.JSONDecodeError, RecursionError):
+            unattributed.append({"date": None, "line": line_no, "problem": "UNPARSEABLE_ROW"})
+            continue
+        if not isinstance(row, dict):
+            unattributed.append({"date": None, "line": line_no, "problem": "ROW_NOT_OBJECT"})
+            continue
+        if row.get("kind") not in (None, "THEME"):
+            continue
+        row_id = row.get("id")
+        if not isinstance(row_id, str) or not row_id.strip():
+            unattributed.append({"date": None, "line": line_no, "problem": "ROW_ID_INVALID"})
+            continue
+        observations = by_theme.setdefault(row_id.strip(), [])
+        day = _strict_date(row.get("as_of"))
+        if day is None:
+            observations.append({"date": None, "line": line_no, "problem": "ROW_DATE_INVALID"})
+            continue
+        try:
+            digest = _row_digest(row)
+        except (TypeError, ValueError, RecursionError):
+            observations.append({"date": None, "line": line_no, "problem": "ROW_NOT_ENCODABLE"})
+            continue
+        observations.append({"date": day.isoformat(), "row": digest})
+    return {theme_id: by_theme[theme_id] for theme_id in sorted(by_theme)}, unattributed
+
+
+def build_theme_coverage_by_id(
+    *,
+    as_of: date,
+    sessions_path: Path = TRADING_SESSIONS_PATH,
+    history_path: Path = THEME_HISTORY_PATH,
+) -> dict[str, Any]:
+    """``{theme id: #1066 coverage}`` over the same 20-session window as the sectors.
+
+    - Theme ids are those present in the history. A history that cannot be read
+      gives one ``THEME_COVERAGE_ALL_THEMES`` entry, ``UNKNOWN`` with the reason.
+    - A session list that is missing, broken, unconfirmed or does not cover
+      ``as_of`` makes every theme ``UNKNOWN`` with the reason (never "complete").
+    """
+    as_of_text = as_of.isoformat()
+    lines, history_problem = _read_history(history_path)
+    payload, problem = load_trading_sessions(sessions_path)
+    expected: list[str] | None = None
+    if problem is None and payload is not None:
+        expected, problem = expected_window(payload, as_of=as_of)
+
+    if lines is None:
+        if problem is not None or expected is None:
+            unknown = compute_session_coverage(as_of=as_of_text, expected_sessions=None, observations=[])
+            return {THEME_COVERAGE_ALL_THEMES: _with_problem(unknown, problem)}
+        unread = compute_session_coverage(as_of=as_of_text, expected_sessions=expected, observations={})
+        return {THEME_COVERAGE_ALL_THEMES: _with_problem(unread, history_problem)}
+
+    by_theme, unattributed = theme_day_observations(lines)
+    if not by_theme:
+        # Nothing to attribute: keep the whole-history entry instead of an empty mapping.
+        by_theme = {THEME_COVERAGE_ALL_THEMES: []}
+
+    result: dict[str, Any] = {}
+    for theme_id, observations in by_theme.items():
+        if problem is not None or expected is None:
+            result[theme_id] = _with_problem(
+                compute_session_coverage(as_of=as_of_text, expected_sessions=None, observations=[]),
+                problem,
+            )
+            continue
+        window_start = expected[0]
+        in_scope = [
+            item for item in observations if item["date"] is None or item["date"] >= window_start
+        ]
+        result[theme_id] = _with_problem(
+            compute_session_coverage(
+                as_of=as_of_text,
+                expected_sessions=expected,
+                observations=in_scope + unattributed,
+            ),
+            None,
+        )
+    return result

@@ -100,11 +100,17 @@ def _parse_trading_sessions(trading_sessions: Mapping[str, Any]) -> tuple[date, 
 
 
 def load_trading_sessions(path: str | Path = DEFAULT_TRADING_SESSIONS) -> dict[str, Any] | None:
-    """Load the B0 session list; return None (gap UNKNOWN) when it cannot be read or validated."""
+    """Load the B0 session list; return None (gap UNKNOWN) when it cannot be read or validated.
+
+    A list whose ``coverage_confirmed`` is not exactly ``true`` is not used either
+    (same rule as the Morning Dataset ``SESSIONS_NOT_CONFIRMED``, #1251).
+    """
     try:
         payload = json.loads(Path(path).read_text(encoding="utf-8"))
         _parse_trading_sessions(payload)
     except (OSError, ValueError):
+        return None
+    if not isinstance(payload, Mapping) or payload.get("coverage_confirmed") is not True:
         return None
     return payload
 

@@ -256,6 +256,26 @@ class PolicyStateSequenceTests(unittest.TestCase):
         self.assertIsNone(history_gap_limitation(False))
         self.assertEqual(history_gap_limitation("UNKNOWN"), "HISTORY_GAP_UNVERIFIED")
 
+    def test_load_trading_sessions_requires_confirmed_coverage(self):
+        # #1251 (P2-1 of review 6149964930): an unconfirmed B0 is not used -> HISTORY_GAP_UNVERIFIED.
+        base = {**SESSIONS, "coverage_confirmed": True}
+        with tempfile.TemporaryDirectory() as tmp:
+            for flag, usable in ((True, True), (False, False), ("true", False), (None, False), ("absent", False)):
+                payload = dict(base)
+                if flag == "absent":
+                    payload.pop("coverage_confirmed")
+                else:
+                    payload["coverage_confirmed"] = flag
+                path = Path(tmp) / "b0.json"
+                path.write_text(json.dumps(payload), encoding="utf-8")
+                with self.subTest(flag=flag):
+                    loaded = load_trading_sessions(path)
+                    if usable:
+                        self.assertEqual(loaded, payload)
+                    else:
+                        self.assertIsNone(loaded)
+        self.assertIsNotNone(load_trading_sessions(B0))  # the committed B0 is confirmed
+
 
 if __name__ == "__main__":
     unittest.main()
