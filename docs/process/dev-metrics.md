@@ -52,6 +52,7 @@
 <!-- dev-metrics-v1
 type: feat | fix | test | data | docs | design | process | mixed | unknown
 feature: #1143 B1            # 対象機能の安定 ID（Issue 番号＋slice）。複数なら , 区切り
+handoff: 7338781026          # 着手の根拠にした READY handoff。コメントならその comment ID、Issue 本文なら issue#1234
 dod_target: L4               # この PR で目指す到達（L1〜L6）。非 UI なら L5 は n/a と書ける
 dod_claimed: L3              # 実装者が主張する到達（自己申告）
 fix_of: #1157                # type が fix のときだけ。直した元の PR
@@ -59,6 +60,7 @@ fix_cause: regression | defect | hardening | review_followup | unknown   # type 
 -->
 ```
 
+- `handoff` は必須（2026-12-02 追加、#1207）。F1（リードタイム）はこの値を最優先で使う。handoff なしで着手した PR（Owner の直接指示など）は `handoff: none（理由）` と書く。12/2 の実測で merge 26本中17本が依頼元を特定できず F1 から漏れたための追加。
 - `type` の定義: feat = 新しい振る舞い、fix = 既存の振る舞いの修正、test = テストのみ、data = データファイルの供給・更新、docs = 文書、design = 試作・デザイン、process = ルール・運用、mixed = 複数にまたがる。
 - `fix_cause` のうち Q1（回帰修正率）に数えるのは `regression` と `defect` だけ。
 - **実証された到達**は実装者が書かない。検証者が Issue / PR に次の1行を残す。
