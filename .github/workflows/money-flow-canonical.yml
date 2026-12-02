@@ -231,7 +231,7 @@ jobs:
           fi
           HISTORY='data/generated/public/money-flow/history.jsonl'
           HISTORY_BACKUP='/tmp/money-flow-history.before-theme.jsonl'
-          STATUS_TABLE='/tmp/money-flow-theme-status.md'
+          STATUS_TABLE="${RUNNER_TEMP:-/tmp}/money-flow-theme-status.md"
           printf '| theme | status | guard / detail |\n| --- | --- | --- |\n' > "$STATUS_TABLE"
           COMPLETED=','
           FAILED=''
@@ -487,10 +487,10 @@ jobs:
             echo '- scheduled status: `${{ steps.scheduled.outputs.status }}`'
             echo '- scheduled guard: `${{ steps.scheduled.outputs.reason }}`'
             echo '- theme rotation: `${{ steps.mode.outputs.rotation }}`'
-            if [ -f /tmp/money-flow-theme-status.md ]; then
+            if [ -f "${RUNNER_TEMP:-/tmp}/money-flow-theme-status.md" ]; then
               echo ''
               echo '### Theme status'
-              cat /tmp/money-flow-theme-status.md
+              cat "${RUNNER_TEMP:-/tmp}/money-flow-theme-status.md"
               echo ''
             fi
             echo '- sector status: `${{ steps.sector.outputs.status }}`'

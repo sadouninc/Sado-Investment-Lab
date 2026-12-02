@@ -128,8 +128,6 @@ class ScheduledThemeRotationRunTest(unittest.TestCase):
         output.write_text("", encoding="utf-8")
         script = work / "scheduled.sh"
         script.write_text(self.script, encoding="utf-8")
-        for stale in Path("/tmp").glob("money-flow-theme-status.md"):
-            stale.unlink()
         env = dict(
             os.environ,
             PATH=f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}",
@@ -139,9 +137,10 @@ class ScheduledThemeRotationRunTest(unittest.TestCase):
             GITHUB_OUTPUT=str(output),
             ROTATION=rotation,
             PRIMARY_THEME=primary,
+            RUNNER_TEMP=str(work),
         )
         result = subprocess.run(["bash", str(script)], cwd=work, env=env, capture_output=True, text=True)
-        table = Path("/tmp/money-flow-theme-status.md")
+        table = work / "money-flow-theme-status.md"
         return (
             result,
             _read_outputs(output),
@@ -304,7 +303,9 @@ class RotationConditionsContractTest(unittest.TestCase):
 
     def test_job_summary_reports_theme_status_table(self):
         summary = _step_script(self.text, "Job summary")
-        self.assertIn("/tmp/money-flow-theme-status.md", summary)
+        self.assertIn('"${RUNNER_TEMP:-/tmp}/money-flow-theme-status.md"', summary)
+        scheduled = _step_script(self.text, "Run guarded current-session snapshot")
+        self.assertIn('STATUS_TABLE="${RUNNER_TEMP:-/tmp}/money-flow-theme-status.md"', scheduled)
         self.assertIn("### Theme status", summary)
 
     def test_triggers_permissions_concurrency_and_cron_unchanged(self):
