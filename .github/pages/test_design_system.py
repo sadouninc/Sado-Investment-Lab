@@ -246,14 +246,18 @@ class DesignSystemContractTests(unittest.TestCase):
         sources = sorted((ROOT / ".github" / "pages").glob("*.py")) + sorted(
             (ROOT / "06_Research" / "Architecture").glob("*.md"))
         pattern = re.compile(r'codex-alert[^>]*?data-state="([^"{}]*)"')
-        expression = re.compile(r'codex-alert[^>]*?data-state="\{"(\w+)" if ')
+        # Inline conditionals: both literal branches ("x" if ... else "y"). A variable branch cannot be
+        # resolved statically; C03 (scripts/pages_static_ux_checks.py) checks those values on the built site.
+        expression = re.compile(r'codex-alert[^>]*?data-state="\{"(\w+)" if [^{}"]*(?:"[^"{}]*"[^{}"]*)*?else (?:"(\w+)")?')
         found = {}
         for path in sources:
             if path.name.startswith("test_"):
                 continue
             text = path.read_text(encoding="utf-8")
             for match in [*pattern.finditer(text), *expression.finditer(text)]:
-                found.setdefault(match.group(1), set()).add(path.name)
+                for value in match.groups():
+                    if value is not None:
+                        found.setdefault(value, set()).add(path.name)
         self.assertNotIn("warning", found)
         self.assertLessEqual(set(found), set(STATUS_STATES), found)
 
