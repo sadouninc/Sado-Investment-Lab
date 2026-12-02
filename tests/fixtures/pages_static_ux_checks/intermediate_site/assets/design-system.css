@@ -1,0 +1,7 @@
+/* synthetic subset of .github/pages/design-system.css (#950 C1 fixture) */
+.codex-status-chip[data-state="normal"] { color: green; }
+.codex-status-chip[data-state="challenging"] { color: brown; }
+.codex-status-chip[data-state="stale"] { color: gray; }
+.codex-status-chip[data-state="unknown"] { color: gray; border-style: dotted; }
+.codex-alert[data-state="stale"] { border-left-color: gray; }
+.codex-alert[data-state="unknown"] { border-left-color: gray; }
