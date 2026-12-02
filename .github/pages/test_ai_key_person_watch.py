@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib.util
+import re
 import sys
 import tempfile
 import unittest
@@ -73,7 +74,7 @@ class KeyPersonWatchTest(unittest.TestCase):
         index = (self.site / "research" / "ai-key-person-watch" / "index.md").read_text(encoding="utf-8")
         self.assertIn("重要な追加情報はまだ記録されていません", index)
         self.assertNotIn("追加情報なし", index)
-        self.assertIn("最新記録の日付: 不明", index)
+        self.assertIn("最新記録: 不明", index)
 
     def test_incomplete_record_is_shown_as_excerpt_instead_of_dropped(self) -> None:
         # #1199: 必須3項目が揃わない記録も捨てない（修正前は0件になっていた）。
@@ -90,7 +91,9 @@ class KeyPersonWatchTest(unittest.TestCase):
         self.assertIn("Sourceなし。", entries[0].excerpt)
         html = build_site.render_key_person_entries(entries)
         self.assertIn('data-record-format="excerpt"', html)
-        self.assertIn("本文冒頭の抜粋", html)
+        # #1199 slice C: 抜粋の注記はカードごとに出さない（ページ冒頭で1回）。
+        self.assertNotIn("本文冒頭の抜粋", html)
+        self.assertNotIn("項目別の要約なし", html)
         self.assertNotIn("<dt>投資上の意味</dt>", html)
 
     def test_excerpt_escapes_html_and_liquid(self) -> None:
@@ -213,9 +216,164 @@ class KeyPersonWatchFixtureTest(unittest.TestCase):
         index = (self.site / "research" / "ai-key-person-watch" / "index.md").read_text(encoding="utf-8")
         self.assertIn('data-latest-date="2026-11-25"', index)
         self.assertIn('data-age-days="7"', index)
-        self.assertIn("最新記録の日付: <time datetime=\"2026-11-25\">2026-11-25</time>", index)
-        self.assertIn("ページ生成時点（2026-12-02）で7日前", index)
-        self.assertLess(index.index("最新記録の日付"), index.index("## 最新ニュース"))
+        self.assertIn(
+            '最新記録: <time datetime="2026-11-25">2026-11-25</time>（生成日 2026-12-02 時点で7日前）</p>', index
+        )
+        self.assertNotIn("（ページ生成時点（", index)
+        self.assertLess(index.index("最新記録:"), index.index("## 最新ニュース"))
+
+
+STRUCTURED_FIXTURE_CARD = (
+    '<article class="watch-card"><time datetime="2026-08-08T12:34">2026-08-08 12:34 JST</time>'
+    '<h3>合成人物A</h3><p class="watch-topic">合成テーマ</p><dl>'
+    "<dt>関連企業・テーマ</dt><dd>合成企業 / 合成テーマ</dd>"
+    "<dt>何が変わったか</dt><dd>合成の方針変更を公表。</dd>"
+    "<dt>投資上の意味</dt><dd>合成の波及を確認する。</dd>"
+    '<dt>Source</dt><dd><a href="https://example.com/structured" rel="noopener noreferrer">'
+    "Example News, 2026-08-07</a></dd></dl></article>"
+)
+
+
+class KeyPersonWatchMonthNavigationTest(unittest.TestCase):
+    """#1199 slice C: 月別ページの見出しの一覧・カード id・注記・最新記録の文言。"""
+
+    def setUp(self) -> None:
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp_dir.cleanup)
+        root = Path(self.temp_dir.name)
+        self.source = root / "news"
+        self.site = root / "site"
+        restore_module_paths(self)
+        build_site.KEY_PERSON_SOURCE_DIRS = (self.source,)
+        build_site.SITE = self.site
+
+    def write(self, name: str, content: str) -> None:
+        path = self.source / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8")
+
+    def month_page(self, month: str) -> str:
+        return (self.site / "research" / "ai-key-person-watch" / month[:4] / month / "index.md").read_text(
+            encoding="utf-8"
+        )
+
+    def write_october(self) -> None:
+        self.write(
+            "2026-10.md",
+            "## 2026-10-05 14:30 JST — 合成：同時刻の一件目\n\n- 本文A https://example.com/a\n\n"
+            "## 2026-10-05 14:30 JST — 合成：同時刻の二件目\n\n- 本文B https://example.com/b\n\n"
+            "## 2026-10-05 — 合成：時刻なし <b>{{ x }}</b>\n\n- 本文C https://example.com/c\n\n"
+            "## 2026-10-03 09:05 JST\n\n### 合成人物B / 合成テーマ\n\n"
+            "- 関連企業・テーマ: 合成企業\n- 何が変わったか: 変化。\n- 投資上の意味: 意味。\n"
+            "- Source: Example — https://example.com/s\n",
+        )
+
+    def test_card_ids_are_unique_deterministic_and_from_date_and_time(self) -> None:
+        self.write_october()
+        entries = build_site.discover_key_person_news()
+        ids = build_site.key_person_card_ids(entries)
+        self.assertEqual(
+            ["kp-2026-10-05-1430", "kp-2026-10-05-1430-n2", "kp-2026-10-05", "kp-2026-10-03-0905"],
+            ids,
+        )
+        self.assertEqual(len(ids), len(set(ids)))
+        self.assertEqual(ids, build_site.key_person_card_ids(build_site.discover_key_person_news()))
+        for card_id in ids:
+            self.assertRegex(card_id, r"^kp-[0-9A-Za-z-]+$")
+
+    def test_month_page_toc_links_every_card_in_record_order(self) -> None:
+        self.write_october()
+        build_site.build_key_person_watch(today=date(2026, 12, 2))
+        page = self.month_page("2026-10")
+        self.assertIn("## 見出しの一覧（4件）", page)
+        toc = page.split('<nav class="watch-toc"', 1)[1].split("</nav>", 1)[0]
+        cards = page.split("## 記録", 1)[1]
+        links = re.findall(r'href="#([^"]+)"', toc)
+        card_ids = re.findall(r'<article id="([^"]+)"', cards)
+        self.assertEqual(links, card_ids)
+        self.assertEqual(4, len(card_ids))
+        self.assertLess(page.index("## 見出しの一覧"), page.index("## 記録"))
+        # 日付ごとにまとめ、時刻と見出しをそのまま出す（選別・要約しない）。
+        self.assertEqual(2, toc.count("<time datetime="))
+        # 日付ごとに折りたたむ（既定は閉じる）。件数は summary に出す。
+        self.assertEqual(2, toc.count("<details>"))
+        self.assertNotIn("<details open", toc)
+        self.assertIn('<summary><time datetime="2026-10-05">2026-10-05</time>（3件）</summary>', toc)
+        self.assertIn('<summary><time datetime="2026-10-03">2026-10-03</time>（1件）</summary>', toc)
+        self.assertIn('<a href="#kp-2026-10-05-1430">14:30 合成：同時刻の一件目</a>', toc)
+        self.assertIn('<a href="#kp-2026-10-03-0905">09:05 合成人物B / 合成テーマ</a>', toc)
+        # 見出しのエスケープ（HTML と Liquid）。
+        self.assertNotIn("<b>", page)
+        self.assertNotIn("{{ x", page)
+        self.assertIn("&lt;b&gt;&#123;&#123; x &#125;&#125;&lt;/b&gt;", toc)
+
+    def test_excerpt_note_appears_once_per_page_with_excerpt_cards(self) -> None:
+        self.write_october()
+        build_site.build_key_person_watch(today=date(2026, 12, 2))
+        page = self.month_page("2026-10")
+        self.assertEqual(1, page.count('data-note="excerpt"'))
+        self.assertLess(page.index('data-note="excerpt"'), page.index("## 見出しの一覧"))
+        self.assertNotIn("本文冒頭の抜粋（項目別の要約なし）", page)
+        index = (self.site / "research" / "ai-key-person-watch" / "index.md").read_text(encoding="utf-8")
+        self.assertEqual(1, index.count('data-note="excerpt"'))
+        self.assertLess(index.index('data-note="excerpt"'), index.index("## 最新ニュース"))
+
+    def test_page_without_excerpt_cards_has_no_note(self) -> None:
+        self.write(
+            "2026-08.md",
+            "## 2026-08-08 17:00 JST\n\n### 合成人物C / 合成\n\n- 関連企業・テーマ: 合成\n"
+            "- 何が変わったか: 変化。\n- 投資上の意味: 意味。\n- Source: Example — https://example.com/n\n",
+        )
+        build_site.build_key_person_watch(today=date(2026, 12, 2))
+        self.assertNotIn('data-note="excerpt"', self.month_page("2026-08"))
+        index = (self.site / "research" / "ai-key-person-watch" / "index.md").read_text(encoding="utf-8")
+        self.assertNotIn('data-note="excerpt"', index)
+
+    def test_index_page_cards_have_no_ids(self) -> None:
+        # 一覧ページでは同じカードが「最新ニュース」と「人物別」に出るため、id を付けない（重複 id 防止）。
+        self.write_october()
+        build_site.build_key_person_watch(today=date(2026, 12, 2))
+        index = (self.site / "research" / "ai-key-person-watch" / "index.md").read_text(encoding="utf-8")
+        self.assertNotIn("<article id=", index)
+        self.assertNotIn("watch-toc", index)
+
+    def test_structured_card_html_is_unchanged_except_for_id(self) -> None:
+        build_site.KEY_PERSON_SOURCE_DIRS = (
+            FIXTURE / "AI_Key_Person_Watch",
+            FIXTURE / "AI_Key_Person",
+        )
+        structured = [entry for entry in build_site.discover_key_person_news() if entry.structured]
+        self.assertEqual(
+            '<div class="watch-grid">\n' + STRUCTURED_FIXTURE_CARD + "\n</div>\n",
+            build_site.render_key_person_entries(structured),
+        )
+        with_id = build_site.render_key_person_entries(structured, ["kp-2026-08-08-1234"])
+        self.assertEqual(
+            '<div class="watch-grid">\n'
+            + STRUCTURED_FIXTURE_CARD.replace("<article ", '<article id="kp-2026-08-08-1234" ', 1)
+            + "\n</div>\n",
+            with_id,
+        )
+
+    def test_future_latest_date_keeps_its_handling(self) -> None:
+        self.write("2026-12.md", "## 2026-12-09 — 合成：未来日付\n\n- 本文 https://example.com/f\n")
+        html = build_site.render_key_person_freshness(build_site.discover_key_person_news(), date(2026, 12, 2))
+        self.assertIn('data-latest-date="2026-12-09" data-age-days="-7"', html)
+        self.assertIn("最新記録: <time", html)
+        self.assertIn("（生成日 2026-12-02 より後の日付）", html)
+
+
+class KeyPersonWatchCssTest(unittest.TestCase):
+    def test_watch_grid_and_card_do_not_overflow_narrow_screens(self) -> None:
+        css = MODULE_PATH.with_name("book.css").read_text(encoding="utf-8")
+        grid = re.search(r"^\.watch-grid \{([^}]*)\}", css, re.MULTILINE)
+        card = re.search(r"^\.watch-card \{([^}]*)\}", css, re.MULTILINE)
+        assert grid and card
+        self.assertIn("grid-template-columns: minmax(0, 1fr)", grid.group(1))
+        self.assertIn("overflow-wrap: anywhere", card.group(1))
+        self.assertIn("min-width: 0", card.group(1))
+        # ページ内リンクで飛んだとき、固定ヘッダーの下に日付が隠れない（.watch-person と同じ値）。
+        self.assertIn("scroll-margin-top: 6rem", card.group(1))
 
 
 class KeyPersonWatchModuleStateTest(unittest.TestCase):

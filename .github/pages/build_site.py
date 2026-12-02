@@ -441,7 +441,65 @@ def _key_person_text(value: str) -> str:
     return html.escape(value).replace("{", "&#123;").replace("}", "&#125;")
 
 
-def _render_key_person_excerpt(entry: KeyPersonNews) -> str:
+KEY_PERSON_EXCERPT_NOTE = (
+    '<p class="watch-topic" data-note="excerpt">'
+    "「一次資料」だけが付いたカードは、記録の本文冒頭を短く切った抜粋です"
+    "（関連企業・何が変わったか・投資上の意味の項目別の要約はありません）。</p>\n\n"
+)
+
+
+def _key_person_card_attr(card_id: str | None) -> str:
+    return f' id="{card_id}"' if card_id else ""
+
+
+def key_person_card_ids(entries: list[KeyPersonNews]) -> list[str]:
+    """月別ページのカード id（#1199 slice C）。
+
+    記録の日付と時刻から決定的に作る（``kp-YYYY-MM-DD`` / ``kp-YYYY-MM-DD-HHMM``）。
+    同じ日付・時刻が複数あるときは、並び順で2件目以降に ``-n2`` ``-n3`` … を付ける。
+    同じ入力（同じ記録と並び）なら同じ id になる。
+    """
+    ids: list[str] = []
+    counts: dict[str, int] = {}
+    for entry in entries:
+        base = "kp-" + entry.day
+        clock = re.search(r"\b(\d{2}):(\d{2})\b", entry.timestamp[10:])
+        if clock:
+            base += f"-{clock.group(1)}{clock.group(2)}"
+        base = re.sub(r"[^0-9A-Za-z-]", "", base)
+        counts[base] = counts.get(base, 0) + 1
+        ids.append(base if counts[base] == 1 else f"{base}-n{counts[base]}")
+    return ids
+
+
+def _key_person_heading_text(entry: KeyPersonNews) -> str:
+    if not entry.structured:
+        return entry.title
+    return f"{entry.person} / {entry.topic}" if entry.topic else entry.person
+
+
+def render_key_person_toc(entries: list[KeyPersonNews], ids: list[str]) -> str:
+    """月別ページ冒頭の「日付ごとの見出しの一覧」。順序は記録の並びのまま、選別・要約しない。"""
+    days: dict[str, list[str]] = {}
+    for entry, card_id in zip(entries, ids):
+        clock = entry.timestamp[11:16] if len(entry.timestamp) >= 16 else ""
+        prefix = f"{html.escape(clock)} " if clock else ""
+        days.setdefault(entry.day, []).append(
+            f'<li><a href="#{card_id}">{prefix}{_key_person_text(_key_person_heading_text(entry))}</a></li>'
+        )
+    # 183件の月で一覧だけで画面数十枚分にならないよう、日付ごとに折りたたむ（標準の details）。
+    groups = "".join(
+        f'<details><summary><time datetime="{html.escape(day)}">{html.escape(day)}</time>'
+        f"（{len(items)}件）</summary><ul>{''.join(items)}</ul></details>"
+        for day, items in days.items()
+    )
+    return (
+        '<nav class="watch-toc" aria-label="日付ごとの見出しの一覧">'
+        f"{groups}</nav>\n"
+    )
+
+
+def _render_key_person_excerpt(entry: KeyPersonNews, card_id: str | None = None) -> str:
     if entry.source_url:
         label = re.sub(r"^https?://", "", entry.source_url).split("/", 1)[0] or "一次資料"
         source = (
@@ -454,27 +512,28 @@ def _render_key_person_excerpt(entry: KeyPersonNews) -> str:
         f'<p class="watch-excerpt">{_key_person_text(entry.excerpt)}</p>' if entry.excerpt else ""
     )
     return (
-        '<article class="watch-card watch-card--excerpt" data-record-format="excerpt">'
+        f'<article{_key_person_card_attr(card_id)} class="watch-card watch-card--excerpt" data-record-format="excerpt">'
         f'<time datetime="{entry.timestamp[:16].replace(" ", "T")}">{html.escape(entry.timestamp)}</time>'
         f"<h3>{_key_person_text(entry.title)}</h3>"
-        '<p class="watch-topic">本文冒頭の抜粋（項目別の要約なし）</p>'
         f"{excerpt}"
         f"<dl><dt>一次資料</dt><dd>{source}</dd></dl></article>"
     )
 
 
-def render_key_person_entries(entries: list[KeyPersonNews]) -> str:
+def render_key_person_entries(entries: list[KeyPersonNews], ids: list[str] | None = None) -> str:
+    """カード一覧。``ids`` を渡したときだけ各カードに id を付ける（月別ページ用）。"""
     cards: list[str] = []
-    for entry in entries:
+    for index, entry in enumerate(entries):
+        card_id = ids[index] if ids else None
         if not entry.structured:
-            cards.append(_render_key_person_excerpt(entry))
+            cards.append(_render_key_person_excerpt(entry, card_id))
             continue
         source = html.escape(entry.source_label)
         if entry.source_url:
             source = f'<a href="{html.escape(entry.source_url, quote=True)}" rel="noopener noreferrer">{source}</a>'
         topic = f'<p class="watch-topic">{html.escape(entry.topic)}</p>' if entry.topic else ""
         cards.append(
-            '<article class="watch-card">'
+            f'<article{_key_person_card_attr(card_id)} class="watch-card">'
             f'<time datetime="{entry.timestamp[:16].replace(" ", "T")}">{html.escape(entry.timestamp)}</time>'
             f'<h3>{html.escape(entry.person)}</h3>{topic}'
             '<dl>'
@@ -507,16 +566,16 @@ def render_key_person_freshness(entries: list[KeyPersonNews], today: date) -> st
     if latest is None:
         return (
             '<p class="watch-freshness" data-latest-date="unknown">'
-            "最新記録の日付: 不明</p>\n\n"
+            "最新記録: 不明</p>\n\n"
         )
     elapsed = (today - latest).days
     if elapsed >= 0:
-        age = f"ページ生成時点（{today.isoformat()}）で{elapsed}日前"
+        age = f"生成日 {today.isoformat()} 時点で{elapsed}日前"
     else:
-        age = f"ページ生成日 {today.isoformat()} より後の日付"
+        age = f"生成日 {today.isoformat()} より後の日付"
     return (
         f'<p class="watch-freshness" data-latest-date="{latest.isoformat()}" data-age-days="{elapsed}">'
-        f'最新記録の日付: <time datetime="{latest.isoformat()}">{latest.isoformat()}</time>'
+        f'最新記録: <time datetime="{latest.isoformat()}">{latest.isoformat()}</time>'
         f"（{age}）</p>\n\n"
     )
 
@@ -538,6 +597,8 @@ def build_key_person_watch(today: date | None = None) -> None:
         "日本企業と投資判断に関係する重要な差分だけを記録します。\n\n"
     )
     page += render_key_person_freshness(entries, today)
+    if any(not entry.structured for entry in entries[:12]):
+        page += KEY_PERSON_EXCERPT_NOTE
     if not entries:
         page += '<div class="notice-card">重要な追加情報はまだ記録されていません。</div>\n'
         write(SITE / "research" / "ai-key-person-watch" / "index.md", page)
@@ -579,10 +640,18 @@ def build_key_person_watch(today: date | None = None) -> None:
             f"{month}のAIキーパーソン重要ニュース差分",
             archive_url,
         )
+        card_ids = key_person_card_ids(month_entries)
         archive += (
             '<p class="breadcrumb"><a href="{{ \'/research/ai-key-person-watch/\' | relative_url }}">'
             f"AI Key Person Watch</a> / {month}</p>\n\n# AI Key Person Watch — {month}\n\n"
-            + render_key_person_entries(month_entries)
+        )
+        if any(not entry.structured for entry in month_entries):
+            archive += KEY_PERSON_EXCERPT_NOTE
+        archive += (
+            f"## 見出しの一覧（{len(month_entries)}件）\n\n"
+            + render_key_person_toc(month_entries, card_ids)
+            + "\n## 記録\n\n"
+            + render_key_person_entries(month_entries, card_ids)
         )
         write(SITE / "research" / "ai-key-person-watch" / year / month / "index.md", archive)
     page += "</div>\n"
