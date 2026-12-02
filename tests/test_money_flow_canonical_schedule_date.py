@@ -31,9 +31,21 @@ def _step_script(text: str, step_name: str) -> str:
     lines = []
     for line in run.splitlines():
         if line.strip() and not line.startswith("          "):
+            # Anything after the run block inside the same step must be
+            # step-level YAML (8-space keys), never a stray script line.
+            if not line.startswith("        ") or line.startswith("         "):
+                raise AssertionError(f"unexpected line ends run block of {step_name}: {line!r}")
             break
         lines.append(line)
     return textwrap.dedent("\n".join(lines)) + "\n"
+
+
+# Last meaningful line of each extracted script; guards against silent truncation.
+STEP_TAIL_MARKERS = {
+    "Resolve run mode": "echo \"as_of=$AS_OF\" >> \"$GITHUB_OUTPUT\"",
+    "Persist canonical Market Evidence": "done",
+    "Job summary": "} >> \"$GITHUB_STEP_SUMMARY\"",
+}
 
 
 def _write_fake_date(bin_dir: Path, utc_date: str, jst_date: str) -> None:
@@ -120,6 +132,36 @@ class ResolveRunModeScheduleDateTest(unittest.TestCase):
             out = self._run(event, utc_date="2026-10-07", jst_date="2026-10-08", as_of="2026-09-30")
             self.assertEqual(out["as_of"], "2026-09-30")
             self.assertEqual(out["as_of_source"], "input")
+
+    def test_run_delayed_past_utc_midnight_is_not_back_dated(self):
+        # Cron for 2026-10-07 started 00:20 UTC 2026-10-08 (= 09:20 JST): the UTC
+        # date is already the next day. Same date as the old JST rule; the guard
+        # (benchmark latest session == as_of) decides, as before.
+        out = self._run("schedule", utc_date="2026-10-08", jst_date="2026-10-08")
+        self.assertEqual(out["as_of"], "2026-10-08")
+        self.assertEqual(out["as_of_source"], "schedule_utc_date")
+
+    def test_invalid_as_of_writes_no_partial_scheduled_outputs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            output = tmp_path / "out"
+            output.write_text("", encoding="utf-8")
+            script = tmp_path / "mode.sh"
+            script.write_text(self.script, encoding="utf-8")
+            env = dict(os.environ, GITHUB_OUTPUT=str(output), INPUT_THEME_ID="",
+                       INPUT_AS_OF="2026-13-40", BACKFILL_START="", BACKFILL_END="",
+                       EVENT_NAME="workflow_dispatch")
+            result = subprocess.run(["bash", str(script)], env=env, cwd=ROOT,
+                                    capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+            outputs = _read_outputs(output)
+            for key in ("as_of_source", "mode", "as_of"):
+                self.assertNotIn(key, outputs)
+
+    def test_extracted_scripts_are_complete(self):
+        for step, marker in STEP_TAIL_MARKERS.items():
+            script = _step_script(self.text, step)
+            self.assertEqual(marker, script.rstrip().splitlines()[-1].strip(), step)
 
     def test_guard_still_compares_the_resolved_date_with_the_exchange_session(self):
         # The guard step itself is untouched: the resolved as_of is passed as-is.

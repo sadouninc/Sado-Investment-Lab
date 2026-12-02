@@ -187,18 +187,21 @@ jobs:
             # run that starts after JST midnight into the next day and the guard
             # would skip it as MARKET_SESSION_NOT_CURRENT. The market-session
             # guard still compares this date with the exchange's latest session,
-            # so holidays and runs delayed past UTC midnight remain SKIPPED.
+            # so holidays stay SKIPPED. A run delayed past UTC midnight (09:00 JST
+            # next day) resolves to the next date, exactly as before this change:
+            # it is never back-dated, and the guard skips it until that session
+            # has closed data.
             AS_OF="$(date -u +%F)"
             AS_OF_SOURCE='schedule_utc_date'
           else
             AS_OF="$(TZ=Asia/Tokyo date +%F)"
             AS_OF_SOURCE='jst_today'
           fi
-          echo "as_of_source=$AS_OF_SOURCE" >> "$GITHUB_OUTPUT"
           python - <<'PY' "$AS_OF"
           import datetime, sys
           datetime.date.fromisoformat(sys.argv[1])
           PY
+          echo "as_of_source=$AS_OF_SOURCE" >> "$GITHUB_OUTPUT"
           echo 'mode=SCHEDULED' >> "$GITHUB_OUTPUT"
           echo "as_of=$AS_OF" >> "$GITHUB_OUTPUT"
 
