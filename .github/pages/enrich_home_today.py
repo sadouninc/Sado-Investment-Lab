@@ -376,7 +376,8 @@ def render_freshness(
                 label = f"{main}（{code}）" if code else main
                 reasons.append(f'<li>{_e(label)}: {_e(row["reason"])}</li>')
         if projection["coverage_supplied"]:
-            coverage_note = "営業日の取得状況は #1117 read model の値をそのまま参照しています。"
+            # #1143 B1 (⭐️ミナ B1): connected but not drawn yet; never imply "no gaps".
+            coverage_note = "営業日の取得状況（欠けた日）は read model に接続済みですが、この画面にはまだ表示していません。欠けた日がないことを意味しません。"
         else:
             coverage_note = "営業日の取得状況（欠損の有無）は未接続のため未確認です。欠損0件とは扱いません。"
         reason_items = "".join(reasons) or "<li>上流の source_status に理由の記載はありません。</li>"
@@ -815,8 +816,13 @@ def enrich_text(
     end = text.find(STATUS_SECTION_END)
     if start < 0 or end < 0 or end <= start:
         raise ValueError("Home status section boundary not found")
+    # #1143 slice B1: the dataset carries #1066 coverage per source; pass it on
+    # unchanged. An older dataset without it keeps showing "未確認".
+    coverage = dataset.get("coverage_by_source") if isinstance(dataset, Mapping) else None
     return text[:start] + render_status_section(
-        dataset, expected_as_of=expected_as_of
+        dataset,
+        expected_as_of=expected_as_of,
+        coverage_by_source=coverage if isinstance(coverage, Mapping) else None,
     ) + text[end:]
 
 
