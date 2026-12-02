@@ -1,0 +1,183 @@
+{
+  "description": "C04: main 内の summary が 44px なら合格、43px なら不合格",
+  "cases": {
+    "pass": {
+      "schema": "pages_browser_ux_observation_v1",
+      "pages": [
+        {
+          "route": "/controls/",
+          "theme": "light",
+          "viewport": 390,
+          "markdown": false,
+          "text_elements": [
+            {
+              "selector": "main p",
+              "text": "本文",
+              "color": "rgb(33, 33, 33)",
+              "font_size_px": 16,
+              "font_weight": 400,
+              "background_chain": [
+                {
+                  "tag": "main",
+                  "background_color": "rgba(0, 0, 0, 0)",
+                  "background_image": "none"
+                },
+                {
+                  "tag": "body",
+                  "background_color": "rgb(255, 255, 255)",
+                  "background_image": "none"
+                },
+                {
+                  "tag": "html",
+                  "background_color": "rgba(0, 0, 0, 0)",
+                  "background_image": "none"
+                }
+              ]
+            }
+          ],
+          "controls": [
+            {
+              "selector": "main details > summary",
+              "kind": "summary",
+              "region": "main",
+              "height_px": 44
+            }
+          ]
+        },
+        {
+          "route": "/controls/",
+          "theme": "dark",
+          "viewport": 390,
+          "markdown": false,
+          "text_elements": [
+            {
+              "selector": "main p",
+              "text": "本文",
+              "color": "rgb(230, 230, 230)",
+              "font_size_px": 16,
+              "font_weight": 400,
+              "background_chain": [
+                {
+                  "tag": "main",
+                  "background_color": "rgba(0, 0, 0, 0)",
+                  "background_image": "none"
+                },
+                {
+                  "tag": "body",
+                  "background_color": "rgb(18, 18, 18)",
+                  "background_image": "none"
+                },
+                {
+                  "tag": "html",
+                  "background_color": "rgba(0, 0, 0, 0)",
+                  "background_image": "none"
+                }
+              ]
+            }
+          ],
+          "controls": [
+            {
+              "selector": "main details > summary",
+              "kind": "summary",
+              "region": "main",
+              "height_px": 44
+            }
+          ]
+        }
+      ],
+      "provenance": {
+        "commit": "f3ebc18a0e1d2c3b4a5968778695a4b3c2d1e0f9",
+        "source": "jekyll_site"
+      }
+    },
+    "fail": {
+      "schema": "pages_browser_ux_observation_v1",
+      "pages": [
+        {
+          "route": "/controls/",
+          "theme": "light",
+          "viewport": 390,
+          "markdown": false,
+          "text_elements": [
+            {
+              "selector": "main p",
+              "text": "本文",
+              "color": "rgb(33, 33, 33)",
+              "font_size_px": 16,
+              "font_weight": 400,
+              "background_chain": [
+                {
+                  "tag": "main",
+                  "background_color": "rgba(0, 0, 0, 0)",
+                  "background_image": "none"
+                },
+                {
+                  "tag": "body",
+                  "background_color": "rgb(255, 255, 255)",
+                  "background_image": "none"
+                },
+                {
+                  "tag": "html",
+                  "background_color": "rgba(0, 0, 0, 0)",
+                  "background_image": "none"
+                }
+              ]
+            }
+          ],
+          "controls": [
+            {
+              "selector": "main details > summary",
+              "kind": "summary",
+              "region": "main",
+              "height_px": 43
+            }
+          ]
+        },
+        {
+          "route": "/controls/",
+          "theme": "dark",
+          "viewport": 390,
+          "markdown": false,
+          "text_elements": [
+            {
+              "selector": "main p",
+              "text": "本文",
+              "color": "rgb(230, 230, 230)",
+              "font_size_px": 16,
+              "font_weight": 400,
+              "background_chain": [
+                {
+                  "tag": "main",
+                  "background_color": "rgba(0, 0, 0, 0)",
+                  "background_image": "none"
+                },
+                {
+                  "tag": "body",
+                  "background_color": "rgb(18, 18, 18)",
+                  "background_image": "none"
+                },
+                {
+                  "tag": "html",
+                  "background_color": "rgba(0, 0, 0, 0)",
+                  "background_image": "none"
+                }
+              ]
+            }
+          ],
+          "controls": [
+            {
+              "selector": "main details > summary",
+              "kind": "summary",
+              "region": "main",
+              "height_px": 43
+            }
+          ]
+        }
+      ],
+      "provenance": {
+        "commit": "f3ebc18a0e1d2c3b4a5968778695a4b3c2d1e0f9",
+        "source": "jekyll_site"
+      }
+    }
+  }
+}
