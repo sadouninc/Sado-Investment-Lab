@@ -295,6 +295,11 @@ class KeyPersonWatchMonthNavigationTest(unittest.TestCase):
         self.assertLess(page.index("## 見出しの一覧"), page.index("## 記録"))
         # 日付ごとにまとめ、時刻と見出しをそのまま出す（選別・要約しない）。
         self.assertEqual(2, toc.count("<time datetime="))
+        # 日付ごとに折りたたむ（既定は閉じる）。件数は summary に出す。
+        self.assertEqual(2, toc.count("<details>"))
+        self.assertNotIn("<details open", toc)
+        self.assertIn('<summary><time datetime="2026-10-05">2026-10-05</time>（3件）</summary>', toc)
+        self.assertIn('<summary><time datetime="2026-10-03">2026-10-03</time>（1件）</summary>', toc)
         self.assertIn('<a href="#kp-2026-10-05-1430">14:30 合成：同時刻の一件目</a>', toc)
         self.assertIn('<a href="#kp-2026-10-03-0905">09:05 合成人物B / 合成テーマ</a>', toc)
         # 見出しのエスケープ（HTML と Liquid）。

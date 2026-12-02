@@ -487,13 +487,15 @@ def render_key_person_toc(entries: list[KeyPersonNews], ids: list[str]) -> str:
         days.setdefault(entry.day, []).append(
             f'<li><a href="#{card_id}">{prefix}{_key_person_text(_key_person_heading_text(entry))}</a></li>'
         )
+    # 183件の月で一覧だけで画面数十枚分にならないよう、日付ごとに折りたたむ（標準の details）。
     groups = "".join(
-        f'<li><time datetime="{html.escape(day)}">{html.escape(day)}</time><ul>{"".join(items)}</ul></li>'
+        f'<details><summary><time datetime="{html.escape(day)}">{html.escape(day)}</time>'
+        f"（{len(items)}件）</summary><ul>{''.join(items)}</ul></details>"
         for day, items in days.items()
     )
     return (
         '<nav class="watch-toc" aria-label="日付ごとの見出しの一覧">'
-        f"<ul>{groups}</ul></nav>\n"
+        f"{groups}</nav>\n"
     )
 
 
