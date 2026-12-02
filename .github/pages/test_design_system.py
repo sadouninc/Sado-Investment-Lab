@@ -201,6 +201,16 @@ class DesignSystemContractTests(unittest.TestCase):
         color, _ = _primary_action_colors(_css_rules(self.css), "dark", "")
         self.assertEqual(color, _resolve("var(--codex-surface-canvas)", _tokens(_css_rules(self.css), "dark")))
 
+    def test_light_brass_text_meets_wcag_aa_on_canvas_and_panel(self):
+        """#1256: brass is used as text (Home stage numbers, instrument icons); light must stay >= 4.5."""
+        tokens = _tokens(_css_rules(self.css), "light")
+        brass = _resolve("var(--codex-accent-brass)", tokens)
+        for surface in ("--codex-surface-canvas", "--codex-surface-panel"):
+            with self.subTest(surface=surface):
+                self.assertGreaterEqual(
+                    contrast_ratio(brass, _resolve(tokens[surface], tokens)), WCAG_AA_NORMAL_TEXT
+                )
+
     def test_status_chip_text_meets_wcag_aa_on_canvas_and_panel(self):
         """#1187: status chip text color is the state token; it must read on both surfaces in both themes."""
         rules = _css_rules(self.css)
