@@ -529,6 +529,130 @@ class BlockParsingTest(unittest.TestCase):
         self.assertEqual("unknown", block["fix_cause"])
 
 
+HANDOFF_FIXTURE = Path(__file__).parent / "fixtures" / "dev_metrics" / "scenario_handoff_field.json"
+
+
+def run_f1_handoff(mutate=None):
+    fx = json.loads(HANDOFF_FIXTURE.read_text(encoding="utf-8"))
+    if mutate:
+        mutate(fx)
+    reader = dm.Reader(FakeTransport(fx["responses"]), fx["repo"], per_page=fx["per_page"])
+    start, _ = dm.day_window(date.fromisoformat(fx["date"]))
+    prs = dm.fetch_merged_prs(reader, start)
+    return dm.metric_f1(reader, prs), reader
+
+
+class HandoffFieldTest(unittest.TestCase):
+    """#1246 (#1207 M2.2): F1 reads the block ``handoff:`` field first."""
+
+    def test_parse_handoff_field_values(self):
+        self.assertEqual(("comment", "7338781026"), dm.parse_handoff_field("7338781026"))
+        self.assertEqual(("comment", "7338781026"), dm.parse_handoff_field("7338781026（READY handoff）"))
+        self.assertEqual(("issue", 1234), dm.parse_handoff_field("issue#1234"))
+        self.assertEqual(("issue", 1234), dm.parse_handoff_field("Issue #1234"))
+        self.assertEqual(("none", "Owner の直接指示"), dm.parse_handoff_field("none（Owner の直接指示）"))
+        self.assertEqual(("none", "hotfix"), dm.parse_handoff_field("none (hotfix)"))
+        self.assertEqual(("none", "理由なし"), dm.parse_handoff_field("none"))
+        self.assertEqual(("missing", None), dm.parse_handoff_field(None))
+        self.assertEqual(("missing", None), dm.parse_handoff_field("  "))
+        for bad in ("see above", "#1234", "12345", "nonexistent", "7338781026x"):
+            self.assertEqual("invalid", dm.parse_handoff_field(bad)[0], bad)
+
+    def test_block_keeps_handoff_and_strips_trailing_comment(self):
+        block = dm.parse_block("<!-- dev-metrics-v1\ntype: feat\nhandoff: 7338781026          # 依頼元\n-->")
+        self.assertEqual("7338781026", block["handoff"])
+        block = dm.parse_block("<!-- dev-metrics-v1\ntype: feat\nhandoff: issue#1251\n-->")
+        self.assertEqual("issue#1251", block["handoff"])
+        self.assertIsNone(dm.parse_block("<!-- dev-metrics-v1\ntype: feat\n-->")["handoff"])
+
+    def test_field_comment_and_issue_are_used_first(self):
+        f1, _ = run_f1_handoff()
+        rows = f1["breakdown"]["per_pr"]
+        # The field wins over the older "handoff <id>" prose in the same body.
+        self.assertEqual("handoff field: comment 8000000001", rows["201"]["source"])
+        self.assertEqual("READY_FOR_IMPLEMENTATION", rows["201"]["kind"])
+        self.assertEqual(9.0, rows["201"]["lead_hours"])  # 21:00Z -> merged 06:00Z
+        self.assertEqual("handoff field: issue #300 body", rows["202"]["source"])
+        self.assertEqual(11.0, rows["202"]["lead_hours"])
+        # A declared comment without a Status line is still the declared handoff.
+        self.assertEqual("handoff field: comment 8000000004", rows["211"]["source"])
+        self.assertEqual(dm.DECLARED_KIND, rows["211"]["kind"])
+
+    def test_handoff_none_leaves_denominator_and_counts_by_reason(self):
+        f1, _ = run_f1_handoff()
+        b = f1["breakdown"]
+        self.assertEqual(
+            {"count": 3, "by_reason": {"Owner の直接指示": [203, 204], "理由なし": [205]}}, b["handoff_none"]
+        )
+        for number in (203, 204, 205):
+            self.assertNotIn(str(number), b["per_pr"])
+            self.assertFalse(any(number in prs for prs in b["excluded"].values()))
+        self.assertEqual(4, b["n"])
+        self.assertEqual(["201", "202", "206", "211"], sorted(b["per_pr"]))
+
+    def test_exclusion_reasons_are_split(self):
+        f1, _ = run_f1_handoff()
+        b = f1["breakdown"]
+        self.assertEqual(
+            {
+                "api_error": [212],
+                "handoff_invalid": [207, 208, 209, 213],
+                "handoff_not_found": [210],
+            },
+            {k: sorted(v) for k, v in b["excluded"].items()},
+        )
+        self.assertEqual(6, b["excluded_count"])
+
+    def test_unreadable_field_falls_back_to_search(self):
+        f1, _ = run_f1_handoff()
+        row = f1["breakdown"]["per_pr"]["206"]
+        self.assertEqual("comment 31", row["source"])
+        self.assertEqual("unparseable", row["handoff_field_problem"])
+        self.assertEqual([206], f1["breakdown"]["handoff_field"]["fallback_after_field_problem"])
+
+    def test_handoff_after_pr_open_is_not_used(self):
+        def later_but_fallback(fx):
+            # #208 cites a handoff posted after it opened; give it a linked Issue whose
+            # READY comment predates the PR so the fallback is observable.
+            for item in fx["responses"]["/repos/example/lab/pulls"]["pages"][0]:
+                if item["number"] == 208:
+                    item["body"] = item["body"].replace("feature: #900", "feature: #301")
+
+        f1, _ = run_f1_handoff()
+        self.assertIn(208, f1["breakdown"]["excluded"]["handoff_invalid"])
+        f1, _ = run_f1_handoff(later_but_fallback)
+        row = f1["breakdown"]["per_pr"]["208"]
+        self.assertEqual("comment 31", row["source"])
+        self.assertEqual("after_pr_open", row["handoff_field_problem"])
+
+    def test_field_states_are_reported(self):
+        f1, _ = run_f1_handoff()
+        self.assertEqual(
+            {"api_error": 1, "invalid": 5, "missing": 1, "none": 3, "ok": 3},
+            f1["breakdown"]["handoff_field"]["states"],
+        )
+
+    def test_all_none_day_is_not_applicable(self):
+        def only_none(fx):
+            pages = fx["responses"]["/repos/example/lab/pulls"]["pages"]
+            pages[0] = [p for p in pages[0] if p["number"] in (203, 205)]
+
+        f1, _ = run_f1_handoff(only_none)
+        self.assertEqual("NOT_APPLICABLE", f1["status"])
+        self.assertEqual(2, f1["handoff_none"]["count"])
+
+    def test_only_get_requests_and_none_skips_lookups(self):
+        _, reader = run_f1_handoff()
+        self.assertTrue(all(call[0] == "GET" for call in reader.transport.calls))
+
+        def only_none(fx):
+            pages = fx["responses"]["/repos/example/lab/pulls"]["pages"]
+            pages[0] = [p for p in pages[0] if p["number"] in (203, 205)]
+
+        _, reader = run_f1_handoff(only_none)
+        self.assertEqual(["/repos/example/lab/pulls"], sorted({call[1] for call in reader.transport.calls}))
+
+
 class CliAndTransportTest(unittest.TestCase):
     def test_cli_writes_output(self):
         fx = load_fixture()

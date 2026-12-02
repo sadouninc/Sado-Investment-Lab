@@ -78,6 +78,10 @@ _BLOCK_RE = re.compile(r"<!--\s*dev-metrics-v1\b(.*?)-->", re.S)
 _ISSUE_REF_RE = re.compile(r"#(\d+)")
 _TITLE_ISSUE_RE = re.compile(r"\(#(\d+)\)")
 _HANDOFF_ID_RE = re.compile(r"handoff\s*(?:comment\s*)?(\d{9,})", re.I)
+# ``handoff:`` field of the dev-metrics-v1 block (docs/process/dev-metrics.md §3).
+_HANDOFF_FIELD_COMMENT_RE = re.compile(r"^(?:comment\s*)?(\d{6,})(?![0-9A-Za-z_])", re.IGNORECASE)
+_HANDOFF_FIELD_ISSUE_RE = re.compile(r"^issue\s*#\s*(\d+)(?![0-9A-Za-z_])", re.IGNORECASE)
+_HANDOFF_FIELD_NONE_RE = re.compile(r"^none(?![A-Za-z0-9_])(.*)$", re.IGNORECASE | re.DOTALL)
 # Handoff status lines: plain, bulleted or bold; READY_AFTER_PREFLIGHT is a
 # conditional handoff (READY after a fresh preflight + ACK) and is reported
 # separately via ``kind``.
@@ -274,7 +278,33 @@ def parse_block(body: Any) -> dict[str, Any] | None:
         "dod_claimed": _dod_level(fields.get("dod_claimed")),
         "fix_of": [int(n) for n in _ISSUE_REF_RE.findall(fields.get("fix_of", ""))],
         "fix_cause": cause if cause in FIX_CAUSES else ("unknown" if pr_type == "fix" else None),
+        # Raw ``handoff:`` value (#1207 M2.2); interpreted by ``parse_handoff_field``.
+        "handoff": fields.get("handoff"),
     }
+
+
+def parse_handoff_field(value: Any) -> tuple[str, Any]:
+    """Interpret the block ``handoff:`` value.
+
+    Returns one of ``("comment", id)``, ``("issue", number)``,
+    ``("none", reason)``, ``("missing", None)`` or ``("invalid", raw)``.
+    """
+
+    if not isinstance(value, str) or not value.strip():
+        return "missing", None
+    text = value.strip()
+    match = _HANDOFF_FIELD_COMMENT_RE.match(text)
+    if match:
+        return "comment", match.group(1)
+    match = _HANDOFF_FIELD_ISSUE_RE.match(text)
+    if match:
+        return "issue", int(match.group(1))
+    match = _HANDOFF_FIELD_NONE_RE.match(text)
+    if match:
+        reason = match.group(1).strip()
+        reason = re.sub(r"^[（(\[「]\s*|\s*[）)\]」]$", "", reason).strip(" 　:：-—")
+        return "none", reason or "理由なし"
+    return "invalid", text
 
 
 def _dod_level(value: Any) -> str | None:
@@ -547,8 +577,55 @@ def _linked_issue(pr: PR) -> int | None:
     return int(match.group(1)) if match else None
 
 
-def _find_handoff(reader: Reader, pr: PR) -> tuple[datetime | None, str, str | None]:
-    """Return (handoff time, how it was found or why not, handoff kind)."""
+HANDOFF_FIELD_OK = "ok"
+HANDOFF_FIELD_MISSING = "missing"
+HANDOFF_FIELD_NONE = "none"
+HANDOFF_FIELD_INVALID = "invalid"
+HANDOFF_FIELD_API_ERROR = "api_error"
+# kind reported when the declared handoff has no ``Status: READY_*`` line.
+DECLARED_KIND = "DECLARED"
+
+
+def _declared_handoff(reader: Reader, pr: PR) -> tuple[tuple[datetime, str, str] | None, str, str | None]:
+    """Resolve the block ``handoff:`` field (#1207 M2.2).
+
+    Returns ``(found, state, detail)``.  ``found`` is ``(time, source, kind)``
+    when ``state`` is ``ok``.  ``detail`` is the reason text for ``none`` and
+    the problem for ``invalid`` / ``api_error``.  A declared handoff created
+    after the PR opened is not used (same bound as the fallback search).
+    """
+
+    field_kind, value = parse_handoff_field(pr.block.get("handoff") if pr.block else None)
+    if field_kind == "missing":
+        return None, HANDOFF_FIELD_MISSING, None
+    if field_kind == "none":
+        return None, HANDOFF_FIELD_NONE, value
+    if field_kind == "invalid":
+        return None, HANDOFF_FIELD_INVALID, "unparseable"
+    if field_kind == "comment":
+        path, source = f"/issues/comments/{value}", f"handoff field: comment {value}"
+    else:
+        path, source = f"/issues/{value}", f"handoff field: issue #{value} body"
+    try:
+        item = reader.get(reader.path(path))
+    except ApiError as exc:
+        state = HANDOFF_FIELD_INVALID if exc.status in (404, 410) else HANDOFF_FIELD_API_ERROR
+        return None, state, f"fetch_{exc.status}"
+    if not isinstance(item, Mapping):
+        return None, HANDOFF_FIELD_INVALID, "unexpected_shape"
+    if field_kind == "issue" and item.get("pull_request"):
+        return None, HANDOFF_FIELD_INVALID, "not_an_issue"
+    created = parse_ts(item.get("created_at"))
+    if created is None:
+        return None, HANDOFF_FIELD_INVALID, "no_created_at"
+    if created > pr.created_at:
+        return None, HANDOFF_FIELD_INVALID, "after_pr_open"
+    status = _READY_STATUS_RE.search(str(item.get("body") or ""))
+    return (created, source, status.group(1) if status else DECLARED_KIND), HANDOFF_FIELD_OK, None
+
+
+def _search_handoff(reader: Reader, pr: PR) -> tuple[datetime | None, str, str | None]:
+    """Fallback search (pre-#1246): body ``handoff <id>`` then the linked Issue."""
 
     for comment_id in _HANDOFF_ID_RE.findall(pr.body or ""):
         try:
@@ -586,15 +663,49 @@ def _find_handoff(reader: Reader, pr: PR) -> tuple[datetime | None, str, str | N
     return max(before, key=lambda c: c[0])
 
 
+def _find_handoff(reader: Reader, pr: PR) -> tuple[datetime | None, str, str | None, dict[str, Any]]:
+    """Return (handoff time, how it was found or why not, handoff kind, field info).
+
+    Priority (#1207 M2.2): the block ``handoff:`` field first.  ``none`` is
+    returned as ``handoff_none`` without searching.  A missing / unreadable
+    field falls back to the earlier search; when that also fails the PR is
+    excluded as ``handoff_invalid`` (a field was given but could not be used)
+    or ``handoff_not_found`` (no field).
+    """
+
+    found, state, detail = _declared_handoff(reader, pr)
+    info: dict[str, Any] = {"state": state}
+    if detail is not None:
+        info["detail"] = detail
+    if found is not None:
+        return found[0], found[1], found[2], info
+    if state == HANDOFF_FIELD_NONE:
+        return None, "handoff_none", None, info
+    when, how, kind = _search_handoff(reader, pr)
+    if when is None and how == "handoff_not_found":
+        if state == HANDOFF_FIELD_INVALID:
+            how = "handoff_invalid"
+        elif state == HANDOFF_FIELD_API_ERROR:
+            how = "api_error"
+    return when, how, kind, info
+
+
 def metric_f1(reader: Reader, day_prs: list[PR]) -> dict[str, Any]:
     leads: list[float] = []
     to_open: list[float] = []
     to_merge: list[float] = []
     rows: dict[str, Any] = {}
     excluded: dict[str, list[int]] = {}
+    none_by_reason: dict[str, list[int]] = {}
     kinds: dict[str, int] = {}
+    field_states: dict[str, int] = {}
+    fallback_after_field_problem: list[int] = []
     for pr in day_prs:
-        when, how, kind = _find_handoff(reader, pr)
+        when, how, kind, info = _find_handoff(reader, pr)
+        field_states[info["state"]] = field_states.get(info["state"], 0) + 1
+        if how == "handoff_none":
+            none_by_reason.setdefault(info.get("detail") or "理由なし", []).append(pr.number)
+            continue
         if when is None:
             excluded.setdefault(how, []).append(pr.number)
             continue
@@ -603,15 +714,42 @@ def metric_f1(reader: Reader, day_prs: list[PR]) -> dict[str, Any]:
         to_open.append(max(0.0, hours(pr.created_at - when)))
         to_merge.append(hours(pr.merged_at - pr.created_at))
         kinds[kind] = kinds.get(kind, 0) + 1
-        rows[str(pr.number)] = {"handoff": iso_jst(when), "source": how, "kind": kind, "lead_hours": lead}
+        row = {"handoff": iso_jst(when), "source": how, "kind": kind, "lead_hours": lead}
+        if info["state"] in (HANDOFF_FIELD_INVALID, HANDOFF_FIELD_API_ERROR):
+            row["handoff_field_problem"] = info.get("detail")
+            fallback_after_field_problem.append(pr.number)
+        rows[str(pr.number)] = row
+    handoff_none = {
+        "count": sum(len(v) for v in none_by_reason.values()),
+        "by_reason": {reason: sorted(prs) for reason, prs in sorted(none_by_reason.items())},
+    }
+    handoff_field = {
+        "states": dict(sorted(field_states.items())),
+        "fallback_after_field_problem": fallback_after_field_problem,
+    }
     note = (
-        "handoff（Status: READY_FOR_IMPLEMENTATION / READY_AFTER_PREFLIGHT。kind で区別）→ merge。handoff_to_pr_open は実装中、"
+        "handoff（PR本文の dev-metrics-v1 `handoff:` を最優先。無い・読めない場合は本文の handoff ID → 対象 Issue の"
+        " Status: READY_FOR_IMPLEMENTATION / READY_AFTER_PREFLIGHT。kind で区別）→ merge。`handoff: none` の PR は分母に入れず"
+        " handoff_none に理由別で出す。handoff_to_pr_open は実装中、"
         "pr_open_to_merge は CI・レビュー・Owner・依存待ちの合計。待ちの内訳は v1 では分離しない"
     )
     if not day_prs:
         return metric(NOT_APPLICABLE, reason="対象日の merge が0件")
+    if not leads and not excluded and handoff_none["count"]:
+        return metric(
+            NOT_APPLICABLE,
+            reason="対象日の merge はすべて handoff: none（依頼元なしの着手）",
+            handoff_none=handoff_none,
+            note=note,
+        )
     if not leads:
-        return unknown("handoff を特定できた PR がない", excluded=excluded, note=note)
+        return unknown(
+            "handoff を特定できた PR がない",
+            excluded=excluded,
+            handoff_none=handoff_none,
+            handoff_field=handoff_field,
+            note=note,
+        )
     return metric(
         MEASURED,
         value=round(statistics.median(leads), 2),
@@ -624,6 +762,8 @@ def metric_f1(reader: Reader, day_prs: list[PR]) -> dict[str, Any]:
             "n": len(leads),
             "excluded": excluded,
             "excluded_count": sum(len(v) for v in excluded.values()),
+            "handoff_none": handoff_none,
+            "handoff_field": handoff_field,
             "handoff_kinds": dict(sorted(kinds.items())),
             "handoff_to_pr_open_median": round(statistics.median(to_open), 2),
             "pr_open_to_merge_median": round(statistics.median(to_merge), 2),
