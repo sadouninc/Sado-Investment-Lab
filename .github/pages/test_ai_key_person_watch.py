@@ -375,6 +375,24 @@ class KeyPersonWatchCssTest(unittest.TestCase):
         # ページ内リンクで飛んだとき、固定ヘッダーの下に日付が隠れない（.watch-person と同じ値）。
         self.assertIn("scroll-margin-top: 6rem", card.group(1))
 
+    def test_toc_summary_tap_target_is_44px_and_keeps_marker(self) -> None:
+        css = MODULE_PATH.with_name("book.css").read_text(encoding="utf-8")
+        rule = re.search(r"^\.watch-toc summary \{([^}]*)\}", css, re.MULTILINE)
+        assert rule
+        self.assertIn("min-height: 44px", rule.group(1))
+        # flex にすると開閉の矢印（::marker）が消えるので list-item のまま上下の余白で中央に置く。
+        self.assertIn("display: list-item", rule.group(1))
+        self.assertIn("padding-block: .5rem", rule.group(1))
+
+    def test_dark_card_link_color_is_scoped_and_accent_token_unchanged(self) -> None:
+        css = MODULE_PATH.with_name("book.css").read_text(encoding="utf-8")
+        rule = re.search(r'^:root\[data-theme="dark"\] \.watch-card a \{([^}]*)\}', css, re.MULTILINE)
+        assert rule
+        self.assertIn("color: #e29684", rule.group(1))
+        dark = re.search(r'^:root\[data-theme="dark"\] \{([^}]*)\}', css, re.MULTILINE)
+        assert dark
+        self.assertIn("--accent: #d98673", dark.group(1))
+
 
 class KeyPersonWatchModuleStateTest(unittest.TestCase):
     def test_other_tests_restore_module_paths(self) -> None:
