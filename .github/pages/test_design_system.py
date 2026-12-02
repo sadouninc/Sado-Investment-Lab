@@ -220,6 +220,16 @@ class DesignSystemContractTests(unittest.TestCase):
                             contrast_ratio(text, _resolve(tokens[surface], tokens)), WCAG_AA_NORMAL_TEXT
                         )
 
+    def test_light_brass_text_meets_wcag_aa_on_canvas_and_panel(self):
+        """#1256: light brass is used as text (Home stage number, instrument icon); was 4.07 / 4.44."""
+        tokens = _tokens(_css_rules(self.css), "light")
+        brass = _resolve(tokens["--codex-accent-brass"], tokens)
+        for surface in ("--codex-surface-canvas", "--codex-surface-panel"):
+            with self.subTest(surface=surface):
+                self.assertGreaterEqual(
+                    contrast_ratio(brass, _resolve(tokens[surface], tokens)), WCAG_AA_NORMAL_TEXT
+                )
+
     def test_contrast_helper_matches_known_wcag_values(self):
         self.assertAlmostEqual(contrast_ratio("#ffffff", "#000000"), 21.0, places=2)
         self.assertAlmostEqual(contrast_ratio("#ffffff", "#78a08a"), 2.92, places=2)
