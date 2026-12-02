@@ -124,7 +124,7 @@ class EvidenceDatingTests(unittest.TestCase):
         self.assertEqual(("DATED", ["updated_at"]), (dated[1]["date_state"], dated[1]["ignored_future_dates"]))
 
     def test_malformed_date_forms_are_not_dates(self):
-        for value in ("20261201", "2026-13-01", "2026-12-01x", "", None, 3):
+        for value in ("20261201", "2026-13-01", "2026-12-01x", "2026-12-01GARBAGE", "x2026-12-01", "", None, 3):
             with self.subTest(value=value):
                 newest, _, has_undated = date_evidence(
                     [{"source": "S", "reference": None, "dates": {"updated_at": value}}], as_of=AS_OF)
@@ -145,6 +145,10 @@ class EvidenceDatingTests(unittest.TestCase):
         first = build_selector([signal], config=CONFIG, as_of=AS_OF)["candidates"]
         second = build_selector(first, config=CONFIG, as_of=AS_OF)["candidates"]
         self.assertEqual(first[0]["evidence_sources"], second[0]["evidence_sources"])
+        self.assertEqual(first[0]["evidence_as_of"], second[0]["evidence_as_of"])
+        self.assertEqual(first[0]["evidence_has_undated"], second[0]["evidence_has_undated"])
+        # The computed observed_at never becomes a raw date of the next run.
+        self.assertEqual({"updated_at": "2026-12-01"}, second[0]["evidence_sources"][0]["dates"])
 
 
 class U4EvidenceTests(unittest.TestCase):

@@ -23,7 +23,7 @@ VALID_RESEARCH_STATUS = {"NOT_STARTED", "IN_PROGRESS", "CURRENT", "STALE"}
 EVIDENCE_DATED = "DATED"
 EVIDENCE_UNDATED = "UNDATED"
 EVIDENCE_FUTURE_ONLY = "FUTURE_ONLY"
-_EVIDENCE_DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
+_EVIDENCE_DAY = re.compile(r"\d{4}-\d{2}-\d{2}(?:[T ].*)?")
 
 
 class CandidateSelectorError(ValueError):
@@ -188,7 +188,7 @@ def _evidence_day(value: Any) -> date | None:
     if not isinstance(value, str):
         return None
     text = value.strip()
-    if not _EVIDENCE_DAY.match(text) or (len(text) > 10 and text[10] not in "T "):
+    if not _EVIDENCE_DAY.fullmatch(text):
         return None
     try:
         return date.fromisoformat(text[:10])
