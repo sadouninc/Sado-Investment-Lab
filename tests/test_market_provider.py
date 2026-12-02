@@ -1,9 +1,14 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 import unittest
 
 from scripts.morning_dataset.providers.market import MARKET_SYMBOLS, MarketProvider
+
+
+# #1233: the dataset date the freshness check uses. chart() bars fall on 2026-08-06 and
+# 2026-08-07 (00:00 UTC), which are the latest sessions for every market on 2026-08-07.
+TODAY = date(2026, 8, 7)
 
 
 def chart(close_values: list[float]) -> dict:
@@ -24,7 +29,7 @@ class MarketProviderTest(unittest.TestCase):
         def fetcher(symbol: str) -> dict:
             return chart([100.0, 102.0])
 
-        result = MarketProvider(fetcher=fetcher).collect()
+        result = MarketProvider(fetcher=fetcher, today=TODAY).collect()
         self.assertEqual("OK", result.status)
         self.assertEqual(len(MARKET_SYMBOLS), result.data["coverage"]["available"])
         self.assertIn("nikkei_225", result.data["indices"])
@@ -46,7 +51,7 @@ class MarketProviderTest(unittest.TestCase):
                 raise TimeoutError("simulated")
             return chart([100.0, 101.0])
 
-        result = MarketProvider(fetcher=fetcher).collect()
+        result = MarketProvider(fetcher=fetcher, today=TODAY).collect()
         self.assertEqual("PARTIAL", result.status)
         self.assertEqual(len(MARKET_SYMBOLS) - 1, result.data["coverage"]["available"])
         self.assertEqual(1, len(result.data["coverage"]["missing"]))
@@ -56,7 +61,7 @@ class MarketProviderTest(unittest.TestCase):
         def fetcher(symbol: str) -> dict:
             raise TimeoutError("simulated")
 
-        result = MarketProvider(fetcher=fetcher).collect()
+        result = MarketProvider(fetcher=fetcher, today=TODAY).collect()
         self.assertEqual("MISSING", result.status)
         self.assertIsNone(result.data)
         self.assertIn("all public market quote requests failed", result.reason)
@@ -71,7 +76,7 @@ class MarketProviderTest(unittest.TestCase):
                 return bad_payload
             return chart([100.0, 101.0])
 
-        return MarketProvider(fetcher=fetcher).collect()
+        return MarketProvider(fetcher=fetcher, today=TODAY).collect()
 
     def assert_symbol_failed(self, result, key: str) -> None:
         self.assertEqual("PARTIAL", result.status)
@@ -147,7 +152,7 @@ class MarketProviderTest(unittest.TestCase):
         def fetcher(symbol: str) -> dict:
             return payload
 
-        result = MarketProvider(fetcher=fetcher).collect()
+        result = MarketProvider(fetcher=fetcher, today=TODAY).collect()
         self.assertEqual("OK", result.status)
         nikkei = result.data["indices"]["nikkei_225"]
         self.assertEqual(102.0, nikkei["value"])
@@ -162,7 +167,7 @@ class MarketProviderTest(unittest.TestCase):
         def fetcher(symbol: str) -> dict:
             return chart([0.0, 5.0])
 
-        result = MarketProvider(fetcher=fetcher).collect()
+        result = MarketProvider(fetcher=fetcher, today=TODAY).collect()
         self.assertEqual("OK", result.status)
         quote = result.data["indices"]["nikkei_225"]
         self.assertEqual(5.0, quote["value"])
@@ -174,7 +179,7 @@ class MarketProviderTest(unittest.TestCase):
         def fetcher(symbol: str) -> dict:
             return chart([100.0, 100.0])
 
-        result = MarketProvider(fetcher=fetcher).collect()
+        result = MarketProvider(fetcher=fetcher, today=TODAY).collect()
         quote = result.data["indices"]["nikkei_225"]
         self.assertEqual(0.0, quote["change"])
         self.assertEqual(0.0, quote["change_pct"])
@@ -183,7 +188,7 @@ class MarketProviderTest(unittest.TestCase):
         def fetcher(symbol: str) -> dict:
             return chart([40.0, 41.0])
 
-        result = MarketProvider(fetcher=fetcher).collect()
+        result = MarketProvider(fetcher=fetcher, today=TODAY).collect()
         us_10y = result.data["macro"]["us_10y"]
         self.assertAlmostEqual(4.1, us_10y["value"])
         self.assertAlmostEqual(4.0, us_10y["previous_close"])
@@ -195,7 +200,7 @@ class MarketProviderTest(unittest.TestCase):
         def fetcher(symbol: str) -> dict:
             return chart([100.0, float("nan")])
 
-        result = MarketProvider(fetcher=fetcher).collect()
+        result = MarketProvider(fetcher=fetcher, today=TODAY).collect()
         self.assertEqual("MISSING", result.status)
         self.assertIsNone(result.data)
 

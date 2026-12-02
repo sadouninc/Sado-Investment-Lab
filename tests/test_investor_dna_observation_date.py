@@ -76,7 +76,10 @@ BRANCHES = [pytest.param(True, id="mixed-provider-branch"), pytest.param(False, 
 @pytest.mark.parametrize("mixed", BRANCHES)
 def test_regenerated_old_dna_reports_source_date_not_generated_at(tmp_path, monkeypatch, mixed):
     dataset, row = _run(tmp_path, monkeypatch, _dna(), mixed=mixed)
-    assert row["status"] == "OK"
+    # #1233: data 329 days old exceeds the 7-day Investor DNA limit, so it is STALE
+    # (previously OK). The observation date is still the source date, not generated_at.
+    assert row["status"] == "STALE"
+    assert (row["age_days"], row["freshness_limit_days"], row["reason_code"]) == (329, 7, "age_exceeds_limit")
     assert row["as_of"] == OLD_SOURCE
     assert row["as_of"] != REGENERATED_AT[:10]
     # generated_at は DNA 本体にそのまま残し、観測日とは別物として扱う。
@@ -118,7 +121,8 @@ def test_same_day_source_date_is_accepted(tmp_path, monkeypatch, mixed):
 
 
 def test_no_freshness_threshold_is_applied():
-    # 古さそのものでは STALE にしない（閾値の新設は範囲外）。
+    # 観測日の取り出し（investor_dna_observation）自体は古さで判定しない。
+    # 7日の上限（#1233）は investor_dna_metadata 側で適用する。
     observed, reason = gmd.investor_dna_observation(
         _dna(source_updated_date="2000-01-01"), target_date=TARGET
     )

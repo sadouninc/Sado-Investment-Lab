@@ -290,7 +290,7 @@ class Fixture:
         else:  # pragma: no cover - test misuse
             raise ValueError(candidates)
         return [
-            MarketProvider(fetcher or market_fetcher()),
+            MarketProvider(fetcher or market_fetcher(), today=TODAY),
             PortfolioProvider(self.portfolio, today=TODAY),
             CapitalProvider(self.capital, today=TODAY),
             candidate_provider,
