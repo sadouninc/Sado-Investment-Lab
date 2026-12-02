@@ -372,6 +372,8 @@ class KeyPersonWatchCssTest(unittest.TestCase):
         self.assertIn("grid-template-columns: minmax(0, 1fr)", grid.group(1))
         self.assertIn("overflow-wrap: anywhere", card.group(1))
         self.assertIn("min-width: 0", card.group(1))
+        # ページ内リンクで飛んだとき、固定ヘッダーの下に日付が隠れない（.watch-person と同じ値）。
+        self.assertIn("scroll-margin-top: 6rem", card.group(1))
 
 
 class KeyPersonWatchModuleStateTest(unittest.TestCase):

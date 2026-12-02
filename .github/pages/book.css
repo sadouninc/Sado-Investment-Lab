@@ -321,7 +321,7 @@ main.book-shell li {
 .table-scroll { overflow-x: auto; }
 .notice-card { padding: 1.2rem; border: 1px solid var(--line); border-radius: .8rem; }
 .watch-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; margin: 1.5rem 0 3rem; }
-.watch-card { min-width: 0; padding: clamp(1rem, 3vw, 1.5rem); overflow-wrap: anywhere; background: var(--card); border: 1px solid var(--line); border-radius: .65rem; }
+.watch-card { min-width: 0; scroll-margin-top: 6rem; padding: clamp(1rem, 3vw, 1.5rem); overflow-wrap: anywhere; background: var(--card); border: 1px solid var(--line); border-radius: .65rem; }
 .watch-card time { color: var(--accent); font-size: .75rem; font-weight: 700; letter-spacing: .06em; }
 .watch-card h3 { margin: .25rem 0 0; }
 .watch-topic { margin: .15rem 0 1rem; color: var(--muted); font-size: .88rem; }
