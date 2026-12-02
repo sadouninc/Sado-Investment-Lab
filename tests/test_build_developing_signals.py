@@ -134,3 +134,76 @@ def test_builder_consumes_canonical_reader_only():
     assert "developing-signals.jsonl" in text
     assert "write_signal(" not in text
     assert "BUY / SELL推奨ではありません" in text
+
+
+# --- #1051 slice E: timestamps shown in JST (same rule as slice D) ---------------
+
+import pytest
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("2026-12-01T23:47:45Z", "2026-12-02 08:47 JST（2026-12-01T23:47:45Z）"),
+        ("2026-12-01T23:47:45+00:00", "2026-12-02 08:47 JST（2026-12-01T23:47:45+00:00）"),
+        ("2026-12-01T18:47:45-05:00", "2026-12-02 08:47 JST（2026-12-01T18:47:45-05:00）"),
+        ("2026-12-01T23:47:45", "2026-12-01T23:47:45"),
+        ("2026-12-02", "2026-12-02"),
+        ("not-a-date", "not-a-date"),
+        ("", "UNKNOWN"),
+        (None, "UNKNOWN"),
+    ],
+)
+def test_display_time_rule(raw, expected):
+    assert load_builder()._display_time(raw) == expected
+
+
+def render_one(**overrides):
+    return load_builder().render(
+        StoreReadResult("OK", (signal(**overrides),), ()),
+        now=datetime(2026, 8, 13, tzinfo=timezone.utc),
+    )
+
+
+def test_last_observed_and_history_are_jst_with_original():
+    page = render_one(
+        last_observed_at="2026-08-12T00:00:00Z",
+        observations=[{"observed_at": "2026-08-11T18:30:00-05:00", "observation": "x"}],
+    )
+    assert "最終観測 1日前 / 2026-08-12 09:00 JST（2026-08-12T00:00:00Z）" in page
+    assert "<strong>2026-08-12 08:30 JST（2026-08-11T18:30:00-05:00）</strong>" in page
+
+
+def test_age_calculation_is_unchanged_by_display():
+    page = render_one(last_observed_at="2026-08-12T23:00:00+00:00")
+    # 08-13 00:00 UTC is 1h later -> 0 days; JST date (08-13) must not change the age.
+    assert "最終観測 0日前 / 2026-08-13 08:00 JST（2026-08-12T23:00:00+00:00）" in page
+
+
+@pytest.mark.parametrize("raw", ["2026-08-12T00:00:00", "2026-08-12", "bad<value>"])
+def test_naive_date_only_and_invalid_values_stay_verbatim(raw):
+    page = render_one(last_observed_at=raw, observations=[{"observed_at": raw, "observation": "x"}])
+    escaped = raw.replace("<", "&lt;").replace(">", "&gt;")
+    assert f" / {escaped}</dd>" in page
+    assert f"<strong>{escaped}</strong>" in page
+    assert "JST" not in page.split("<h3>", 1)[1].split("</article>", 1)[0]
+    assert "bad<value>" not in page
+
+
+def test_empty_timestamps_keep_unknown_placeholder():
+    page = render_one(last_observed_at="", observations=[{"observation": "x"}])
+    assert "最終観測 UNKNOWN / UNKNOWN</dd>" in page
+    assert "<strong>UNKNOWN</strong>" in page
+
+
+def test_no_utc_timestamp_without_jst_in_same_block():
+    import re
+
+    page = render_one(
+        last_observed_at="2026-08-12T00:00:00+00:00",
+        observations=[{"observed_at": "2026-08-12T00:00:00Z", "observation": "x"}],
+    )
+    utc = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?(?:\+00:00|Z)")
+    for block in re.findall(r"<(?:dd|li)>(.*?)</(?:dd|li)>", page, re.S):
+        if utc.search(block):
+            assert "JST" in block

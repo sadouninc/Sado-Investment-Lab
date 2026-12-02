@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+from datetime import datetime
 import json
 from pathlib import Path
 import shutil
+from zoneinfo import ZoneInfo
 
 from build_intraday_market import main as build_intraday_market
 
@@ -24,6 +26,28 @@ def resolve_report_file() -> Path:
 
 def esc(value: object) -> str:
     return str(value).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+def display_time(value: object) -> str:
+    """#1051 slice E: JST only for timezone-aware ISO 8601 (same rule as slice D).
+
+    Naive, date-only or unparsable values are shown verbatim (never assumed
+    to be JST); a missing or boolean value stays "—". Returns unescaped text.
+    """
+    if value is None or isinstance(value, bool):
+        return "—"
+    text = str(value)
+    if not text.strip():
+        return "—"
+    try:
+        # "Z" normalised as in _age_text / generated_at_label (Python <3.11 safe).
+        parsed = datetime.fromisoformat(text.strip().replace("Z", "+00:00"))
+    except ValueError:
+        return text
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        return text
+    jst = parsed.astimezone(ZoneInfo("Asia/Tokyo"))
+    return f"{jst:%Y-%m-%d %H:%M} JST（{text}）"
 
 
 def fmt(value: object) -> str:
@@ -141,7 +165,7 @@ permalink: /research/morning-dataset/
     page += (
         '<div class="metric-grid">'
         f'<div class="metric-card"><span>Schema</span><strong>{esc(payload.get("schema_version", "—"))}</strong></div>'
-        f'<div class="metric-card"><span>As of</span><strong>{esc(payload.get("as_of", "—"))}</strong></div>'
+        f'<div class="metric-card"><span>As of</span><strong>{esc(display_time(payload.get("as_of")))}</strong></div>'
         f'<div class="metric-card"><span>Quality</span><strong>{esc(quality.get("status", "—"))}</strong></div>'
         '<div class="metric-card"><span>Completeness</span>'
         f'<strong>{esc(completeness_label)} sources</strong>'
@@ -163,7 +187,7 @@ permalink: /research/morning-dataset/
         source_reference = row.get("source_reference") or row.get("source") or "—"
         page += (
             f'| {esc(row.get("name", "—"))} | {status_badge(row.get("status"))} | '
-            f'{esc(row.get("as_of") or "—")} | {esc(source_reference)} | '
+            f'{esc(display_time(row.get("as_of")))} | {esc(source_reference)} | '
             f'{esc(row.get("reason") or "—")} |\n'
         )
 
@@ -192,7 +216,7 @@ permalink: /research/morning-dataset/
         page += f"### {key} — {section_status}\n\n"
         page += (
             f"- Status: {section_status}\n"
-            f"- As of: {esc(source_row.get('as_of') or '—')}\n"
+            f"- As of: {esc(display_time(source_row.get('as_of')))}\n"
             f"- Source: {esc(source_reference)}\n"
             f"- Reason: {esc(source_row.get('reason') or '—')}\n"
         )
