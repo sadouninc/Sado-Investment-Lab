@@ -179,13 +179,29 @@ jobs:
 
           if [ -n "${INPUT_AS_OF:-}" ]; then
             AS_OF="$INPUT_AS_OF"
+            AS_OF_SOURCE='input'
+          elif [ "$EVENT_NAME" = 'schedule' ]; then
+            # #1226 slice B: the cron fires at 08:30 UTC (17:30 JST), so the UTC
+            # calendar date is the scheduled JST session date. GitHub can start
+            # schedule runs hours late; using the JST wall-clock date would turn a
+            # run that starts after JST midnight into the next day and the guard
+            # would skip it as MARKET_SESSION_NOT_CURRENT. The market-session
+            # guard still compares this date with the exchange's latest session,
+            # so holidays stay SKIPPED. A run delayed past UTC midnight (09:00 JST
+            # next day) resolves to the next date, exactly as before this change:
+            # it is never back-dated, and the guard skips it until that session
+            # has closed data.
+            AS_OF="$(date -u +%F)"
+            AS_OF_SOURCE='schedule_utc_date'
           else
             AS_OF="$(TZ=Asia/Tokyo date +%F)"
+            AS_OF_SOURCE='jst_today'
           fi
           python - <<'PY' "$AS_OF"
           import datetime, sys
           datetime.date.fromisoformat(sys.argv[1])
           PY
+          echo "as_of_source=$AS_OF_SOURCE" >> "$GITHUB_OUTPUT"
           echo 'mode=SCHEDULED' >> "$GITHUB_OUTPUT"
           echo "as_of=$AS_OF" >> "$GITHUB_OUTPUT"
 
@@ -327,7 +343,28 @@ jobs:
           git config user.name 'sado-investment-lab-bot'
           git config user.email 'actions@users.noreply.github.com'
           git commit -m 'data: persist canonical Money Flow evidence [担当: automation]'
-          git push origin HEAD:main
+          # #1226 slice B: main can move while the run is computing. Retry the
+          # push after rebasing onto the latest main. A rebase conflict stops
+          # the run (fail-closed); force push is never used.
+          PUSH_ATTEMPTS=3
+          attempt=1
+          while true; do
+            if git push origin HEAD:main; then
+              echo "Pushed canonical Money Flow evidence on attempt ${attempt}/${PUSH_ATTEMPTS}."
+              break
+            fi
+            if [ "$attempt" -ge "$PUSH_ATTEMPTS" ]; then
+              echo "git push failed after ${PUSH_ATTEMPTS} attempts" >&2
+              exit 1
+            fi
+            sleep $((attempt * 10))
+            if ! git pull --rebase origin main; then
+              git rebase --abort || true
+              echo 'git pull --rebase hit a conflict; not retrying (fail-closed).' >&2
+              exit 1
+            fi
+            attempt=$((attempt + 1))
+          done
 
       - name: Refresh Pages after canonical run
         if: steps.mode.outputs.mode == 'BACKFILL' || steps.mode.outputs.mode == 'SECTOR_BOOTSTRAP' || steps.scheduled.outputs.status == 'COMPLETED'
@@ -342,6 +379,10 @@ jobs:
             echo '## Money Flow Canonical Run'
             echo '- mode: `${{ steps.mode.outputs.mode }}`'
             echo '- as_of: `${{ steps.mode.outputs.as_of }}`'
+            echo '- as_of source: `${{ steps.mode.outputs.as_of_source }}`'
+            if [ '${{ steps.mode.outputs.as_of_source }}' = 'schedule_utc_date' ]; then
+              echo '- schedule run: as_of is the scheduled session date (UTC date of the 08:30 UTC cron = 17:30 JST), not the JST date when the run started.'
+            fi
             echo '- theme: `${{ steps.mode.outputs.theme_id }}`'
             echo '- bootstrap sector history: `${{ steps.mode.outputs.bootstrap_sector_history }}`'
             echo '- scheduled status: `${{ steps.scheduled.outputs.status }}`'
