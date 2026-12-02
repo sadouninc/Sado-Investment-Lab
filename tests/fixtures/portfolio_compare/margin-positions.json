@@ -1,0 +1,25 @@
+{
+ "schema_version": 1,
+ "kind": "margin_positions_public_projection",
+ "observed_at": "2026-12-01T08:03:00+09:00",
+ "positions": [
+  {
+   "security_code": "9001",
+   "security_name": "合成電機",
+   "side": "BUY",
+   "quantity": 100
+  },
+  {
+   "security_code": "9001",
+   "security_name": "合成電機",
+   "side": "BUY",
+   "quantity": 200
+  },
+  {
+   "security_code": "9002",
+   "security_name": "合成化学",
+   "side": "BUY",
+   "quantity": 100
+  }
+ ]
+}

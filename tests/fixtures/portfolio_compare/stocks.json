@@ -1,0 +1,16 @@
+{
+ "stocks": [
+  {
+   "security_code": "9001",
+   "sector": "電気機器"
+  },
+  {
+   "security_code": "9002",
+   "sector": "化学"
+  },
+  {
+   "security_code": "9004",
+   "sector": "情報・通信"
+  }
+ ]
+}
