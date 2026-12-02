@@ -34,6 +34,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from scripts.generate_morning_dataset import INVESTOR_DNA_FRESHNESS_LIMIT_DAYS, InvestorDnaFileProvider
 from scripts.morning_dataset.generator import build_dataset_from_providers
 from scripts.morning_dataset.providers import (
     EVENT_KEYS,
@@ -43,14 +44,13 @@ from scripts.morning_dataset.providers import (
     CandidatesProvider,
     CapitalProvider,
     EventsProvider,
-    JsonFileProvider,
     MarketProvider,
     PortfolioProvider,
     SectorRotationProvider,
     WatchlistProvider,
 )
 from scripts.morning_dataset.providers.sector_rotation import _previous_market_business_day
-from scripts.morning_dataset.schema import EMPTY_DATASET
+from scripts.morning_dataset.schema import EMPTY_DATASET, REASON_CODE_AGE_EXCEEDS_LIMIT
 
 TODAY = date(2026, 11, 27)
 SECTOR_AS_OF = _previous_market_business_day(TODAY)
@@ -201,10 +201,25 @@ def write_selector(path: Path, *, as_of: str, total_priority: str = "0.0") -> No
     )
 
 
-def write_investor_dna(path: Path, *, as_of: str, fit: str = "0.0") -> None:
+def write_investor_dna(
+    path: Path,
+    *,
+    as_of: str,
+    fit: str = "0.0",
+    source_updated_date: str | None = None,
+) -> None:
+    """Write a synthetic Investor DNA payload.
+
+    ``source_updated_date`` is the trade-data date the production
+    ``InvestorDnaFileProvider`` reports as ``as_of`` and checks against the
+    freshness limit (#1233). It defaults to ``as_of`` so existing scenarios stay
+    within the limit.
+    """
+    observed = as_of if source_updated_date is None else source_updated_date
     path.write_text(
         "{"
         f'"as_of": "{as_of}", '
+        f'"source_updated_date": "{observed}", '
         '"native_dna": {"style": "synthetic"}, '
         f'"environment_fit": {{"score": {fit}}}, '
         '"style_drift": null, "risk_patterns": []'
@@ -290,14 +305,14 @@ class Fixture:
         else:  # pragma: no cover - test misuse
             raise ValueError(candidates)
         return [
-            MarketProvider(fetcher or market_fetcher()),
+            MarketProvider(fetcher or market_fetcher(), today=TODAY),
             PortfolioProvider(self.portfolio, today=TODAY),
             CapitalProvider(self.capital, today=TODAY),
             candidate_provider,
             EventsProvider(self.events, today=TODAY),
             WatchlistProvider(self.watchlist, today=TODAY),
             SectorRotationProvider(self.sectors, report_date=TODAY),
-            JsonFileProvider("investor_dna", self.investor_dna),
+            InvestorDnaFileProvider(self.investor_dna, target_date=TODAY),
         ]
 
 
@@ -479,6 +494,36 @@ class IntegrationContractTest(unittest.TestCase):
         self.assert_no_invented_facts(dataset, ["candidates"])
         # Stale/partial data stays visible with its own declared date.
         self.assertEqual(old, dataset["source_status"][1]["as_of"])
+
+    def test_investor_dna_older_than_freshness_limit_is_stale_and_keeps_values(self) -> None:
+        """Production ``--investor-dna`` path: trade data past the limit is STALE, not OK (#1233).
+
+        The payload's own ``as_of`` is today, so only the ``source_updated_date``
+        check can make it STALE; the values themselves stay in the dataset.
+        """
+        age_days = INVESTOR_DNA_FRESHNESS_LIMIT_DAYS + 1
+        observed = (TODAY - timedelta(days=age_days)).isoformat()
+        with tempfile.TemporaryDirectory() as temp_dir:
+            fixture = Fixture(Path(temp_dir))
+            fixture.write_all_fresh()
+            write_investor_dna(
+                fixture.investor_dna,
+                as_of=TODAY.isoformat(),
+                fit="0.25",
+                source_updated_date=observed,
+            )
+            dataset = self.build(fixture)
+
+        expected = {name: "OK" for name in EXPECTED_SOURCES}
+        expected["investor_dna"] = "STALE"
+        self.assert_contract(dataset, expected)
+        row = next(row for row in dataset["source_status"] if row["name"] == "investor_dna")
+        self.assertEqual(observed, row["as_of"])
+        self.assertEqual(REASON_CODE_AGE_EXCEEDS_LIMIT, row["reason_code"])
+        self.assertEqual(age_days, row["age_days"])
+        self.assertEqual(INVESTOR_DNA_FRESHNESS_LIMIT_DAYS, row["freshness_limit_days"])
+        self.assertEqual({"style": "synthetic"}, dataset["investor_dna"]["native_dna"])
+        self.assertEqual(0.25, dataset["investor_dna"]["environment_fit"]["score"])
 
     def test_nonfinite_numbers_in_all_numeric_sources_never_break_strict_json(self) -> None:
         """Overflowing literals / inf injected into all seven numeric sources at once.

@@ -421,3 +421,78 @@ def test_run_with_prices_dir(tmp_path):
     sec = _by_code(data)["9001"]
     assert sec["daily"]["windows"]["20d_completed"]["status"] == "OK"
     assert _by_code(data)["9002"]["daily"]["freshness"] == pc.MISSING
+
+
+# ---------------------------------------------------------------------------
+# #1259（#1258 レビュー P3-1〜P3-3）: 場中表の誤読防止
+# ---------------------------------------------------------------------------
+
+def _all_observed_at(moment: datetime):
+    charts = copy.deepcopy(CHARTS)
+    for symbol in charts:
+        if charts[symbol]["chart"]["result"]:
+            _shift_observation(charts, symbol, moment)
+    return charts
+
+
+def test_lunch_break_morning_close_value_is_not_delayed():
+    # 12:15 取得・11:30 観測（前場引け）: 45 分前の値だが遅延ではない。
+    charts = _all_observed_at(datetime(2026, 12, 2, 11, 30, tzinfo=JST))
+    result = _build(fetched_at=datetime(2026, 12, 2, 12, 15, tzinfo=JST), charts=charts)
+    assert result["session_phase"] == ihc.PHASE_LUNCH
+    sec = _by_code(result)["9001"]
+    assert sec["delay"] == {"minutes": 45.0, "status": ihc.DELAY_MORNING_CLOSE}
+    assert result["benchmarks"]["topix"]["delay"]["status"] == ihc.DELAY_MORNING_CLOSE
+    assert sec["quote"]["change_pct"] == pytest.approx(3.0)  # 値の計算は変えない
+    markdown = ihc.render_markdown(result)
+    assert "※遅延" not in markdown
+    assert "前場引けの値" in markdown
+
+
+def test_lunch_break_older_observation_is_still_delayed():
+    # 昼休みでも前場引けより前（10:00）の値は従来どおり遅延。
+    charts = _all_observed_at(datetime(2026, 12, 2, 11, 30, tzinfo=JST))
+    _shift_observation(charts, "9002.T", datetime(2026, 12, 2, 10, 0, tzinfo=JST))
+    result = _build(fetched_at=datetime(2026, 12, 2, 12, 15, tzinfo=JST), charts=charts)
+    assert _by_code(result)["9002"]["delay"]["status"] == ihc.DELAY_DELAYED
+    assert _by_code(result)["9001"]["delay"]["status"] == ihc.DELAY_MORNING_CLOSE
+    assert "9002 合成テツドウ※遅延" in ihc.render_markdown(result)
+
+
+def test_afternoon_open_with_morning_values_is_delayed():
+    # 12:30 以降に取得元がまだ前場の値を返すなら従来どおり DELAYED。
+    charts = _all_observed_at(datetime(2026, 12, 2, 11, 30, tzinfo=JST))
+    result = _build(fetched_at=datetime(2026, 12, 2, 12, 40, tzinfo=JST), charts=charts)
+    assert result["session_phase"] == ihc.PHASE_AFTERNOON
+    assert _by_code(result)["9001"]["delay"]["status"] == ihc.DELAY_DELAYED
+    markdown = ihc.render_markdown(result)
+    assert "9001 合成デンキ※遅延" in markdown
+    assert "前場引けの値" not in markdown
+
+
+def test_pre_open_weekday_wording_is_not_holiday():
+    # 8:30 実行（平日・寄り前）: 休場日の可能性とは書かない。
+    charts = _all_observed_at(datetime(2026, 12, 1, 15, 30, tzinfo=JST))
+    result = _build(fetched_at=datetime(2026, 12, 2, 8, 30, tzinfo=JST), charts=charts)
+    assert result["session_phase"] == ihc.PHASE_PRE_OPEN
+    assert result["market_day"] == ihc.MARKET_DAY_NO_DATA  # データの分類は変えない
+    markdown = ihc.render_markdown(result)
+    assert "寄り前のため当日の値はまだありません" in markdown
+    assert "休場日の可能性" not in markdown
+
+
+def test_security_name_control_characters_do_not_break_table():
+    entries = ihc.parse_codes((FIXTURE / "codes-control-chars.json").read_text(encoding="utf-8"), suffix=".json")
+    universe, notes = ihc.normalize_universe(entries)
+    result = ihc.build_intraday_compare(universe=universe, input_notes=notes, fetcher=_fetcher(), fetched_at=RUN_AT)
+    markdown = ihc.render_markdown(result)
+    rows = [line for line in markdown.splitlines() if line.startswith("| 900")]
+    assert len(rows) == 2
+    for row in rows:
+        assert row.count("|") == 7  # 6 列のまま
+    assert "| 9001 合成 デンキ 本社｜東京 第一 |" in markdown
+    assert "9002 合成テツドウ 二部" in markdown
+    assert "入力 AB C: INVALID_CODE" in markdown
+    assert "\r" not in markdown and "\t" not in markdown and " " not in markdown
+    # JSON 側の名前はそのまま残す（表示だけ整える）。
+    assert _by_code(result)["9001"]["security_name"] == "合成\nデンキ\r\n本社|東京\t第一"
