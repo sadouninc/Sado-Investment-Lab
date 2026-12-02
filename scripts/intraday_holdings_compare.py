@@ -27,6 +27,11 @@ fail-closed:
   0 や前日値で埋めない。
 - 銘柄と基準の観測時刻が ``ALIGN_TOLERANCE_MINUTES`` より離れていれば相対騰落は UNKNOWN。
 - 判定ラベル・売買推奨・順位・閾値は出さない（#1243 §3C）。
+
+誤読防止（#1259）:
+- 昼休みに前場引け（11:30 前後）の値を読んだときは「遅延」でなく「前場引けの値」と注記する。
+- 平日の寄り前は「休場日の可能性」でなく「寄り前のため当日の値はまだありません」と出す。
+- 表のセルでは銘柄名などの改行・制御文字を空白に置き換える（``|`` は全角に置換）。
 """
 from __future__ import annotations
 
@@ -34,6 +39,7 @@ import argparse
 import json
 import re
 import sys
+import unicodedata
 from collections.abc import Callable, Mapping, Sequence
 from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
@@ -92,6 +98,9 @@ MARKET_DAY_WEEKEND = "WEEKEND"
 DELAY_AS_EXPECTED = "AS_EXPECTED"
 DELAY_DELAYED = "DELAYED"
 DELAY_NOT_APPLICABLE = "NOT_IN_SESSION"
+# 昼休み（11:30〜12:30）に取得し、観測が前場引け（11:30 前後）の値なら遅延ではない（#1259 P3-1）。
+DELAY_MORNING_CLOSE = "MORNING_CLOSE_VALUE"
+MORNING_CLOSE_WINDOW_MINUTES = 10
 DELAY_TOLERANCE_MINUTES = 30
 ALIGN_TOLERANCE_MINUTES = 10
 FUTURE_TOLERANCE_MINUTES = 5
@@ -327,6 +336,15 @@ def fetch_quote(symbol: str, fetcher: Fetcher, *, fetched_at: datetime) -> dict[
     return parse_intraday_quote(payload, symbol, fetched_at=fetched_at)
 
 
+def _is_morning_close(observed: datetime, fetched_at: datetime) -> bool:
+    """観測が実行日（JST）の前場引け（11:30 ± MORNING_CLOSE_WINDOW_MINUTES 分）の値か。"""
+    local = observed.astimezone(JST)
+    if local.date() != fetched_at.astimezone(JST).date():
+        return False
+    close = datetime.combine(local.date(), MORNING_CLOSE, tzinfo=JST)
+    return abs((local - close).total_seconds()) <= MORNING_CLOSE_WINDOW_MINUTES * 60
+
+
 def _delay(quote: Mapping[str, Any], fetched_at: datetime, phase: str) -> dict[str, Any]:
     observed = quote.get("observed_at")
     if not observed:
@@ -335,6 +353,8 @@ def _delay(quote: Mapping[str, Any], fetched_at: datetime, phase: str) -> dict[s
     minutes = max(round((fetched_at - datetime.fromisoformat(observed)).total_seconds() / 60, 1), 0.0)
     if phase not in INTRADAY_PHASES:
         status = DELAY_NOT_APPLICABLE
+    elif phase == PHASE_LUNCH and _is_morning_close(datetime.fromisoformat(observed), fetched_at):
+        status = DELAY_MORNING_CLOSE
     else:
         status = DELAY_DELAYED if minutes > DELAY_TOLERANCE_MINUTES else DELAY_AS_EXPECTED
     return {"minutes": minutes, "status": status}
@@ -541,7 +561,11 @@ def _hm(iso: str | None) -> str:
 
 
 def _escape(text: str) -> str:
-    return text.replace("|", "｜")
+    """表のセル用。``|`` を全角に、改行・タブなどの制御文字を空白にして行が割れないようにする（#1259 P3-3）。"""
+    cleaned = "".join(
+        " " if unicodedata.category(ch) in ("Cc", "Zl", "Zp") else ch for ch in text.replace("\r\n", " ")
+    )
+    return cleaned.replace("|", "｜")
 
 
 def render_markdown(result: Mapping[str, Any]) -> str:
@@ -552,7 +576,10 @@ def render_markdown(result: Mapping[str, Any]) -> str:
         "",
         f"- 観測時刻: {_hm(obs['earliest'])}〜{_hm(obs['latest'])} JST（取得 {_hm(result['fetched_at'])} JST）",
     ]
-    if result["market_day"] == MARKET_DAY_NO_DATA:
+    if result["market_day"] == MARKET_DAY_NO_DATA and result["session_phase"] == PHASE_PRE_OPEN:
+        # 平日の寄り前は当日の観測がないのが普通。休場日と書かない（#1259 P3-2）。
+        lines.append("- 寄り前のため当日の値はまだありません（UNKNOWN）。")
+    elif result["market_day"] == MARKET_DAY_NO_DATA:
         lines.append("- 当日の観測が1件もありません（休場日の可能性）。当日の値は UNKNOWN です。")
     elif result["market_day"] == MARKET_DAY_WEEKEND:
         lines.append("- 土日のため当日の値はありません（UNKNOWN）。")
@@ -560,6 +587,9 @@ def render_markdown(result: Mapping[str, Any]) -> str:
         label = "TOPIX(1306)" if key == "topix" else "日経225"
         tail = f"（{_hm(bench['observed_at'])}）" if bench.get("observed_at") else f"（{bench.get('reason')}）"
         lines.append(f"- {label}: {_pct(bench.get('change_pct'))}{tail}")
+    delays = [b.get("delay") or {} for b in result["benchmarks"].values()] + [s["delay"] for s in result["securities"]]
+    if any(d.get("status") == DELAY_MORNING_CLOSE for d in delays):
+        lines.append("- 昼休み（11:30〜12:30）のため、観測 11:30 前後の値は前場引けの値です（遅延ではありません）。")
     daily = result.get("daily")
     if daily and daily.get("as_of"):
         lines.append(f"- 日足: {daily['as_of']} までの直近完了営業日（行基準・カレンダー照合なし）")
@@ -590,7 +620,7 @@ def render_markdown(result: Mapping[str, Any]) -> str:
             f"{_pt(record['relative']['topix']['vs_pct'])} | {_pct(five)} | {_pct(twenty)} |"
         )
     for note in result.get("input_notes") or []:
-        footnotes.append(f"入力 {note['security_code']}: {note['issue']}（行 {', '.join(map(str, note['input_lines']))}）")
+        footnotes.append(f"入力 {_escape(str(note['security_code']))}: {note['issue']}（行 {', '.join(map(str, note['input_lines']))}）")
     lines += ["", "注記:"]
     lines += [f"- {text}" for text in footnotes]
     lines += [
