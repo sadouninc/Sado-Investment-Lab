@@ -3,14 +3,14 @@
   "watch": "AI_Key_Person_Watch",
   "expected_interval_minutes": 60,
   "stale_after_minutes": 150,
-  "last_run_at": "2026-12-03T03:45:00+09:00",
-  "last_success_at": "2026-12-03T03:45:00+09:00",
+  "last_run_at": "2026-12-03T05:50:00+09:00",
+  "last_success_at": "2026-12-03T05:50:00+09:00",
   "last_status": "OK",
   "news_delta": 1,
-  "last_news_delta_at": "2026-12-03T03:45:00+09:00",
+  "last_news_delta_at": "2026-12-03T05:50:00+09:00",
   "news_persisted": true,
   "persistence_status": "COMPLETED",
   "updated_by": "❤️レイ [REI_CLAUDE_SCHEDULED]",
-  "note": "REI_CLAUDE_SCHEDULED run: #99 broadcast-head 7349757483 290/290 VERIFIED. Reviews: Lab PR #1264 (f8f036b), #1269 (b5c4a90), #1270 (53caff5). News: NVIDIA House testimony follow-up / Senate Banking hearing 12/3 appended to 06_Research/News/AI_Key_Person/2026/2026-12.md. Heartbeat was not updated since 2026-11-22 by earlier Claude runs. Issue #79 untouched.",
-  "last_checked_at": "2026-12-03T03:45:00+09:00"
+  "note": "REI_CLAUDE_SCHEDULED run: #99 broadcast-head 7349757483 290/290 VERIFIED. Review: Lab PR #1274 (9bb9863) CHANGES_REQUIRED review 6158500085; other open PRs (Lab #1263-#1272, Data #6) already reviewed at current HEAD. News: NVIDIA CEO role confirmed from 8-K (reinstated 2026-11-23), Megaspeed Entity List (secondary) appended to 06_Research/News/AI_Key_Person/2026/2026-12.md. Issue #79 untouched.",
+  "last_checked_at": "2026-12-03T05:50:00+09:00"
 }
