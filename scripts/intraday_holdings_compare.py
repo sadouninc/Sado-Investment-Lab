@@ -250,7 +250,7 @@ def _unknown_quote(symbol: str, reason: str, detail: str | None = None, **extra:
         "day_high": None,
         "change_pct": None,
     }
-    if detail:
+    if detail is not None:
         quote["detail"] = detail
     quote.update(extra)
     return quote
@@ -331,7 +331,8 @@ def _delay(quote: Mapping[str, Any], fetched_at: datetime, phase: str) -> dict[s
     observed = quote.get("observed_at")
     if not observed:
         return {"minutes": None, "status": None}
-    minutes = round((fetched_at - datetime.fromisoformat(observed)).total_seconds() / 60, 1)
+    # 観測時刻が取得時刻より少し先（FUTURE_TOLERANCE_MINUTES 以内の時計のずれ）なら遅延 0 とする。
+    minutes = max(round((fetched_at - datetime.fromisoformat(observed)).total_seconds() / 60, 1), 0.0)
     if phase not in INTRADAY_PHASES:
         status = DELAY_NOT_APPLICABLE
     else:

@@ -169,6 +169,18 @@ def test_future_observation_is_unknown():
     assert _by_code(_build(charts=charts))["9001"]["quote"]["reason"] == ihc.REASON_OBSERVATION_IN_FUTURE
 
 
+def test_slightly_future_observation_has_zero_delay():
+    charts = copy.deepcopy(CHARTS)
+    _shift_observation(charts, "9001.T", RUN_AT + timedelta(minutes=3))
+    sec = _by_code(_build(charts=charts))["9001"]
+    assert sec["quote"]["status"] == ihc.STATUS_OK
+    assert sec["delay"] == {"minutes": 0.0, "status": ihc.DELAY_AS_EXPECTED}
+
+
+def test_empty_detail_is_kept():
+    assert ihc._unknown_quote("X", ihc.REASON_FETCH_FAILED, "")["detail"] == ""
+
+
 def test_pre_open_does_not_reuse_previous_day_values():
     charts = copy.deepcopy(CHARTS)
     yesterday_close = datetime(2026, 12, 1, 15, 30, tzinfo=JST)
