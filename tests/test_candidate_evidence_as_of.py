@@ -124,12 +124,34 @@ class EvidenceDatingTests(unittest.TestCase):
         self.assertEqual(("DATED", ["updated_at"]), (dated[1]["date_state"], dated[1]["ignored_future_dates"]))
 
     def test_malformed_date_forms_are_not_dates(self):
-        for value in ("20261201", "2026-13-01", "2026-12-01x", "2026-12-01GARBAGE", "x2026-12-01", "", None, 3):
+        for value in ("20261201", "2026-13-01", "2026-12-01x", "2026-12-01GARBAGE", "x2026-12-01", "", None, 3,
+                      # #1234 review P3: free text or an invalid time after the date.
+                      "2026-12-01 garbage", "2026-12-01Tgarbage", "2026-12-01T25:00", "2026-12-01 12:60",
+                      "2026-12-01T12:00+9"):
             with self.subTest(value=value):
                 newest, _, has_undated = date_evidence(
                     [{"source": "S", "reference": None, "dates": {"updated_at": value}}], as_of=AS_OF)
                 self.assertIsNone(newest)
                 self.assertTrue(has_undated)
+
+    def test_valid_timestamp_forms_keep_declared_date(self):
+        for value in ("2026-12-01T14:00:00Z", "2026-12-01 23:30", "2026-12-01T23:30:00.5+09:00",
+                      "2026-12-01T00:10:00-05:00"):
+            with self.subTest(value=value):
+                newest, _, has_undated = date_evidence(
+                    [{"source": "S", "reference": None, "dates": {"updated_at": value}}], as_of=AS_OF)
+                self.assertEqual("2026-12-01", newest)
+                self.assertFalse(has_undated)
+
+    def test_empty_evidence_list_is_undated(self):
+        # #1234 review P3: no evidence is not "no undated evidence".
+        newest, dated, has_undated = date_evidence([], as_of=AS_OF)
+        self.assertEqual((None, [], True), (newest, dated, has_undated))
+        explicit = {"security_code": "7011", "company_name": "A", "candidate_sources": ["EARNINGS_CHANGE"],
+                    "source_reasons": {"EARNINGS_CHANGE": ["r"]}, "evidence_sources": []}
+        row = build_selector([explicit], config=CONFIG, as_of=AS_OF)["candidates"][0]
+        self.assertIsNone(row["evidence_as_of"])
+        self.assertTrue(row["evidence_has_undated"])
 
     def test_duplicate_rows_for_same_security_do_not_duplicate_evidence(self):
         row = _research_row("3110", "2026-08-06", status="STALE")
@@ -202,6 +224,62 @@ class U4EvidenceTests(unittest.TestCase):
             {"security_code": "2", "evidence_as_of": over, "evidence_has_undated": False},
         ])
         self.assertEqual({"latest_evidence": 1, "stale_evidence": 1, "no_evidence_date": 0}, u4["breakdown"])
+
+    def test_research_note_only_evidence_keeps_research_status_rule(self):
+        # #1234 review P3: when the research note is the only dated evidence,
+        # a STALE / NOT_STARTED note is not "latest" (same as the legacy rule).
+        research_only = [{"source": "RESEARCH_INDEX", "reference": "r", "date_state": "DATED",
+                          "observed_at": "2026-12-01", "dates": {"last_researched_at": "2026-12-01"}}]
+        with_signal = research_only + [{"source": "EARNINGS_CHANGE", "reference": "e", "date_state": "DATED",
+                                        "observed_at": "2026-11-30", "dates": {"updated_at": "2026-11-30"}}]
+        u4 = self._u4([
+            {"security_code": "1", "status": "STALE", "evidence_as_of": "2026-12-01",
+             "evidence_has_undated": False, "evidence_sources": research_only},
+            {"security_code": "2", "status": "CURRENT", "evidence_as_of": "2026-12-01",
+             "evidence_has_undated": False, "evidence_sources": research_only},
+            # Signal evidence present: the research status does not demote it.
+            {"security_code": "3", "status": "NOT_STARTED", "evidence_as_of": "2026-12-01",
+             "evidence_has_undated": False, "evidence_sources": with_signal},
+        ])
+        self.assertEqual({"latest_evidence": 2, "stale_evidence": 1, "no_evidence_date": 0}, u4["breakdown"])
+
+    def test_disclosed_at_basis_is_reported_next_to_primary_value(self):
+        def source(**dates):
+            return [{"source": "EARNINGS_CHANGE", "reference": "e", "date_state": "DATED",
+                     "observed_at": max(dates.values()), "dates": dates}]
+
+        u4 = self._u4([
+            # Re-checked recently but published long ago: latest by the primary
+            # value, stale by publication date.
+            {"security_code": "1", "status": "CURRENT", "evidence_as_of": "2026-12-01",
+             "evidence_has_undated": False,
+             "evidence_sources": source(disclosed_at="2026-11-13", updated_at="2026-12-01")},
+            {"security_code": "2", "status": "CURRENT", "evidence_as_of": "2026-12-01",
+             "evidence_has_undated": False,
+             "evidence_sources": source(disclosed_at="2026-11-30", updated_at="2026-12-01")},
+            # Future publication date cannot count.
+            {"security_code": "3", "status": "CURRENT", "evidence_as_of": "2026-12-01",
+             "evidence_has_undated": False,
+             "evidence_sources": source(disclosed_at="2026-12-05", updated_at="2026-12-01")},
+            # No publication date at all.
+            {"security_code": "4", "status": "CURRENT", "evidence_as_of": "2026-12-01",
+             "evidence_has_undated": False, "evidence_sources": source(updated_at="2026-12-01")},
+        ])
+        # The primary value is unchanged by the new basis.
+        self.assertEqual((4, 4), (u4["numerator"], u4["denominator"]))
+        disclosed = u4["disclosed_at_basis"]
+        self.assertEqual("MEASURED", disclosed["status"])
+        self.assertEqual((1, 4), (disclosed["numerator"], disclosed["denominator"]))
+        self.assertEqual({"latest_disclosure": 1, "stale_disclosure": 1, "no_disclosure_date": 2},
+                         disclosed["breakdown"])
+        self.assertEqual(0, disclosed["rows_without_evidence_sources"])
+
+    def test_disclosed_at_basis_is_unknown_without_evidence_sources(self):
+        u4 = self._u4([
+            {"security_code": "1", "status": "CURRENT", "evidence_as_of": "2026-12-01",
+             "evidence_has_undated": False},
+        ])
+        self.assertEqual("UNKNOWN", u4["disclosed_at_basis"]["status"])
 
 
 if __name__ == "__main__":

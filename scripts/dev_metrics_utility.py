@@ -800,6 +800,65 @@ def _previous_codes(dataset: Mapping[str, Any], target: date) -> tuple[set[str] 
     return codes, previous_as_of.isoformat(), None
 
 
+# Evidence date keys that come from the research note, not from a signal.
+_RESEARCH_DATE_KEYS = frozenset({"last_researched_at"})
+
+
+def _dated_only_by_research(items: Any) -> bool:
+    """True when every usable evidence date is a research-note date.
+
+    Unknown shapes return False here; they are handled by ``evidence_as_of``
+    itself (a malformed provider row carries ``None`` and is counted undated).
+    """
+    if not isinstance(items, list):
+        return False
+    dated = [item for item in items
+             if isinstance(item, Mapping) and item.get("date_state") == "DATED"
+             and isinstance(item.get("dates"), Mapping)]
+    if not dated:
+        return False
+    return all(set(item["dates"]) <= _RESEARCH_DATE_KEYS for item in dated)
+
+
+def _u4_disclosed_at_basis(rows: list[Mapping[str, Any]], target: date) -> dict[str, Any]:
+    """Count latest evidence by publication date (``disclosed_at``) only.
+
+    Shown next to the primary U4 value so a bulk re-check (``updated_at``) of
+    the signal files cannot raise the "latest evidence" count on its own
+    (#1234 gate 7338762212).  The primary U4 definition is unchanged.
+    """
+    with_sources = [row for row in rows if isinstance(row.get("evidence_sources"), list)]
+    if not with_sources:
+        return unknown("evidence_sources are not in the public candidate rows")
+    fresh, stale, undated = [], [], []
+    for row in rows:
+        code = row.get("security_code") if isinstance(row.get("security_code"), str) else "?"
+        items = row.get("evidence_sources")
+        days = []
+        if isinstance(items, list):
+            for item in items:
+                dates = item.get("dates") if isinstance(item, Mapping) else None
+                day = parse_day(dates.get("disclosed_at")) if isinstance(dates, Mapping) else None
+                if day is not None and day <= target:
+                    days.append(day)
+        if not days:
+            undated.append(code)
+        elif (target - max(days)).days > CANDIDATE_EVIDENCE_MAX_AGE_DAYS:
+            stale.append(code)
+        else:
+            fresh.append(code)
+    return {
+        "status": MEASURED,
+        "value": ratio(len(fresh), len(rows)),
+        "numerator": len(fresh),
+        "denominator": len(rows),
+        "breakdown": {"latest_disclosure": len(fresh), "stale_disclosure": len(stale),
+                      "no_disclosure_date": len(undated)},
+        "rows_without_evidence_sources": len(rows) - len(with_sources),
+        "note": "publication date only; context next to the primary U4 value, not a replacement",
+    }
+
+
 def metric_u4(root: Path, target: date) -> dict[str, Any]:
     rel = resolve_morning_dataset(root)
     if rel is None:
@@ -830,10 +889,14 @@ def metric_u4(root: Path, target: date) -> dict[str, Any]:
         if "evidence_as_of" in row:
             # #1234: the newest dated selection evidence (signal publication /
             # update date or research date).  The research status describes the
-            # research note, not this evidence, so it does not demote the row.
+            # research note, not signal evidence, so it does not demote a row
+            # that has signal evidence.  When the research note is the only
+            # dated evidence, the note's status applies as in the legacy rule
+            # (#1234 review P3).
             basis["evidence_as_of"] += 1
             observed = parse_day(row.get("evidence_as_of"))
-            research_stale = False
+            research_stale = (_dated_only_by_research(row.get("evidence_sources"))
+                              and row.get("status") in CANDIDATE_STALE_STATES)
             if row.get("evidence_has_undated") is not False:
                 with_undated_evidence += 1
         else:
@@ -863,6 +926,7 @@ def metric_u4(root: Path, target: date) -> dict[str, Any]:
         "breakdown": {"latest_evidence": len(fresh), "stale_evidence": len(stale), "no_evidence_date": len(undated)},
         "date_basis": basis,
         "with_undated_evidence": with_undated_evidence if basis["evidence_as_of"] else None,
+        "disclosed_at_basis": _u4_disclosed_at_basis(rows, target),
         "zero_state": "NOT_ZERO",
         "source_reported": reported,
         "previous_day_diff": diff,
