@@ -354,7 +354,7 @@ def group_failures(failures: list[dict[str, Any]]) -> list[dict[str, Any]]:
 # --------------------------------------------------------------------------- C04
 
 def check_c04(observations: list[dict[str, Any]], source: str) -> dict[str, Any]:
-    seen: set[tuple[Any, ...]] = set()
+    main_controls: dict[tuple[Any, ...], dict[str, Any]] = {}
     shared: dict[tuple[str, str], dict[str, Any]] = {}
     failures, unknowns, not_applicable = [], [], []
     passed = out_of_scope = 0
@@ -392,26 +392,37 @@ def check_c04(observations: list[dict[str, Any]], source: str) -> dict[str, Any]
                 out_of_scope += 1
                 continue
             # n-th control with this selector on the page: several summaries share one selector, and the
-            # same n-th control observed in light and dark is one control.
+            # same n-th control observed in light and dark is one control (its heights are collected).
             nth = occurrence.get(selector, 0)
             occurrence[selector] = nth + 1
             key = (obs["route"], obs.get("viewport"), selector, nth)
-            if key in seen:
+            if key in main_controls:
+                main_controls[key]["heights"].append(height)
                 continue
-            seen.add(key)
-            row = {"route": obs["route"], "viewport": obs.get("viewport"), "selector": selector, "kind": kind}
-            if kind == "link" and control.get("inline"):
-                not_applicable.append({**row, "reason": "in-text link (not a control)"})
-                continue
-            if kind not in C04_TARGET_KINDS:
-                out_of_scope += 1
-                continue
-            if height is None:
-                unknowns.append({**row, "reason": "height_px missing"})
-            elif height >= MIN_CONTROL_HEIGHT_PX:
-                passed += 1
-            else:
-                failures.append({**row, "height_px": height})
+            main_controls[key] = {"route": obs["route"], "viewport": obs.get("viewport"), "selector": selector,
+                                  "kind": kind, "inline": bool(control.get("inline")), "heights": [height]}
+
+    for item in main_controls.values():
+        row = {name: item[name] for name in ("route", "viewport", "selector", "kind")}
+        if item["kind"] == "link" and item["inline"]:
+            not_applicable.append({**row, "reason": "in-text link (not a control)"})
+            continue
+        if item["kind"] not in C04_TARGET_KINDS:
+            out_of_scope += 1
+            continue
+        # PR #1274 review P3-4: a control whose height differs by theme is judged by its smallest height,
+        # and a height missing in any theme makes it UNKNOWN (no theme is skipped).
+        heights = item["heights"]
+        if any(height is None for height in heights):
+            unknowns.append({**row, "reason": "height_px missing"})
+            continue
+        lowest = min(heights)
+        if len(set(heights)) > 1:
+            row["heights_by_observation_px"] = heights
+        if lowest >= MIN_CONTROL_HEIGHT_PX:
+            passed += 1
+        else:
+            failures.append({**row, "height_px": lowest})
 
     shared_rows = []
     for item in shared.values():
