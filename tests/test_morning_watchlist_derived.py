@@ -92,8 +92,8 @@ def test_all_inputs_current_is_ok_with_oldest_as_of(tmp_path):
 def test_duplicates_become_one_row_with_every_reason_and_input_date(tmp_path):
     rows = by_code(collect(tmp_path))
     daihen = rows["6622"]
-    assert daihen["reasons"] == ["HOLDING", "MARGIN", "CANDIDATE"]
-    assert daihen["as_of"] == {"HOLDING": "2026-12-01", "MARGIN": "2026-12-01", "CANDIDATE": "2026-12-02"}
+    assert daihen["reasons"] == ["CANDIDATE", "MARGIN", "HOLDING"]
+    assert daihen["as_of"] == {"CANDIDATE": "2026-12-02", "MARGIN": "2026-12-01", "HOLDING": "2026-12-01"}
     assert daihen["name"] == "ダイヘン"
     assert daihen["holding_quantity"] == "200"
     assert daihen["margin"] == [{"side": "BUY", "quantity": "100"}]
@@ -107,6 +107,35 @@ def test_rows_are_the_union_and_exclude_hand_written_only_and_codeless_candidate
     assert set(rows) == {"1321", "5803", "6232", "6622", "7806"}
     assert "9999" not in rows  # candidate only from the hand-written Current_Status.md watchlist
     assert "7011" not in rows  # margin rows come from the margin snapshot, not the cash holdings file
+
+
+def test_rows_follow_candidate_rank_then_margin_then_holdings(tmp_path):
+    codes = [item["security_code"] for item in collect(tmp_path).data["items"]]
+    assert codes == ["6232", "6622", "7806", "5803", "1321"]
+
+
+def test_rows_carry_the_text_and_reason_home_reads(tmp_path):
+    rows = by_code(collect(tmp_path))
+    assert (rows["6622"]["text"], rows["6622"]["reason"]) == ("6622 ダイヘン", "注目候補・信用建玉（買）・保有")
+    assert (rows["6232"]["text"], rows["6232"]["reason"]) == ("6232 ACSL", "Owner Pick")
+    assert (rows["5803"]["text"], rows["5803"]["reason"]) == ("5803 フジクラ", "信用建玉（売）")
+    assert rows["7806"]["text"] == "7806"  # no name: code only
+
+
+def test_home_today_focus_shows_derived_rows(tmp_path):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "enrich_home_focus", Path(__file__).resolve().parents[1] / ".github" / "pages" / "enrich_home_focus.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    result = collect(tmp_path)
+    dataset = {"watchlist": result.data,
+               "source_status": [{"name": "watchlist", "status": result.status, "as_of": result.as_of,
+                                  "reason": result.reason}]}
+    projection = module.project_today_focus(dataset)
+    assert projection["status"] == "OK"
+    assert [item["text"] for item in projection["items"]] == ["6232 ACSL", "6622 ダイヘン", "7806"]
+    assert projection["items"][1]["reason"] == "注目候補・信用建玉（買）・保有"
 
 
 def test_no_money_fields_are_published(tmp_path):

@@ -132,10 +132,12 @@ class DerivedWatchlistProvider:
     name: str = "watchlist"
 
     def collect(self) -> ProviderResult:
+        # Merge order is the display order (Home shows the first rows): Owner Picks and candidates in
+        # Candidate Selector rank order, then margin positions, then cash holdings. No new ranking.
         inputs = {
-            "holdings": (self.holdings_path, _holdings_rows),
-            "margin_positions": (self.margin_path, _margin_rows),
             "candidates": (self.candidates_path, lambda raw: _candidate_rows(raw, self.candidate_limit)),
+            "margin_positions": (self.margin_path, _margin_rows),
+            "holdings": (self.holdings_path, _holdings_rows),
         }
         rows: dict[str, dict] = {}
         input_as_of: dict[str, str] = {}
@@ -160,7 +162,7 @@ class DerivedWatchlistProvider:
             return ProviderResult.unavailable(self.name, status="MISSING", source_reference=reference,
                                               reason=f"no watchlist input is available ({reason})")
 
-        items = [rows[code] for code in sorted(rows)]
+        items = [_with_display_text(item) for item in rows.values()]
         payload = {"items": items, "inputs": {k: {"as_of": v} for k, v in input_as_of.items()},
                    "derivation": "holdings ∪ margin_positions ∪ candidates (#1244)"}
         oldest = min(input_as_of.values())
@@ -293,6 +295,24 @@ def _candidate_rows(raw: dict, limit: int) -> list[dict]:
         if reason == REASON_CANDIDATE:  # Owner Picks never use up the candidate limit
             taken += 1
     return rows
+
+
+REASON_LABELS = {REASON_OWNER_PICK: "Owner Pick", REASON_CANDIDATE: "注目候補", REASON_MARGIN: "信用建玉",
+                 REASON_HOLDING: "保有"}
+MARGIN_SIDE_LABELS = {"BUY": "買", "SELL": "売"}
+
+
+def _with_display_text(item: dict) -> dict:
+    """Add the `text` / `reason` fields the Home "今日見る" projection reads (enrich_home_focus.py)."""
+    labels = []
+    for reason in item["reasons"]:
+        label = REASON_LABELS[reason]
+        if reason == REASON_MARGIN:
+            sides = [MARGIN_SIDE_LABELS[m["side"]] for m in item["margin"] if m.get("side") in MARGIN_SIDE_LABELS]
+            label += f"（{'・'.join(dict.fromkeys(sides))}）" if sides else ""
+        labels.append(label)
+    text = f"{item['security_code']} {item['name']}" if item["name"] else item["security_code"]
+    return {**item, "text": text, "reason": "・".join(labels)}
 
 
 def _merge(rows: dict[str, dict], row: dict, as_of: str) -> None:
