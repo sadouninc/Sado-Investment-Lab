@@ -130,6 +130,42 @@ def _text_or_none(value: Any) -> str | None:
     return value if isinstance(value, str) and value.strip() else None
 
 
+def _date_list(value: Any) -> list[str] | None:
+    """Copy a read-model list of ISO dates; None when it is not one (never guessed)."""
+    if not isinstance(value, (list, tuple)) or not all(isinstance(day, str) for day in value):
+        return None
+    return list(value)
+
+
+# #1143 slice A-2a: coverage facts that are not missing days. Listed in the
+# disclosure as upstream facts; Home never turns them into "missing".
+_COVERAGE_DATE_FACTS = (
+    ("duplicate_sessions", "同じ営業日に同じ内容の観測が複数"),
+    ("conflict_sessions", "同じ営業日に内容の異なる観測"),
+    ("market_closed_observation_dates", "休場日の日付の観測"),
+)
+_COVERAGE_COUNT_FACTS = (
+    ("out_of_range_observation_count", "対象期間の外の日付の観測"),
+    ("future_observation_count", "基準日より後の日付の観測"),
+    ("invalid_observation_count", "日付を読めない観測"),
+)
+
+
+def _coverage_facts(coverage_side: Any) -> list[str]:
+    if not isinstance(coverage_side, Mapping):
+        return []
+    facts: list[str] = []
+    for key, label in _COVERAGE_DATE_FACTS:
+        days = _date_list(coverage_side.get(key))
+        if days:
+            facts.append(f"{label}: " + "、".join(days))
+    for key, label in _COVERAGE_COUNT_FACTS:
+        count = coverage_side.get(key)
+        if isinstance(count, int) and not isinstance(count, bool) and count > 0:
+            facts.append(f"{label}: {count}件")
+    return facts
+
+
 def project_freshness(
     dataset: Mapping[str, Any] | None,
     *,
@@ -198,6 +234,12 @@ def project_freshness(
                     else []
                 ),
                 "quality": entry.get("quality") if isinstance(entry, Mapping) else None,
+                # #1143 slice A-2a: #1066 MISSING sessions and the other coverage
+                # facts, copied from the #1117 read model as-is (never recomputed).
+                "missing_sessions": _date_list(
+                    coverage_side.get("unobserved_sessions") if isinstance(coverage_side, Mapping) else None
+                ),
+                "coverage_facts": _coverage_facts(coverage_side),
                 # #1051 slice D: #1219/#1220 structured fields, copied as-is
                 # (never recomputed here; validated only when rendered).
                 "age_days": row.get("age_days"),
@@ -305,12 +347,50 @@ _FACT_SEPARATOR = " ・ "
 _FACT_STYLE = "display:inline-block;"
 
 
+# #1143 slice A-2a (⭐️ミナ PR #1241 review 6149846573 「B2 の表示仕様」).
+_MISSING_DATES_SHOWN = 3
+_COVERAGE_UNCONFIRMED = "取得状況: 未確認"
+
+
+def _month_day(iso_day: str) -> str:
+    """``2026-11-11`` -> ``11/11``; anything else is shown verbatim."""
+    parts = iso_day.split("-")
+    if len(parts) == 3 and all(part.isdigit() for part in parts):
+        return f"{int(parts[1])}/{int(parts[2])}"
+    return iso_day
+
+
+def _coverage_phrase(row: Mapping[str, Any]) -> str | None:
+    """Missing business days for the one-line row (#1066 ``MISSING`` only).
+
+    COMPLETE adds nothing. INCOMPLETE lists the read model's unobserved
+    sessions (``NOT_YET_DUE`` is never among them). Any other state (not
+    supplied, UNKNOWN, INVALID, as_of mismatch) is 未確認, never "0日".
+    """
+    state = row.get("coverage_state")
+    if state == "COMPLETE":
+        return None
+    missing = row.get("missing_sessions")
+    if state != "INCOMPLETE" or missing is None:
+        return _COVERAGE_UNCONFIRMED
+    if not missing:
+        # INCOMPLETE without a missing day: the other facts are in the disclosure.
+        return "欠けた営業日 0日（ほかの取得の問題は「上流の理由（原文）」に記載）"
+    shown = "・".join(_month_day(day) for day in missing[:_MISSING_DATES_SHOWN])
+    rest = len(missing) - _MISSING_DATES_SHOWN
+    if rest > 0:
+        shown += f" ほか {rest}日"
+    return f"欠けた営業日 {len(missing)}日（{shown}）"
+
+
 def _freshness_row(row: Mapping[str, Any]) -> str:
     main, code = _source_name_parts(row["name"])
     code_html = f' <span class="codex-evidence__meta">{_e(code)}</span>' if code else ""
     # #1051 slice D (Mina 2): date, comparison and age/reason on one line.
     facts = ["データの日付: " + (row["as_of"] or "未確認")]
-    facts += [text for text in (_alignment_phrase(row), _age_text(row)) if text]
+    facts += [
+        text for text in (_alignment_phrase(row), _age_text(row), _coverage_phrase(row)) if text
+    ]
     return (
         '<li>'
         f'<span class="codex-status-chip" data-state="{row["token"]}">'
@@ -347,6 +427,13 @@ def render_freshness(
             ' style="list-style:none;display:flex;flex-wrap:wrap;gap:.5rem;padding:0;margin:.5rem 0;">'
             f'{chips}</ul>'
         )
+        incomplete = sum(1 for row in rows if row.get("coverage_state") == "INCOMPLETE")
+        if incomplete:
+            # Kept next to the chips so a gap inside the folded 正常 group is not hidden.
+            summary_html += (
+                '<p class="home-freshness-coverage-count">'
+                f'<strong>取得状況に欠けがある source: {incomplete}件</strong></p>'
+            )
         problems = [row for key, _, _ in FRESHNESS_GROUPS if key != "OK" for row in grouped[key]]
         healthy = grouped["OK"]
         if problems:
@@ -375,11 +462,28 @@ def render_freshness(
                 main, code = _source_name_parts(row["name"])
                 label = f"{main}（{code}）" if code else main
                 reasons.append(f'<li>{_e(label)}: {_e(row["reason"])}</li>')
+        coverage_items = []
+        for row in rows:
+            if row.get("coverage_state") != "INCOMPLETE":
+                continue
+            main, code = _source_name_parts(row["name"])
+            label = f"{main}（{code}）" if code else main
+            facts = []
+            if row.get("missing_sessions"):
+                facts.append("欠けた営業日: " + "、".join(row["missing_sessions"]))
+            facts += row.get("coverage_facts") or []
+            if facts:
+                coverage_items.append(f'<li>{_e(label)}: {_e(" / ".join(facts))}</li>')
         if projection["coverage_supplied"]:
-            # #1143 B1 (⭐️ミナ B1): connected but not drawn yet; never imply "no gaps".
-            coverage_note = "営業日の取得状況（欠けた日）は read model に接続済みですが、この画面にはまだ表示していません。欠けた日がないことを意味しません。"
+            # #1143 A-2a: the gaps are drawn on each row; 未確認 never means "no gaps".
+            coverage_note = "欠けた営業日は各行に表示しています。取得状況が未確認の行は欠けがないことを意味しません。"
         else:
             coverage_note = "営業日の取得状況（欠損の有無）は未接続のため未確認です。欠損0件とは扱いません。"
+        coverage_html = (
+            '<p class="codex-evidence__meta">営業日の取得状況（上流の記録のまま）</p>'
+            f'<ul>{"".join(coverage_items)}</ul>'
+            if coverage_items else ""
+        )
         reason_items = "".join(reasons) or "<li>上流の source_status に理由の記載はありません。</li>"
         disclosure = (
             '<details class="codex-disclosure">'
@@ -387,6 +491,7 @@ def render_freshness(
             '<div class="codex-disclosure__body">'
             '<p class="codex-evidence__meta">上流の理由は英語の原文のまま表示します（Homeでは訳したり要約したりしません）。</p>'
             f'<ul>{reason_items}</ul>'
+            f'{coverage_html}'
             f'<p>{_e(coverage_note)}</p></div>'
             '</details>'
         )
