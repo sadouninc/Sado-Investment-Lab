@@ -28,9 +28,9 @@ from scripts.morning_dataset.providers import (
     MarketProvider,
     PortfolioProvider,
     SectorRotationProvider,
-    WatchlistProvider,
 )
 from scripts.morning_dataset.providers.base import ProviderResult
+from scripts.morning_dataset.providers.watchlist import DerivedWatchlistProvider
 from scripts.morning_dataset.schema import REASON_CODE_AGE_EXCEEDS_LIMIT
 from scripts.morning_dataset.session_coverage_inputs import (
     build_coverage_by_source,
@@ -311,7 +311,7 @@ def main() -> None:
     parser.add_argument("--events")
     parser.add_argument("--repo-events", action="store_true", help="collect events from repository data/events/calendar.json")
     parser.add_argument("--watchlist")
-    parser.add_argument("--repo-watchlist", action="store_true", help="collect active watch items from repository Current_Status.md Current Focus")
+    parser.add_argument("--repo-watchlist", action="store_true", help="derive the watchlist from holdings, margin positions and the Candidate Selector snapshot (#1244)")
     parser.add_argument(
         "--repo-sector-rotation",
         action="store_true",
@@ -377,7 +377,7 @@ def main() -> None:
         if args.repo_events:
             providers.append(EventsProvider(Path("data/events/calendar.json"), today=target_date))
         if args.repo_watchlist:
-            providers.append(WatchlistProvider(Path("Current_Status.md"), today=target_date))
+            providers.append(DerivedWatchlistProvider(today=target_date))
         if args.repo_sector_rotation:
             providers.append(SectorRotationProvider(report_date=target_date))
         if args.investor_dna:

@@ -246,3 +246,29 @@ def test_current_status_is_not_read(tmp_path, monkeypatch):
     result = collect(tmp_path)
     assert "手書き" not in json.dumps(result.data, ensure_ascii=False)
     assert "Current_Status.md" not in (result.source_reference or "")
+
+
+def test_repo_watchlist_cli_uses_the_derived_provider(tmp_path, monkeypatch):
+    """`generate_morning_dataset.py --repo-watchlist` reads the derived inputs, not Current_Status.md."""
+    import sys
+
+    from scripts import generate_morning_dataset as gmd
+
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "data" / "portfolio").mkdir(parents=True)
+    (tmp_path / "data" / "generated" / "public").mkdir(parents=True)
+    (tmp_path / "data" / "portfolio" / "current.json").write_text(json.dumps(holdings(as_of="2026-08-08")),
+                                                                   encoding="utf-8")
+    (tmp_path / "data" / "portfolio" / "margin-positions.json").write_text(json.dumps(margin()), encoding="utf-8")
+    (tmp_path / "data" / "generated" / "public" / "candidate-selector.json").write_text(json.dumps(candidates()),
+                                                                                       encoding="utf-8")
+    (tmp_path / "Current_Status.md").write_text("## Current Focus\n> as_of: 2026-08-11\n- 手書き\n", encoding="utf-8")
+    output = tmp_path / "out" / "morning-dataset.json"
+    monkeypatch.setattr(sys, "argv", ["generate_morning_dataset.py", "--as-of", TODAY.isoformat(), "--repo-watchlist",
+                                      "--output", str(output)])
+    gmd.main()
+    dataset = json.loads(output.read_text(encoding="utf-8"))
+    row = next(r for r in dataset["source_status"] if r["name"] == "watchlist")
+    assert (row["status"], row["as_of"], row["age_days"], row["freshness_limit_days"]) == ("STALE", "2026-08-08", 116, 3)
+    assert "old input(s): holdings 2026-08-08 (116 days)" in row["reason"]
+    assert [item["text"] for item in dataset["watchlist"]["items"]][:2] == ["6232 ACSL", "6622 ダイヘン"]
