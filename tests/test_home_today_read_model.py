@@ -2,10 +2,13 @@ from __future__ import annotations
 
 from copy import deepcopy
 from datetime import date, datetime
+import html
 import importlib.util
 from pathlib import Path
 import re
 import sys
+
+import pytest
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -485,7 +488,8 @@ def test_freshness_separates_generated_time_and_observation_date():
     payload = freshness_dataset({"market": "OK", "sector_rotation": "OK"})
     before = deepcopy(payload)
     rendered = module.render_freshness(payload)
-    assert "生成時刻: <strong>2026-08-10T23:47:33+00:00</strong>" in rendered
+    # #1051 slice D: timezone-aware ISO 8601 is shown in JST with the original text
+    assert "生成時刻: <strong>2026-08-11 08:47 JST（2026-08-10T23:47:33+00:00）</strong>" in rendered
     assert "観測日（基準日）: <strong>2026-08-11</strong>" in rendered
     assert "正常 / OK" in rendered
     # ALIGNED is not FRESH: a same-day base date is never labelled as latest
@@ -505,7 +509,8 @@ def test_freshness_shows_upstream_status_verbatim_for_all_states():
     assert 'data-state="unknown">未確認 / MISSING' in rendered
     assert "監視リスト（watchlist）: watchlist fixture reason" in rendered
     assert "データの日付: 2026-08-01" in rendered
-    assert "基準日と比較できません" in rendered
+    # #1051 slice D: STATUS_NOT_OK alone repeats the chip, so no comparison is shown
+    assert "基準日と比較できません" not in rendered
     assert "最新" not in rendered
 
 
@@ -610,8 +615,8 @@ def test_japanese_name_is_primary_and_unknown_names_show_the_code():
 
 
 def test_not_comparable_reason_codes_are_shown_in_japanese():
-    rendered = module.render_freshness(freshness_dataset({"portfolio": "STALE"}))
-    assert "基準日と比較できません（状態が正常でないため、日付の比較はしていません）" in rendered
+    row = {"alignment_state": "NOT_COMPARABLE", "not_comparable_reasons": ["AS_OF_INVALID"]}
+    assert module._alignment_text(row) == "基準日との比較: 基準日と比較できません（日付の形式が読めないため比較できません）"
 
 
 def test_unknown_or_missing_reason_codes_never_disappear():
@@ -662,3 +667,151 @@ def test_no_unformatted_placeholders_leak_into_html():
     statuses = {"market": "OK", "portfolio": "STALE", "capital": "MISSING"}
     rendered = module.render_status_section(freshness_dataset(statuses), expected_as_of=date(2026, 8, 11))
     assert "{_" not in rendered and "_STYLE}" not in rendered
+
+
+# --- #1051 slice D: fewer lines, age in Japanese numbers, JST generated time ---
+
+
+def _row_meta_lines(rendered: str, name_ja: str) -> list[str]:
+    li = rendered.split(f"<strong>{name_ja}</strong>", 1)[1].split("</li>", 1)[0]
+    lines = re.findall(r'<p class="codex-evidence__meta"[^>]*>(.*?)</p>', li)
+    return [re.sub(r"<[^>]+>", "", line) for line in lines]
+
+
+def test_status_not_ok_alone_hides_the_comparison_line():
+    row = {"alignment_state": "NOT_COMPARABLE", "not_comparable_reasons": ["STATUS_NOT_OK"]}
+    assert module._alignment_phrase(row) is None
+    assert module._alignment_text(row) is None
+    rendered = module.render_freshness(freshness_dataset({"portfolio": "STALE"}))
+    assert _row_meta_lines(rendered, "保有") == [
+        "データの日付: 2026-08-01 ・ 上流の理由あり（原文を確認してください）"
+    ]
+    assert "基準日との比較" not in rendered.split("正常なデータ", 1)[0]
+
+
+def test_other_codes_keep_the_comparison_and_drop_status_not_ok():
+    row = {"alignment_state": "NOT_COMPARABLE", "not_comparable_reasons": ["STATUS_NOT_OK", "AS_OF_MISSING"]}
+    assert module._alignment_phrase(row) == "基準日と比較できません（日付がないため比較できません）"
+    unknown = {"alignment_state": "NOT_COMPARABLE", "not_comparable_reasons": ["STATUS_NOT_OK", "NEW_CODE"]}
+    assert module._alignment_phrase(unknown) == "基準日と比較できません（理由不明（NEW_CODE））"
+    assert module._alignment_phrase({"alignment_state": "NOT_COMPARABLE", "not_comparable_reasons": []}) == (
+        "基準日と比較できません（理由不明）"
+    )
+    payload = freshness_dataset({"capital": "MISSING"})
+    payload["source_status"][0]["as_of"] = None
+    assert _row_meta_lines(module.render_freshness(payload), "資金") == [
+        "データの日付: 未確認 ・ 基準日と比較できません（日付がないため比較できません）"
+        " ・ 上流の理由あり（原文を確認してください）"
+    ]
+
+
+def test_behind_and_same_day_rows_keep_comparison_on_the_date_line():
+    payload = freshness_dataset({"market": "OK", "sector_rotation": "OK"})
+    payload["source_status"][1]["as_of"] = "2026-08-08"
+    rendered = module.render_freshness(payload)
+    assert _row_meta_lines(rendered, "セクター循環") == ["データの日付: 2026-08-08 ・ 基準日より3日前の日付"]
+    assert _row_meta_lines(rendered, "市場") == [
+        "データの日付: 2026-08-11 ・ 基準日と同じ日付（日付の一致であり、鮮度の保証ではありません）"
+    ]
+    no_state = {"alignment_state": None}
+    assert module._alignment_phrase(no_state) == "基準日との比較: 未確認"
+
+
+def _stale_row(**fields):
+    payload = freshness_dataset({"portfolio": "STALE"})
+    payload["source_status"][0].update(fields)
+    return payload
+
+
+def test_age_summary_uses_structured_fields_only():
+    payload = _stale_row(
+        reason="portfolio snapshot is 116 days old (freshness limit 3)",
+        age_days=116, freshness_limit_days=3, reason_code="age_exceeds_limit",
+    )
+    before = deepcopy(payload)
+    projection = module.project_freshness(payload)
+    assert (projection["sources"][0]["age_days"], projection["sources"][0]["freshness_limit_days"],
+            projection["sources"][0]["reason_code"]) == (116, 3, "age_exceeds_limit")
+    rendered = module.render_freshness(payload)
+    assert _row_meta_lines(rendered, "保有") == ["データの日付: 2026-08-01 ・ 116日前のデータです（上限 3日）"]
+    # the English original stays available in the disclosure, untranslated
+    assert "保有（portfolio）: portfolio snapshot is 116 days old (freshness limit 3)" in rendered
+    assert payload == before
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"age_days": None, "freshness_limit_days": None, "reason_code": None},
+        {"age_days": None, "freshness_limit_days": 3, "reason_code": "age_exceeds_limit"},
+        {"age_days": "116", "freshness_limit_days": 3, "reason_code": "age_exceeds_limit"},
+        {"age_days": 116.0, "freshness_limit_days": 3, "reason_code": "age_exceeds_limit"},
+        {"age_days": True, "freshness_limit_days": 0, "reason_code": "age_exceeds_limit"},
+        {"age_days": -1, "freshness_limit_days": -5, "reason_code": "age_exceeds_limit"},
+        {"age_days": 2, "freshness_limit_days": 3, "reason_code": "age_exceeds_limit"},
+        {"age_days": 3, "freshness_limit_days": 3, "reason_code": "age_exceeds_limit"},
+        {"age_days": 116, "freshness_limit_days": 3, "reason_code": "brand_new_code"},
+        {"age_days": 116, "freshness_limit_days": 3},
+    ],
+)
+def test_age_summary_falls_back_when_fields_are_missing_or_inconsistent(fields):
+    payload = _stale_row(reason="portfolio snapshot is 116 days old (freshness limit 3)", **fields)
+    rendered = module.render_freshness(payload)
+    assert _row_meta_lines(rendered, "保有") == [
+        "データの日付: 2026-08-01 ・ 上流の理由あり（原文を確認してください）"
+    ]
+    assert "日前のデータです" not in rendered and "116日" not in rendered
+
+
+def test_row_without_reason_or_age_shows_only_the_date():
+    payload = _stale_row(reason=None)
+    assert _row_meta_lines(module.render_freshness(payload), "保有") == ["データの日付: 2026-08-01"]
+
+
+def test_problem_rows_have_one_meta_line_on_real_shaped_data():
+    statuses = {"market": "OK", "portfolio": "STALE", "capital": "MISSING", "events": "PARTIAL",
+                "watchlist": "STALE"}
+    payload = freshness_dataset(statuses)
+    for row in payload["source_status"]:
+        if row["status"] == "STALE":
+            row.update(age_days=116, freshness_limit_days=3, reason_code="age_exceeds_limit")
+    rendered = module.render_freshness(payload)
+    for name in ("保有", "資金", "イベント予定", "監視リスト"):
+        assert len(_row_meta_lines(rendered, name)) == 1, name
+
+
+@pytest.mark.parametrize(
+    "raw,expected",
+    [
+        ("2026-12-01T23:47:45+00:00", "2026-12-02 08:47 JST（2026-12-01T23:47:45+00:00）"),
+        ("2026-12-01T23:47:45Z", "2026-12-02 08:47 JST（2026-12-01T23:47:45Z）"),
+        ("2026-12-02T08:47:45+09:00", "2026-12-02 08:47 JST（2026-12-02T08:47:45+09:00）"),
+        ("2026-12-01T23:47:45", "2026-12-01T23:47:45"),  # no timezone: never assumed JST
+        ("2026-12-01", "2026-12-01"),
+        ("yesterday morning", "yesterday morning"),
+        (None, "未確認"),
+        ("", "未確認"),
+    ],
+)
+def test_generated_at_is_jst_only_when_timezone_is_known(raw, expected):
+    assert module.format_generated_at(raw) == expected
+    payload = freshness_dataset({"market": "OK"})
+    payload["generated_at"] = raw
+    rendered = module.render_freshness(payload)
+    assert f"生成時刻: <strong>{html.escape(expected)}</strong>" in rendered
+
+
+def test_generated_at_original_text_is_escaped():
+    payload = freshness_dataset({"market": "OK"})
+    payload["generated_at"] = "<b>2026</b>"
+    rendered = module.render_freshness(payload)
+    assert "<b>2026</b>" not in rendered and "&lt;b&gt;2026&lt;/b&gt;" in rendered
+
+
+def test_each_fact_is_an_escaped_unit_on_the_single_row_line():
+    payload = _stale_row(reason="<i>x</i>", age_days=116, freshness_limit_days=3, reason_code="age_exceeds_limit")
+    payload["source_status"][0]["as_of"] = "<b>d</b>"
+    rendered = module.render_freshness(payload)
+    li = rendered.split("<strong>保有</strong>", 1)[1].split("</li>", 1)[0]
+    assert li.count('<span style="display:inline-block;">') == 3  # date, AS_OF_INVALID, age
+    assert "<b>d</b>" not in li and "&lt;b&gt;d&lt;/b&gt;" in li
