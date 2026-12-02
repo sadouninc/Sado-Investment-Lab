@@ -65,8 +65,10 @@ _ARCHIVE_SEGMENT = re.compile(r"^(?:\d{4}|\d{4}-\d{2}(?:-\d{2})?)$")
 _TEMPLATE = re.compile(r"\{\{|\{%|\$\{")
 _CSS_STATE_RULE = re.compile(r"\.(codex-status-chip|codex-alert)\[data-state=[\"']?([A-Za-z0-9_-]+)[\"']?\]")
 _STYLESHEET_LINK = re.compile(r"<link[^>]+design-system\.css", re.IGNORECASE)
+# Block-level display units for C07. Inline elements (span, strong, a, small, time ...) are part of
+# their enclosing block, so a timestamp and its JST note split across a <span> stay in one unit.
 _BLOCK_TAGS = {"p", "li", "td", "th", "dd", "dt", "h1", "h2", "h3", "h4", "h5", "h6", "summary",
-               "figcaption", "caption", "blockquote", "div", "section", "article", "header", "footer", "span"}
+               "figcaption", "caption", "blockquote", "div", "section", "article", "header", "footer"}
 _VOID_TAGS = {"br", "hr", "img", "input", "link", "meta", "source", "wbr", "area", "base", "col", "embed", "track"}
 
 
@@ -175,11 +177,14 @@ class _PageParser(HTMLParser):
 
 def parse_page(source: str) -> dict[str, Any]:
     meta, body = split_front_matter(source)
+    offset = source[: len(source) - len(body)].count("\n")  # front matter lines, so lines match the file
     cleaned = strip_markdown_code(body)
     parser = _PageParser()
     parser.feed(cleaned)
     parser.close()
-    labels = [{"kind": lab["kind"], "text": " ".join("".join(lab["text"]).split()), "line": lab["line"],
+    for state in parser.states:
+        state["line"] += offset
+    labels = [{"kind": lab["kind"], "text": " ".join("".join(lab["text"]).split()), "line": lab["line"] + offset,
                "in_details": lab["in_details"]} for lab in parser.labels]
     fenced_free = cleaned.splitlines()
     in_html_block = False
@@ -192,10 +197,10 @@ def parse_page(source: str) -> dict[str, Any]:
         match = re.match(r"^(#{1,3})\s+(.+?)\s*#*\s*$", line)
         if match and not in_html_block:
             labels.append({"kind": "heading", "text": re.sub(r"[*_]{1,2}(.+?)[*_]{1,2}", r"\1", match.group(2)),
-                           "line": number, "in_details": False})
+                           "line": number + offset, "in_details": False})
     units = [" ".join("".join(unit.texts).split()) for unit in parser.units.values()]
     return {"meta": meta, "states": parser.states, "labels": labels, "units": units,
-            "stylesheet_link": parser.stylesheet_link or bool(_STYLESHEET_LINK.search(body))}
+            "stylesheet_link": parser.stylesheet_link or bool(_STYLESHEET_LINK.search(cleaned))}
 
 
 def defined_states(css_text: str) -> dict[str, set[str]]:

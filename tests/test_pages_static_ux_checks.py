@@ -230,3 +230,41 @@ def test_nested_layout_with_stylesheet_is_accepted(tmp_path):
     (site / "_layouts" / "base.html").write_text(base, encoding="utf-8")
     (site / "_layouts" / "site.html").write_text("---\nlayout: base\n---\n{{ content }}", encoding="utf-8")
     assert run(site)["checks"]["C01"]["status"] == PASS
+
+
+# --- Rei #1223 (4fe22d6) P2 / P3 --------------------------------------------------------------
+
+@pytest.mark.parametrize("body", [
+    "<p>生成: <span>2026-12-01T23:47:45Z</span>（JST 08:47）</p>",
+    "<p>2026-12-01T23:47:45Z <span>JST</span></p>",
+    "<p><strong>2026-12-01T23:47:45+00:00</strong> <small>（2026-12-02 08:47 JST）</small></p>",
+])
+def test_c07_inline_elements_stay_in_the_enclosing_block(tmp_path, body):
+    site = site_with(tmp_path, {"/s/": body})
+    assert run(site)["checks"]["C07"]["status"] == PASS
+
+
+def test_c07_separate_blocks_are_still_separate_units(tmp_path):
+    site = site_with(tmp_path, {"/b/": "<p>2026-12-01T23:47:45Z</p><p>JST 08:47</p>"})
+    assert run(site)["checks"]["C07"]["status"] == FAIL
+
+
+def test_reported_line_numbers_match_the_file():
+    c03 = run()["checks"]["C03"]
+    lines = (FULL / "bad" / "index.md").read_text(encoding="utf-8").splitlines()
+    for failure in c03["failures"]:
+        if failure["route"] == "/bad/":
+            assert f'data-state="{failure["value"]}"' in lines[failure["line"] - 1]
+    c08 = run()["checks"]["C08"]
+    md = next(f for f in c08["failures"] if f["text"] == "NOT_COMPARABLE")
+    assert lines[md["line"] - 1].startswith("### NOT_COMPARABLE")
+
+
+def test_stylesheet_link_inside_code_does_not_count_as_loaded(tmp_path):
+    site = site_with(tmp_path, {"/k/": "```html\n<link rel=\"stylesheet\" href=\"/assets/design-system.css\">\n```"})
+    (site / "k" / "index.md").write_text(
+        "---\npermalink: /k/\n---\n\n```html\n<link rel=\"stylesheet\" href=\"/assets/design-system.css\">\n```\n",
+        encoding="utf-8")  # no layout: only the code block mentions the stylesheet
+    report = run(site)
+    assert report["checks"]["C01"]["status"] == UNKNOWN
+    assert "/k/" in report["inventory"]["pages_without_stylesheet"]
