@@ -139,7 +139,8 @@ class ScheduledThemeRotationRunTest(unittest.TestCase):
             PRIMARY_THEME=primary,
             RUNNER_TEMP=str(work),
         )
-        result = subprocess.run(["bash", str(script)], cwd=work, env=env, capture_output=True, text=True)
+        # GitHub Actions runs `run:` blocks with `bash -e {0}`; test under the same errexit.
+        result = subprocess.run(["bash", "-e", str(script)], cwd=work, env=env, capture_output=True, text=True)
         table = work / "money-flow-theme-status.md"
         return (
             result,
@@ -223,7 +224,7 @@ class ResolveRunModeRotationTest(unittest.TestCase):
             script.write_text(self.script, encoding="utf-8")
             env = dict(os.environ, GITHUB_OUTPUT=str(out), INPUT_THEME_ID=theme, INPUT_AS_OF="2026-12-01",
                        BACKFILL_START="", BACKFILL_END="", EVENT_NAME=event)
-            result = subprocess.run(["bash", str(script)], cwd=ROOT, env=env, capture_output=True, text=True)
+            result = subprocess.run(["bash", "-e", str(script)], cwd=ROOT, env=env, capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
             return _read_outputs(out)
 

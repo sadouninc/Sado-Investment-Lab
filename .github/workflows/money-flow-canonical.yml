@@ -246,10 +246,12 @@ jobs:
               cp "$HISTORY" "$HISTORY_BACKUP"
               HAD_HISTORY=1
             fi
+            # Actions runs `bash -e {0}`: capture the exit code with `|| rc=$?`
+            # so a failed theme does not end the step before it is recorded.
+            rc=0
             python -m scripts.money_flow_scheduled_run \
               --as-of '${{ steps.mode.outputs.as_of }}' \
-              --theme-id "$THEME" | tee "$RUN_JSON"
-            rc=$?
+              --theme-id "$THEME" | tee "$RUN_JSON" || rc=$?
             RESULT=''
             if [ "$rc" -eq 0 ]; then
               RESULT="$(python - "$RUN_JSON" <<'PY'
