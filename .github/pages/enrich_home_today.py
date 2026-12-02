@@ -198,6 +198,11 @@ def project_freshness(
                     else []
                 ),
                 "quality": entry.get("quality") if isinstance(entry, Mapping) else None,
+                # #1051 slice D: #1219/#1220 structured fields, copied as-is
+                # (never recomputed here; validated only when rendered).
+                "age_days": row.get("age_days"),
+                "freshness_limit_days": row.get("freshness_limit_days"),
+                "reason_code": row.get("reason_code"),
             }
         )
 
@@ -211,44 +216,109 @@ def project_freshness(
     }
 
 
-def _alignment_text(row: Mapping[str, Any]) -> str:
+_ALIGNMENT_UNCONFIRMED = "基準日との比較: 未確認"
+
+
+def _alignment_phrase(row: Mapping[str, Any]) -> str | None:
+    """Comparison phrase for the one-line row, or None when it adds nothing.
+
+    #1051 slice D (Mina 1): a NOT_COMPARABLE row whose only reason is
+    STATUS_NOT_OK repeats what the status chip already says, so it is not
+    shown. Any other code (including unknown ones) keeps the comparison and
+    lists only the non-STATUS_NOT_OK reasons.
+    """
     state = row.get("alignment_state")
     template = ALIGNMENT_DISPLAY.get(state) if isinstance(state, str) else None
     if template is None:
-        return "基準日との比較: 未確認"
+        return _ALIGNMENT_UNCONFIRMED
     lag = row.get("lag_days")
     if state == "BEHIND" and (isinstance(lag, bool) or not isinstance(lag, int)):
         # #1117 guarantees an integer lag for BEHIND; never print "None" if not.
-        return "基準日との比較: 未確認"
-    text = "基準日との比較: " + template.format(lag=lag)
+        return _ALIGNMENT_UNCONFIRMED
+    text = template.format(lag=lag)
     if state == "NOT_COMPARABLE":
-        codes = row.get("not_comparable_reasons") or []
-        reasons = [NOT_COMPARABLE_REASONS_JA.get(code, f"理由不明（{code}）") for code in codes]
+        codes = list(row.get("not_comparable_reasons") or [])
+        if codes and all(code == "STATUS_NOT_OK" for code in codes):
+            return None
+        others = [code for code in codes if code != "STATUS_NOT_OK"]
+        reasons = [NOT_COMPARABLE_REASONS_JA.get(code, f"理由不明（{code}）") for code in others]
         text += "（" + ("、".join(reasons) if reasons else "理由不明") + "）"
     return text
+
+
+def _alignment_text(row: Mapping[str, Any]) -> str | None:
+    phrase = _alignment_phrase(row)
+    if phrase is None or phrase == _ALIGNMENT_UNCONFIRMED:
+        return phrase
+    return "基準日との比較: " + phrase
+
+
+def _non_negative_int(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
+
+
+def _age_text(row: Mapping[str, Any]) -> str | None:
+    """#1051 slice D (Mina 3): Japanese age summary from structured fields only.
+
+    Shown only for ``reason_code == "age_exceeds_limit"`` with consistent
+    non-negative integer day counts. Anything else (null, wrong type,
+    inconsistent, unknown code) falls back to the generic upstream-reason
+    flag; the English reason sentence is never parsed.
+    """
+    age = row.get("age_days")
+    limit = row.get("freshness_limit_days")
+    if (
+        row.get("reason_code") == "age_exceeds_limit"
+        and _non_negative_int(age)
+        and _non_negative_int(limit)
+        and age > limit
+    ):
+        return f"{age}日前のデータです（上限 {limit}日）"
+    if row.get("reason"):
+        return "上流の理由あり（原文を確認してください）"
+    return None
+
+
+def format_generated_at(value: str | None) -> str:
+    """#1051 slice D (Mina 4): JST only for timezone-aware ISO 8601 input.
+
+    Naive or unparsable values are shown verbatim (never assumed to be JST);
+    a missing value stays 未確認.
+    """
+    if not value:
+        return "未確認"
+    try:
+        parsed = datetime.fromisoformat(value.strip())
+    except ValueError:
+        return value
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        return value
+    jst = parsed.astimezone(ZoneInfo("Asia/Tokyo"))
+    return f"{jst:%Y-%m-%d %H:%M} JST（{value}）"
 
 
 # Layout only (no new CSS file in this slice): one fact per line, no bullets.
 _ROW_LINE_STYLE = "margin:.15rem 0 0;"
 _SOURCE_LIST_STYLE = "list-style:none;padding:0;margin:.5rem 0 0;display:grid;gap:.75rem;"
+_FACT_SEPARATOR = " ・ "
+# Each fact wraps as a unit when it fits, so "（上限 3日）" never splits mid-number.
+_FACT_STYLE = "display:inline-block;"
 
 
 def _freshness_row(row: Mapping[str, Any]) -> str:
     main, code = _source_name_parts(row["name"])
     code_html = f' <span class="codex-evidence__meta">{_e(code)}</span>' if code else ""
-    as_of = row["as_of"] or "未確認"
-    reason_html = (
-        f'<p class="codex-evidence__meta" style="{_ROW_LINE_STYLE}">上流の理由あり（原文を確認してください）</p>'
-        if row["reason"] else ""
-    )
+    # #1051 slice D (Mina 2): date, comparison and age/reason on one line.
+    facts = ["データの日付: " + (row["as_of"] or "未確認")]
+    facts += [text for text in (_alignment_phrase(row), _age_text(row)) if text]
     return (
         '<li>'
         f'<span class="codex-status-chip" data-state="{row["token"]}">'
         f'{_e(row["label"])} / {_e(row["status"])}</span> '
         f'<strong>{_e(main)}</strong>{code_html}'
-        f'<p class="codex-evidence__meta" style="{_ROW_LINE_STYLE}">データの日付: {_e(as_of)}</p>'
-        f'<p class="codex-evidence__meta" style="{_ROW_LINE_STYLE}">{_e(_alignment_text(row))}</p>'
-        f'{reason_html}'
+        f'<p class="codex-evidence__meta" style="{_ROW_LINE_STYLE}">'
+        + _FACT_SEPARATOR.join(f'<span style="{_FACT_STYLE}">{_e(fact)}</span>' for fact in facts)
+        + '</p>'
         '</li>'
     )
 
@@ -259,7 +329,7 @@ def render_freshness(
     coverage_by_source: Mapping[str, Any] | None = None,
 ) -> str:
     projection = project_freshness(dataset, coverage_by_source=coverage_by_source)
-    generated_at = projection["generated_at"] or "未確認"
+    generated_at = format_generated_at(projection["generated_at"])
     observed = projection["observation_date"] or "未確認"
 
     if projection["sources_available"]:
