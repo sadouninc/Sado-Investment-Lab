@@ -126,6 +126,19 @@ def test_candidate_limit_applies_to_ranked_rows_but_not_owner_picks(tmp_path):
     assert "OWNER_PICK" in by_code(result)["6232"]["reasons"]
 
 
+def test_ranked_owner_picks_do_not_use_up_the_candidate_limit(tmp_path):
+    ranked = [{"security_code": "6232", "company_name": "ACSL", "owner_pick": True, "candidate_sources": ["OWNER_PICK"]},
+              {"security_code": "8001", "company_name": "pick2", "owner_pick": True, "candidate_sources": ["OWNER_PICK"]},
+              {"security_code": "1000", "company_name": "c0", "candidate_sources": ["NEWS_THEME"]},
+              {"security_code": "1001", "company_name": "c1", "candidate_sources": ["NEWS_THEME"]}]
+    paths = write(tmp_path, c=candidates(ranked=ranked))
+    result = DerivedWatchlistProvider(paths["holdings"], paths["margin"], paths["candidates"], candidate_limit=1,
+                                      today=TODAY).collect()
+    rows = by_code(result)
+    assert {code for code, item in rows.items() if "CANDIDATE" in item["reasons"]} == {"1000"}
+    assert rows["6232"]["reasons"] == ["OWNER_PICK"] and rows["8001"]["reasons"] == ["OWNER_PICK"]
+
+
 @pytest.mark.parametrize("missing,input_name", [("holdings", "holdings"), ("margin", "margin_positions"),
                                                 ("candidates", "candidates")])
 def test_missing_input_is_partial_and_named(tmp_path, missing, input_name):

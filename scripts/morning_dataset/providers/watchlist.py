@@ -288,10 +288,10 @@ def _candidate_rows(raw: dict, limit: int) -> list[dict]:
         sources = {s for s in sources if isinstance(s, str)} if isinstance(sources, list) else set()
         if not code or (sources and sources <= HAND_WRITTEN_CANDIDATE_SOURCES):
             continue
-        rows.append({"security_code": code, "name": _code(row.get("company_name")),
-                     "reason": REASON_OWNER_PICK if row.get("owner_pick") is True else REASON_CANDIDATE,
-                     "detail": {}})
-        taken += 1
+        reason = REASON_OWNER_PICK if row.get("owner_pick") is True else REASON_CANDIDATE
+        rows.append({"security_code": code, "name": _code(row.get("company_name")), "reason": reason, "detail": {}})
+        if reason == REASON_CANDIDATE:  # Owner Picks never use up the candidate limit
+            taken += 1
     return rows
 
 
@@ -304,7 +304,8 @@ def _merge(rows: dict[str, dict], row: dict, as_of: str) -> None:
     reason = row["reason"]
     if reason not in item["reasons"]:
         item["reasons"].append(reason)
-    item["as_of"][reason] = as_of
+    # Each reason comes from a single input, so its date is fixed; keep the oldest if that ever changes.
+    item["as_of"][reason] = min(item["as_of"].get(reason, as_of), as_of)
     if reason == REASON_HOLDING and row["detail"].get("quantity") is not None:
         item["holding_quantity"] = row["detail"]["quantity"]
     if reason == REASON_MARGIN:
