@@ -1,0 +1,24 @@
+{
+ "schema_version": 1,
+ "as_of": "2026-08-08",
+ "positions": [
+  {
+   "security_code": "9001",
+   "security_name": "ゴウセイデンキ",
+   "position_type": "cash",
+   "quantity": 5
+  },
+  {
+   "security_code": "9003",
+   "security_name": "合成価格なし",
+   "position_type": "cash",
+   "quantity": 5
+  },
+  {
+   "security_code": "9004",
+   "security_name": "合成古い値",
+   "position_type": "cash",
+   "quantity": 5
+  }
+ ]
+}

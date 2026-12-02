@@ -1,0 +1,17 @@
+{
+ "schema_version": 1,
+ "actions": [
+  {
+   "security_code": "9002",
+   "action_type": "SPLIT",
+   "effective_date": "2026-11-10",
+   "ex_rights_date": "2026-11-09",
+   "ratio_from": 1,
+   "ratio_to": 2,
+   "evidence_type": "PRIMARY_SOURCE",
+   "evidence_checked_at": "2026-12-01T00:00:00Z",
+   "recorded_by": "synthetic fixture",
+   "evidence_url": "https://example.invalid/synthetic-split"
+  }
+ ]
+}

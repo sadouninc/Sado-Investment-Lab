@@ -1,0 +1,20 @@
+{
+ "schema_version": 1,
+ "benchmark": {
+  "symbol": "1306.T"
+ },
+ "sectors": [
+  {
+   "id": "sector:raw-materials-chemicals",
+   "symbol": "1620.T"
+  },
+  {
+   "id": "sector:electric-appliances-precision",
+   "symbol": "1625.T"
+  },
+  {
+   "id": "sector:it-services",
+   "symbol": "1626.T"
+  }
+ ]
+}
