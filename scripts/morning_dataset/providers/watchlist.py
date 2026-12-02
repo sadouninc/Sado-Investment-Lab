@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta, timezone
+import json
 from pathlib import Path
 import re
 
@@ -99,3 +100,212 @@ class WatchlistProvider:
                 result.append(line)
         return result if found else []
 
+
+
+# --- #1244: watchlist derived from holdings, margin positions and morning candidates ----------
+
+JST = timezone(timedelta(hours=9))
+REASON_HOLDING = "HOLDING"
+REASON_MARGIN = "MARGIN"
+REASON_CANDIDATE = "CANDIDATE"
+REASON_OWNER_PICK = "OWNER_PICK"
+# Candidate rows that only come from the hand-written Current_Status.md sections are not used:
+# the point of #1244 is to stop depending on that hand-maintained list.
+HAND_WRITTEN_CANDIDATE_SOURCES = frozenset({"PORTFOLIO", "WATCHLIST"})
+
+
+@dataclass
+class DerivedWatchlistProvider:
+    """Morning watchlist assembled from published holdings and the morning candidates (#1244).
+
+    Rows = holdings ∪ margin positions ∪ candidates (Owner Picks included). A security that
+    appears in several inputs is one row with several reasons. Only codes, names and share
+    quantities are published; no prices, amounts, P&L or cash.
+    """
+
+    holdings_path: Path = Path("data/portfolio/current.json")
+    margin_path: Path = Path("data/portfolio/margin-positions.json")
+    candidates_path: Path = Path("data/generated/public/candidate-selector.json")
+    candidate_limit: int = 10
+    max_age_days: int = 3
+    today: date | None = None
+    name: str = "watchlist"
+
+    def collect(self) -> ProviderResult:
+        inputs = {
+            "holdings": (self.holdings_path, _holdings_rows),
+            "margin_positions": (self.margin_path, _margin_rows),
+            "candidates": (self.candidates_path, lambda raw: _candidate_rows(raw, self.candidate_limit)),
+        }
+        rows: dict[str, dict] = {}
+        input_as_of: dict[str, str] = {}
+        problems: dict[str, str] = {}
+        for input_name, (path, extract) in inputs.items():
+            raw, as_of, problem = _load_input(path)
+            if problem is None:
+                try:
+                    extracted = extract(raw)
+                except (TypeError, ValueError, AttributeError) as exc:
+                    problem = f"unexpected structure ({exc.__class__.__name__})"
+                else:
+                    input_as_of[input_name] = as_of
+                    for row in extracted:
+                        _merge(rows, row, as_of)
+            if problem is not None:
+                problems[input_name] = problem
+
+        reference = ", ".join(str(path) for path, _ in inputs.values())
+        if not input_as_of:
+            reason = "; ".join(f"{k}: {v}" for k, v in problems.items())
+            return ProviderResult.unavailable(self.name, status="MISSING", source_reference=reference,
+                                              reason=f"no watchlist input is available ({reason})")
+
+        items = [rows[code] for code in sorted(rows)]
+        payload = {"items": items, "inputs": {k: {"as_of": v} for k, v in input_as_of.items()},
+                   "derivation": "holdings ∪ margin_positions ∪ candidates (#1244)"}
+        oldest = min(input_as_of.values())
+        today = self.today or datetime.now(JST).date()
+        ages = {k: (today - date.fromisoformat(v)).days for k, v in input_as_of.items()}
+        old = {k: d for k, d in ages.items() if d > self.max_age_days}
+        notes = [f"{k} unavailable ({v})" for k, v in problems.items()]
+        notes += [f"{k} is dated in the future ({input_as_of[k]})" for k, d in ages.items() if d < 0]
+        if old:
+            notes.append("old input(s): " + ", ".join(f"{k} {input_as_of[k]} ({d} days)" for k, d in old.items()))
+        if not items:
+            notes.append("no watch items could be derived from the available inputs")
+
+        if problems or not items or any(d < 0 for d in ages.values()):
+            return ProviderResult.unavailable(self.name, status="PARTIAL", as_of=oldest, source_reference=reference,
+                                              reason="; ".join(notes), data=payload)
+        age = ages[min(input_as_of, key=lambda k: input_as_of[k])]
+        if old:
+            return ProviderResult.stale_by_age(
+                self.name, age_days=age, freshness_limit_days=self.max_age_days, as_of=oldest,
+                source_reference=reference,
+                reason=f"watchlist input is {age} days old (freshness limit {self.max_age_days}); " + "; ".join(notes),
+                data=payload)
+        return ProviderResult.ok(self.name, payload, as_of=oldest, source_reference=reference)
+
+
+def _load_input(path: Path) -> tuple[dict | None, str | None, str | None]:
+    try:
+        if not path.is_file():
+            return None, None, "not found"
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, ValueError, RecursionError):
+        return None, None, "could not be read as JSON"
+    if not isinstance(raw, dict):
+        return None, None, "is not a JSON object"
+    as_of = _observation_date(raw)
+    if as_of is None:
+        return None, None, "has no valid observation date"
+    return raw, as_of, None
+
+
+def _observation_date(raw: dict) -> str | None:
+    """`as_of` (YYYY-MM-DD) or, for broker observations, the JST date of `observed_at`."""
+    value = raw.get("as_of")
+    if isinstance(value, str):
+        try:
+            return date.fromisoformat(value.strip()).isoformat() if len(value.strip()) == 10 else None
+        except ValueError:
+            return None
+    value = raw.get("observed_at")
+    if isinstance(value, str):
+        try:
+            moment = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+        except ValueError:
+            return None
+        if moment.tzinfo is None:
+            return None
+        return moment.astimezone(JST).date().isoformat()
+    return None
+
+
+def _code(value) -> str | None:
+    return value.strip() if isinstance(value, str) and value.strip() else None
+
+
+def _quantity(value) -> str | None:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return str(value)
+    return value.strip() if isinstance(value, str) and value.strip() else None
+
+
+def _holdings_rows(raw: dict) -> list[dict]:
+    positions = raw.get("positions")
+    if not isinstance(positions, list):
+        raise TypeError("positions is not a list")
+    rows = []
+    for position in positions:
+        # Cash (現物) holdings only; margin positions come from the dedicated margin snapshot.
+        if not isinstance(position, dict) or position.get("position_type") != "cash":
+            continue
+        code = _code(position.get("security_code"))
+        if code:
+            rows.append({"security_code": code, "name": _code(position.get("security_name")),
+                         "reason": REASON_HOLDING, "detail": {"quantity": _quantity(position.get("quantity"))}})
+    return rows
+
+
+def _margin_rows(raw: dict) -> list[dict]:
+    positions = raw.get("positions")
+    if not isinstance(positions, list):
+        raise TypeError("positions is not a list")
+    rows = []
+    for position in positions:
+        code = _code(position.get("security_code")) if isinstance(position, dict) else None
+        if code:
+            side = position.get("side") if position.get("side") in ("BUY", "SELL") else None
+            rows.append({"security_code": code, "name": _code(position.get("security_name")),
+                         "reason": REASON_MARGIN,
+                         "detail": {"side": side, "quantity": _quantity(position.get("quantity"))}})
+    return rows
+
+
+def _candidate_rows(raw: dict, limit: int) -> list[dict]:
+    rows = []
+    for pick in raw.get("owner_picks") or []:
+        code = _code(pick.get("security_code")) if isinstance(pick, dict) else None
+        if code:
+            rows.append({"security_code": code, "name": _code(pick.get("company_name")),
+                         "reason": REASON_OWNER_PICK, "detail": {}})
+    ranked = raw.get("ranked_candidates")
+    if ranked is None:
+        ranked = raw.get("candidates")
+    if not isinstance(ranked, list):
+        raise TypeError("ranked_candidates is not a list")
+    taken = 0
+    for row in ranked:
+        if taken >= limit:
+            break
+        if not isinstance(row, dict):
+            continue
+        code = _code(row.get("security_code"))
+        sources = row.get("candidate_sources")
+        sources = {s for s in sources if isinstance(s, str)} if isinstance(sources, list) else set()
+        if not code or (sources and sources <= HAND_WRITTEN_CANDIDATE_SOURCES):
+            continue
+        rows.append({"security_code": code, "name": _code(row.get("company_name")),
+                     "reason": REASON_OWNER_PICK if row.get("owner_pick") is True else REASON_CANDIDATE,
+                     "detail": {}})
+        taken += 1
+    return rows
+
+
+def _merge(rows: dict[str, dict], row: dict, as_of: str) -> None:
+    code = row["security_code"]
+    item = rows.setdefault(code, {"security_code": code, "name": None, "reasons": [], "as_of": {},
+                                  "holding_quantity": None, "margin": []})
+    if item["name"] is None and row["name"] and row["name"] != code:
+        item["name"] = row["name"]
+    reason = row["reason"]
+    if reason not in item["reasons"]:
+        item["reasons"].append(reason)
+    item["as_of"][reason] = as_of
+    if reason == REASON_HOLDING and row["detail"].get("quantity") is not None:
+        item["holding_quantity"] = row["detail"]["quantity"]
+    if reason == REASON_MARGIN:
+        item["margin"].append({"side": row["detail"].get("side"), "quantity": row["detail"].get("quantity")})
