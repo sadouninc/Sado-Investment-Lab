@@ -32,15 +32,16 @@ def display_time(value: object) -> str:
     """#1051 slice E: JST only for timezone-aware ISO 8601 (same rule as slice D).
 
     Naive, date-only or unparsable values are shown verbatim (never assumed
-    to be JST); a missing value stays "—". Returns unescaped text.
+    to be JST); a missing or boolean value stays "—". Returns unescaped text.
     """
     if value is None or isinstance(value, bool):
-        return "—" if value is None else str(value)
+        return "—"
     text = str(value)
     if not text.strip():
         return "—"
     try:
-        parsed = datetime.fromisoformat(text.strip())
+        # "Z" normalised as in _age_text / generated_at_label (Python <3.11 safe).
+        parsed = datetime.fromisoformat(text.strip().replace("Z", "+00:00"))
     except ValueError:
         return text
     if parsed.tzinfo is None or parsed.utcoffset() is None:

@@ -129,6 +129,8 @@ class MorningDatasetPageTest(unittest.TestCase):
             "not-a-date": "not-a-date",
             "": "—",
             None: "—",
+            True: "—",
+            False: "—",
         }
         for raw, expected in cases.items():
             with self.subTest(raw=raw):

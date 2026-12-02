@@ -45,7 +45,8 @@ def _display_time(value: object, *, missing: str = "UNKNOWN") -> str:
     if not text.strip():
         return missing
     try:
-        parsed = datetime.fromisoformat(text.strip())
+        # "Z" normalised as in _age_text / generated_at_label (Python <3.11 safe).
+        parsed = datetime.fromisoformat(text.strip().replace("Z", "+00:00"))
     except ValueError:
         return text
     if parsed.tzinfo is None or parsed.utcoffset() is None:
