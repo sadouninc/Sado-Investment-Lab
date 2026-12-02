@@ -86,5 +86,56 @@ class PhysicalAIPolicyLeadTimeTests(unittest.TestCase):
             self.assertFalse(checkpoint["evaluation"]["policy_evidence_in_market_score"])
 
 
+class PhysicalAIHistoryGapTests(unittest.TestCase):
+    """#1143 slice B2-C: observation gaps after each checkpoint become a limitation note."""
+
+    DATES = ("2026-11-24", "2026-11-25", "2026-11-26")
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.theme_config = json.loads(THEME_CONFIG.read_text(encoding="utf-8"))
+        cls.history = [row(day, "WARMING") for day in cls.DATES]
+
+    def sessions(self, *extra: str, start: str = "2022-12-01", end: str = "2026-11-30") -> dict:
+        return {"range": {"start": start, "end": end}, "sessions": sorted({*self.DATES, *extra})}
+
+    def build(self, **kwargs) -> dict:
+        return build_physical_ai_policy_lead_time_v2(history=self.history, theme_config=self.theme_config, **kwargs)
+
+    def gap_labels(self, payload: dict) -> set[str]:
+        return {
+            label
+            for checkpoint in payload["policy_checkpoints"]
+            for label in checkpoint["evaluation"]["limitations"]
+            if label.startswith("HISTORY_GAP")
+        }
+
+    def test_in_range_missing_session_adds_history_gap(self):
+        payload = self.build(trading_sessions=self.sessions("2026-11-20"))
+        for checkpoint in payload["policy_checkpoints"]:
+            self.assertIn("HISTORY_GAP", checkpoint["evaluation"]["limitations"])
+
+    def test_no_missing_session_adds_no_note(self):
+        self.assertEqual(self.gap_labels(self.build(trading_sessions=self.sessions())), set())
+
+    def test_window_outside_b0_range_is_unverified(self):
+        payload = self.build(trading_sessions=self.sessions(start="2026-12-01", end="2027-03-31") | {"sessions": []})
+        self.assertEqual(self.gap_labels(payload), {"HISTORY_GAP_UNVERIFIED"})
+
+    def test_unreadable_b0_is_unverified(self):
+        self.assertEqual(self.gap_labels(self.build(trading_sessions=None)), {"HISTORY_GAP_UNVERIFIED"})
+
+    def test_gap_note_does_not_change_classification(self):
+        clean = self.build(trading_sessions=self.sessions())
+        gapped = self.build(trading_sessions=self.sessions("2026-11-20"))
+        legacy = self.build()
+        self.assertEqual(self.gap_labels(legacy), set())
+        for before, after, plain in zip(
+            clean["policy_checkpoints"], gapped["policy_checkpoints"], legacy["policy_checkpoints"]
+        ):
+            self.assertEqual(before["evaluation"]["classification"], after["evaluation"]["classification"])
+            self.assertEqual(plain["evaluation"], before["evaluation"])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import argparse
 import json
-from datetime import date
+from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
 
@@ -11,6 +11,50 @@ from scripts.money_flow_sector_adapter import _series, fetch_yahoo_history
 from scripts.money_flow_theme_adapter import load_theme_config
 
 Fetcher = Callable[[str, str, str], dict[str, Any]]
+
+JST = timezone(timedelta(hours=9), "JST")
+
+# #1237: a day's snapshot may be recorded only after that day's session is final.
+# The TSE cash market closes at 15:30 JST (the closing auction ends then). Yahoo's
+# daily bar for "today" already exists during the session and carries intraday
+# (partial) close/volume values, so the date check alone cannot tell an
+# in-progress bar from a final one. 16:00 JST leaves a 30-minute margin after the
+# close for the final print and the data provider's daily bar to settle. The
+# scheduled cron fires at 17:30 JST, so normal scheduled runs are unaffected.
+SESSION_FINALIZED_AT_JST = time(16, 0)
+
+
+def _now_jst(now: datetime | None) -> datetime:
+    current = now if now is not None else datetime.now(timezone.utc)
+    if current.tzinfo is None:
+        raise ValueError("now must be timezone-aware")
+    return current.astimezone(JST)
+
+
+def session_close_gate(*, as_of: date, now: datetime | None = None) -> dict[str, Any] | None:
+    """Return a not-ready guard result while ``as_of``'s session is not final.
+
+    ``as_of`` before today (JST) is a completed session and passes (``None``).
+    ``as_of`` equal to today passes only at/after ``SESSION_FINALIZED_AT_JST``.
+    ``as_of`` after today is never final yet.
+    """
+
+    now_jst = _now_jst(now)
+    today = now_jst.date()
+    if as_of < today:
+        return None
+    if as_of == today and now_jst.time() >= SESSION_FINALIZED_AT_JST:
+        return None
+    return {
+        "ready": False,
+        "reason": "MARKET_SESSION_NOT_CLOSED",
+        "requested_as_of": as_of.isoformat(),
+        "benchmark_as_of": None,
+        "member_as_of": {},
+        "unavailable_members": [],
+        "now_jst": now_jst.isoformat(timespec="minutes"),
+        "session_finalized_at_jst": SESSION_FINALIZED_AT_JST.isoformat(timespec="minutes"),
+    }
 
 
 def _latest_date(payload: dict[str, Any], symbol: str) -> str:
@@ -24,6 +68,7 @@ def market_session_guard(
     theme_id: str,
     theme_config: dict[str, Any],
     fetcher: Fetcher = fetch_yahoo_history,
+    now: datetime | None = None,
 ) -> dict[str, Any]:
     """Verify the requested day has fresh benchmark/member market data.
 
@@ -31,7 +76,15 @@ def market_session_guard(
     A holiday must not be persisted as a new detector day using the prior session's
     prices. Fetch errors remain explicit unavailable inputs; they are not converted
     to COLD/zero signals.
+
+    #1237: a same-day run before the session is final (see
+    ``SESSION_FINALIZED_AT_JST``) is rejected before any fetch, so an intraday
+    bar is never recorded as that day's snapshot. ``now`` is injectable for tests.
     """
+
+    not_closed = session_close_gate(as_of=as_of, now=now)
+    if not_closed is not None:
+        return not_closed
 
     benchmark = theme_config.get("benchmark") or {}
     benchmark_symbol = str(benchmark.get("symbol") or "").strip()
@@ -122,6 +175,7 @@ def run_scheduled(
     detector_config_path: Path,
     theme_id: str = DEFAULT_THEME_ID,
     fetcher: Fetcher = fetch_yahoo_history,
+    now: datetime | None = None,
 ) -> dict[str, Any]:
     theme_config = load_theme_config(theme_config_path)
     guard = market_session_guard(
@@ -129,6 +183,7 @@ def run_scheduled(
         theme_id=theme_id,
         theme_config=theme_config,
         fetcher=fetcher,
+        now=now,
     )
     if not guard["ready"]:
         return {"status": "SKIPPED", "guard": guard, "result": None}

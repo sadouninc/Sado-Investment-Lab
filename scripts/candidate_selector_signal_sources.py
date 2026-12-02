@@ -24,6 +24,9 @@ ALLOWED_SIGNALS = {
 
 
 MAX_REJECTED_DETAILS = 50
+# Fields of a structured signal row that date its evidence (#1234): the
+# publication date of the primary material and the row's own update date.
+EVIDENCE_DATE_FIELDS = ("disclosed_at", "updated_at")
 
 
 class InvalidRow(ValueError):
@@ -100,7 +103,16 @@ def _status(
     }
 
 
-def _build_row(item: Any, *, source: str) -> dict[str, Any]:
+def _evidence_dates(item: dict[str, Any]) -> dict[str, Any]:
+    """Raw date fields of the row, copied as given (validated by the selector).
+
+    A malformed date never rejects the row: it only leaves that piece of
+    evidence undated, so the candidate is kept but not counted as fresh.
+    """
+    return {field: item.get(field) for field in EVIDENCE_DATE_FIELDS if item.get(field) is not None}
+
+
+def _build_row(item: Any, *, source: str, reference: str | None = None) -> dict[str, Any]:
     if not isinstance(item, dict):
         raise InvalidRow("candidate must be an object")
     name = _required_text(item.get("company_name"), field="company_name")
@@ -146,6 +158,9 @@ def _build_row(item: Any, *, source: str) -> dict[str, Any]:
         if value is not None:
             row["signal_reasons"][key] = [details[key]]
     row["updated_at"] = updated_at
+    row["evidence_sources"] = [
+        {"source": source, "reference": reference, "dates": _evidence_dates(item)}
+    ]
     return row
 
 
@@ -187,7 +202,7 @@ def load_structured_candidates(path: Path | None, *, source: str) -> tuple[list[
     rejected_count = 0
     for index, item in enumerate(items):
         try:
-            rows.append(_build_row(item, source=source))
+            rows.append(_build_row(item, source=source, reference=f"{path.as_posix()}#candidates[{index}]"))
         except InvalidRow as exc:
             rejected_count += 1
             if len(rejected) < MAX_REJECTED_DETAILS:

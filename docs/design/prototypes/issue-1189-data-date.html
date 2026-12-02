@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>共通部品「データの日付と経過日数」— 設計試作 #1189</title>
+<link rel="stylesheet" href="../../../.github/pages/design-system.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:var(--codex-surface-canvas);color:var(--codex-text-primary);font:16px/1.6 system-ui,sans-serif}
+.demo{display:flex;flex-wrap:wrap;gap:var(--codex-space-3);padding:var(--codex-space-3);border-bottom:1px solid var(--codex-border-subtle)}
+.demo label{display:flex;flex-direction:column;font-weight:700;font-size:.9rem}
+.demo p{margin:0;flex-basis:100%;font-size:.85rem;color:var(--codex-text-muted)}
+select{font:inherit;min-height:44px;padding:.5rem;background:var(--codex-surface-panel);color:var(--codex-text-primary);border:1px solid var(--codex-border-emphasis);border-radius:6px}
+main{max-width:46rem;margin:0 auto;padding:var(--codex-space-3)}
+.case{margin:0 0 var(--codex-space-4)}
+.case h2{font-size:1rem;margin:0 0 .5rem}
+.case .note{margin:.5rem 0 0;font-size:.85rem;color:var(--codex-text-muted)}
+.mock{border:1px dashed var(--codex-border-emphasis);border-radius:10px;padding:var(--codex-space-3);background:var(--codex-surface-panel)}
+.mock .crumb{margin:0;font-size:.82rem;color:var(--codex-text-muted)}
+.mock h1{margin:.25rem 0 .5rem;font-size:1.5rem}
+/* --- 提案する共通部品（design-system.css に追加する案）--- */
+.codex-data-date{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .6rem;margin:.25rem 0 .75rem;font-size:.9rem}
+.codex-data-date__fact{display:inline-block}
+.codex-data-date__label{color:var(--codex-text-muted)}
+.codex-data-date__age{font-weight:700}
+.codex-data-date__basis{display:inline-block;color:var(--codex-text-muted);font-size:.8rem}
+</style></head>
+<body>
+<div class="demo">
+  <label for="theme">テーマ<select id="theme"><option value="light">ライト</option><option value="dark">ダーク</option></select></label>
+  <label for="view">表示<select id="view"><option value="cases">全パターン</option><option value="pages">ページに置いた例</option></select></label>
+  <p>設計試作。日付と状態は 2026-12-02 時点の公開ページ（#1189 の棚卸し）を例として写した。経過日数は「ページの生成日」と「データの日付」の差で、新しい閾値や判定は持たない。</p>
+</div>
+<main><div id="view-root"></div></main>
+<script>
+// 生成日（JST）。実装では Pages 生成時の日付を渡す。
+const GENERATED_ON="2026-12-02";
+// 上流の状態の表示（design-system.css の定義済み state だけを使う）
+const STATUS={OK:["正常","normal"],PARTIAL:["一部欠損","challenging"],STALE:["鮮度不足","stale"],MISSING:["未取得","unavailable"],UNKNOWN:["未確認","unknown"]};
+function days(a,b){const A=Date.parse(a+"T00:00:00+09:00"),B=Date.parse(b+"T00:00:00+09:00");return Math.round((B-A)/864e5)}
+function iso(v){return typeof v==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&!isNaN(Date.parse(v))}
+function el(tag,attrs,...kids){const n=document.createElement(tag);for(const[k,v]of Object.entries(attrs||{})){if(k==="class")n.className=v;else n.setAttribute(k,v);}for(const c of kids.flat()){if(c==null||c===false)continue;n.append(c instanceof Node?c:document.createTextNode(String(c)));}return n;}
+// 共通部品の描画。label: 何の日付か / asOf: YYYY-MM-DD / status: 上流の source_status（任意）
+function dataDate({label="データの日付",asOf,status}){
+  const parts=[];
+  if(status){const[ja,tok]=STATUS[status]||["状態不明","unknown"];parts.push(el("span",{class:"codex-status-chip","data-state":tok},`${ja} / ${status}`));}
+  if(!iso(asOf)){
+    if(!status)parts.push(el("span",{class:"codex-status-chip","data-state":"unknown"},"日付不明"));
+    parts.push(el("span",{class:"codex-data-date__fact"},el("span",{class:"codex-data-date__label"},`${label}: `),"不明（新しいとは限りません）"));
+  }else{
+    const d=days(asOf,GENERATED_ON);
+    const age=d===0?"今日":d>0?`${d}日前`:`生成日より${-d}日後（要確認）`;
+    parts.push(el("span",{class:"codex-data-date__fact"},el("span",{class:"codex-data-date__label"},`${label}: `),el("time",{datetime:asOf},asOf),"（",el("span",{class:"codex-data-date__age"},age),"）"));
+  }
+  parts.push(el("span",{class:"codex-data-date__basis"},`生成日 ${GENERATED_ON} 時点`));
+  return el("p",{class:"codex-data-date"},parts);
+}
+const CASES=[
+ {t:"1. 古いデータ・上流の判定なし（市場コンパス）",p:{label:"観測基準日",asOf:"2026-08-15"},n:"上流に鮮度の判定がないページ。日数だけを出し、良し悪しは書かない。「109日前」という事実で、読み手が判断できる。"},
+ {t:"2. 古いデータ・上流が STALE（保有・監視リスト）",p:{asOf:"2026-08-08",status:"STALE"},n:"上流の判定があれば、そのまま状態チップで並べる。Home 側で判定しない。"},
+ {t:"3. 古いのに上流は OK（Investor DNA）",p:{asOf:"2026-08-06",status:"OK"},n:"上流の判定と日数が食い違って見えるが、どちらも事実として並べる。上流の鮮度ルールの確認は #1189 U4 / #1144 の範囲。"},
+ {t:"4. 今日のデータ（AI Key Person Watch）",p:{label:"最新記録の日付",asOf:"2026-12-02"},n:"今日なら「今日」。新しいことの保証ではないので、強調はしない。"},
+ {t:"5. 日付がない（データの日付を持たないページ）",p:{asOf:null},n:"日付がないことを隠さない。「不明」と「新しいとは限りません」を出す。"},
+ {t:"6. 研究ノート（日東紡など）",p:{label:"最終更新",asOf:"2026-08-06"},n:"研究ノートは「最終更新」。記録として読めるので、状態チップは付けない。"},
+];
+function cases(){return CASES.map(c=>el("section",{class:"case"},el("h2",null,c.t),el("div",{class:"mock"},dataDate(c.p)),el("p",{class:"note"},c.n)));}
+function pages(){return [
+ el("section",{class:"case"},el("h2",null,"市場コンパスの見出しの下に置いた例"),el("div",{class:"mock"},el("p",{class:"crumb"},"Home / Research / 市場コンパス"),el("h1",null,"市場コンパス"),dataDate({label:"観測基準日",asOf:"2026-08-15"}),el("p",null,"（ここから本文。今は「観測基準日: 2026-08-15 | Authority: READ_ONLY_EVIDENCE」とだけ出ている）"))),
+ el("section",{class:"case"},el("h2",null,"研究ノートの見出しの下に置いた例"),el("div",{class:"mock"},el("p",{class:"crumb"},"Home / Companies / 日東紡"),el("h1",null,"日東紡（3110）"),dataDate({label:"最終更新",asOf:"2026-08-06"}),el("p",null,"（ここから本文）")))
+];}
+function render(){document.documentElement.dataset.theme=document.getElementById("theme").value;
+ document.getElementById("view-root").replaceChildren(...(document.getElementById("view").value==="pages"?pages():cases()));}
+document.getElementById("theme").addEventListener("change",render);
+document.getElementById("view").addEventListener("change",render);
+render();
+</script>
+</body></html>

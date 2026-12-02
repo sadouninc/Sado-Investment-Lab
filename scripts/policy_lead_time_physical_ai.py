@@ -7,7 +7,13 @@ from typing import Any, Mapping
 
 from scripts.money_flow_history import load_history
 from scripts.policy_lead_time_v2 import evaluate_policy_lead_time_v2
-from scripts.policy_state_sequence import summarize_policy_state_sequence
+from scripts.policy_state_sequence import (
+    DEFAULT_TRADING_SESSIONS,
+    HISTORY_GAP_NOT_CHECKED,
+    history_gap_limitation,
+    load_trading_sessions,
+    summarize_policy_state_sequence,
+)
 
 DEFAULT_THEME_ID = "theme:physical-ai-robotics-core"
 DEFAULT_THEME_CONFIG = "data/config/money-flow-themes-v1.json"
@@ -77,11 +83,27 @@ def _first_state(sequence: Mapping[str, Any], state: str, *, reliable: bool) -> 
 
 
 def _checkpoint_evaluation(
-    *, history: list[dict[str, Any]], theme_id: str, checkpoint: str, base_limitations: list[str]
+    *,
+    history: list[dict[str, Any]],
+    theme_id: str,
+    checkpoint: str,
+    base_limitations: list[str],
+    trading_sessions: Mapping[str, Any] | None = HISTORY_GAP_NOT_CHECKED,
 ) -> dict[str, Any]:
-    sequence = summarize_policy_state_sequence(history, policy_t0=checkpoint, theme_id=theme_id)
+    check_gap = trading_sessions is not HISTORY_GAP_NOT_CHECKED
+    sequence = summarize_policy_state_sequence(
+        history,
+        policy_t0=checkpoint,
+        theme_id=theme_id,
+        trading_sessions=trading_sessions if check_gap else None,
+    )
     limitations = set(base_limitations)
     limitations.update({"RETROSPECTIVE_MEMBERSHIP", "THEME_SCOPE_PROXY", "BENCHMARK_PROXY"})
+
+    gap_limitation = history_gap_limitation(sequence["post_policy_history_gap"]) if check_gap else None
+    if gap_limitation is not None:
+        # Annotation only: the gap caveat never feeds data_quality here.
+        limitations.add(gap_limitation)
 
     reliable_warming = _first_state(sequence, "WARMING", reliable=True)
     reliable_inflow = _first_state(sequence, "INFLOW", reliable=True)
@@ -118,7 +140,11 @@ def _checkpoint_evaluation(
 
 
 def build_physical_ai_policy_lead_time_v2(
-    *, history: list[dict[str, Any]], theme_config: Mapping[str, Any], theme_id: str = DEFAULT_THEME_ID
+    *,
+    history: list[dict[str, Any]],
+    theme_config: Mapping[str, Any],
+    theme_id: str = DEFAULT_THEME_ID,
+    trading_sessions: Mapping[str, Any] | None = HISTORY_GAP_NOT_CHECKED,
 ) -> dict[str, Any]:
     entry = _theme_entry(theme_config, theme_id)
     members = [dict(member) for member in entry.get("members") or []]
@@ -140,6 +166,7 @@ def build_physical_ai_policy_lead_time_v2(
                     theme_id=theme_id,
                     checkpoint=checkpoint,
                     base_limitations=base_limitations,
+                    trading_sessions=trading_sessions,
                 ),
             }
         )
@@ -168,12 +195,14 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Build Physical AI Policy Lead-Time v2 artifact")
     parser.add_argument("--history", default=DEFAULT_HISTORY)
     parser.add_argument("--theme-config", default=DEFAULT_THEME_CONFIG)
+    parser.add_argument("--trading-sessions", default=DEFAULT_TRADING_SESSIONS)
     parser.add_argument("--output", default=DEFAULT_OUTPUT)
     args = parser.parse_args()
 
     payload = build_physical_ai_policy_lead_time_v2(
         history=load_history(Path(args.history)),
         theme_config=_load_json(Path(args.theme_config)),
+        trading_sessions=load_trading_sessions(args.trading_sessions),
     )
     output = Path(args.output)
     output.parent.mkdir(parents=True, exist_ok=True)

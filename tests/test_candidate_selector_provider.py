@@ -342,5 +342,73 @@ class CandidateSelectorProviderTest(unittest.TestCase):
         self.assertEqual("MISSING", result.status)
 
 
+SELECTOR_EVIDENCE = [
+    {"source": "EARNINGS_CHANGE", "reference": "data/candidates/earnings-change.json#candidates[3]",
+     "dates": {"disclosed_at": "2026-11-13", "updated_at": "2026-12-01"},
+     "observed_at": "2026-12-01", "date_state": "DATED", "ignored_future_dates": []},
+    {"source": "OWNER_PICK", "reference": None, "dates": {}, "observed_at": None, "date_state": "UNDATED"},
+]
+
+
+class CandidateSelectorProviderEvidenceTest(unittest.TestCase):
+    """#1234 slice B: carry the evidence dating fields into Morning Dataset."""
+
+    def collect(self, **row_fields):
+        row = {"security_code": "7011", "company_name": "三菱重工業", "research_status": "CURRENT",
+               "total_priority": 70.0, "candidate_sources": ["EARNINGS_CHANGE"], **row_fields}
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "candidate-selector.json"
+            path.write_text(json.dumps({"as_of": "2026-12-02", "ranked_candidates": [row]},
+                                       ensure_ascii=False), encoding="utf-8")
+            return CandidateSelectorProvider(path, today=date(2026, 12, 2)).collect()
+
+    def test_copies_evidence_fields(self):
+        result = self.collect(evidence_as_of="2026-12-01", evidence_has_undated=True,
+                              evidence_sources=SELECTOR_EVIDENCE)
+        self.assertEqual("OK", result.status)
+        row = result.data[0]
+        self.assertEqual("2026-12-01", row["evidence_as_of"])
+        self.assertTrue(row["evidence_has_undated"])
+        self.assertEqual(
+            [
+                {"source": "EARNINGS_CHANGE", "reference": "data/candidates/earnings-change.json#candidates[3]",
+                 "observed_at": "2026-12-01", "date_state": "DATED",
+                 "dates": {"disclosed_at": "2026-11-13", "updated_at": "2026-12-01"}},
+                {"source": "OWNER_PICK", "reference": None, "observed_at": None, "date_state": "UNDATED",
+                 "dates": {}},
+            ],
+            row["evidence_sources"],
+        )
+
+    def test_null_evidence_as_of_is_kept_as_null(self):
+        result = self.collect(evidence_as_of=None, evidence_has_undated=True, evidence_sources=[])
+        self.assertEqual("OK", result.status)
+        self.assertIsNone(result.data[0]["evidence_as_of"])
+        self.assertIn("evidence_as_of", result.data[0])
+
+    def test_old_snapshot_without_keys_emits_no_evidence_keys(self):
+        result = self.collect()
+        self.assertEqual("OK", result.status)
+        for key in ("evidence_as_of", "evidence_has_undated", "evidence_sources"):
+            self.assertNotIn(key, result.data[0])
+
+    def test_malformed_evidence_fields_are_anomalies_not_repairs(self):
+        cases = {
+            "evidence_as_of": ({"evidence_as_of": "2026-12-01T10:00:00"}, None),
+            "evidence_as_of compact": ({"evidence_as_of": "20261201"}, None),
+            "evidence_has_undated": ({"evidence_has_undated": "false"}, None),
+            "evidence_sources": ({"evidence_sources": {"source": "X"}}, None),
+            "evidence_sources dates": ({"evidence_sources": [{"source": "X", "dates": {"updated_at": 20261201}}]},
+                                       None),
+        }
+        for label, (fields, expected) in cases.items():
+            with self.subTest(label=label):
+                result = self.collect(**fields)
+                self.assertEqual("PARTIAL", result.status)
+                self.assertIn("malformed " + label.split()[0], result.reason)
+                key = next(iter(fields))
+                self.assertEqual(expected, result.data[0][key])
+
+
 if __name__ == "__main__":
     unittest.main()

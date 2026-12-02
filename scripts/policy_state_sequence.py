@@ -1,12 +1,20 @@
 from __future__ import annotations
 
+import json
 from copy import deepcopy
-from datetime import date
+from datetime import date, timedelta
+from itertools import pairwise
+from pathlib import Path
 from typing import Any, Iterable, Mapping
 
 STATES = {"COLD", "WARMING", "INFLOW", "HOT", "OVERHEATED"}
 STATE_RANK = {"COLD": 0, "WARMING": 1, "INFLOW": 2, "HOT": 3, "OVERHEATED": 4}
 REQUIRED_SCORE_AXES = {"relative_strength", "activity", "breadth", "heat", "acceleration"}
+DEFAULT_TRADING_SESSIONS = "data/reference/jpx-trading-sessions.json"
+HISTORY_GAP_UNKNOWN = "UNKNOWN"
+# Sentinel for callers (tests, legacy imports) that do not request the B0 gap check at all.
+# ``None`` instead means "the check was requested but B0 is unavailable" -> UNVERIFIED.
+HISTORY_GAP_NOT_CHECKED: Any = object()
 
 
 class PolicyStateSequenceError(ValueError):
@@ -68,6 +76,105 @@ def _normalize(history: Iterable[Mapping[str, Any]], *, theme_id: str | None) ->
     return rows, resolved_theme_id
 
 
+def _parse_trading_sessions(trading_sessions: Mapping[str, Any]) -> tuple[date, date, set[date]]:
+    """Validate the B0 scheduled-session list. Never infers sessions from weekdays."""
+    if not isinstance(trading_sessions, Mapping):
+        raise PolicyStateSequenceError("trading_sessions must be an object")
+    bounds = trading_sessions.get("range")
+    if not isinstance(bounds, Mapping):
+        raise PolicyStateSequenceError("trading_sessions.range must be an object")
+    start = _parse_date(bounds.get("start"), "trading_sessions.range.start")
+    end = _parse_date(bounds.get("end"), "trading_sessions.range.end")
+    if end < start:
+        raise PolicyStateSequenceError("trading_sessions.range.end must not precede start")
+    raw_sessions = trading_sessions.get("sessions")
+    if not isinstance(raw_sessions, list):
+        raise PolicyStateSequenceError("trading_sessions.sessions must be an array")
+    sessions: set[date] = set()
+    for value in raw_sessions:
+        session = _parse_date(value, "trading_sessions.sessions[]")
+        if session < start or session > end:
+            raise PolicyStateSequenceError("trading_sessions.sessions must stay within range")
+        sessions.add(session)
+    return start, end, sessions
+
+
+def load_trading_sessions(path: str | Path = DEFAULT_TRADING_SESSIONS) -> dict[str, Any] | None:
+    """Load the B0 session list; return None (gap UNKNOWN) when it cannot be read or validated.
+
+    A list whose ``coverage_confirmed`` is not exactly ``true`` is not used either
+    (same rule as the Morning Dataset ``SESSIONS_NOT_CONFIRMED``, #1251).
+    """
+    try:
+        payload = json.loads(Path(path).read_text(encoding="utf-8"))
+        _parse_trading_sessions(payload)
+    except (OSError, ValueError):
+        return None
+    if not isinstance(payload, Mapping) or payload.get("coverage_confirmed") is not True:
+        return None
+    return payload
+
+
+def _missing_sessions(first: date, last: date, *, observed: set[date], sessions: set[date]) -> int:
+    """Count scheduled sessions in [first, last] that have no observation row."""
+    return sum(1 for session in sessions if first <= session <= last and session not in observed)
+
+
+def _history_gaps(
+    rows: list[dict[str, Any]], *, start: date, end: date, sessions: set[date]
+) -> list[dict[str, Any]]:
+    observed = {_parse_date(row["as_of"], "history.as_of") for row in rows}
+    gaps: list[dict[str, Any]] = []
+    for previous, current in pairwise(rows):
+        left = _parse_date(previous["as_of"], "history.as_of")
+        right = _parse_date(current["as_of"], "history.as_of")
+        inner_first = left + timedelta(days=1)
+        inner_last = right - timedelta(days=1)
+        has_inner = inner_first <= inner_last
+        gaps.append(
+            {
+                "from": previous["as_of"],
+                "to": current["as_of"],
+                "missing_sessions_in_range": (
+                    _missing_sessions(inner_first, inner_last, observed=observed, sessions=sessions) if has_inner else 0
+                ),
+                "range_complete": (not has_inner) or (inner_first >= start and inner_last <= end),
+            }
+        )
+    return gaps
+
+
+def _post_policy_history_gap(
+    rows: list[dict[str, Any]], *, policy: date, start: date, end: date, sessions: set[date]
+) -> bool | str:
+    """True when an in-range scheduled session between policy_t0 and the last observation is missing.
+
+    Parts of the window outside the B0 range are unverified, never assumed complete or missing.
+    """
+    observed = {_parse_date(row["as_of"], "history.as_of") for row in rows}
+    post = sorted(day for day in observed if day >= policy)
+    if not post:
+        return HISTORY_GAP_UNKNOWN
+    window_first, window_last = policy, post[-1]
+    in_range_first, in_range_last = max(window_first, start), min(window_last, end)
+    if in_range_first <= in_range_last and _missing_sessions(
+        in_range_first, in_range_last, observed=observed, sessions=sessions
+    ):
+        return True
+    if window_first >= start and window_last <= end:
+        return False
+    return HISTORY_GAP_UNKNOWN
+
+
+def history_gap_limitation(post_policy_history_gap: Any) -> str | None:
+    """Map ``post_policy_history_gap`` to a Policy Lead-Time limitation code."""
+    if post_policy_history_gap is True:
+        return "HISTORY_GAP"
+    if post_policy_history_gap is False:
+        return None
+    return "HISTORY_GAP_UNVERIFIED"
+
+
 def _latest(rows: list[dict[str, Any]]) -> dict[str, Any] | None:
     return deepcopy(rows[-1]) if rows else None
 
@@ -90,12 +197,17 @@ def summarize_policy_state_sequence(
     *,
     policy_t0: str,
     theme_id: str | None = None,
+    trading_sessions: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Summarize observed Money Flow states around a policy checkpoint.
 
     This is a read-only projection. It never rewrites Detector history and never
     promotes PARTIAL observations into reliable ones. When ``theme_id`` is
     omitted, the input must still resolve to exactly one canonical Theme identity.
+
+    ``trading_sessions`` is the B0 scheduled-session list (``range`` + ``sessions``).
+    When omitted, observation gaps are reported as ``UNKNOWN``; existing keys are
+    computed exactly as before either way.
     """
     policy = _parse_date(policy_t0, "policy_t0")
     rows, resolved_theme_id = _normalize(history, theme_id=theme_id)
@@ -120,6 +232,16 @@ def summarize_policy_state_sequence(
     post_policy_persistence = bool(signal_before and signal_after)
     post_policy_reacceleration = bool(signal_before and cooled_after_pre_signal and signal_after)
 
+    if trading_sessions is None:
+        history_gaps: list[dict[str, Any]] | str = HISTORY_GAP_UNKNOWN
+        post_policy_history_gap: bool | str = HISTORY_GAP_UNKNOWN
+    else:
+        start, end, sessions = _parse_trading_sessions(trading_sessions)
+        history_gaps = _history_gaps(rows, start=start, end=end, sessions=sessions)
+        post_policy_history_gap = _post_policy_history_gap(
+            rows, policy=policy, start=start, end=end, sessions=sessions
+        )
+
     return {
         "policy_t0": policy.isoformat(),
         "theme_id": resolved_theme_id,
@@ -136,5 +258,8 @@ def summarize_policy_state_sequence(
         "post_policy_persistence": post_policy_persistence,
         "post_policy_reacceleration": post_policy_reacceleration,
         "sequence": deepcopy(rows),
+        "last_observed_as_of": rows[-1]["as_of"] if rows else None,
+        "history_gaps": history_gaps,
+        "post_policy_history_gap": post_policy_history_gap,
         "policy_evidence_in_market_score": False,
     }

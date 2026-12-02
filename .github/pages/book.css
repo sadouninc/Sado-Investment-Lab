@@ -331,6 +331,10 @@ main.book-shell li {
 .watch-person-nav { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1rem 0 2rem; }
 .watch-person-nav a, .watch-person-nav span { padding: .35rem .65rem; border: 1px solid var(--line); border-radius: 999px; font-size: .8rem; text-decoration: none; }
 .watch-person { scroll-margin-top: 6rem; }
+/* 日付の折りたたみ: スマホで押しやすい 44px。list-item のままにして開閉の矢印を残し、上下同じ余白で中央に置く（#1199 D）。 */
+.watch-toc summary { display: list-item; min-height: 44px; padding-block: .5rem; cursor: pointer; }
+/* ダーク表示のカード内リンクだけ少し明るく。全体の --accent は変えない（#1199 D）。 */
+:root[data-theme="dark"] .watch-card a { color: #e29684; }
 @media (max-width: 640px) {
   .watch-card dl { grid-template-columns: 1fr; gap: .1rem; }
   .watch-card dd { margin-bottom: .8rem; }

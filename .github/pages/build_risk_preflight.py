@@ -534,6 +534,7 @@ if __name__ == "__main__":
     from build_daihen_cockpit import load_model as load_daihen_model
     from enhance_daihen_cockpit_links import enhance_file as enhance_daihen_cockpit_links
     from enrich_home_focus import enrich_home_focus
+    from enrich_home_margin import enrich_home_margin
     from enrich_home_today import enrich_home_from_morning
 
     build_daihen_cockpit()
@@ -541,4 +542,6 @@ if __name__ == "__main__":
     enrich_home_from_morning()
     morning_dataset = load_morning_dataset()
     enrich_home_focus(morning_dataset, focus_read_model=build_home_focus_read_model(morning_dataset))
+    # #795 統合 I2 slice A: 信用期日カード（公開投影を直接読む、INFORMATION_ONLY）
+    enrich_home_margin()
     verify_daihen_publish_contract()
