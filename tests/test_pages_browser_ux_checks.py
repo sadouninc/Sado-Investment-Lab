@@ -289,6 +289,18 @@ def test_missing_height_is_unknown():
 
 # --- C01 (AC7) -------------------------------------------------------------------------------
 
+@pytest.mark.parametrize("schema", [None, "pages_browser_ux_observation_v2"])
+def test_wrong_or_missing_schema_makes_everything_unknown(schema):
+    doc = case("contrast_boundary_4_5", "pass")
+    if schema is None:
+        doc.pop("schema")
+    else:
+        doc["schema"] = schema
+    report = run_checks(doc)
+    assert statuses(report) == {"C01": UNKNOWN, "C02": UNKNOWN, "C04": UNKNOWN}
+    assert any("schema" in reason for reason in report["checks"]["C01"]["reasons"])
+
+
 def test_missing_provenance_makes_everything_unknown():
     report = run_checks(case("c01_provenance", "unknown_no_provenance"))
     assert statuses(report) == {"C01": UNKNOWN, "C02": UNKNOWN, "C04": UNKNOWN}
@@ -310,7 +322,8 @@ def test_site_src_markdown_page_is_unknown_but_html_page_is_judged():
     assert statuses(report)["C02"] == UNKNOWN
     doc = case("c01_provenance", "unknown_site_src_markdown")
     html = copy.deepcopy(case("contrast_boundary_4_5", "pass")["pages"])
-    doc["pages"] = html  # markdown: False
+    assert all(page["markdown"] is False for page in html)
+    doc["pages"] = html
     assert run_checks(doc)["overall"] == PASS
 
 

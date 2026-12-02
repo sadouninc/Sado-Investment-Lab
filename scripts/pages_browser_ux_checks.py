@@ -10,7 +10,8 @@ The capture side (Playwright) is a later slice. Rules follow ⭐️ミナ's desi
 (#950 comments 7311748839 C02/C04 and 7344589964 "C02 の計測方法" 1-7 /
 "C04 の対象"):
 
-* **C01 (precondition)** -- the observation names its generator: a commit SHA
+* **C01 (precondition)** -- the document declares schema
+  ``pages_browser_ux_observation_v1`` and names its generator: a commit SHA
   and whether the pages were rendered from a Jekyll ``_site`` or directly from
   ``site-src``. Without it every check is UNKNOWN. A Markdown page rendered from
   ``site-src`` is UNKNOWN (Markdown not converted, 7344589964 #3).
@@ -454,12 +455,15 @@ def run_checks(observation: Any) -> dict[str, Any]:
     malformed = (len(raw_pages) - len(pages)) if isinstance(raw_pages, list) else 0
 
     c01_reasons = provenance_problems(provenance)
+    if observation.get("schema") != OBSERVATION_SCHEMA:
+        c01_reasons.append(f"observation schema is not {OBSERVATION_SCHEMA}")
+    precondition_failed = bool(c01_reasons)
     if not pages:
         c01_reasons.append("no page observations")
     if malformed:
         c01_reasons.append(f"{malformed} page observation(s) are malformed (no route)")
     checks: dict[str, Any] = {}
-    if provenance_problems(provenance) or not pages:
+    if precondition_failed or not pages:
         checks["C01"] = {"status": UNKNOWN, "reasons": c01_reasons}
         for check_id in ("C02", "C04"):
             checks[check_id] = {"status": UNKNOWN, "reasons": ["C01 precondition not met"]}
@@ -555,7 +559,7 @@ def main(argv: list[str] | None = None) -> int:
         with open(args.output, "w", encoding="utf-8") as handle:
             handle.write(text + "\n")
     print(report["summary_ja"])
-    return 0
+    return 0  # a report, not a gate (same as pages_static_ux_checks); CI wiring is a later slice
 
 
 if __name__ == "__main__":
