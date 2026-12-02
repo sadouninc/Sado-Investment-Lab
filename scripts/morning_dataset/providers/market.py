@@ -1,11 +1,14 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 import json
 import math
 from typing import Any, Callable
 from urllib.parse import quote
 from urllib.request import Request, urlopen
+from zoneinfo import ZoneInfo
+
+from scripts.japan_market_calendar import is_japan_market_business_day
 
 from .base import ProviderResult
 
@@ -32,7 +35,99 @@ MARKET_SYMBOLS: dict[str, dict[str, Any]] = {
     "wti": {"symbol": "CL=F", "kind": "commodity"},
 }
 
+# #1233: the market each series trades on, for its expected latest session. Kept
+# separate from MARKET_SYMBOLS so the published series payload does not change.
+SERIES_MARKET: dict[str, str] = {
+    "nikkei_225": "JP", "topix": "JP", "growth_250_proxy": "JP",
+    "sp500": "US", "nasdaq": "US", "dow": "US", "sox": "US", "vix": "US", "us_10y": "US", "wti": "US",
+    "usdjpy": "FX",
+}
+_MARKET_TZ = {"JP": ZoneInfo("Asia/Tokyo"), "US": ZoneInfo("America/New_York"), "FX": ZoneInfo("Europe/London")}
+_JST = ZoneInfo("Asia/Tokyo")
+
 Fetcher = Callable[[str], dict[str, Any]]
+
+
+def _nth_weekday(year: int, month: int, weekday: int, nth: int) -> date:
+    first = date(year, month, 1)
+    return first + timedelta(days=(weekday - first.weekday()) % 7 + 7 * (nth - 1))
+
+
+def _last_weekday(year: int, month: int, weekday: int) -> date:
+    last = date(year, month + 1, 1) - timedelta(days=1) if month < 12 else date(year, 12, 31)
+    return last - timedelta(days=(last.weekday() - weekday) % 7)
+
+
+def _easter(year: int) -> date:
+    """Gregorian Easter Sunday (anonymous Gregorian algorithm)."""
+    a, b, c = year % 19, year // 100, year % 100
+    d, e = b // 4, b % 4
+    f = (b + 8) // 25
+    g = (b - f + 1) // 3
+    h = (19 * a + b - d - g + 15) % 30
+    i, k = c // 4, c % 4
+    l = (32 + 2 * e + 2 * i - h - k) % 7  # noqa: E741 - name from the published algorithm
+    m = (a + 11 * h + 22 * l) // 451
+    month = (h + l - 7 * m + 114) // 31
+    day = (h + l - 7 * m + 114) % 31 + 1
+    return date(year, month, day)
+
+
+def _observed(day: date) -> date:
+    return day - timedelta(days=1) if day.weekday() == 5 else day + timedelta(days=1) if day.weekday() == 6 else day
+
+
+def us_market_holidays(year: int) -> set[date]:
+    """NYSE full-day holidays by rule. Unscheduled closures are not modelled (they would
+    show a series as stale, i.e. fail towards PARTIAL, never towards OK)."""
+    holidays = {
+        _nth_weekday(year, 1, 0, 3),  # Martin Luther King Jr. Day
+        _nth_weekday(year, 2, 0, 3),  # Washington's Birthday
+        _easter(year) - timedelta(days=2),  # Good Friday
+        _last_weekday(year, 5, 0),  # Memorial Day
+        _observed(date(year, 7, 4)),  # Independence Day
+        _nth_weekday(year, 9, 0, 1),  # Labor Day
+        _nth_weekday(year, 11, 3, 4),  # Thanksgiving
+        _observed(date(year, 12, 25)),  # Christmas
+    }
+    new_year = date(year, 1, 1)
+    if new_year.weekday() == 6:
+        holidays.add(new_year + timedelta(days=1))
+    elif new_year.weekday() != 5:  # NYSE does not close the preceding Friday for a Saturday New Year
+        holidays.add(new_year)
+    if year >= 2022:
+        holidays.add(_observed(date(year, 6, 19)))  # Juneteenth
+    return holidays
+
+
+def is_market_business_day(market: str, day: date) -> bool:
+    if day.weekday() >= 5:
+        return False
+    if market == "JP":
+        return is_japan_market_business_day(day)
+    if market == "US":
+        return day not in us_market_holidays(day.year)
+    return (day.month, day.day) not in {(1, 1), (12, 25)}  # FX: weekdays, no bar on New Year / Christmas
+
+
+def expected_latest_session(market: str, target_date: date) -> date:
+    """Latest business day of ``market`` strictly before ``target_date`` (the JST dataset date).
+
+    The morning dataset is built before the Tokyo open, so the last completed session of
+    every market is a day before the dataset date (for US markets, the US session of the
+    previous US business day has closed by the JST morning).
+    """
+    day = target_date - timedelta(days=1)
+    for _ in range(14):
+        if is_market_business_day(market, day):
+            return day
+        day -= timedelta(days=1)
+    raise ValueError(f"no {market} business day within 14 days before {target_date}")
+
+
+def session_date(market: str, as_of: str) -> date:
+    """Session date of a daily bar from its UTC timestamp, in the market's own time zone."""
+    return datetime.fromisoformat(as_of).astimezone(_MARKET_TZ[market]).date()
 
 
 def _is_finite_number(value: Any) -> bool:
@@ -126,8 +221,10 @@ class MarketProvider:
 
     name = "market"
 
-    def __init__(self, fetcher: Fetcher | None = None) -> None:
+    def __init__(self, fetcher: Fetcher | None = None, *, today: date | None = None) -> None:
         self.fetcher = fetcher or fetch_yahoo_chart
+        # #1233: the dataset date (JST). Defaults to today in JST, when the morning run happens.
+        self.today = today
 
     def collect(self) -> ProviderResult:
         items: dict[str, Any] = {}
@@ -173,14 +270,20 @@ class MarketProvider:
             },
         }
         source_reference = "https://query1.finance.yahoo.com/v8/finance/chart/"
-        if failures:
+        stale = self._stale_series(items)
+        if failures or stale:
+            reasons = []
+            if failures:
+                reasons.append(f"{len(failures)} of {len(MARKET_SYMBOLS)} market series unavailable")
+            if stale:
+                reasons.append("series older than the expected latest session: " + ", ".join(stale))
             return ProviderResult.unavailable(
                 self.name,
                 status="PARTIAL",
                 data=data,
                 as_of=newest_as_of,
                 source_reference=source_reference,
-                reason=f"{len(failures)} of {len(MARKET_SYMBOLS)} market series unavailable",
+                reason="; ".join(reasons),
             )
         return ProviderResult.ok(
             self.name,
@@ -188,3 +291,19 @@ class MarketProvider:
             as_of=newest_as_of,
             source_reference=source_reference,
         )
+
+    def _stale_series(self, items: dict[str, Any]) -> list[str]:
+        """``name (session date < expected date)`` for each series older than its market's
+        expected latest session (#1233). OK must mean every series is current."""
+        target = self.today or datetime.now(_JST).date()
+        stale = []
+        for key, quote_data in items.items():
+            market = SERIES_MARKET.get(key)
+            if market is None:
+                stale.append(f"{key} (market unknown)")
+                continue
+            observed = session_date(market, quote_data["as_of"])
+            expected = expected_latest_session(market, target)
+            if observed < expected:
+                stale.append(f"{key} ({observed.isoformat()} < expected {expected.isoformat()})")
+        return stale
