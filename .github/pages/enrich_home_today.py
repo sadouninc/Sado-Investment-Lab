@@ -376,7 +376,8 @@ def render_freshness(
                 label = f"{main}（{code}）" if code else main
                 reasons.append(f'<li>{_e(label)}: {_e(row["reason"])}</li>')
         if projection["coverage_supplied"]:
-            coverage_note = "営業日の取得状況は #1117 read model の値をそのまま参照しています。"
+            # #1143 B1 (⭐️ミナ B1): connected but not drawn yet; never imply "no gaps".
+            coverage_note = "営業日の取得状況（欠けた日）は read model に接続済みですが、この画面にはまだ表示していません。欠けた日がないことを意味しません。"
         else:
             coverage_note = "営業日の取得状況（欠損の有無）は未接続のため未確認です。欠損0件とは扱いません。"
         reason_items = "".join(reasons) or "<li>上流の source_status に理由の記載はありません。</li>"

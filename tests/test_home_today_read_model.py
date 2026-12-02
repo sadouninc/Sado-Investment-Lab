@@ -833,7 +833,8 @@ def test_enrich_passes_dataset_coverage_to_the_status_section():
         "sector_rotation": _sector_coverage("2026-08-11", ["2026-08-07", "2026-08-10"], set())
     }
     rendered = module.enrich_text(home_text(), payload, expected_as_of=date(2026, 8, 11))
-    assert "営業日の取得状況は #1117 read model の値をそのまま参照しています。" in rendered
+    assert "営業日の取得状況（欠けた日）は read model に接続済みですが、この画面にはまだ表示していません。欠けた日がないことを意味しません。" in rendered
+    assert "そのまま参照しています" not in rendered
     assert "未接続のため未確認です" not in rendered
     direct = module.render_status_section(
         payload,
