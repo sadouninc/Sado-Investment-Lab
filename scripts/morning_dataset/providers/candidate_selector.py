@@ -101,6 +101,7 @@ class CandidateSelectorProvider:
                 status = None
             selection_reason = self._optional_text(row.get("selection_reason"), anomalies, "selection_reason")
             last_researched_at = self._optional_text(row.get("last_researched_at"), anomalies, "last_researched_at")
+            evidence = self._evidence_fields(row, anomalies)
             if len(eligible) >= self.limit:
                 # Rows beyond the Morning limit are not emitted, but they are
                 # still inspected so malformed input anywhere keeps the feed non-OK.
@@ -116,6 +117,7 @@ class CandidateSelectorProvider:
                     "candidate_sources": sources,
                     "selection_reason": selection_reason,
                     "last_researched_at": last_researched_at,
+                    **evidence,
                 }
             )
         anomaly_note = _anomaly_note(anomalies)
@@ -237,6 +239,69 @@ class CandidateSelectorProvider:
         if not all(isinstance(item, str) and item.strip() for item in value):
             return None
         return [item.strip() for item in value]
+
+    @classmethod
+    def _evidence_fields(cls, row: dict[str, Any], anomalies: dict[str, int]) -> dict[str, Any]:
+        """Copy the #1234 evidence dating fields that the selector produced.
+
+        Each key is emitted only when the snapshot carries it, so an older
+        snapshot keeps the legacy U4 basis (``last_researched_at``). Malformed
+        values are counted as anomalies and emitted as ``None`` (unknown); they
+        are never repaired or inferred here.
+        """
+        fields: dict[str, Any] = {}
+        if "evidence_as_of" in row:
+            value = row.get("evidence_as_of")
+            if value is not None and not cls._is_plain_date(value):
+                _count(anomalies, "malformed evidence_as_of")
+                value = None
+            fields["evidence_as_of"] = value
+        if "evidence_has_undated" in row:
+            value = row.get("evidence_has_undated")
+            if not isinstance(value, bool):
+                _count(anomalies, "malformed evidence_has_undated")
+                value = None
+            fields["evidence_has_undated"] = value
+        if "evidence_sources" in row:
+            items = cls._evidence_sources(row.get("evidence_sources"))
+            if items is None:
+                _count(anomalies, "malformed evidence_sources")
+            fields["evidence_sources"] = items
+        return fields
+
+    @staticmethod
+    def _is_plain_date(value: object) -> bool:
+        if not isinstance(value, str) or len(value) != 10 or not _ISO_DATE_PREFIX.fullmatch(value):
+            return False
+        try:
+            date.fromisoformat(value)
+        except ValueError:
+            return False
+        return True
+
+    @staticmethod
+    def _evidence_sources(value: object) -> list[dict[str, Any]] | None:
+        """Keep only the source, its reference, its raw dates and its date state."""
+        if not isinstance(value, list):
+            return None
+        items: list[dict[str, Any]] = []
+        for item in value:
+            if not isinstance(item, dict):
+                return None
+            dates = item.get("dates")
+            if not isinstance(dates, dict) or not all(
+                isinstance(key, str) and isinstance(raw, str) for key, raw in dates.items()
+            ):
+                return None
+            copied: dict[str, Any] = {}
+            for key in ("source", "reference", "observed_at", "date_state"):
+                field = item.get(key)
+                if field is not None and not isinstance(field, str):
+                    return None
+                copied[key] = field
+            copied["dates"] = dict(dates)
+            items.append(copied)
+        return items
 
     @staticmethod
     def _optional_text(value: object, anomalies: dict[str, int], field: str) -> str | None:

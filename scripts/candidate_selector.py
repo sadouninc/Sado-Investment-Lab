@@ -23,7 +23,11 @@ VALID_RESEARCH_STATUS = {"NOT_STARTED", "IN_PROGRESS", "CURRENT", "STALE"}
 EVIDENCE_DATED = "DATED"
 EVIDENCE_UNDATED = "UNDATED"
 EVIDENCE_FUTURE_ONLY = "FUTURE_ONLY"
-_EVIDENCE_DAY = re.compile(r"\d{4}-\d{2}-\d{2}(?:[T ].*)?")
+# A date, optionally followed by an ISO time and offset. Free text after the
+# date is not accepted (#1234 review P3); the time part is validated below.
+_EVIDENCE_DAY = re.compile(
+    r"\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,6})?)?(?:Z|[+-]\d{2}:\d{2})?)?"
+)
 
 
 class CandidateSelectorError(ValueError):
@@ -191,7 +195,11 @@ def _evidence_day(value: Any) -> date | None:
     if not _EVIDENCE_DAY.fullmatch(text):
         return None
     try:
-        return date.fromisoformat(text[:10])
+        if len(text) == 10:
+            return date.fromisoformat(text)
+        # Validate the whole timestamp (e.g. hour 25 is rejected) but keep the
+        # declared calendar date without time-zone conversion.
+        return datetime.fromisoformat(text.replace("Z", "+00:00")).date()
     except ValueError:
         return None
 
@@ -229,6 +237,9 @@ def date_evidence(items: Iterable[dict[str, Any]], *, as_of: date) -> tuple[str 
         if future:
             entry["ignored_future_dates"] = future
         dated.append(entry)
+    if not dated:
+        # No evidence at all is not "no undated evidence" (#1234 review P3).
+        has_undated = True
     return (newest.isoformat() if newest else None), dated, has_undated
 
 
