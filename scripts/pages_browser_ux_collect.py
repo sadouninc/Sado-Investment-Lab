@@ -38,7 +38,6 @@ import contextlib
 import functools
 import http.server
 import json
-import posixpath
 import re
 import sys
 import threading
@@ -236,12 +235,15 @@ class _SiteHandler(http.server.SimpleHTTPRequestHandler):
     base_path = "/"
 
     def translate_path(self, path: str) -> str:
-        clean = urllib.parse.unquote(urllib.parse.urlsplit(path).path)
+        # The base path is matched on the raw (still percent-encoded) path, and the rest is decoded exactly
+        # once by SimpleHTTPRequestHandler, which joins it word by word under ``directory`` and drops
+        # ``..`` / absolute segments, so a request can never leave the site directory.
+        raw = urllib.parse.urlsplit(path).path
         if self.base_path != "/":
-            if not (clean + "/").startswith(self.base_path):
+            if not (raw + "/").startswith(self.base_path):
                 return str(Path(self.directory) / ".outside-base-path-not-served")  # does not exist: 404
-            clean = "/" + clean[len(self.base_path):]
-        return super().translate_path(posixpath.normpath(clean) + ("/" if clean.endswith("/") else ""))
+            raw = "/" + raw[len(self.base_path):]
+        return super().translate_path(raw)
 
     def log_message(self, format: str, *args: Any) -> None:
         return
@@ -381,7 +383,11 @@ def playwright_status() -> tuple[bool, str]:
         return False, f"playwright is not installed ({exc})"
     try:
         with sync_playwright() as playwright:
-            playwright.chromium.launch().close()
+            browser = playwright.chromium.launch()
+            try:
+                browser.version  # noqa: B018 - touch the launched browser
+            finally:
+                browser.close()
     except Exception as exc:  # noqa: BLE001 - any launch failure means "cannot run here"
         return False, f"chromium cannot be launched ({type(exc).__name__}: {str(exc).splitlines()[0][:160]})"
     return True, ""

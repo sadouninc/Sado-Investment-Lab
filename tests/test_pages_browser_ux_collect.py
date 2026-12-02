@@ -194,6 +194,24 @@ def test_server_is_local_and_respects_base_path():
         assert fetch(origin + "/Lab/missing/") == 404
 
 
+@pytest.mark.parametrize("base", ["/", "/Lab/"])
+@pytest.mark.parametrize("attack", ["/%2F..%2F..%2F..%2Fetc%2Fpasswd", "/..%2F..%2F..%2Fetc/passwd", "//etc/passwd",
+                                    "/%252F..%252Fetc%252Fpasswd", "/../../../etc/passwd"])
+def test_server_never_leaves_the_site_directory(base, attack):
+    # Amazon Q review 6159251844: percent-encoded slashes / dot segments must not reach files outside the site.
+    import http.client
+    import urllib.parse
+    with serve(SITE, base) as origin:
+        parts = urllib.parse.urlsplit(origin)
+        connection = http.client.HTTPConnection(parts.hostname, parts.port, timeout=5)
+        connection.request("GET", base.rstrip("/") + attack)  # raw request line, no client-side normalisation
+        response = connection.getresponse()
+        body = response.read()
+        connection.close()
+    assert response.status == 404
+    assert b"root:" not in body
+
+
 # --- end to end with a real browser (AC7) ------------------------------------------------------
 
 READY, NOT_READY_REASON = playwright_status()
