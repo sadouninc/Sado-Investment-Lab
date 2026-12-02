@@ -400,7 +400,7 @@ def test_sector_coverage_is_unchanged_by_theme_coverage(tmp_path):
     assert list(dataset["coverage_by_source"]) == ["sector_rotation"]
 
 
-def test_home_does_not_read_theme_coverage():
+def test_home_does_not_read_theme_coverage(tmp_path):
     """A-1 adds data only: Home renders the same with or without ``theme_coverage_by_id``."""
     import importlib.util
     import sys
@@ -414,11 +414,23 @@ def test_home_does_not_read_theme_coverage():
     sys.modules[spec.name] = home
     spec.loader.exec_module(home)
 
-    dataset = json.loads((root / "data/generated/public/morning-dataset.json").read_text(encoding="utf-8"))
-    dataset.pop("theme_coverage_by_id", None)
+    # Synthetic dataset (this file reads no repository data): a sector row with B1 coverage.
+    sessions, history = write(tmp_path, sessions_payload(), history_lines(WINDOW))
+    dataset = {
+        "as_of": AS_OF.isoformat(),
+        "generated_at": "2026-11-25T23:47:33+00:00",
+        "source_status": [
+            {"name": "sector_rotation", "status": "OK", "as_of": WINDOW[-1], "reason": None},
+            {"name": "market", "status": "PARTIAL", "as_of": WINDOW[-1], "reason": "fixture"},
+        ],
+    }
+    gmd.attach_coverage_by_source(
+        dataset, target_date=AS_OF, include_sector=True, sessions_path=sessions, history_path=history
+    )
     text = "before\n" + home.STATUS_SECTION_START + "\nold\n" + home.STATUS_SECTION_END + "\nafter\n"
-    expected_as_of = date.fromisoformat(dataset["as_of"])
+    expected_as_of = AS_OF
     plain = home.enrich_text(text, dataset, expected_as_of=expected_as_of)
+    assert home.STATUS_SECTION_START in plain and "\nold\n" not in plain  # the section was rendered
     with_theme = dict(dataset)
     with_theme["theme_coverage_by_id"] = {
         "theme:drone": {"status": "INCOMPLETE", "counts": {"MISSING": 20}, "sessions": []},
