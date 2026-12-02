@@ -5,7 +5,7 @@
 > Do not copy detailed Issue specifications or historical Broadcasts here.
 
 Last updated: 2026-12-01  
-Sources: Issue #99 Current Active Board; #602; #617; #625; #645; #556; #690; merged PR #605; merged PR #621; merged PR #627; #1140 (Flow Authority transition to 🎐リン)  
+Sources: Issue #99 Current Active Board; #602; #617; #625; #645; #556; #690; merged PR #605; merged PR #621; merged PR #627; #1140 (Flow Authority transition to 🎐リン); #1144 (Investment Utility First); #1190 #1191 #1192 (Asahi / Kaede / Nagi contracts)  
 
 ## Current Flow Authority (operational pointer)
 
@@ -81,6 +81,44 @@ Proposals and value evaluations go to 🎐リン. Work Contract finalization, gl
 ### Other specialist members
 
 ❤️レイ / 🌅アサヒ / ⭐️ミナ / 🍁カエデ / 🤖カイ retain lane-local expertise, discovery, Issue creation, implementation/review authority as defined by TEAM_RULES. They may propose global priority changes but do not routinely duplicate global routing scans.
+
+### Standing member contracts (2026-12-01)
+
+| Member | Lane | Contract | Worker ID | Execution |
+|---|---|---|---|---|
+| 🌅アサヒ | Market / earnings / earnings revisions / earnings calendar → structured data supply (`earnings-change.json`, `events/sources/earnings.json`, `economic.json`) | #1190 | `ASAHI_SCHEDULED` | Claude scheduled run (after cutover) |
+| 🍁カエデ | Policy / industry / themes / related securities → structured signal supply (`news-theme.json`, `events/sources/policy.json`, `subject_securities`) | #1191 | `KAEDE_SCHEDULED` | Claude scheduled run (after cutover) |
+| 🌊ナギ | Independent production-quality monitoring (data, Actions, Pages, integration level, publication scope); registers Issues, never implements or merges | #1192 | `NAGI_SCHEDULED` | Claude scheduled run (after cutover) |
+
+Supply members are measured by what reaches the analysis system (DoD L4+), not by reports alone. 🌅アサヒ and 🍁カエデ run hourly (07:00–23:00 JST) in **watch mode** (only material changes for held securities / candidates / tracked themes; material items logged immediately in their watch-log Issue, optional single-item priority PR) and once a day in **supply mode** (one batched Draft PR: アサヒ weekdays 17:30 + Saturday 10:30, カエデ weekdays 20:00). 🌊ナギ runs weekdays 10:00 and 19:00 JST. Cutover rule: a new execution environment stays **read-only** until #99 records that the old environment was stopped; one scheduled run per member; old-environment writes after cutover are STATE_DRIFT.
+
+## Investment Utility First — Definition of Done (2026-12-01, #1144)
+
+Report every delivery with its level: **L1** implemented / **L2** tested and reviewed / **L3** merged to main / **L4** connected to real data / **L5** integrated into the public screen and published / **L6** verified in production and judged useful for investing. Internal modules count as delivered when the feature that uses them reaches L5/L6. New analysis modules are added only when needed for integration, for a serious quality issue, or with clear investing utility.
+
+## Post-merge screen check (L5)
+
+When a PR that changes the public screen is merged and published, ⭐️ミナ checks it on her next run (including a smartphone width) and records one of the following on the PR:
+- `L5 PASS / FAIL` — the **public Pages URL** was actually rendered (URL, time, viewport, theme, what was seen).
+- `L5-R PASS / FAIL` — the public URL was not reachable from her environment, but the production publish run was **reproduced** at the same commit with the `publish-site.yml` steps and rendered in the final layout (run ID, commit, viewport, theme). L5-R is never reported as L5 PASS; the remaining public-URL check is stated next to it.
+- `UNKNOWN` — neither was possible (reason stated).
+
+FAIL becomes an Issue routed by 🎐リン. Giving an environment access to the public URL (allowed domains, the Owner's browser) is an Owner decision. 🌊ナギ independently watches that L5 keeps holding afterwards.
+
+## Weekly Utility Loop
+
+| When (JST) | Who | What |
+|---|---|---|
+| Saturday | 👑Owner → 🎐リン | Broker screenshots (holdings / margin / buying power) and execution CSV via the interactive session; 🎐リン stores them privately and refreshes approved public projections (a data refresh within the already-approved scope, not a scope change) |
+| Saturday–Sunday | 🌊ナギ | Weekly metrics on the weekly Issue: data health (n/8), update lag, features reaching L4/L5 |
+| Sunday | 🌙ルナ | Investment utility evaluation on the weekly Issue: score, what became usable, what is still not usable, priority proposal for next week |
+| Monday | 🎐リン | Reflect the evaluation into #1144 priorities, #738 queues and the new weekly plan Issue; record what changed and why |
+
+Metrics must not be improved by treating stale data as healthy or by filling missing values with zero.
+
+## Merges that need an Owner report first
+
+Before merging a PR that changes a workflow or the public publication scope (what personal or account data appears in the public repo or Pages), 🎐リン reports it to 👑Owner and records the report on the PR. This adds a reporting step; it does not change any approval Gate.
 
 ## Continuous Execution / Forward Progress
 
