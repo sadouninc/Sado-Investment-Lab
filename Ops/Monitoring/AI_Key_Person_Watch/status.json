@@ -3,14 +3,14 @@
   "watch": "AI_Key_Person_Watch",
   "expected_interval_minutes": 60,
   "stale_after_minutes": 150,
-  "last_run_at": "2026-11-22T09:41:27.654+09:00",
-  "last_success_at": "2026-11-22T09:41:27.654+09:00",
+  "last_run_at": "2026-12-03T05:50:00+09:00",
+  "last_success_at": "2026-12-03T05:50:00+09:00",
   "last_status": "OK",
-  "news_delta": 2,
-  "last_news_delta_at": "2026-11-22T09:41:27.654+09:00",
+  "news_delta": 1,
+  "last_news_delta_at": "2026-12-03T05:50:00+09:00",
   "news_persisted": true,
-  "persistence_status": "PERSISTED_ISSUE_COMMENT_7071715081",
-  "updated_by": "❤️レイ",
-  "note": "Interactive Research: TEAM_RULES/TEAM_STATE/#99 broadcast-head 7063203362, 272/272 VERIFIED. DB PR #1 confirmed MERGED; #933 fresh review request checked, existing independent defect review remains and no duplicate review. Discovery Radar #861 comment 7071715081: 2026-11-20 SK hynix/Kioxia indirect stake plan (not yet completed), MRAM adoption and interface evidence with fact/hypothesis separation. No production data mutation, Issue #79 untouched.",
-  "last_checked_at": "2026-11-22T09:41:27.654+09:00"
+  "persistence_status": "COMPLETED",
+  "updated_by": "❤️レイ [REI_CLAUDE_SCHEDULED]",
+  "note": "REI_CLAUDE_SCHEDULED run: #99 broadcast-head 7349757483 290/290 VERIFIED. Review: Lab PR #1274 (9bb9863) CHANGES_REQUIRED review 6158500085; other open PRs (Lab #1263-#1272, Data #6) already reviewed at current HEAD. News: NVIDIA CEO role confirmed from 8-K (reinstated 2026-11-23), Megaspeed Entity List (secondary) appended to 06_Research/News/AI_Key_Person/2026/2026-12.md. Issue #79 untouched.",
+  "last_checked_at": "2026-12-03T05:50:00+09:00"
 }

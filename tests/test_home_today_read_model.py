@@ -684,7 +684,8 @@ def test_status_not_ok_alone_hides_the_comparison_line():
     assert module._alignment_text(row) is None
     rendered = module.render_freshness(freshness_dataset({"portfolio": "STALE"}))
     assert _row_meta_lines(rendered, "保有") == [
-        "データの日付: 2026-08-01 ・ 上流の理由あり（原文を確認してください）"
+        # #1143 A-2a: coverage not supplied -> 取得状況: 未確認
+        "データの日付: 2026-08-01 ・ 上流の理由あり（原文を確認してください） ・ 取得状況: 未確認"
     ]
     assert "基準日との比較" not in rendered.split("正常なデータ", 1)[0]
 
@@ -701,7 +702,7 @@ def test_other_codes_keep_the_comparison_and_drop_status_not_ok():
     payload["source_status"][0]["as_of"] = None
     assert _row_meta_lines(module.render_freshness(payload), "資金") == [
         "データの日付: 未確認 ・ 基準日と比較できません（日付がないため比較できません）"
-        " ・ 上流の理由あり（原文を確認してください）"
+        " ・ 上流の理由あり（原文を確認してください） ・ 取得状況: 未確認"
     ]
 
 
@@ -709,9 +710,14 @@ def test_behind_and_same_day_rows_keep_comparison_on_the_date_line():
     payload = freshness_dataset({"market": "OK", "sector_rotation": "OK"})
     payload["source_status"][1]["as_of"] = "2026-08-08"
     rendered = module.render_freshness(payload)
-    assert _row_meta_lines(rendered, "セクター循環") == ["データの日付: 2026-08-08 ・ 基準日より3日前の日付"]
+    assert _row_meta_lines(rendered, "セクター循環") == [
+        "データの日付: 2026-08-08 ・ 基準日より3日前の日付 ・ 取得状況: 未確認"
+    ]
     assert _row_meta_lines(rendered, "市場") == [
-        "データの日付: 2026-08-11 ・ 基準日と同じ日付（日付の一致であり、鮮度の保証ではありません）"
+        (
+            "データの日付: 2026-08-11 ・ 基準日と同じ日付（日付の一致であり、鮮度の保証ではありません）"
+            " ・ 取得状況: 未確認"
+        )
     ]
     no_state = {"alignment_state": None}
     assert module._alignment_phrase(no_state) == "基準日との比較: 未確認"
@@ -733,7 +739,7 @@ def test_age_summary_uses_structured_fields_only():
     assert (projection["sources"][0]["age_days"], projection["sources"][0]["freshness_limit_days"],
             projection["sources"][0]["reason_code"]) == (116, 3, "age_exceeds_limit")
     rendered = module.render_freshness(payload)
-    assert _row_meta_lines(rendered, "保有") == ["データの日付: 2026-08-01 ・ 116日前のデータです（上限 3日）"]
+    assert _row_meta_lines(rendered, "保有") == ["データの日付: 2026-08-01 ・ 116日前のデータです（上限 3日） ・ 取得状況: 未確認"]
     # the English original stays available in the disclosure, untranslated
     assert "保有（portfolio）: portfolio snapshot is 116 days old (freshness limit 3)" in rendered
     assert payload == before
@@ -758,14 +764,14 @@ def test_age_summary_falls_back_when_fields_are_missing_or_inconsistent(fields):
     payload = _stale_row(reason="portfolio snapshot is 116 days old (freshness limit 3)", **fields)
     rendered = module.render_freshness(payload)
     assert _row_meta_lines(rendered, "保有") == [
-        "データの日付: 2026-08-01 ・ 上流の理由あり（原文を確認してください）"
+        "データの日付: 2026-08-01 ・ 上流の理由あり（原文を確認してください） ・ 取得状況: 未確認"
     ]
     assert "日前のデータです" not in rendered and "116日" not in rendered
 
 
 def test_row_without_reason_or_age_shows_only_the_date():
     payload = _stale_row(reason=None)
-    assert _row_meta_lines(module.render_freshness(payload), "保有") == ["データの日付: 2026-08-01"]
+    assert _row_meta_lines(module.render_freshness(payload), "保有") == ["データの日付: 2026-08-01 ・ 取得状況: 未確認"]
 
 
 def test_problem_rows_have_one_meta_line_on_real_shaped_data():
@@ -813,7 +819,7 @@ def test_each_fact_is_an_escaped_unit_on_the_single_row_line():
     payload["source_status"][0]["as_of"] = "<b>d</b>"
     rendered = module.render_freshness(payload)
     li = rendered.split("<strong>保有</strong>", 1)[1].split("</li>", 1)[0]
-    assert li.count('<span style="display:inline-block;">') == 3  # date, AS_OF_INVALID, age
+    assert li.count('<span style="display:inline-block;">') == 4  # date, AS_OF_INVALID, age, coverage (#1143 A-2a)
     assert "<b>d</b>" not in li and "&lt;b&gt;d&lt;/b&gt;" in li
 
 
@@ -833,7 +839,9 @@ def test_enrich_passes_dataset_coverage_to_the_status_section():
         "sector_rotation": _sector_coverage("2026-08-11", ["2026-08-07", "2026-08-10"], set())
     }
     rendered = module.enrich_text(home_text(), payload, expected_as_of=date(2026, 8, 11))
-    assert "営業日の取得状況（欠けた日）は read model に接続済みですが、この画面にはまだ表示していません。欠けた日がないことを意味しません。" in rendered
+    # #1143 A-2a replaces the B1 placeholder: gaps are now drawn on each row.
+    assert "この画面にはまだ表示していません" not in rendered
+    assert "欠けた営業日は各行に表示しています。取得状況が未確認の行は欠けがないことを意味しません。" in rendered
     assert "そのまま参照しています" not in rendered
     assert "未接続のため未確認です" not in rendered
     direct = module.render_status_section(
@@ -866,3 +874,158 @@ def test_projection_reads_sector_coverage_from_dataset_mapping():
     assert rows["sector_rotation"]["coverage_state"] == "INCOMPLETE"
     assert rows["market"]["coverage_state"] == "NOT_SUPPLIED"
     assert projection["coverage_supplied"] is True
+
+
+# --- #1143 slice A-2a: missing business days on the Home freshness rows -------
+
+
+def _coverage_payload(missing: set[str], sessions: list[str] | None = None, *, sector_status: str = "OK"):
+    sessions = sessions or ["2026-08-05", "2026-08-06", "2026-08-07", "2026-08-10", "2026-08-11"]
+    payload = freshness_dataset({"market": "OK", "sector_rotation": sector_status})
+    payload["source_status"][1]["as_of"] = "2026-08-11"
+    payload["coverage_by_source"] = {"sector_rotation": _sector_coverage("2026-08-11", sessions, missing)}
+    return payload
+
+
+def _render_with_coverage(payload):
+    return module.render_freshness(payload, coverage_by_source=payload["coverage_by_source"])
+
+
+def _sector_line(rendered: str) -> str:
+    lines = _row_meta_lines(rendered, "セクター循環")
+    assert len(lines) == 1
+    return lines[0]
+
+
+def test_incomplete_row_lists_missing_days_on_the_row_line():
+    payload = _coverage_payload({"2026-08-06", "2026-08-10"})
+    before = deepcopy(payload)
+    rendered = _render_with_coverage(payload)
+    assert _sector_line(rendered).endswith(" ・ 欠けた営業日 2日（8/6・8/10）")
+    # the status chip stays the upstream one (Home does not judge)
+    assert 'data-state="normal">正常 / OK</span> <strong>セクター循環</strong>' in rendered
+    assert payload == before
+
+
+def test_more_than_three_missing_days_are_summarised_with_hoka():
+    payload = _coverage_payload({"2026-08-05", "2026-08-06", "2026-08-07", "2026-08-10"})
+    rendered = _render_with_coverage(payload)
+    assert _sector_line(rendered).endswith(" ・ 欠けた営業日 4日（8/5・8/6・8/7 ほか 1日）")
+    # the disclosure keeps every date verbatim
+    assert "欠けた営業日: 2026-08-05、2026-08-06、2026-08-07、2026-08-10" in rendered
+
+
+def test_complete_row_adds_nothing():
+    rendered = _render_with_coverage(_coverage_payload(set()))
+    assert _sector_line(rendered) == (
+        "データの日付: 2026-08-11 ・ 基準日と同じ日付（日付の一致であり、鮮度の保証ではありません）"
+    )
+    assert "欠けた営業日" not in rendered.split("上流の理由（原文）を見る", 1)[0]
+    assert "取得状況に欠けがある source" not in rendered
+
+
+@pytest.mark.parametrize(
+    "coverage",
+    [
+        None,
+        {},
+        {"sector_rotation": {"schema": "market_session_coverage_v1", "status": "UNKNOWN", "unknown_reason": "X"}},
+        {"sector_rotation": {"schema": "broken"}},
+    ],
+)
+def test_unknown_or_missing_coverage_is_unconfirmed_never_zero_days(coverage):
+    payload = _coverage_payload(set())
+    rendered = module.render_freshness(payload, coverage_by_source=coverage)
+    assert _sector_line(rendered).endswith(" ・ 取得状況: 未確認")
+    assert "0日" not in rendered
+    assert "取得状況に欠けがある source" not in rendered
+
+
+def test_coverage_as_of_mismatch_is_unconfirmed():
+    payload = _coverage_payload(set())
+    coverage = {"sector_rotation": _sector_coverage("2026-08-10", ["2026-08-07", "2026-08-10"], {"2026-08-07"})}
+    rendered = module.render_freshness(payload, coverage_by_source=coverage)
+    assert _sector_line(rendered).endswith(" ・ 取得状況: 未確認")
+    assert "欠けた営業日" not in rendered.split("上流の理由（原文）を見る", 1)[0]
+
+
+def test_not_yet_due_sessions_are_not_counted_as_missing():
+    sessions = ["2026-08-07", "2026-08-10", "2026-08-11", "2026-08-12", "2026-08-13"]
+    payload = _coverage_payload({"2026-08-07", "2026-08-12", "2026-08-13"}, sessions)
+    coverage = payload["coverage_by_source"]["sector_rotation"]
+    assert [s["session"] for s in coverage["sessions"] if s["state"] == "NOT_YET_DUE"] == ["2026-08-12", "2026-08-13"]
+    rendered = _render_with_coverage(payload)
+    assert _sector_line(rendered).endswith(" ・ 欠けた営業日 1日（8/7）")
+    assert "2026-08-12" not in rendered and "8/12" not in rendered
+
+
+def test_incomplete_source_in_the_ok_group_gets_a_count_line_next_to_the_chips():
+    payload = _coverage_payload({"2026-08-06"})
+    rendered = _render_with_coverage(payload)
+    assert "取得状況に欠けがある source: 1件" in rendered
+    chips_end = rendered.index("</ul>", rendered.index("home-freshness-summary"))
+    count_at = rendered.index("取得状況に欠けがある source: 1件")
+    assert chips_end < count_at < rendered.index("正常なデータ（")
+    # the gap row itself is inside the folded 正常 group, so the count line is the only hint above the fold
+    healthy = rendered.split("正常なデータ（", 1)[1]
+    assert "欠けた営業日 1日（8/6）" in healthy
+
+
+def test_duplicate_and_extra_observations_are_disclosed_not_counted_as_missing():
+    from scripts.market_session_coverage import compute_session_coverage
+
+    sessions = ["2026-08-07", "2026-08-10", "2026-08-11"]
+    observations = [
+        {"date": "2026-08-07", "rows": 17},
+        {"date": "2026-08-07", "rows": 17},
+        {"date": "2026-08-10", "rows": 17},
+        {"date": "2026-08-10", "rows": 18},
+        {"date": "2026-08-11", "rows": 17},
+        {"date": "2026-08-08", "rows": 17},
+    ]
+    coverage = compute_session_coverage(as_of="2026-08-11", expected_sessions=sessions, observations=observations)
+    assert coverage["status"] == "INCOMPLETE"
+    payload = _coverage_payload(set())
+    payload["coverage_by_source"] = {"sector_rotation": coverage}
+    rendered = _render_with_coverage(payload)
+    assert _sector_line(rendered).endswith(
+        " ・ 欠けた営業日 0日（ほかの取得の問題は「上流の理由（原文）」に記載）"
+    )
+    assert "取得状況に欠けがある source: 1件" in rendered
+    disclosure = rendered.split("上流の理由（原文）を見る", 1)[1]
+    assert "同じ営業日に同じ内容の観測が複数: 2026-08-07" in disclosure
+    assert "同じ営業日に内容の異なる観測: 2026-08-10" in disclosure
+    assert "休場日の日付の観測: 2026-08-08" in disclosure
+
+
+def test_real_shaped_sector_coverage_with_out_of_range_extra():
+    """Shape of the current main data: 11/11 and 11/19 missing, one OUT_OF_RANGE row."""
+    from scripts.market_session_coverage import compute_session_coverage
+
+    sessions = ["2026-11-10", "2026-11-11", "2026-11-12", "2026-11-18", "2026-11-19", "2026-11-20"]
+    observations = [{"date": d, "rows": 17} for d in sessions if d not in {"2026-11-11", "2026-11-19"}]
+    observations.append({"date": "2026-11-02", "rows": 17})  # before the expected range
+    coverage = compute_session_coverage(as_of="2026-11-20", expected_sessions=sessions, observations=observations)
+    assert [e["kind"] for e in coverage["extra_observations"]] == ["OUT_OF_RANGE"]
+    payload = freshness_dataset({"market": "OK", "sector_rotation": "OK"})
+    payload["as_of"] = "2026-11-20"
+    payload["source_status"][0]["as_of"] = "2026-11-20"
+    payload["source_status"][1]["as_of"] = "2026-11-20"
+    rendered = module.render_freshness(payload, coverage_by_source={"sector_rotation": coverage})
+    assert "欠けた営業日 2日（11/11・11/19）" in _sector_line(rendered)
+    assert "欠けた営業日: 2026-11-11、2026-11-19 / 対象期間の外の日付の観測: 1件" in rendered
+
+
+def test_disclosure_and_count_text_are_escaped():
+    row = {"coverage_state": "INCOMPLETE", "missing_sessions": ["<b>x</b>"]}
+    assert module._coverage_phrase(row) == "欠けた営業日 1日（<b>x</b>）"  # escaped by _freshness_row
+    html_row = module._freshness_row({**row, "name": "sector_rotation", "token": "normal", "label": "正常",
+                                      "status": "OK", "as_of": "2026-08-11", "alignment_state": "SAME_DAY",
+                                      "lag_days": 0, "reason": None})
+    assert "<b>x</b>" not in html_row and "&lt;b&gt;x&lt;/b&gt;" in html_row
+
+
+def test_missing_days_phrase_is_one_inline_block_unit():
+    rendered = _render_with_coverage(_coverage_payload({"2026-08-06", "2026-08-10"}))
+    li = rendered.split("<strong>セクター循環</strong>", 1)[1].split("</li>", 1)[0]
+    assert '<span style="display:inline-block;">欠けた営業日 2日（8/6・8/10）</span>' in li

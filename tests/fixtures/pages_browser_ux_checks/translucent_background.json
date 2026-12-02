@@ -1,0 +1,165 @@
+{
+  "description": "半透明のカード背景。重ねて計算すれば合格（不透明扱いすると 1.52 の誤報）",
+  "cases": {
+    "pass": {
+      "schema": "pages_browser_ux_observation_v1",
+      "pages": [
+        {
+          "route": "/ai-key-person-watch/",
+          "theme": "light",
+          "viewport": 390,
+          "markdown": false,
+          "text_elements": [
+            {
+              "selector": "main p",
+              "text": "本文",
+              "color": "rgb(33, 33, 33)",
+              "font_size_px": 16,
+              "font_weight": 400,
+              "background_chain": [
+                {
+                  "tag": "main",
+                  "background_color": "rgba(0, 0, 0, 0)",
+                  "background_image": "none"
+                },
+                {
+                  "tag": "body",
+                  "background_color": "rgb(255, 255, 255)",
+                  "background_image": "none"
+                },
+                {
+                  "tag": "html",
+                  "background_color": "rgba(0, 0, 0, 0)",
+                  "background_image": "none"
+                }
+              ]
+            }
+          ],
+          "controls": []
+        },
+        {
+          "route": "/ai-key-person-watch/",
+          "theme": "dark",
+          "viewport": 390,
+          "markdown": false,
+          "text_elements": [
+            {
+              "selector": "article h3",
+              "text": "見出し",
+              "color": "rgb(236, 236, 236)",
+              "font_size_px": 16,
+              "font_weight": 400,
+              "background_chain": [
+                {
+                  "tag": "article",
+                  "background_color": "rgba(255, 255, 255, 0.035)",
+                  "background_image": "none"
+                },
+                {
+                  "tag": "main",
+                  "background_color": "rgba(0, 0, 0, 0)",
+                  "background_image": "none"
+                },
+                {
+                  "tag": "body",
+                  "background_color": "rgb(18, 18, 18)",
+                  "background_image": "none"
+                },
+                {
+                  "tag": "html",
+                  "background_color": "rgba(0, 0, 0, 0)",
+                  "background_image": "none"
+                }
+              ]
+            }
+          ],
+          "controls": []
+        }
+      ],
+      "provenance": {
+        "commit": "f3ebc18a0e1d2c3b4a5968778695a4b3c2d1e0f9",
+        "source": "jekyll_site"
+      }
+    },
+    "fail": {
+      "schema": "pages_browser_ux_observation_v1",
+      "pages": [
+        {
+          "route": "/ai-key-person-watch/",
+          "theme": "light",
+          "viewport": 390,
+          "markdown": false,
+          "text_elements": [
+            {
+              "selector": "main p",
+              "text": "本文",
+              "color": "rgb(33, 33, 33)",
+              "font_size_px": 16,
+              "font_weight": 400,
+              "background_chain": [
+                {
+                  "tag": "main",
+                  "background_color": "rgba(0, 0, 0, 0)",
+                  "background_image": "none"
+                },
+                {
+                  "tag": "body",
+                  "background_color": "rgb(255, 255, 255)",
+                  "background_image": "none"
+                },
+                {
+                  "tag": "html",
+                  "background_color": "rgba(0, 0, 0, 0)",
+                  "background_image": "none"
+                }
+              ]
+            }
+          ],
+          "controls": []
+        },
+        {
+          "route": "/ai-key-person-watch/",
+          "theme": "dark",
+          "viewport": 390,
+          "markdown": false,
+          "text_elements": [
+            {
+              "selector": "article h3",
+              "text": "見出し",
+              "color": "rgba(236, 236, 236, 0.3)",
+              "font_size_px": 16,
+              "font_weight": 400,
+              "background_chain": [
+                {
+                  "tag": "article",
+                  "background_color": "rgba(255, 255, 255, 0.035)",
+                  "background_image": "none"
+                },
+                {
+                  "tag": "main",
+                  "background_color": "rgba(0, 0, 0, 0)",
+                  "background_image": "none"
+                },
+                {
+                  "tag": "body",
+                  "background_color": "rgb(18, 18, 18)",
+                  "background_image": "none"
+                },
+                {
+                  "tag": "html",
+                  "background_color": "rgba(0, 0, 0, 0)",
+                  "background_image": "none"
+                }
+              ]
+            }
+          ],
+          "controls": []
+        }
+      ],
+      "provenance": {
+        "commit": "f3ebc18a0e1d2c3b4a5968778695a4b3c2d1e0f9",
+        "source": "jekyll_site"
+      }
+    }
+  }
+}

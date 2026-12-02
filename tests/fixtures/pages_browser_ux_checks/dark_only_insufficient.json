@@ -1,0 +1,175 @@
+{
+  "description": "ライトは合格、ダークだけ不足 → FAIL",
+  "cases": {
+    "pass": {
+      "schema": "pages_browser_ux_observation_v1",
+      "pages": [
+        {
+          "route": "/",
+          "theme": "light",
+          "viewport": 390,
+          "markdown": false,
+          "text_elements": [
+            {
+              "selector": "a.codex-action",
+              "text": "朝の確認へ",
+              "color": "rgb(255, 255, 255)",
+              "font_size_px": 16,
+              "font_weight": 400,
+              "background_chain": [
+                {
+                  "tag": "a",
+                  "background_color": "rgb(23, 55, 110)",
+                  "background_image": "none"
+                },
+                {
+                  "tag": "main",
+                  "background_color": "rgba(0, 0, 0, 0)",
+                  "background_image": "none"
+                },
+                {
+                  "tag": "body",
+                  "background_color": "rgb(255, 255, 255)",
+                  "background_image": "none"
+                },
+                {
+                  "tag": "html",
+                  "background_color": "rgba(0, 0, 0, 0)",
+                  "background_image": "none"
+                }
+              ]
+            }
+          ],
+          "controls": []
+        },
+        {
+          "route": "/",
+          "theme": "dark",
+          "viewport": 390,
+          "markdown": false,
+          "text_elements": [
+            {
+              "selector": "a.codex-action",
+              "text": "朝の確認へ",
+              "color": "rgb(255, 255, 255)",
+              "font_size_px": 16,
+              "font_weight": 400,
+              "background_chain": [
+                {
+                  "tag": "a",
+                  "background_color": "rgb(47, 84, 150)",
+                  "background_image": "none"
+                },
+                {
+                  "tag": "main",
+                  "background_color": "rgba(0, 0, 0, 0)",
+                  "background_image": "none"
+                },
+                {
+                  "tag": "body",
+                  "background_color": "rgb(18, 18, 18)",
+                  "background_image": "none"
+                },
+                {
+                  "tag": "html",
+                  "background_color": "rgba(0, 0, 0, 0)",
+                  "background_image": "none"
+                }
+              ]
+            }
+          ],
+          "controls": []
+        }
+      ],
+      "provenance": {
+        "commit": "f3ebc18a0e1d2c3b4a5968778695a4b3c2d1e0f9",
+        "source": "jekyll_site"
+      }
+    },
+    "fail": {
+      "schema": "pages_browser_ux_observation_v1",
+      "pages": [
+        {
+          "route": "/",
+          "theme": "light",
+          "viewport": 390,
+          "markdown": false,
+          "text_elements": [
+            {
+              "selector": "a.codex-action",
+              "text": "朝の確認へ",
+              "color": "rgb(255, 255, 255)",
+              "font_size_px": 16,
+              "font_weight": 400,
+              "background_chain": [
+                {
+                  "tag": "a",
+                  "background_color": "rgb(23, 55, 110)",
+                  "background_image": "none"
+                },
+                {
+                  "tag": "main",
+                  "background_color": "rgba(0, 0, 0, 0)",
+                  "background_image": "none"
+                },
+                {
+                  "tag": "body",
+                  "background_color": "rgb(255, 255, 255)",
+                  "background_image": "none"
+                },
+                {
+                  "tag": "html",
+                  "background_color": "rgba(0, 0, 0, 0)",
+                  "background_image": "none"
+                }
+              ]
+            }
+          ],
+          "controls": []
+        },
+        {
+          "route": "/",
+          "theme": "dark",
+          "viewport": 390,
+          "markdown": false,
+          "text_elements": [
+            {
+              "selector": "a.codex-action",
+              "text": "朝の確認へ",
+              "color": "rgb(120, 130, 150)",
+              "font_size_px": 16,
+              "font_weight": 400,
+              "background_chain": [
+                {
+                  "tag": "a",
+                  "background_color": "rgb(47, 84, 150)",
+                  "background_image": "none"
+                },
+                {
+                  "tag": "main",
+                  "background_color": "rgba(0, 0, 0, 0)",
+                  "background_image": "none"
+                },
+                {
+                  "tag": "body",
+                  "background_color": "rgb(18, 18, 18)",
+                  "background_image": "none"
+                },
+                {
+                  "tag": "html",
+                  "background_color": "rgba(0, 0, 0, 0)",
+                  "background_image": "none"
+                }
+              ]
+            }
+          ],
+          "controls": []
+        }
+      ],
+      "provenance": {
+        "commit": "f3ebc18a0e1d2c3b4a5968778695a4b3c2d1e0f9",
+        "source": "jekyll_site"
+      }
+    }
+  }
+}
