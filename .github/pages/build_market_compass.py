@@ -4,8 +4,16 @@ from __future__ import annotations
 
 import html
 import json
+import sys
+from datetime import date
 from pathlib import Path
 from typing import Any
+
+PAGES_DIR = Path(__file__).resolve().parent
+if str(PAGES_DIR) not in sys.path:
+    sys.path.insert(0, str(PAGES_DIR))
+
+from data_date import render_data_date
 
 from scripts.market_compass_state_evaluator import (
     evaluate_market_compass_universe_states,
@@ -272,8 +280,14 @@ def _render_security_card(item: dict[str, Any], is_current_holding: bool) -> str
     return "\n".join(lines)
 
 
-def render_market_compass_page(evaluated_universe: dict[str, Any], boj_status: str | None = None) -> str:
-    as_of = html.escape(str(evaluated_universe.get("as_of", "UNKNOWN")))
+def render_market_compass_page(
+    evaluated_universe: dict[str, Any],
+    boj_status: str | None = None,
+    *,
+    generated_on: date | str,
+) -> str:
+    """市場コンパスのページ本文。``generated_on`` は Pages の生成日（JST）で、呼び出し側が1回だけ決めて渡す（#1189）。"""
+    as_of = evaluated_universe.get("as_of", "UNKNOWN")
     macro_state = boj_status if boj_status is not None else evaluated_universe.get("macro_state", "UNKNOWN")
 
     current_holdings = evaluated_universe.get("current_holdings", [])
@@ -329,7 +343,9 @@ def render_market_compass_page(evaluated_universe: dict[str, Any], boj_status: s
     page.append('  <div class="mc-header codex-page-header">')
     page.append('    <h1>🧭 市場コンパス</h1>')
     page.append('    <p class="mc-subtitle">Market Compass v0.1 · 読み取り専用エビデンス</p>')
-    page.append(f'    <p class="mc-meta">観測基準日: <strong>{as_of}</strong> | Authority: <code>READ_ONLY_EVIDENCE</code></p>')
+    # #1189 I1: 観測基準日と「何日前か」を共通部品で出す（上流の判定なし＝パターン1。判定はしない）。
+    page.append("    " + render_data_date(as_of, generated_on, label="観測基準日"))
+    page.append('    <p class="mc-meta">Authority: <code>READ_ONLY_EVIDENCE</code></p>')
     page.append('  </div>')
 
     # Macro Risk Context Section (#512 BOJ Early Warning)
@@ -433,14 +449,21 @@ def render_market_compass_page(evaluated_universe: dict[str, Any], boj_status: s
     return "\n".join(page) + "\n"
 
 
-def build() -> None:
+def _jst_today() -> date:
+    """単独実行（``__main__``）のときだけ使う生成日（JST）。通常は build_site.main() から渡される。"""
+    from datetime import datetime, timedelta, timezone
+
+    return datetime.now(timezone(timedelta(hours=9))).date()
+
+
+def build(generated_on: date | str) -> None:
     evaluated = generate_market_compass_projection()
-    content = render_market_compass_page(evaluated)
+    content = render_market_compass_page(evaluated, generated_on=generated_on)
 
     OUTPUT_FILE.parent.mkdir(parents=True, exist_ok=True)
     OUTPUT_FILE.write_text(content, encoding="utf-8")
 
 
 if __name__ == "__main__":
-    build()
+    build(_jst_today())
 

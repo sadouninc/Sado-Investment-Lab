@@ -13,6 +13,9 @@ spec = importlib.util.spec_from_file_location("build_market_compass", BUILDER_PA
 bmc = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(bmc)
 
+# #1189: 生成日は引数で固定する（ページ側で今日の日付を取らない）。
+GENERATED_ON = "2026-12-02"
+
 
 def test_section_separation_and_membership():
     """Verify Current Holdings and Re-entry Watch are strictly separated."""
@@ -58,7 +61,7 @@ def test_section_separation_and_membership():
     assert evaluated["as_of"] == "2026-08-15"
     assert evaluated["macro_state"] == "RED"
 
-    rendered = bmc.render_market_compass_page(evaluated)
+    rendered = bmc.render_market_compass_page(evaluated, generated_on=GENERATED_ON)
 
     assert "2. 現在保有の危険管理 (Current Holdings)" in rendered
     assert "3. 売却済み・再評価候補 (Re-entry Watch)" in rendered
@@ -86,7 +89,7 @@ def test_provisional_authority_and_unknown_visibility():
         subsector_evidence=subsector_evidence,
     )
 
-    rendered = bmc.render_market_compass_page(evaluated)
+    rendered = bmc.render_market_compass_page(evaluated, generated_on=GENERATED_ON)
 
     assert "PROVISIONAL" in rendered
     assert "仮確定" in rendered
@@ -122,7 +125,7 @@ def test_reentry_ready_warning_and_boj_context():
         "membership_unknown": [],
     }
 
-    rendered = bmc.render_market_compass_page(evaluated_mock)
+    rendered = bmc.render_market_compass_page(evaluated_mock, generated_on=GENERATED_ON)
 
     assert "RE-ENTRY READY (再参入準備)" in rendered
     assert "実際の購入決定や売買発注を意味するものではありません" in rendered
@@ -157,7 +160,7 @@ def test_buy_watch_japanese_label_is_non_directive():
         "membership_unknown": [],
     }
 
-    rendered = bmc.render_market_compass_page(evaluated_mock)
+    rendered = bmc.render_market_compass_page(evaluated_mock, generated_on=GENERATED_ON)
 
     assert "買い候補を監視 (BUY WATCH)" in rendered
     assert "買付打診" not in rendered
@@ -182,7 +185,7 @@ def test_w33_reentry_watch_json_dynamic_loading():
     assert evaluated["as_of"] == "2026-08-15"
     assert evaluated["macro_state"] == "RED"
 
-    rendered = bmc.render_market_compass_page(evaluated)
+    rendered = bmc.render_market_compass_page(evaluated, generated_on=GENERATED_ON)
     assert "RED (赤 / アクティブ観測)" in rendered
     assert "GREEN (緑 / 観測非活性)" not in rendered
 
@@ -197,7 +200,7 @@ def test_missing_json_fails_closed():
     assert empty_portfolio["as_of"] == "UNKNOWN"
     assert empty_portfolio["macro_state"] == "UNKNOWN"
 
-    rendered = bmc.render_market_compass_page(empty_portfolio)
+    rendered = bmc.render_market_compass_page(empty_portfolio, generated_on=GENERATED_ON)
     assert "UNKNOWN (不明)" in rendered
 
 
@@ -223,7 +226,7 @@ def test_mobile_responsive_layout_primitives():
     }
 
     evaluated = bmc.generate_market_compass_projection(portfolio=portfolio)
-    rendered = bmc.render_market_compass_page(evaluated)
+    rendered = bmc.render_market_compass_page(evaluated, generated_on=GENERATED_ON)
 
     assert "max-width: 100%" in rendered
     assert "box-sizing: border-box" in rendered
@@ -253,7 +256,7 @@ def test_shared_visual_contract_and_japanese_primary_title():
         "membership_unknown": [],
     }
 
-    rendered = bmc.render_market_compass_page(evaluated)
+    rendered = bmc.render_market_compass_page(evaluated, generated_on=GENERATED_ON)
 
     assert "title: 市場コンパス" in rendered
     assert "<h1>🧭 市場コンパス</h1>" in rendered
@@ -290,3 +293,62 @@ def test_real_fixture_payload_is_not_globally_false_avoid():
     assert reentry_6376["evaluation_status"] == "UNKNOWN"
     assert reentry_6376["evaluation_reason"] == "SCORE_UNKNOWN"
 
+
+
+def _minimal_evaluated(as_of):
+    return {
+        "as_of": as_of,
+        "macro_state": "UNKNOWN",
+        "current_holdings": [],
+        "reentry_watch": [],
+        "membership_unknown": [],
+    }
+
+
+def test_header_shows_observation_date_with_age_and_generation_basis():
+    """#1189 I1: 観測基準日・何日前か・生成日を、共通部品（パターン1、上流の判定なし）で出す。"""
+    rendered = bmc.render_market_compass_page(_minimal_evaluated("2026-08-15"), generated_on=GENERATED_ON)
+
+    assert '<p class="codex-data-date">' in rendered
+    assert '<span class="codex-data-date__label">観測基準日: </span>' in rendered
+    assert '<time datetime="2026-08-15">2026-08-15</time>' in rendered
+    assert '（<span class="codex-data-date__age">109日前</span>）' in rendered
+    assert '<span class="codex-data-date__basis">生成日 2026-12-02 時点</span>' in rendered
+    # 上流の判定がないページなので状態チップは出さない。判定の言葉も足さない。
+    header = rendered.split('<p class="codex-data-date">', 1)[1].split("</p>", 1)[0]
+    assert "codex-status-chip" not in header
+    assert "古い" not in header and "注意" not in header
+    # 旧表示（日付だけの太字）は残さない。Authority の表示は残す。
+    assert "観測基準日: <strong>" not in rendered
+    assert '<p class="mc-meta">Authority: <code>READ_ONLY_EVIDENCE</code></p>' in rendered
+
+
+def test_header_unknown_as_of_uses_unknown_pattern():
+    """#1189 I1: as_of が UNKNOWN（日付として読めない）なら「不明」パターン。"""
+    rendered = bmc.render_market_compass_page(_minimal_evaluated("UNKNOWN"), generated_on=GENERATED_ON)
+
+    header = rendered.split('<p class="codex-data-date">', 1)[1].split("</p>", 1)[0]
+    assert '<span class="codex-status-chip" data-state="unknown">日付不明</span>' in header
+    assert "観測基準日: </span>不明（新しいとは限りません）" in header
+    assert "<time" not in header
+    assert "生成日 2026-12-02 時点" in header
+
+
+def test_header_age_follows_given_generation_date_not_today():
+    """#1189 I1: 経過日数は渡された生成日との差（ページ側で今日の日付を取らない）。"""
+    rendered = bmc.render_market_compass_page(_minimal_evaluated("2026-08-15"), generated_on="2026-08-15")
+
+    assert '<span class="codex-data-date__age">今日</span>' in rendered
+    assert "生成日 2026-08-15 時点" in rendered
+
+
+def test_build_writes_page_with_given_generation_date(tmp_path, monkeypatch):
+    """#1189 I1: build() は渡された生成日でページを書く。"""
+    output = tmp_path / "research" / "market-compass" / "index.md"
+    monkeypatch.setattr(bmc, "OUTPUT_FILE", output)
+
+    bmc.build("2026-12-02")
+
+    written = output.read_text(encoding="utf-8")
+    assert '<p class="codex-data-date">' in written
+    assert "生成日 2026-12-02 時点" in written
