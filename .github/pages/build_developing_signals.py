@@ -4,6 +4,7 @@ import html
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from scripts.developing_signal_store import ACTIVE_STATUSES, StoreReadResult, read_store
 
@@ -29,6 +30,28 @@ permalink: /research/developing-signals/
 ---
 
 """
+
+
+def _display_time(value: object, *, missing: str = "UNKNOWN") -> str:
+    """#1051 slice E: JST only for timezone-aware ISO 8601 (same rule as slice D).
+
+    Naive, date-only or unparsable values are shown verbatim (never assumed
+    to be JST); a missing value keeps the existing placeholder. Display only:
+    the age calculation (``_age_text``) still uses the original value.
+    """
+    if value is None:
+        return missing
+    text = str(value)
+    if not text.strip():
+        return missing
+    try:
+        parsed = datetime.fromisoformat(text.strip())
+    except ValueError:
+        return text
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        return text
+    jst = parsed.astimezone(ZoneInfo("Asia/Tokyo"))
+    return f"{jst:%Y-%m-%d %H:%M} JST（{text}）"
 
 
 def _age_text(value: str, *, now: datetime) -> str:
@@ -64,7 +87,7 @@ def _checkpoint(signal: dict[str, Any]) -> str:
 def _details(signal: dict[str, Any]) -> str:
     observations = signal.get("observations", [])
     observation_items = "\n".join(
-        f"<li><strong>{html.escape(str(item.get('observed_at', 'UNKNOWN')))}</strong> — {html.escape(str(item.get('observation', 'UNKNOWN')))}</li>"
+        f"<li><strong>{html.escape(_display_time(item.get('observed_at')))}</strong> — {html.escape(str(item.get('observation', 'UNKNOWN')))}</li>"
         for item in observations
     ) or "<li>Observation history unavailable</li>"
     sources = "\n".join(
@@ -90,7 +113,7 @@ def _card(signal: dict[str, Any], *, now: datetime) -> str:
 <dl>
 <dt>なぜ見るか</dt><dd>{html.escape(str(signal.get('why_it_may_matter', 'UNKNOWN')))}</dd>
 <dt>関連</dt><dd>{html.escape(_entities(signal))}</dd>
-<dt>鮮度</dt><dd>{html.escape(_age_text(str(signal.get('last_observed_at', '')), now=now))} / {html.escape(str(signal.get('last_observed_at', 'UNKNOWN')))}</dd>
+<dt>鮮度</dt><dd>{html.escape(_age_text(str(signal.get('last_observed_at', '')), now=now))} / {html.escape(_display_time(signal.get('last_observed_at')))}</dd>
 <dt>次の確認点</dt><dd>{html.escape(_checkpoint(signal))}</dd>
 </dl>
 {_details(signal)}

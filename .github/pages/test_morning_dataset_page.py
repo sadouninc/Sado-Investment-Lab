@@ -117,6 +117,53 @@ class MorningDatasetPageTest(unittest.TestCase):
         self.assertNotIn("```json", page)
         self.assertLess(page.index("- sample_count: 394"), page.index("Raw JSONを見る — investor_dna"))
 
+    # --- #1051 slice E: timestamps shown in JST (same rule as slice D) ---------
+
+    def test_display_time_rule(self) -> None:
+        cases = {
+            "2026-12-01T23:47:45Z": "2026-12-02 08:47 JST（2026-12-01T23:47:45Z）",
+            "2026-12-01T23:47:45+00:00": "2026-12-02 08:47 JST（2026-12-01T23:47:45+00:00）",
+            "2026-12-01T18:47:45-05:00": "2026-12-02 08:47 JST（2026-12-01T18:47:45-05:00）",
+            "2026-12-01T23:47:45": "2026-12-01T23:47:45",
+            "2026-12-02": "2026-12-02",
+            "not-a-date": "not-a-date",
+            "": "—",
+            None: "—",
+        }
+        for raw, expected in cases.items():
+            with self.subTest(raw=raw):
+                self.assertEqual(module.display_time(raw), expected)
+
+    def test_source_table_and_sections_show_jst_with_original(self) -> None:
+        payload = self.build_payload()
+        payload["as_of"] = "2026-12-01T23:47:45+00:00"
+        payload["source_status"][0]["as_of"] = "2026-12-01T23:47:45Z"
+        payload["source_status"][1]["as_of"] = "2026-12-01T18:47:45-05:00"
+        page = module.build_page(payload)
+        self.assertIn("<strong>2026-12-02 08:47 JST（2026-12-01T23:47:45+00:00）</strong>", page)
+        self.assertIn("| 2026-12-02 08:47 JST（2026-12-01T23:47:45Z） |", page)
+        self.assertIn("| 2026-12-02 08:47 JST（2026-12-01T18:47:45-05:00） |", page)
+        self.assertIn("- As of: 2026-12-02 08:47 JST（2026-12-01T18:47:45-05:00）", page)
+        for line in page.splitlines():
+            if "T23:47:45" in line or "T18:47:45" in line:
+                with self.subTest(line=line[:80]):
+                    self.assertIn("JST", line)
+
+    def test_naive_date_only_invalid_and_empty_stay_verbatim(self) -> None:
+        payload = self.build_payload()
+        payload["as_of"] = "2026-12-01T23:47:45"
+        payload["source_status"][0]["as_of"] = "2026-12-02"
+        payload["source_status"][1]["as_of"] = "<b>bad</b>"
+        page = module.build_page(payload)
+        self.assertIn("<strong>2026-12-01T23:47:45</strong>", page)
+        self.assertIn("| 2026-12-02 |", page)
+        self.assertIn("| &lt;b&gt;bad&lt;/b&gt; |", page)
+        self.assertIn("- As of: &lt;b&gt;bad&lt;/b&gt;", page)
+        self.assertNotIn("<b>bad</b>", page)
+        self.assertNotIn("JST", page)
+        capital_section = page.split("### capital", 1)[1].split("###", 1)[0]
+        self.assertIn("- As of: —", capital_section)
+
     def test_missing_section_does_not_render_raw_payload(self) -> None:
         page = module.build_page(self.build_payload())
         capital_start = page.index("### capital — MISSING")
