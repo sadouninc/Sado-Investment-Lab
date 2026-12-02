@@ -29,7 +29,7 @@ FIXTURES = Path(__file__).resolve().parent / "fixtures" / "pages_browser_ux_chec
 REQUIRED_FIXTURES = (
     "translucent_background", "element_background_image", "body_background_image", "dark_only_insufficient",
     "contrast_boundary_4_5", "large_text_boundary_3_0", "control_height_44", "inline_link_not_applicable",
-    "theme_unknown", "c01_provenance", "controls_missing",
+    "theme_unknown", "c01_provenance", "controls_missing", "control_height_theme_mismatch",
 )
 
 
@@ -253,6 +253,19 @@ def test_same_selector_controls_are_each_judged():
     assert (c04["status"], c04["pass_count"], c04["failure_count"]) == (FAIL, 1, 1)
     assert c04["failure_groups"][0]["height_px"] == 28
     assert report["overall"] == FAIL
+
+
+def test_height_differing_by_theme_is_judged_by_the_smallest():
+    # ❤️レイ PR #1274 review 6158658042 P3-4: light 44px / dark 40px must not pass on the light value alone.
+    assert run_checks(case("control_height_theme_mismatch", "pass"))["overall"] == PASS
+    report = run_checks(case("control_height_theme_mismatch", "fail_dark_smaller"))
+    c04 = report["checks"]["C04"]
+    assert (c04["status"], c04["pass_count"], c04["failure_count"]) == (FAIL, 0, 1)
+    assert c04["failure_groups"][0]["height_px"] == 40
+    # a height missing in one theme is UNKNOWN, not the other theme's value
+    missing = run_checks(case("control_height_theme_mismatch", "unknown_dark_missing"))
+    assert statuses(missing)["C04"] == UNKNOWN
+    assert missing["checks"]["C04"]["unknown_examples"][0]["reason"] == "height_px missing"
 
 
 def test_missing_controls_is_unknown_but_empty_list_is_not_applicable():
