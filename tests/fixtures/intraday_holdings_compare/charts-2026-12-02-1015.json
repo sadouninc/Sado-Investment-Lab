@@ -1,0 +1,167 @@
+{
+ "1306.T": {
+  "chart": {
+   "result": [
+    {
+     "meta": {
+      "currency": "JPY",
+      "regularMarketPrice": 3030,
+      "regularMarketTime": 1796172900,
+      "regularMarketDayHigh": 3040
+     },
+     "timestamp": [
+      1795737600,
+      1795996800,
+      1796083200,
+      1796169600
+     ],
+     "indicators": {
+      "quote": [
+       {
+        "close": [
+         3000,
+         3010,
+         3000,
+         3030
+        ],
+        "high": [
+         3005,
+         3015,
+         3010,
+         3040
+        ]
+       }
+      ]
+     }
+    }
+   ],
+   "error": null
+  }
+ },
+ "^N225": {
+  "chart": {
+   "result": [
+    {
+     "meta": {
+      "currency": "JPY",
+      "regularMarketPrice": 50250,
+      "regularMarketTime": 1796172900,
+      "regularMarketDayHigh": 50300
+     },
+     "timestamp": [
+      1795737600,
+      1795996800,
+      1796083200,
+      1796169600
+     ],
+     "indicators": {
+      "quote": [
+       {
+        "close": [
+         50000,
+         50100,
+         50000,
+         50250
+        ],
+        "high": [
+         50100,
+         50200,
+         50100,
+         50300
+        ]
+       }
+      ]
+     }
+    }
+   ],
+   "error": null
+  }
+ },
+ "9001.T": {
+  "chart": {
+   "result": [
+    {
+     "meta": {
+      "currency": "JPY",
+      "regularMarketPrice": 1030,
+      "regularMarketTime": 1796172900,
+      "regularMarketDayHigh": 1050
+     },
+     "timestamp": [
+      1795737600,
+      1795996800,
+      1796083200,
+      1796169600
+     ],
+     "indicators": {
+      "quote": [
+       {
+        "close": [
+         1000,
+         1010,
+         1000,
+         1030
+        ],
+        "high": [
+         1005,
+         1015,
+         1010,
+         1050
+        ]
+       }
+      ]
+     }
+    }
+   ],
+   "error": null
+  }
+ },
+ "9002.T": {
+  "chart": {
+   "result": [
+    {
+     "meta": {
+      "currency": "JPY",
+      "regularMarketPrice": 1980,
+      "regularMarketTime": 1796170800,
+      "regularMarketDayHigh": 2010
+     },
+     "timestamp": [
+      1795737600,
+      1795996800,
+      1796083200,
+      1796169600
+     ],
+     "indicators": {
+      "quote": [
+       {
+        "close": [
+         2000,
+         1990,
+         2000,
+         1980
+        ],
+        "high": [
+         2010,
+         2000,
+         2010,
+         2010
+        ]
+       }
+      ]
+     }
+    }
+   ],
+   "error": null
+  }
+ },
+ "9004.T": {
+  "chart": {
+   "result": null,
+   "error": {
+    "code": "Not Found",
+    "description": "No data found, symbol may be delisted"
+   }
+  }
+ }
+}
