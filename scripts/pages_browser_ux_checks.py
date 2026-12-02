@@ -200,8 +200,16 @@ def _number(value: Any) -> float | None:
 
 
 def _weight(value: Any) -> float | None:
-    if isinstance(value, str):
-        return {"normal": 400.0, "bold": 700.0}.get(value.strip().lower())
+    if isinstance(value, str):  # getComputedStyle().fontWeight is a string such as "700"
+        text = value.strip().lower()
+        named = {"normal": 400.0, "bold": 700.0}.get(text)
+        if named is not None:
+            return named
+        try:
+            number = float(text)
+        except ValueError:
+            return None
+        return number if math.isfinite(number) else None
     return _number(value)
 
 
@@ -357,8 +365,11 @@ def check_c04(observations: list[dict[str, Any]], source: str) -> dict[str, Any]
             unknowns.append({"route": obs["route"], "viewport": obs.get("viewport"), "selector": "(page)",
                              "reason": "Markdown page rendered from site-src (not converted)"})
             continue
-        if not isinstance(controls, list):
+        if not isinstance(controls, list):  # collector got nothing: never "no controls"
+            unknowns.append({"route": obs["route"], "viewport": obs.get("viewport"), "selector": "(page)",
+                             "reason": "controls is missing"})
             continue
+        occurrence: dict[str, int] = {}
         for control in controls:
             if not isinstance(control, dict):
                 unknowns.append({"route": obs["route"], "selector": "?", "reason": "control is not an object"})
@@ -380,8 +391,12 @@ def check_c04(observations: list[dict[str, Any]], source: str) -> dict[str, Any]
             if region != "main":
                 out_of_scope += 1
                 continue
-            key = (obs["route"], obs.get("viewport"), selector)
-            if key in seen:  # the same control observed in light and dark is one control
+            # n-th control with this selector on the page: several summaries share one selector, and the
+            # same n-th control observed in light and dark is one control.
+            nth = occurrence.get(selector, 0)
+            occurrence[selector] = nth + 1
+            key = (obs["route"], obs.get("viewport"), selector, nth)
+            if key in seen:
                 continue
             seen.add(key)
             row = {"route": obs["route"], "viewport": obs.get("viewport"), "selector": selector, "kind": kind}
@@ -441,6 +456,10 @@ def _count(rows: list[dict[str, Any]], key: str) -> dict[str, int]:
 
 # --------------------------------------------------------------------------- run
 
+def _well_formed_page(page: Any) -> bool:
+    return isinstance(page, dict) and isinstance(page.get("route"), str) and _number(page.get("viewport")) is not None
+
+
 def run_checks(observation: Any) -> dict[str, Any]:
     """Judge C01 / C02 / C04 over one observation document. Never raises for its content."""
     report: dict[str, Any] = {"schema": SCHEMA,
@@ -450,8 +469,7 @@ def run_checks(observation: Any) -> dict[str, Any]:
     provenance = observation.get("provenance")
     report["provenance"] = provenance if isinstance(provenance, dict) else None
     raw_pages = observation.get("pages")
-    pages = [page for page in raw_pages if isinstance(page, dict) and isinstance(page.get("route"), str)] \
-        if isinstance(raw_pages, list) else []
+    pages = [page for page in raw_pages if _well_formed_page(page)] if isinstance(raw_pages, list) else []
     malformed = (len(raw_pages) - len(pages)) if isinstance(raw_pages, list) else 0
 
     c01_reasons = provenance_problems(provenance)
@@ -461,7 +479,7 @@ def run_checks(observation: Any) -> dict[str, Any]:
     if not pages:
         c01_reasons.append("no page observations")
     if malformed:
-        c01_reasons.append(f"{malformed} page observation(s) are malformed (no route)")
+        c01_reasons.append(f"{malformed} page observation(s) are malformed (route must be text, viewport a number)")
     checks: dict[str, Any] = {}
     if precondition_failed or not pages:
         checks["C01"] = {"status": UNKNOWN, "reasons": c01_reasons}

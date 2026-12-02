@@ -29,7 +29,7 @@ FIXTURES = Path(__file__).resolve().parent / "fixtures" / "pages_browser_ux_chec
 REQUIRED_FIXTURES = (
     "translucent_background", "element_background_image", "body_background_image", "dark_only_insufficient",
     "contrast_boundary_4_5", "large_text_boundary_3_0", "control_height_44", "inline_link_not_applicable",
-    "theme_unknown", "c01_provenance",
+    "theme_unknown", "c01_provenance", "controls_missing",
 )
 
 
@@ -246,6 +246,25 @@ def test_control_height_43_fails_and_44_passes():
     assert c04["failure_groups"][0]["height_px"] == 43
 
 
+def test_same_selector_controls_are_each_judged():
+    # ❤️レイ review 6158500085 P2-1: two summaries share one selector; the 28px one must not vanish.
+    report = run_checks(case("control_height_44", "fail_same_selector"))
+    c04 = report["checks"]["C04"]
+    assert (c04["status"], c04["pass_count"], c04["failure_count"]) == (FAIL, 1, 1)
+    assert c04["failure_groups"][0]["height_px"] == 28
+    assert report["overall"] == FAIL
+
+
+def test_missing_controls_is_unknown_but_empty_list_is_not_applicable():
+    # ❤️レイ review 6158500085 P2-2: a collector that captured no controls must not read as "all pass".
+    report = run_checks(case("controls_missing", "unknown_missing"))
+    assert statuses(report)["C04"] == UNKNOWN
+    assert report["checks"]["C04"]["unknown_examples"][0]["reason"] == "controls is missing"
+    assert report["overall"] == UNKNOWN
+    empty = run_checks(case("controls_missing", "pass_empty_list"))
+    assert (statuses(empty)["C04"], empty["overall"]) == (NA, PASS)
+
+
 def test_inline_link_is_not_applicable_with_reason():
     report = run_checks(case("inline_link_not_applicable", "not_applicable"))
     c04 = report["checks"]["C04"]
@@ -343,6 +362,26 @@ def test_site_src_page_without_markdown_flag_is_unknown():
 def test_nothing_judged_is_never_pass(doc):
     report = run_checks(doc)
     assert report["overall"] == UNKNOWN
+
+
+@pytest.mark.parametrize("viewport", [[390], {"w": 390}, None, "390", True])
+def test_non_numeric_viewport_is_malformed_not_an_exception(viewport):
+    # ❤️レイ review 6158500085 P3-1
+    doc = case("control_height_44", "pass")
+    doc["pages"][0]["viewport"] = viewport
+    report = run_checks(doc)
+    assert report["inventory"]["malformed_observations"] == 1
+    assert report["checks"]["C01"]["status"] == UNKNOWN
+    assert report["overall"] != PASS
+
+
+@pytest.mark.parametrize(("weight", "status"), [("700", PASS), (" 700 ", PASS), ("bold", PASS), ("400", FAIL),
+                                                ("heavy", UNKNOWN), ("nan", UNKNOWN)])
+def test_font_weight_accepts_computed_style_strings(weight, status):
+    # ❤️レイ review 6158500085 P3-2: getComputedStyle().fontWeight returns "700".
+    doc = case("large_text_boundary_3_0", "pass")
+    doc["pages"][0]["text_elements"] = [dict(doc["pages"][0]["text_elements"][1], font_weight=weight)]
+    assert statuses(run_checks(doc))["C02"] == status
 
 
 def test_malformed_entries_do_not_raise():
