@@ -815,3 +815,53 @@ def test_each_fact_is_an_escaped_unit_on_the_single_row_line():
     li = rendered.split("<strong>保有</strong>", 1)[1].split("</li>", 1)[0]
     assert li.count('<span style="display:inline-block;">') == 3  # date, AS_OF_INVALID, age
     assert "<b>d</b>" not in li and "&lt;b&gt;d&lt;/b&gt;" in li
+
+
+# --- #1143 slice B1: coverage_by_source from the dataset is wired to Home -----
+
+
+def _sector_coverage(as_of: str, sessions: list[str], missing: set[str]) -> dict:
+    from scripts.market_session_coverage import compute_session_coverage
+
+    observations = [{"date": day, "rows": 17} for day in sessions if day not in missing]
+    return compute_session_coverage(as_of=as_of, expected_sessions=sessions, observations=observations)
+
+
+def test_enrich_passes_dataset_coverage_to_the_status_section():
+    payload = freshness_dataset({"market": "OK", "sector_rotation": "OK"})
+    payload["coverage_by_source"] = {
+        "sector_rotation": _sector_coverage("2026-08-11", ["2026-08-07", "2026-08-10"], set())
+    }
+    rendered = module.enrich_text(home_text(), payload, expected_as_of=date(2026, 8, 11))
+    assert "営業日の取得状況は #1117 read model の値をそのまま参照しています。" in rendered
+    assert "未接続のため未確認です" not in rendered
+    direct = module.render_status_section(
+        payload,
+        expected_as_of=date(2026, 8, 11),
+        coverage_by_source=payload["coverage_by_source"],
+    )
+    start = rendered.index(module.STATUS_SECTION_START)
+    assert rendered[start:].startswith(direct)
+
+
+def test_enrich_without_coverage_keeps_unconfirmed_for_old_datasets():
+    payload = freshness_dataset({"market": "OK", "sector_rotation": "OK"})
+    assert "coverage_by_source" not in payload
+    rendered = module.enrich_text(home_text(), payload, expected_as_of=date(2026, 8, 11))
+    assert "未接続のため未確認です。欠損0件とは扱いません" in rendered
+    for broken in (None, [], "x", 1):
+        payload["coverage_by_source"] = broken
+        rendered = module.enrich_text(home_text(), payload, expected_as_of=date(2026, 8, 11))
+        assert "未接続のため未確認です。欠損0件とは扱いません" in rendered
+
+
+def test_projection_reads_sector_coverage_from_dataset_mapping():
+    payload = freshness_dataset({"market": "OK", "sector_rotation": "OK"})
+    coverage = {
+        "sector_rotation": _sector_coverage("2026-08-11", ["2026-08-07", "2026-08-10"], {"2026-08-07"})
+    }
+    projection = module.project_freshness(payload, coverage_by_source=coverage)
+    rows = {row["name"]: row for row in projection["sources"]}
+    assert rows["sector_rotation"]["coverage_state"] == "INCOMPLETE"
+    assert rows["market"]["coverage_state"] == "NOT_SUPPLIED"
+    assert projection["coverage_supplied"] is True

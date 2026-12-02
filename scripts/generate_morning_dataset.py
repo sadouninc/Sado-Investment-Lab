@@ -31,6 +31,7 @@ from scripts.morning_dataset.providers import (
     WatchlistProvider,
 )
 from scripts.morning_dataset.providers.base import ProviderResult
+from scripts.morning_dataset.session_coverage_inputs import build_coverage_by_source
 
 _ISO_DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 
@@ -217,6 +218,25 @@ def attach_previous_snapshot(dataset: dict[str, Any], output: Path, *, target_da
     return dataset
 
 
+def attach_coverage_by_source(
+    dataset: dict[str, Any],
+    *,
+    target_date: date,
+    include_sector: bool,
+    **paths: Path,
+) -> dict[str, Any]:
+    """#1143 slice B1: per-session coverage for sources with a daily history.
+
+    Only the canonical sector history qualifies, and only when the dataset
+    reads it (``--repo-sector-rotation``). Otherwise the mapping is empty and
+    Home keeps showing "未確認" for coverage.
+    """
+    dataset["coverage_by_source"] = (
+        build_coverage_by_source(as_of=target_date, **paths) if include_sector else {}
+    )
+    return dataset
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Generate Morning Dataset v1")
     parser.add_argument("--as-of", help="explicit dataset date YYYY-MM-DD; scheduled jobs should pass JST date")
@@ -346,6 +366,7 @@ def main() -> None:
             source_metadata=source_metadata,
         )
 
+    attach_coverage_by_source(dataset, target_date=target_date, include_sector=args.repo_sector_rotation)
     attach_previous_snapshot(dataset, Path(args.output), target_date=target_date)
     path = write_dataset(dataset, Path(args.output))
     print(f"Morning Dataset: {path}")

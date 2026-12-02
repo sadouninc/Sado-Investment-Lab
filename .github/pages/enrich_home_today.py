@@ -815,8 +815,13 @@ def enrich_text(
     end = text.find(STATUS_SECTION_END)
     if start < 0 or end < 0 or end <= start:
         raise ValueError("Home status section boundary not found")
+    # #1143 slice B1: the dataset carries #1066 coverage per source; pass it on
+    # unchanged. An older dataset without it keeps showing "未確認".
+    coverage = dataset.get("coverage_by_source") if isinstance(dataset, Mapping) else None
     return text[:start] + render_status_section(
-        dataset, expected_as_of=expected_as_of
+        dataset,
+        expected_as_of=expected_as_of,
+        coverage_by_source=coverage if isinstance(coverage, Mapping) else None,
     ) + text[end:]
 
 
