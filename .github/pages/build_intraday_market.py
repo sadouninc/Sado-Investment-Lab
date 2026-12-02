@@ -112,7 +112,7 @@ def render_page(snapshot: Mapping[str, Any] | None) -> str:
     page += '<section aria-labelledby="review-title"><p class="eyebrow">REVIEW REQUIRED</p><h2 id="review-title">判断前提の再確認</h2>'
     review_state = candidate["state"]
     review_required = "YES" if candidate["review_required"] else "NO"
-    page += f'<div class="codex-alert" data-state="{"warning" if candidate["review_required"] else state}"><strong>Review Required: {review_required}</strong><p>State: {_escape(review_state)}</p>'
+    page += f'<div class="codex-alert" data-state="{"challenging" if candidate["review_required"] else state}"><strong>Review Required: {review_required}</strong><p>State: {_escape(review_state)}</p>'
     reasons = candidate.get("review_reasons") or []
     if reasons:
         page += '<ul>' + ''.join(f'<li>{_escape(reason)}</li>' for reason in reasons) + '</ul>'
