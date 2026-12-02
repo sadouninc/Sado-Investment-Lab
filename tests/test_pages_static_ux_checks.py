@@ -108,9 +108,15 @@ def test_c03_passes_when_all_states_are_defined(tmp_path):
 
 
 def test_c03_skips_templated_values_and_is_na_without_components(tmp_path):
+    # only templated values: they exist but cannot be checked statically -> UNKNOWN, never PASS
     site = site_with(tmp_path, {"/t/": '<span class="codex-status-chip" data-state="{{ state }}">x</span>'})
     c03 = run(site)["checks"]["C03"]
-    assert c03["status"] == PASS and c03["templated_skipped"] == 1
+    assert c03["status"] == UNKNOWN and c03["templated_skipped"] == 1 and c03["observed"] == 0
+    # templated values are counted separately from the checked ones
+    mixed = site_with(tmp_path / "m", {"/m/": '<span class="codex-status-chip" data-state="{{ s }}">x</span>'
+                                              '<span class="codex-status-chip" data-state="normal">正常</span>'})
+    c03 = run(mixed)["checks"]["C03"]
+    assert c03["status"] == PASS and c03["observed"] == 1 and c03["templated_skipped"] == 1
     plain = site_with(tmp_path / "p", {"/p/": "<p>状態チップなし</p>"})
     assert run(plain)["checks"]["C03"]["status"] == NA
 
@@ -207,3 +213,20 @@ def test_cli_writes_json_and_prints_summary(tmp_path, capsys):
     assert json.loads(out.read_text(encoding="utf-8"))["overall"] == FAIL
     assert "静的UXチェック" in capsys.readouterr().out
     assert main(["--site-root", str(FULL), "--css", str(FULL / "assets" / "design-system.css")]) == 0
+
+
+def test_circular_layout_chain_does_not_recurse_forever(tmp_path):
+    site = site_with(tmp_path, {"/c/": "<p>本文</p>"})
+    (site / "_layouts" / "site.html").write_text("---\nlayout: other\n---\n<body>{{ content }}</body>", encoding="utf-8")
+    (site / "_layouts" / "other.html").write_text("---\nlayout: site\n---\n<body>{{ content }}</body>", encoding="utf-8")
+    report = run(site)  # must not raise RecursionError
+    assert report["checks"]["C01"]["status"] == UNKNOWN
+    assert any("do not load design-system.css" in r for r in report["checks"]["C01"]["reasons"])
+
+
+def test_nested_layout_with_stylesheet_is_accepted(tmp_path):
+    site = site_with(tmp_path, {"/n/": "<p>本文</p>"})
+    base = (FULL / "_layouts" / "site.html").read_text(encoding="utf-8")
+    (site / "_layouts" / "base.html").write_text(base, encoding="utf-8")
+    (site / "_layouts" / "site.html").write_text("---\nlayout: base\n---\n{{ content }}", encoding="utf-8")
+    assert run(site)["checks"]["C01"]["status"] == PASS

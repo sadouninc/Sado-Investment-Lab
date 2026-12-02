@@ -247,15 +247,15 @@ def _layout_links_stylesheet(site_root: Path, layout: str | None, cache: dict[st
     if not layout:
         return False
     if layout not in cache:
+        cache[layout] = False  # sentinel first: a circular layout chain ends here instead of recursing
         candidate = site_root / "_layouts" / f"{layout}.html"
         try:
             text = candidate.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):
-            cache[layout] = False
-        else:
-            meta, body = split_front_matter(text)
-            cache[layout] = bool(_STYLESHEET_LINK.search(body)) or _layout_links_stylesheet(
-                site_root, meta.get("layout"), cache)
+            return False
+        meta, body = split_front_matter(text)
+        cache[layout] = bool(_STYLESHEET_LINK.search(body)) or _layout_links_stylesheet(
+            site_root, meta.get("layout"), cache)
     return cache[layout]
 
 
@@ -352,13 +352,17 @@ def _check_c03(pages: list[tuple[str, dict[str, Any]]], defined: dict[str, set[s
     failures, templated, observed = [], 0, 0
     for route, parsed in pages:
         for state in parsed["states"]:
-            observed += 1
             if _TEMPLATE.search(state["value"]):
                 templated += 1
                 continue
+            observed += 1  # only values actually checked
             if state["value"] not in defined[state["component"]]:
                 failures.append({"route": route, "line": state["line"], "component": state["component"],
                                  "value": state["value"]})
+    if observed == 0 and templated:
+        # values exist but are only resolved at render time: not checkable statically, never PASS
+        return _result(UNKNOWN, reasons=[f"all {templated} data-state value(s) are templated; not checkable statically"],
+                       observed=0, templated_skipped=templated, failures=[])
     if observed == 0:
         return _result(NA, reasons=["no codex-status-chip / codex-alert with data-state found"],
                        observed=0, templated_skipped=0, failures=[])
