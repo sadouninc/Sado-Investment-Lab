@@ -20,7 +20,6 @@ OUTPUT_FILE = SITE / "research" / "market-compass" / "index.md"
 
 PORTFOLIO_FILE = ROOT / "data" / "portfolio" / "current.json"
 REENTRY_WATCH_FILE = ROOT / "06_Research" / "market_compass" / "w33_reentry_watch_v0_1.json"
-SUBSECTOR_EVIDENCE_FILE = ROOT / "data" / "fixtures" / "intraday-subsector-flow-v1.json"
 SUBSECTOR_MAPPING_FILE = ROOT / "data" / "masters" / "security-subsector-mapping-v1.json"
 
 STATE_JAPANESE_LABELS = {
@@ -104,9 +103,13 @@ def get_default_reentry_watch() -> dict[str, Any]:
 
 
 def get_default_subsector_evidence() -> dict[str, dict[str, Any]]:
-    loaded = load_json_file(SUBSECTOR_EVIDENCE_FILE)
-    if loaded and isinstance(loaded, dict) and "subsector_evidence_by_security" in loaded:
-        return loaded["subsector_evidence_by_security"]
+    """Production default: no intraday subsector evidence (#1229 slice B).
+
+    The production builder must not read test-only data. Until a real,
+    scheduled evidence supply exists, every security resolves fail-closed to
+    UNKNOWN / MISSING_SUBSECTOR_EVIDENCE. Callers that hold real evidence pass
+    it explicitly via ``subsector_evidence``.
+    """
     return {}
 
 
