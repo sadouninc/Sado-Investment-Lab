@@ -691,7 +691,9 @@ def metric_q3(reader: Reader, day_prs: list[PR]) -> dict[str, Any]:
         "品質の値は merge gate のチェック（gate_checks の job）の失敗だけ。それ以外の workflow・job は Q3-aux"
         "（参考、品質の判定に使わない）。attempt 単位（workflow run の各 attempt）と PR 単位（失敗 attempt が"
         "1つ以上ある PR）を分ける。対象は PR 作成から merge までに head branch で作られた run。"
-        "失敗 = failure / timed_out / startup_failure。breakdown の attempts / failed_attempts は gate と aux の合計"
+        "失敗 = failure / timed_out / startup_failure。breakdown 直下の attempts / failed_attempts は workflow run の"
+        "attempt 全体。gate workflow の attempt は gate job（gate）とそれ以外の job（aux）に分けて数えるため、"
+        "gate と aux の attempts の和は全体より多くなることがある"
     )
     if failed:
         return unknown(f"CI 実行履歴を取得できない PR: {failed}", partial=breakdown, note=note)
