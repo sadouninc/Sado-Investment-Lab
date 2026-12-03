@@ -94,7 +94,10 @@ class MoneyFlowPagesContractTests(unittest.TestCase):
         self.assertIn("WARMING・INFLOW candidate ${signals.length}件。", text)
         self.assertIn("生成日 ${generatedOn.iso} 時点", text)
         self.assertIn("最も古い行: ", text)
-        self.assertIn("oldest.iso !== newest", text)
+        # 最新との比較は正規化した日付同士（生の as_of 文字列と比べない）。
+        self.assertIn("const newestParsed = parseDataDate(newest);", text)
+        self.assertIn("oldest.iso !== newestParsed.iso", text)
+        self.assertNotIn("oldest.iso !== newest ", text)
 
 
 if __name__ == "__main__":

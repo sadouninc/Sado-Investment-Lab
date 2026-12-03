@@ -195,7 +195,9 @@ Policy Intelligenceのcheckpointと、独立して計算されたMarket Money Fl
     const oldest = latest.map((row) => parseDataDate(row.as_of)).filter(Boolean)
       .sort((a, b) => a.ms - b.ms)[0];
     const basis = generatedOn ? `生成日 ${generatedOn.iso} 時点` : '生成日 不明';
-    const oldestNote = oldest && oldest.iso !== newest ? ` ／ 最も古い行: ${renderDateWithAge(oldest.iso)}` : '';
+    // newest は生の as_of 文字列なので、比較は parseDataDate で正規化した日付同士で行う（Amazon Q 6164617665）。
+    const newestParsed = parseDataDate(newest);
+    const oldestNote = oldest && newestParsed && oldest.iso !== newestParsed.iso ? ` ／ 最も古い行: ${renderDateWithAge(oldest.iso)}` : '';
     summary.innerHTML = `<strong>Latest: ${esc(newest)}</strong><p>${latest.length} Sector / Theme、WARMING・INFLOW candidate ${signals.length}件。</p>`
       + `<p>${basis}${oldestNote}</p>`;
     stateTable.innerHTML = '<table><thead><tr><th>Kind</th><th>Sector / Theme</th><th>State</th><th>Flow</th><th>RS</th><th>Activity</th><th>Breadth</th><th>Heat</th><th>Acceleration</th><th>As of</th></tr></thead><tbody>'
