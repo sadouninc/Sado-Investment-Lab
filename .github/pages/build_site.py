@@ -1152,7 +1152,10 @@ def build_journal_page(entry: JournalEntry) -> str:
     return page
 
 
-def build_trade_journal() -> None:
+def build_trade_journal(generated_on: date) -> None:
+    """Trade Journal を生成する。``generated_on`` は ``main()`` で1回だけ決めた Pages の生成日（JST、#1189 I2）。"""
+    from data_date import render_data_date
+
     entries = discover_journal_entries()
     groups: dict[int, dict[int, list[JournalEntry]]] = {}
     for entry in entries:
@@ -1165,11 +1168,17 @@ def build_trade_journal() -> None:
         "市場認識、投資判断、売買、反省、改善を時系列で振り返る",
         "/trade-journal/",
     )
+    index += "<link rel=\"stylesheet\" href=\"{{ '/assets/design-system.css' | relative_url }}\">\n\n"
     index += (
         "# Trade Journal\n\n"
         "思考から改善までを一続きの研究記録として公開します。"
         "日誌は `01_Portfolio/Transactions/` の日付見出しから自動生成されます。\n"
     )
+    # #1189 I2: 最新の日誌の日付と「何日前か」を出す（判定はしない）。0件なら部品の「不明」パターン。
+    latest = max((entry.day for entry in entries), default=None)
+    index += "\n" + render_data_date(
+        latest.isoformat() if latest else None, generated_on, label="最新の記録の日付"
+    ) + "\n"
     for year, months in sorted(groups.items(), reverse=True):
         index += f"\n## {year}\n"
         for month, month_entries in sorted(months.items(), reverse=True):
@@ -1303,7 +1312,7 @@ def main() -> None:
     build_market_analysis()
     build_market_phase()
     build_key_person_watch()
-    build_trade_journal()
+    build_trade_journal(generated_on)
     build_trade_analysis_v2()
     build_market_compass_page(generated_on)
     build_progress_dashboard()

@@ -348,6 +348,68 @@ class TradeJournalBuildTest(unittest.TestCase):
 
 
 
+class TradeJournalIndexDataDateTest(unittest.TestCase):
+    """#1189 I2: Trade Journal 一覧の先頭に「最新の記録の日付」と経過日数を出す（生成日は引数で固定）。"""
+
+    GENERATED_ON = date(2026, 12, 3)
+
+    def setUp(self) -> None:
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp_dir.cleanup)
+        self.original_site = build_site.SITE
+        self.original_discover = build_site.discover_journal_entries
+        self.addCleanup(setattr, build_site, "SITE", self.original_site)
+        self.addCleanup(setattr, build_site, "discover_journal_entries", self.original_discover)
+        build_site.SITE = Path(self.temp_dir.name) / "site-src"
+
+    def index(self) -> str:
+        build_site.build_trade_journal(self.GENERATED_ON)
+        return (build_site.SITE / "trade-journal" / "index.md").read_text(encoding="utf-8")
+
+    def test_latest_entry_date_and_age_are_shown_after_description(self) -> None:
+        entries = self.original_discover()
+        latest = max(entry.day for entry in entries)
+        page = self.index()
+
+        expected_days = (self.GENERATED_ON - latest).days
+        self.assertIn("最新の記録の日付: </span>", page)
+        self.assertIn(f'<time datetime="{latest.isoformat()}">{latest.isoformat()}</time>', page)
+        self.assertIn(f"{expected_days}日前", page)
+        self.assertIn("生成日 2026-12-03 時点", page)
+        self.assertIn("/assets/design-system.css", page)
+        # 説明文の直後・年見出しの前に置く。
+        self.assertLess(page.index("自動生成されます。"), page.index('<p class="codex-data-date">'))
+        self.assertLess(page.index('<p class="codex-data-date">'), page.index(f"\n## {max(e.day.year for e in entries)}\n"))
+        self.assertEqual(page.count('<p class="codex-data-date">'), 1)
+
+    def test_latest_is_max_date_regardless_of_discovery_order(self) -> None:
+        entries = self.original_discover()
+        build_site.discover_journal_entries = lambda: list(reversed(entries))
+        latest = max(entry.day for entry in entries)
+        self.assertIn(f'<time datetime="{latest.isoformat()}">', self.index())
+
+    def test_zero_entries_show_unknown_pattern(self) -> None:
+        build_site.discover_journal_entries = list
+        page = self.index()
+
+        self.assertIn('data-state="unknown">日付不明</span>', page)
+        self.assertIn("最新の記録の日付: </span>不明（新しいとは限りません）", page)
+        self.assertIn("生成日 2026-12-03 時点", page)
+        self.assertNotIn("<time", page)
+        self.assertIn("公開中の投資日誌はありません。", page)
+
+    def test_individual_journal_pages_are_unchanged(self) -> None:
+        self.index()
+        pages = [
+            path
+            for path in (build_site.SITE / "trade-journal").rglob("index.md")
+            if path.parent != build_site.SITE / "trade-journal"
+        ]
+        self.assertTrue(pages)
+        for path in pages:
+            self.assertNotIn("codex-data-date", path.read_text(encoding="utf-8"))
+
+
 class ProgressDashboardBuildTest(unittest.TestCase):
     """Optional dashboard must not break the existing Pages build."""
 
