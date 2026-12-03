@@ -1,0 +1,324 @@
+{
+ "_comment": "#1313 synthetic Q3 gate/aux scenarios. Workflow paths / names / job names mirror the repository's merge gate checks.",
+ "repo": "example/lab",
+ "per_page": 100,
+ "prs": {
+  "gate-ok": {
+   "number": 801,
+   "branch": "gate-ok",
+   "created_at": "2026-12-03T00:00:00Z",
+   "merged_at": "2026-12-03T05:00:00Z"
+  },
+  "gate-fail": {
+   "number": 802,
+   "branch": "gate-fail",
+   "created_at": "2026-12-03T00:00:00Z",
+   "merged_at": "2026-12-03T05:00:00Z"
+  },
+  "renamed-job": {
+   "number": 803,
+   "branch": "renamed-job",
+   "created_at": "2026-12-03T00:00:00Z",
+   "merged_at": "2026-12-03T05:00:00Z"
+  },
+  "renamed-workflow": {
+   "number": 804,
+   "branch": "renamed-workflow",
+   "created_at": "2026-12-03T00:00:00Z",
+   "merged_at": "2026-12-03T05:00:00Z"
+  },
+  "gate-startup": {
+   "number": 805,
+   "branch": "gate-startup",
+   "created_at": "2026-12-03T00:00:00Z",
+   "merged_at": "2026-12-03T05:00:00Z"
+  }
+ },
+ "responses": {
+  "/repos/example/lab/actions/runs?branch=gate-ok": {
+   "pages": [
+    [
+     {
+      "id": 701,
+      "head_branch": "gate-ok",
+      "created_at": "2026-12-03T01:00:00Z",
+      "run_attempt": 1,
+      "conclusion": "success",
+      "path": ".github/workflows/pr-preflight.yml",
+      "name": "PR Preflight"
+     },
+     {
+      "id": 702,
+      "head_branch": "gate-ok",
+      "created_at": "2026-12-03T01:00:00Z",
+      "run_attempt": 1,
+      "conclusion": "success",
+      "path": ".github/workflows/pr-review-evidence.yml",
+      "name": "PR Review Evidence (#977)"
+     },
+     {
+      "id": 703,
+      "head_branch": "gate-ok",
+      "created_at": "2026-12-03T01:00:00Z",
+      "run_attempt": 1,
+      "conclusion": "startup_failure",
+      "path": ".github/workflows/amazon-q-pr-ingress.yml",
+      "name": "Amazon Q PR Ingress"
+     }
+    ]
+   ],
+   "list_key": "workflow_runs"
+  },
+  "/repos/example/lab/actions/runs/701/attempts/1/jobs": {
+   "pages": [
+    [
+     {
+      "name": "preflight",
+      "conclusion": "success"
+     }
+    ]
+   ],
+   "list_key": "jobs"
+  },
+  "/repos/example/lab/actions/runs/702/attempts/1/jobs": {
+   "pages": [
+    [
+     {
+      "name": "pr-review-evidence",
+      "conclusion": "success"
+     }
+    ]
+   ],
+   "list_key": "jobs"
+  },
+  "/repos/example/lab/actions/runs?branch=gate-fail": {
+   "pages": [
+    [
+     {
+      "id": 711,
+      "head_branch": "gate-fail",
+      "created_at": "2026-12-03T01:00:00Z",
+      "run_attempt": 2,
+      "conclusion": "success",
+      "path": ".github/workflows/pr-preflight.yml",
+      "name": "PR Preflight"
+     },
+     {
+      "id": 712,
+      "head_branch": "gate-fail",
+      "created_at": "2026-12-03T01:00:00Z",
+      "run_attempt": 1,
+      "conclusion": "success",
+      "path": ".github/workflows/pr-review-evidence.yml",
+      "name": "PR Review Evidence (#977)"
+     },
+     {
+      "id": 713,
+      "head_branch": "gate-fail",
+      "created_at": "2026-12-03T01:00:00Z",
+      "run_attempt": 1,
+      "conclusion": "failure",
+      "path": ".github/workflows/publish-site.yml",
+      "name": "Publish Sado Investment Lab"
+     }
+    ]
+   ],
+   "list_key": "workflow_runs"
+  },
+  "/repos/example/lab/actions/runs/711/attempts/1": {
+   "json": {
+    "id": 711,
+    "run_attempt": 1,
+    "conclusion": "failure"
+   }
+  },
+  "/repos/example/lab/actions/runs/711/attempts/1/jobs": {
+   "pages": [
+    [
+     {
+      "name": "preflight",
+      "conclusion": "failure"
+     }
+    ]
+   ],
+   "list_key": "jobs"
+  },
+  "/repos/example/lab/actions/runs/711/attempts/2/jobs": {
+   "pages": [
+    [
+     {
+      "name": "preflight",
+      "conclusion": "success"
+     }
+    ]
+   ],
+   "list_key": "jobs"
+  },
+  "/repos/example/lab/actions/runs/712/attempts/1/jobs": {
+   "pages": [
+    [
+     {
+      "name": "pr-review-evidence",
+      "conclusion": "success"
+     }
+    ]
+   ],
+   "list_key": "jobs"
+  },
+  "/repos/example/lab/actions/runs/713/attempts/1/jobs": {
+   "pages": [
+    [
+     {
+      "name": "build",
+      "conclusion": "success"
+     },
+     {
+      "name": "preview",
+      "conclusion": "failure"
+     },
+     {
+      "name": "deploy",
+      "conclusion": "skipped"
+     }
+    ]
+   ],
+   "list_key": "jobs"
+  },
+  "/repos/example/lab/actions/runs?branch=renamed-job": {
+   "pages": [
+    [
+     {
+      "id": 721,
+      "head_branch": "renamed-job",
+      "created_at": "2026-12-03T01:00:00Z",
+      "run_attempt": 1,
+      "conclusion": "success",
+      "path": ".github/workflows/pr-preflight.yml",
+      "name": "PR Preflight"
+     },
+     {
+      "id": 722,
+      "head_branch": "renamed-job",
+      "created_at": "2026-12-03T01:00:00Z",
+      "run_attempt": 1,
+      "conclusion": "success",
+      "path": ".github/workflows/pr-review-evidence.yml",
+      "name": "PR Review Evidence (#977)"
+     }
+    ]
+   ],
+   "list_key": "workflow_runs"
+  },
+  "/repos/example/lab/actions/runs/721/attempts/1/jobs": {
+   "pages": [
+    [
+     {
+      "name": "preflight-v2",
+      "conclusion": "success"
+     }
+    ]
+   ],
+   "list_key": "jobs"
+  },
+  "/repos/example/lab/actions/runs/722/attempts/1/jobs": {
+   "pages": [
+    [
+     {
+      "name": "pr-review-evidence",
+      "conclusion": "success"
+     }
+    ]
+   ],
+   "list_key": "jobs"
+  },
+  "/repos/example/lab/actions/runs?branch=renamed-workflow": {
+   "pages": [
+    [
+     {
+      "id": 731,
+      "head_branch": "renamed-workflow",
+      "created_at": "2026-12-03T01:00:00Z",
+      "run_attempt": 1,
+      "conclusion": "success",
+      "path": ".github/workflows/pr-preflight.yml",
+      "name": "PR Preflight v2"
+     },
+     {
+      "id": 732,
+      "head_branch": "renamed-workflow",
+      "created_at": "2026-12-03T01:00:00Z",
+      "run_attempt": 1,
+      "conclusion": "success",
+      "path": ".github/workflows/pr-review-evidence.yml",
+      "name": "PR Review Evidence (#977)"
+     }
+    ]
+   ],
+   "list_key": "workflow_runs"
+  },
+  "/repos/example/lab/actions/runs/731/attempts/1/jobs": {
+   "pages": [
+    [
+     {
+      "name": "preflight",
+      "conclusion": "success"
+     }
+    ]
+   ],
+   "list_key": "jobs"
+  },
+  "/repos/example/lab/actions/runs/732/attempts/1/jobs": {
+   "pages": [
+    [
+     {
+      "name": "pr-review-evidence",
+      "conclusion": "success"
+     }
+    ]
+   ],
+   "list_key": "jobs"
+  },
+  "/repos/example/lab/actions/runs?branch=gate-startup": {
+   "pages": [
+    [
+     {
+      "id": 741,
+      "head_branch": "gate-startup",
+      "created_at": "2026-12-03T01:00:00Z",
+      "run_attempt": 1,
+      "conclusion": "startup_failure",
+      "path": ".github/workflows/pr-preflight.yml",
+      "name": "PR Preflight"
+     },
+     {
+      "id": 742,
+      "head_branch": "gate-startup",
+      "created_at": "2026-12-03T01:00:00Z",
+      "run_attempt": 1,
+      "conclusion": "success",
+      "path": ".github/workflows/pr-review-evidence.yml",
+      "name": "PR Review Evidence (#977)"
+     }
+    ]
+   ],
+   "list_key": "workflow_runs"
+  },
+  "/repos/example/lab/actions/runs/741/attempts/1/jobs": {
+   "pages": [
+    []
+   ],
+   "list_key": "jobs"
+  },
+  "/repos/example/lab/actions/runs/742/attempts/1/jobs": {
+   "pages": [
+    [
+     {
+      "name": "pr-review-evidence",
+      "conclusion": "success"
+     }
+    ]
+   ],
+   "list_key": "jobs"
+  }
+ }
+}

@@ -499,7 +499,44 @@ def metric_q2(reader: Reader, day_prs: list[PR]) -> dict[str, Any]:
     )
 
 
-def _attempts_for_pr(reader: Reader, pr: PR) -> list[tuple[int, int, str | None]]:
+@dataclass(frozen=True)
+class GateCheck:
+    """One merge gate check: the job ``job`` of the workflow file ``path``.
+
+    ``workflow`` is the workflow display name, used to notice a rename (a
+    run whose path matches but whose name does not, or the other way round).
+    ``every_pr`` is False for workflows with ``paths`` filters, which do not
+    run on every PR, so their absence alone is not a rename.
+    """
+
+    path: str
+    workflow: str
+    job: str
+    every_pr: bool
+
+
+# Q3 gate checks (docs/process/dev-metrics.md §2 Q3, #1313).  Confirmed against
+# the check runs of PR #1310 / #1312 on 2026-12-04: ``preflight`` (its steps
+# include the build / test of the PR), ``pr-review-evidence`` and the Pages
+# ``build``.  Every other workflow or job (``amazon-q-*``, Pages ``preview`` /
+# ``deploy``, queue refill ...) is Q3-aux: reported, not used for quality.
+Q3_GATE_CHECKS: tuple[GateCheck, ...] = (
+    GateCheck(".github/workflows/pr-preflight.yml", "PR Preflight", "preflight", True),
+    GateCheck(".github/workflows/pr-review-evidence.yml", "PR Review Evidence (#977)", "pr-review-evidence", True),
+    GateCheck(".github/workflows/publish-site.yml", "Publish Sado Investment Lab", "build", False),
+)
+
+
+@dataclass(frozen=True)
+class Attempt:
+    run_id: int
+    attempt: int
+    conclusion: str | None
+    path: str | None
+    workflow: str | None
+
+
+def _attempts_for_pr(reader: Reader, pr: PR) -> list[Attempt]:
     if not pr.head_ref:
         raise ApiError(-3, f"pull {pr.number}", "head ref unknown")
     # ``created`` narrows the listing server-side when a branch name is reused;
@@ -509,7 +546,7 @@ def _attempts_for_pr(reader: Reader, pr: PR) -> list[tuple[int, int, str | None]
         {"branch": pr.head_ref, "created": f">={pr.created_at.date().isoformat()}"},
         list_key="workflow_runs",
     )
-    attempts: dict[tuple[int, int], str | None] = {}
+    attempts: dict[tuple[int, int], Attempt] = {}
     for run in runs:
         if not isinstance(run, Mapping) or not isinstance(run.get("id"), int):
             continue
@@ -518,48 +555,158 @@ def _attempts_for_pr(reader: Reader, pr: PR) -> list[tuple[int, int, str | None]
             continue
         if not (pr.created_at <= created <= pr.merged_at):
             continue
+        path = run.get("path") if isinstance(run.get("path"), str) else None
+        name = run.get("name") if isinstance(run.get("name"), str) else None
         latest = run.get("run_attempt") if isinstance(run.get("run_attempt"), int) else 1
-        attempts[(run["id"], latest)] = run.get("conclusion")
+        attempts[(run["id"], latest)] = Attempt(run["id"], latest, run.get("conclusion"), path, name)
         for n in range(1, latest):
             prior = reader.get(reader.path(f"/actions/runs/{run['id']}/attempts/{n}"))
-            attempts[(run["id"], n)] = prior.get("conclusion") if isinstance(prior, Mapping) else None
-    return [(rid, n, c) for (rid, n), c in sorted(attempts.items())]
+            conclusion = prior.get("conclusion") if isinstance(prior, Mapping) else None
+            attempts[(run["id"], n)] = Attempt(run["id"], n, conclusion, path, name)
+    return [attempts[key] for key in sorted(attempts)]
+
+
+def _gate_workflow(attempt: Attempt) -> tuple[list[GateCheck], str | None]:
+    """Gate checks of the attempt's workflow, and a rename problem if any."""
+
+    by_path = [g for g in Q3_GATE_CHECKS if attempt.path is not None and g.path == attempt.path]
+    by_name = [g for g in Q3_GATE_CHECKS if attempt.workflow is not None and g.workflow == attempt.workflow]
+    if by_path and attempt.workflow is not None and not by_name:
+        return by_path, f"workflow {attempt.path} の名前が {attempt.workflow!r}（一覧は {by_path[0].workflow!r}）"
+    if by_name and attempt.path is not None and not by_path:
+        return by_name, f"workflow {attempt.workflow!r} の path が {attempt.path}（一覧は {by_name[0].path}）"
+    return by_path or by_name, None
+
+
+def _q3_counts() -> dict[str, int]:
+    return {"attempts": 0, "failed_attempts": 0, "unfinished_attempts": 0}
+
+
+def _q3_add(counts: dict[str, int], conclusion: str | None) -> None:
+    counts["attempts"] += 1
+    if conclusion in CI_FAILURE_CONCLUSIONS:
+        counts["failed_attempts"] += 1
+    elif conclusion is None:
+        counts["unfinished_attempts"] += 1
+
+
+def _job_verdict(conclusions: list[str | None]) -> str | None:
+    """One conclusion for a set of jobs: failed > unfinished > success-like."""
+
+    if any(c in CI_FAILURE_CONCLUSIONS for c in conclusions):
+        return "failure"
+    if any(c is None for c in conclusions):
+        return None
+    return "success"
+
+
+def _split_pr_attempts(
+    reader: Reader, attempts: list[Attempt], problems: list[str], seen_gate: set[str]
+) -> tuple[dict[str, int], dict[str, int], dict[str, int]]:
+    """Split one PR's attempts into gate / aux counts (and the all-run counts)."""
+
+    total, gate, aux = _q3_counts(), _q3_counts(), _q3_counts()
+    for att in attempts:
+        _q3_add(total, att.conclusion)
+        checks, rename = _gate_workflow(att)
+        if rename:
+            problems.append(rename)
+        if not checks:
+            _q3_add(aux, att.conclusion)
+            continue
+        seen_gate.update(g.path for g in checks)
+        jobs = reader.paginate(
+            reader.path(f"/actions/runs/{att.run_id}/attempts/{att.attempt}/jobs"), list_key="jobs"
+        )
+        jobs = [j for j in jobs if isinstance(j, Mapping) and isinstance(j.get("name"), str)]
+        if not jobs:
+            if att.conclusion in CI_FAILURE_CONCLUSIONS:
+                # The gate workflow itself failed before any job (startup_failure etc.).
+                _q3_add(gate, att.conclusion)
+            elif att.conclusion is None:
+                _q3_add(gate, None)
+            else:
+                problems.append(f"gate workflow {att.path or att.workflow} の run {att.run_id}#{att.attempt} に job がない")
+            continue
+        wanted = {g.job for g in checks}
+        gate_jobs = [j for j in jobs if j["name"] in wanted]
+        other_jobs = [j for j in jobs if j["name"] not in wanted]
+        missing = sorted(wanted - {j["name"] for j in gate_jobs})
+        if missing:
+            problems.append(
+                f"gate job {missing} が workflow {att.path or att.workflow} の run {att.run_id}#{att.attempt} に見つからない"
+                f"（job: {sorted(j['name'] for j in jobs)}）"
+            )
+        if gate_jobs:
+            _q3_add(gate, _job_verdict([j.get("conclusion") for j in gate_jobs]))
+        if other_jobs:
+            _q3_add(aux, _job_verdict([j.get("conclusion") for j in other_jobs]))
+    return total, gate, aux
+
+
+def _q3_summary(per_pr: Mapping[str, Any], key: str, denominator: int) -> dict[str, Any]:
+    known = [v[key] for v in per_pr.values() if isinstance(v, dict)]
+    return {
+        "attempts": sum(v["attempts"] for v in known),
+        "failed_attempts": sum(v["failed_attempts"] for v in known),
+        "unfinished_attempts": sum(v["unfinished_attempts"] for v in known),
+        "prs_with_failure": sum(1 for v in known if v["failed_attempts"]),
+        "prs": denominator,
+    }
 
 
 def metric_q3(reader: Reader, day_prs: list[PR]) -> dict[str, Any]:
     per_pr: dict[str, Any] = {}
     failed: list[int] = []
+    problems: list[str] = []
+    seen_gate: set[str] = set()
     for pr in day_prs:
         try:
             attempts = _attempts_for_pr(reader, pr)
+            total, gate, aux = _split_pr_attempts(reader, attempts, problems, seen_gate)
         except ApiError:
             per_pr[str(pr.number)] = UNKNOWN
             failed.append(pr.number)
             continue
-        per_pr[str(pr.number)] = {
-            "attempts": len(attempts),
-            "failed_attempts": sum(1 for _, _, c in attempts if c in CI_FAILURE_CONCLUSIONS),
-            "unfinished_attempts": sum(1 for _, _, c in attempts if c is None),
-        }
+        per_pr[str(pr.number)] = {**total, "gate": gate, "aux": aux}
     known = [v for v in per_pr.values() if isinstance(v, dict)]
+    with_runs = sum(1 for v in known if v["attempts"])
+    if with_runs:
+        for g in Q3_GATE_CHECKS:
+            if g.every_pr and g.path not in seen_gate:
+                problems.append(f"gate workflow {g.path}（{g.workflow}）の run が対象日の PR に1件もない（名前変更の可能性）")
+    problems = list(dict.fromkeys(problems))
+    gate_summary = _q3_summary(per_pr, "gate", len(day_prs))
+    aux_summary = _q3_summary(per_pr, "aux", len(day_prs))
     breakdown = {
         "per_pr": per_pr,
         "attempts": sum(v["attempts"] for v in known),
         "failed_attempts": sum(v["failed_attempts"] for v in known),
         "prs_with_failure": sum(1 for v in known if v["failed_attempts"]),
+        "gate": gate_summary,
+        "aux": aux_summary,
+        "gate_checks": [f"{g.path}:{g.job}" for g in Q3_GATE_CHECKS],
     }
     note = (
-        "attempt 単位（workflow run の各 attempt）と PR 単位（失敗 attempt が1つ以上ある PR）を分ける。"
-        "対象は PR 作成から merge までに head branch で作られた run。失敗 = failure / timed_out / startup_failure"
+        "品質の値は merge gate のチェック（gate_checks の job）の失敗だけ。それ以外の workflow・job は Q3-aux"
+        "（参考、品質の判定に使わない）。attempt 単位（workflow run の各 attempt）と PR 単位（失敗 attempt が"
+        "1つ以上ある PR）を分ける。対象は PR 作成から merge までに head branch で作られた run。"
+        "失敗 = failure / timed_out / startup_failure。breakdown の attempts / failed_attempts は gate と aux の合計"
     )
     if failed:
         return unknown(f"CI 実行履歴を取得できない PR: {failed}", partial=breakdown, note=note)
     if not day_prs:
         return metric(NOT_APPLICABLE, reason="対象日の merge が0件", breakdown=breakdown)
+    if problems:
+        return unknown(
+            "merge gate のチェックを一覧の名前で特定できない: " + " / ".join(problems),
+            partial=breakdown,
+            note=note,
+        )
     return metric(
         MEASURED,
-        value=breakdown["prs_with_failure"],
-        numerator=breakdown["prs_with_failure"],
+        value=gate_summary["prs_with_failure"],
+        numerator=gate_summary["prs_with_failure"],
         denominator=len(day_prs),
         breakdown=breakdown,
         note=note,
