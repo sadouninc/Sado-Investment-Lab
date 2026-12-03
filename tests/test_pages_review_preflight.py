@@ -117,6 +117,19 @@ class PagesReviewPreflightTests(unittest.TestCase):
             report = inspect(root)
             self.assertIn("DEAD_EXPECTATION_TEASER", {f["rule"] for f in report["findings"]})
 
+    def test_missing_required_teaser_has_dedicated_finding(self):
+        for rename, with_card in ((True, True), (False, False)):
+            with self.subTest(rename=rename), tempfile.TemporaryDirectory() as td:
+                root = self.fixture(Path(td), status="OK", with_teaser=with_card)
+                builder = root / ".github/pages/build_daihen_cockpit.py"
+                if rename:
+                    builder.write_text(builder.read_text().replace(
+                        "def _expectation_first_view", "def other_view"))
+                report = inspect(root)
+                self.assertIn("REQUIRED_EXPECTATION_TEASER_MISSING",
+                              {f["rule"] for f in report["findings"]})
+                self.assertEqual("NOT_RUN", report["run_scope"]["browser_review"])
+
     def test_teaser_link_without_target_stays_a_finding(self):
         with tempfile.TemporaryDirectory() as td:
             root = self.fixture(Path(td), status="OK")
@@ -256,4 +269,3 @@ class PagesReviewPreflightTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-
