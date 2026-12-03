@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import copy
 import importlib.util
+import json
 import sys
 import tempfile
 import unittest
+from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -12,6 +14,13 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from scripts.cockpit_focus_read_model import build_cockpit_focus_read_model  # noqa: E402
+from scripts.morning_dataset.providers.watchlist import (
+    REASON_CANDIDATE,
+    REASON_HOLDING,
+    REASON_MARGIN,
+    REASON_OWNER_PICK,
+    DerivedWatchlistProvider,
+)
 
 MODULE_PATH = ROOT / ".github" / "pages" / "enrich_home_focus.py"
 CSS_PATH = ROOT / "assets" / "images" / "home-os-map.css"
@@ -103,12 +112,12 @@ def derived_row(code, name, reasons, as_of, reason, **extra):
 
 def derived_dataset(status="STALE", rows=None):
     rows = rows if rows is not None else [
-        derived_row("6232", "ACSL", ["OWNER_PICK"], {"OWNER_PICK": "2026-12-03"}, "オーナー指定（Owner Pick）"),
-        derived_row("7011", "三菱重工業", ["CANDIDATE", "MARGIN_POSITION"],
-                    {"CANDIDATE": "2026-12-03", "MARGIN_POSITION": "2026-12-01"}, "注目候補・信用建玉（買）",
+        derived_row("6232", "ACSL", [REASON_OWNER_PICK], {REASON_OWNER_PICK: "2026-12-03"}, "オーナー指定（Owner Pick）"),
+        derived_row("7011", "三菱重工業", [REASON_CANDIDATE, REASON_MARGIN],
+                    {REASON_CANDIDATE: "2026-12-03", REASON_MARGIN: "2026-12-01"}, "注目候補・信用建玉（買）",
                     margin=[{"side": "BUY", "quantity": 300}]),
-        derived_row("6622", "ダイヘン", ["CANDIDATE", "MARGIN_POSITION", "HOLDING"],
-                    {"CANDIDATE": "2026-12-03", "MARGIN_POSITION": "2026-12-01", "HOLDING": "2026-08-08"},
+        derived_row("6622", "ダイヘン", [REASON_CANDIDATE, REASON_MARGIN, REASON_HOLDING],
+                    {REASON_CANDIDATE: "2026-12-03", REASON_MARGIN: "2026-12-01", REASON_HOLDING: "2026-08-08"},
                     "注目候補・信用建玉（買・売）・保有", holding_quantity=200,
                     margin=[{"side": "BUY", "quantity": 100}, {"side": "SELL", "quantity": 100}]),
     ]
@@ -161,10 +170,10 @@ class HomeTodayFocusReasonDatesTest(unittest.TestCase):
 
     def test_incomplete_or_invalid_dates_fall_back_without_guessing(self):
         broken = [
-            derived_row("1001", "日付欠損", ["CANDIDATE", "HOLDING"], {"CANDIDATE": "2026-12-03"}, "注目候補・保有"),
-            derived_row("1002", "日付不正", ["HOLDING"], {"HOLDING": "2026-02-30"}, "保有"),
-            derived_row("1003", "ラベル数違い", ["CANDIDATE", "HOLDING"],
-                        {"CANDIDATE": "2026-12-03", "HOLDING": "2026-08-08"}, "注目候補"),
+            derived_row("1001", "日付欠損", [REASON_CANDIDATE, REASON_HOLDING], {REASON_CANDIDATE: "2026-12-03"}, "注目候補・保有"),
+            derived_row("1002", "日付不正", [REASON_HOLDING], {REASON_HOLDING: "2026-02-30"}, "保有"),
+            derived_row("1003", "ラベル数違い", [REASON_CANDIDATE, REASON_HOLDING],
+                        {REASON_CANDIDATE: "2026-12-03", REASON_HOLDING: "2026-08-08"}, "注目候補"),
         ]
         projection = home_focus.project_today_focus(derived_dataset("PARTIAL", broken))
         self.assertEqual([item["reason_dates"] for item in projection["items"]], [None, None, None])
@@ -183,8 +192,43 @@ class HomeTodayFocusReasonDatesTest(unittest.TestCase):
         self.assertNotIn("記録順のまま", rendered)
         self.assertNotIn("記録された順序", rendered)
 
+    def test_real_provider_rows_get_per_reason_dates(self):
+        """End to end: DerivedWatchlistProvider output -> Home projection (real reason codes)."""
+        inputs = {
+            "current.json": {"as_of": "2026-08-08", "positions": [
+                {"security_code": "6622", "security_name": "ダイヘン", "position_type": "cash", "quantity": "200"}]},
+            "margin-positions.json": {"observed_at": "2026-12-01T08:03:00+09:00", "positions": [
+                {"security_code": "6622", "security_name": "ダイヘン", "side": "BUY", "quantity": 100},
+                {"security_code": "6622", "security_name": "ダイヘン", "side": "SELL", "quantity": 100}]},
+            "candidate-selector.json": {"as_of": "2026-12-03",
+                "owner_picks": [{"security_code": "6232", "company_name": "ACSL", "owner_pick": True}],
+                "ranked_candidates": [{"security_code": "6622", "company_name": "ダイヘン",
+                                       "candidate_sources": ["EARNINGS_CHANGE"]}]},
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = {}
+            for name, payload in inputs.items():
+                paths[name] = Path(tmp) / name
+                paths[name].write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+            result = DerivedWatchlistProvider(paths["current.json"], paths["margin-positions.json"],
+                                              paths["candidate-selector.json"], today=date(2026, 12, 3)).collect()
+        dataset = {"watchlist": result.data, "source_status": [
+            {"name": "watchlist", "status": result.status, "as_of": result.as_of, "reason": result.reason}]}
+        projection = home_focus.project_today_focus(dataset)
+        self.assertEqual(projection["status"], "STALE")
+        self.assertEqual([item["reason_dates"] for item in projection["items"]], [
+            [{"label": "オーナー指定（Owner Pick）", "as_of": "2026-12-03"}],
+            [{"label": "注目候補", "as_of": "2026-12-03"},
+             {"label": "信用建玉（買・売）", "as_of": "2026-12-01"},
+             {"label": "保有", "as_of": "2026-08-08"}],
+        ])
+        rendered = home_focus.render_today_focus(dataset)
+        self.assertIn("なぜ見る: 注目候補（2026-12-03 観測）・信用建玉（買・売）（2026-12-01 観測）・保有（2026-08-08 観測）",
+                      rendered)
+        self.assertNotIn("観測日（Current Focus as of）", rendered)
+
     def test_reason_dates_are_escaped(self):
-        rows = [derived_row("9999", "x", ["CANDIDATE"], {"CANDIDATE": "2026-12-03"}, "<b>注目</b>")]
+        rows = [derived_row("9999", "x", [REASON_CANDIDATE], {REASON_CANDIDATE: "2026-12-03"}, "<b>注目</b>")]
         rendered = home_focus.render_today_focus(derived_dataset("OK", rows))
         self.assertNotIn("<b>", rendered)
         self.assertIn("&lt;b&gt;注目&lt;/b&gt;（2026-12-03 観測）", rendered)
