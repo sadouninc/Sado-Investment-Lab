@@ -28,6 +28,7 @@
         "limitations": [
           "BENCHMARK_PROXY",
           "COMPANY_PROXY_ONLY",
+          "HISTORY_GAP",
           "NARROW_MEMBERSHIP",
           "RETROSPECTIVE_MEMBERSHIP",
           "THEME_BREADTH_NOT_AVAILABLE"
@@ -72,6 +73,7 @@
         "limitations": [
           "BENCHMARK_PROXY",
           "COMPANY_PROXY_ONLY",
+          "HISTORY_GAP",
           "NARROW_MEMBERSHIP",
           "RETROSPECTIVE_MEMBERSHIP",
           "THEME_BREADTH_NOT_AVAILABLE"
@@ -115,6 +117,7 @@
         "data_quality": "OK",
         "limitations": [
           "BENCHMARK_PROXY",
+          "HISTORY_GAP",
           "NARROW_MEMBERSHIP",
           "RETROSPECTIVE_MEMBERSHIP"
         ],
@@ -149,7 +152,7 @@
           "state": "OVERHEATED"
         },
         "reliable_first_post_policy_inflow": null,
-        "reliable_first_post_policy_warming": null,
+        "reliable_first_post_policy_warming": "2026-12-03",
         "reliable_strongest_post_policy_state": "OVERHEATED",
         "reliable_strongest_pre_policy_state": "OVERHEATED",
         "state_at_or_before_policy": {
@@ -163,17 +166,18 @@
     {
       "date": "2026-07-01",
       "evaluation": {
-        "classification": "MARKET_LEADS",
+        "classification": "REACCELERATION_AFTER_POLICY",
         "data_quality": "OK",
         "limitations": [
           "BENCHMARK_PROXY",
+          "HISTORY_GAP",
           "NARROW_MEMBERSHIP",
           "RETROSPECTIVE_MEMBERSHIP"
         ],
         "policy_evidence_in_market_score": false,
         "policy_t0": "2026-07-01",
-        "post_policy_persistence": false,
-        "post_policy_reacceleration": false,
+        "post_policy_persistence": true,
+        "post_policy_reacceleration": true,
         "raw_first": {
           "first_market_date": "2025-01-09",
           "inflow_date": "2025-10-09",
@@ -201,8 +205,8 @@
           "state": "COLD"
         },
         "reliable_first_post_policy_inflow": null,
-        "reliable_first_post_policy_warming": null,
-        "reliable_strongest_post_policy_state": "COLD",
+        "reliable_first_post_policy_warming": "2026-12-03",
+        "reliable_strongest_post_policy_state": "WARMING",
         "reliable_strongest_pre_policy_state": "OVERHEATED",
         "state_at_or_before_policy": {
           "as_of": "2026-07-01",
