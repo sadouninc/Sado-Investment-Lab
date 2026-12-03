@@ -297,7 +297,7 @@ def _candidate_rows(raw: dict, limit: int) -> list[dict]:
     return rows
 
 
-REASON_LABELS = {REASON_OWNER_PICK: "Owner Pick", REASON_CANDIDATE: "注目候補", REASON_MARGIN: "信用建玉",
+REASON_LABELS = {REASON_OWNER_PICK: "オーナー指定（Owner Pick）", REASON_CANDIDATE: "注目候補", REASON_MARGIN: "信用建玉",
                  REASON_HOLDING: "保有"}
 MARGIN_SIDE_LABELS = {"BUY": "買", "SELL": "売"}
 

@@ -117,7 +117,7 @@ def test_rows_follow_candidate_rank_then_margin_then_holdings(tmp_path):
 def test_rows_carry_the_text_and_reason_home_reads(tmp_path):
     rows = by_code(collect(tmp_path))
     assert (rows["6622"]["text"], rows["6622"]["reason"]) == ("6622 ダイヘン", "注目候補・信用建玉（買）・保有")
-    assert (rows["6232"]["text"], rows["6232"]["reason"]) == ("6232 ACSL", "Owner Pick")
+    assert (rows["6232"]["text"], rows["6232"]["reason"]) == ("6232 ACSL", "オーナー指定（Owner Pick）")
     assert (rows["5803"]["text"], rows["5803"]["reason"]) == ("5803 フジクラ", "信用建玉（売）")
     assert rows["7806"]["text"] == "7806"  # no name: code only
 

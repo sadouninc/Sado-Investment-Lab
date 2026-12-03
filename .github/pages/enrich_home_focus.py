@@ -343,8 +343,47 @@ def _source_status(dataset: Mapping[str, Any], name: str) -> Mapping[str, Any]:
     return {"name": name, "status": "MISSING", "reason": "source status not available"}
 
 
+def _split_reason_labels(reason: str) -> list[str]:
+    """Split "注目候補・信用建玉（買・売）" on ・ outside full-width parentheses."""
+    labels, depth, current = [], 0, ""
+    for char in reason:
+        if char == "（":
+            depth += 1
+        elif char == "）":
+            depth = max(depth - 1, 0)
+        if char == "・" and depth == 0:
+            labels.append(current)
+            current = ""
+        else:
+            current += char
+    labels.append(current)
+    return labels
+
+
+def _reason_dates(row: Mapping[str, Any], reason: str) -> list[dict[str, str]] | None:
+    """#1295: per-reason observation dates from the derived watchlist (#1244).
+
+    Returns None (the card falls back to the source date) unless every reason has a
+    display label and a readable ISO date; dates are never guessed.
+    """
+    reasons = row.get("reasons")
+    dates = row.get("as_of")
+    if not isinstance(reasons, list) or not reasons or not isinstance(dates, Mapping):
+        return None
+    labels = _split_reason_labels(reason)
+    if len(labels) != len(reasons):
+        return None
+    pairs = []
+    for code, label in zip(reasons, labels):
+        observed = dates.get(code) if isinstance(code, str) else None
+        if not label.strip() or not _readable_iso_date(observed):
+            return None
+        pairs.append({"label": label, "as_of": observed})
+    return pairs
+
+
 def project_today_focus(dataset: Mapping[str, Any] | None) -> dict[str, Any]:
-    """Read-only Home projection. Preserve Current Focus order; never invent ranking."""
+    """Read-only Home projection. Preserve the provider's order; never invent ranking."""
     if not isinstance(dataset, Mapping):
         return {"status": "MISSING", "as_of": None, "items": [], "reason": "Morning Datasetを取得できません"}
 
@@ -358,7 +397,8 @@ def project_today_focus(dataset: Mapping[str, Any] | None) -> dict[str, Any]:
             continue
         text = row.get("text") or row.get("reason")
         if text:
-            items.append({"text": str(text), "reason": str(row.get("reason") or text)})
+            reason = str(row.get("reason") or text)
+            items.append({"text": str(text), "reason": reason, "reason_dates": _reason_dates(row, reason)})
 
     reason = source.get("reason")
     if not items and not reason:
@@ -400,26 +440,35 @@ def render_today_focus(
 
     cards = []
     for index, item in enumerate(items, start=1):
+        reason_dates = item.get("reason_dates")
+        if reason_dates:
+            # #1295: each reason with its own observation date, so an old holding is not
+            # read as today's focus (and a fresh pick is not shown with the oldest date).
+            why = "・".join(f'{_e(pair["label"])}（{_e(pair["as_of"])} 観測）' for pair in reason_dates)
+            date_meta = ""
+        else:
+            why = _e(item["reason"])
+            date_meta = f'<p class="codex-evidence__meta">観測日（Current Focus as of）: {_e(as_of)}</p>'
         cards.append(
             '<article class="codex-summary-card">'
             f'<span class="codex-status-chip" data-state="{token}">{_e(label)} / {_e(status)}</span>'
             f'<p class="eyebrow">FOCUS {index}</p>'
             f'<h3>{_e(item["text"])}</h3>'
-            f'<p>なぜ見る: {_e(item["reason"])}</p>'
-            f'<p class="codex-evidence__meta">Current Focus as of: {_e(as_of)}</p>'
+            f'<p>なぜ見る: {why}</p>'
+            f'{date_meta}'
             f'<a href="{{{{ \'{MORNING_DIAGNOSTICS_ROUTE}\' | relative_url }}}}" aria-label="{_e(item["text"])}の根拠をMorning Datasetで確認する">根拠・鮮度を確認する</a>'
             '</article>'
         )
     cards_html = "\n".join(cards)
     stale_note = (
         '<div class="codex-alert" data-state="stale"><strong>Current Focusは古い情報です</strong>'
-        '<p>STALEを現在の優先順位へ昇格せず、記録された順序のまま参考表示します。</p></div>'
+        f'<p>STALEを現在の優先順位へ昇格せず、組み立てた順のまま参考表示します。入力のうち最も古い日付: {_e(as_of)}</p></div>'
         if status == "STALE" else ""
     )
     return f'''{FOCUS_MARKER}
     <p class="eyebrow">TODAY FOCUS</p>
     <h2 id="today-focus-title">では今日何を見る？</h2>
-    <p>Canonical Current Focusの先頭最大3件を、記録順のまま表示します。Home独自のscore・ranking・BUY/SELLは生成しません。</p>
+    <p>保有・信用建玉・朝の注目候補から組み立てた先頭最大3件を表示します。Home独自の順位付け（score・ranking）や売買判断（BUY/SELL）はしません。</p>
     {stale_note}
     <div class="summary-grid home-today-focus-grid">
 {cards_html}
