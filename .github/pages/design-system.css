@@ -163,6 +163,9 @@
 .codex-alert[data-state="stale"] { border-left-color: var(--codex-state-stale); }
 .codex-alert[data-state="unavailable"] { border-left-color: var(--codex-state-unavailable); }
 .codex-alert[data-state="unknown"] { border-left-color: var(--codex-state-unknown); }
+.codex-alert[data-state="supportive"] { border-left-color: var(--codex-state-supportive); }
+.codex-alert[data-state="challenging"] { border-left-color: var(--codex-state-challenging); }
+.codex-alert[data-state="normal"] { border-left-color: var(--codex-accent-primary); }
 .codex-alert strong { font-family: "Noto Sans JP", sans-serif; }
 .codex-alert p { margin: 0; color: var(--codex-text-muted); }
 

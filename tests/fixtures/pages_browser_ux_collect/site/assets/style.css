@@ -1,0 +1,21 @@
+/* #1275 fixture only: synthetic colours, not design-system tokens. */
+:root[data-theme="light"] { --fg: #1a1a1a; --bg: #ffffff; --link: #0645ad; --weak: #595959; --btn-fg: #ffffff; --btn-bg: #1f4e79; }
+:root[data-theme="dark"] { --fg: #ececec; --bg: #121212; --link: #8ab4f8; --weak: #b8b8b8; --btn-fg: #121212; --btn-bg: #9cc3e6; }
+html { background: transparent; }
+body {
+  margin: 0; font: 16px/24px sans-serif; color: var(--fg);
+  background-color: var(--bg); background-image: linear-gradient(var(--bg), var(--bg));
+  transition: color .3s linear, background-color .3s linear;
+}
+a { color: var(--link); transition: color .3s linear; }
+main { display: block; padding: 16px; }
+nav.top a, .breadcrumb a { display: inline-block; padding: 10px 8px; line-height: 24px; }
+.card { background-color: rgba(255, 255, 255, .035); padding: 8px; }
+.weak { color: var(--weak); }
+button, summary, a.codex-action {
+  display: inline-block; box-sizing: border-box; min-height: 44px; padding: 10px 12px; line-height: 24px;
+  font-size: 16px; border: 0; color: var(--btn-fg); background-color: var(--btn-bg);
+}
+summary { display: block; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.hero { background-image: linear-gradient(#ffffff, #eeeeee); padding: 8px; }
