@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#11100d">
-  <meta name="description" content="市場の先行リスク変化・保有株の危険管理・売却済み優良株のRe-entry候補をread-only投影">
+  <meta name="description" content="市場の先行リスク変化・保有株の危険管理・売却済み銘柄の過去の観測記録をread-only投影">
   <title>市場コンパス — Sado Investment Lab</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -27,7 +27,7 @@
 <body>
 <div id="sado-pr-preview-banner" role="status" aria-label="Pull request preview">
   <strong>PR PREVIEW · #1264 · NOT PRODUCTION</strong>
-  <span>Head 8a8a69a353a0 · Built 2026-12-02T16:57:33Z</span>
+  <span>Head 0ac5d90dac57 · Built 2026-12-03T07:24:02Z</span>
 </div>
 <style>
   #sado-pr-preview-banner {
@@ -177,7 +177,7 @@
 .mc-warning-banner p { margin: 0.2rem 0 0 0; }
 .mc-score-summary { display: flex; align-items: center; justify-content: space-between; font-size: 0.9rem; border-top: 1px dashed var(--codex-border-subtle, #d4c8b6); padding-top: 0.4rem; margin-top: 0.4rem; }
 .mc-score-total { font-size: 1.1rem; }
-.mc-card-details summary { font-size: 0.8rem; cursor: pointer; color: var(--codex-accent-brass, #8c6f3d); margin-top: 0.4rem; }
+.mc-card-details summary { font-size: 0.8rem; cursor: pointer; color: var(--codex-accent-brass, #7f6436); margin-top: 0.4rem; }
 .mc-details-body { font-size: 0.8rem; margin-top: 0.4rem; padding-top: 0.4rem; border-top: 1px dotted var(--codex-border-subtle, #ccc); }
 .mc-score-breakdown { list-style: none; padding-left: 0; margin: 0 0 0.4rem 0; }
 .mc-score-breakdown li { display: flex; justify-content: space-between; margin-bottom: 0.2rem; }
@@ -192,7 +192,8 @@
   <div class="mc-header codex-page-header">
     <h1>🧭 市場コンパス</h1>
     <p class="mc-subtitle">Market Compass v0.1 · 読み取り専用エビデンス</p>
-    <p class="mc-meta">観測基準日: <strong>2026-08-15</strong> | Authority: <code>READ_ONLY_EVIDENCE</code></p>
+    <p class="codex-data-date"><span class="codex-data-date__fact"><span class="codex-data-date__label">観測基準日: </span><time datetime="2026-08-15">2026-08-15</time>（<span class="codex-data-date__age">110日前</span>）</span><span class="codex-data-date__basis">生成日 2026-12-03 時点</span></p>
+    <p class="mc-meta">Authority: <code>READ_ONLY_EVIDENCE</code></p>
   </div>
   <section class="mc-section">
     <h2 class="mc-section-title">1. マクロリスク状況 (BOJ Early Warning #512)</h2>
@@ -724,12 +725,16 @@
 </article>
     </div>
   </section>
-  <section class="mc-section">
-    <h2 class="mc-section-title">3. 売却済み・再評価候補 (Re-entry Watch)</h2>
+  <section class="mc-section mc-history-section">
+    <h2 class="mc-section-title">3. 売却済み銘柄の過去の観測記録（2026-08 時点・更新停止）</h2>
+    <p class="codex-data-date"><span class="codex-data-date__fact"><span class="codex-data-date__label">観測日: </span><time datetime="2026-08-15">2026-08-15</time>（<span class="codex-data-date__age">110日前</span>）</span><span class="codex-data-date__basis">生成日 2026-12-03 時点</span></p>
     <div class="mc-notice-box codex-alert">
-      <p style="margin:0;">※ <strong>Re-entry Watch</strong> は「買い推奨」ではありません。売却確定後にファンダメンタルズ整合性が維持されている優良銘柄を、再評価候補として保持する read-only 観察面です。現在保有銘柄とは明確に分離して表示されます。</p>
+      <p style="margin:0;">※ ここに並ぶのは、売却した銘柄をその後どう動いたか確かめるために残している<strong>過去の観測記録</strong>です。今の売買の候補ではなく、「買い推奨」でもありません。現在保有銘柄とは分けて表示しています。</p>
+      <p style="margin:0.4rem 0 0 0;">この記録を更新する仕組みはまだありません。作り直しは保有データ（#1175）と価格の取得元（#1253）の判断後です。</p>
     </div>
-    <div class="mc-grid codex-summary-grid">
+    <details class="mc-history-details codex-disclosure">
+      <summary>5件 · 2026-08-15 時点の記録・更新されていません</summary>
+      <div class="mc-grid codex-summary-grid">
 <article class="mc-card codex-summary-card">
   <div class="mc-card-header">
     <div class="mc-card-title">
@@ -899,7 +904,8 @@
     </div>
   </details>
 </article>
-    </div>
+      </div>
+    </details>
   </section>
   <section class="mc-section">
     <h2 class="mc-section-title">4. 未確定状態・データ品質と原則 (Data Quality &amp; Fail-Closed)</h2>
