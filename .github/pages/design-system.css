@@ -317,11 +317,17 @@
 @media (max-width: 640px) {
   .codex-page-shell { width: min(100% - 1rem, var(--codex-content-width)); }
   .codex-page-header { margin-top: var(--codex-space-3); }
+  /* #1289: 列の最小幅を中身（auto）にしない。長い語でカードが枠より広がり、320px でページが横にはみ出すのを防ぐ。 */
   .codex-summary-grid,
   .codex-scenario-grid,
-  .codex-status-grid { grid-template-columns: 1fr; }
+  .codex-status-grid { grid-template-columns: minmax(0, 1fr); }
   .codex-summary-card,
-  .codex-scenario-card { padding: var(--codex-space-3); }
+  .codex-scenario-card { min-width: 0; padding: var(--codex-space-3); }
+  /* #1289 / #418: 区切れない長い英数字の語（識別子・ファイル名・ISO 時刻）だけを折る。
+     カード内の値の要素に限る。見出し（h2 / h3）とカード全体には掛けない。 */
+  .codex-summary-card dd,
+  .codex-scenario-card dd,
+  .codex-summary-card > span { overflow-wrap: anywhere; }
   .codex-action-row { display: grid; grid-template-columns: 1fr; }
   .codex-action { width: 100%; }
 }
