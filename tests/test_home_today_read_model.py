@@ -903,7 +903,7 @@ def test_incomplete_row_lists_missing_days_on_the_row_line():
     rendered = _render_with_coverage(payload)
     assert _sector_line(rendered).endswith(" ・ 欠けた営業日 2日（8/6・8/10）")
     # the status chip stays the upstream one (Home does not judge)
-    assert 'data-state="normal">正常 / OK</span> <strong>セクター循環</strong>' in rendered
+    assert 'data-state="normal">正常 / OK</span> <span class="home-freshness-name" style="display:inline-block;word-break:keep-all;overflow-wrap:anywhere;"><strong>セクター循環</strong>' in rendered
     assert payload == before
 
 
@@ -1093,10 +1093,10 @@ def test_theme_rows_follow_upstream_order_below_the_problem_list(monkeypatch):
     assert "防衛ドローン・小型量産の国内調達" not in open_part
     assert "欠けのないテーマ（1件）を見る" in section
     assert (
-        'data-state="challenging">一部欠損 / INCOMPLETE</span> <strong>AIデータセンター・電力インフラ</strong>'
+        'data-state="challenging">一部欠損 / INCOMPLETE</span> <span class="home-freshness-name" style="display:inline-block;word-break:keep-all;overflow-wrap:anywhere;"><strong>AIデータセンター・電力インフラ</strong>'
         f' <span class="codex-evidence__meta">{_AI}</span>'
     ) in section
-    assert 'data-state="normal">欠けなし / COMPLETE</span> <strong>防衛ドローン・小型量産の国内調達</strong>' in section
+    assert 'data-state="normal">欠けなし / COMPLETE</span> <span class="home-freshness-name" style="display:inline-block;word-break:keep-all;overflow-wrap:anywhere;"><strong>防衛ドローン・小型量産の国内調達</strong>' in section
 
 
 def test_theme_incomplete_row_lists_missing_days_like_a2a(monkeypatch):
@@ -1139,7 +1139,7 @@ def test_theme_unknown_shows_reason_verbatim_and_is_not_a_gap(monkeypatch):
     assert _visible(li).endswith("取得状況: 未確認（理由: expected sessions <not> supplied）")
     assert "&lt;not&gt;" in li and "<not>" not in li
     section = _theme_section(rendered)
-    assert 'data-state="unknown">未確認 / UNKNOWN</span> <strong>AIデータセンター・電力インフラ</strong>' in section
+    assert 'data-state="unknown">未確認 / UNKNOWN</span> <span class="home-freshness-name" style="display:inline-block;word-break:keep-all;overflow-wrap:anywhere;"><strong>AIデータセンター・電力インフラ</strong>' in section
     assert "欠けのないテーマ" not in section  # never folded
     assert "0日" not in rendered and "欠けなし" not in rendered
     assert "取得状況に欠けがあるもの" not in rendered
@@ -1185,7 +1185,7 @@ def test_theme_incomplete_without_session_list_is_unconfirmed_and_not_counted(mo
     rendered = _render_themes(_theme_payload({_AI: broken}), monkeypatch)
     li = _theme_li(rendered, "AIデータセンター・電力インフラ")
     assert _visible(li).endswith("取得状況: 未確認")
-    assert "未確認 / INVALID</span> <strong>AIデータセンター・電力インフラ</strong>" in _theme_section(rendered)
+    assert '未確認 / INVALID</span> <span class="home-freshness-name" style="display:inline-block;word-break:keep-all;overflow-wrap:anywhere;"><strong>AIデータセンター・電力インフラ</strong>' in _theme_section(rendered)
     assert "取得状況に欠けがあるもの" not in rendered
     assert "0日" not in rendered
 
@@ -1193,9 +1193,76 @@ def test_theme_incomplete_without_session_list_is_unconfirmed_and_not_counted(mo
 def test_theme_as_of_mismatch_is_unconfirmed(monkeypatch):
     rendered = _render_themes(_theme_payload({_AI: _theme_cov({"2026-08-06"}, as_of="2026-08-10")}), monkeypatch)
     li = _theme_li(rendered, "AIデータセンター・電力インフラ")
-    assert _visible(li) == f" {_AI}データの日付: 2026-08-10 ・ 取得状況: 未確認"
+    assert _visible(li) == (
+        f" {_AI}データの日付: 2026-08-10 ・ 取得状況: 未確認（理由: データの日付が基準日（2026-08-11）と異なるため）"
+    )
     assert "未確認 / INCOMPLETE</span>" in _theme_section(rendered)
     assert "取得状況に欠けがあるもの" not in rendered
+
+
+def test_theme_as_of_mismatch_reason_projection_and_precedence():
+    # #1305 (A-2c): the 未確認 row says why; the state stays UNKNOWN (never summed, never "0日").
+    behind = _theme_cov({"2026-08-06"}, as_of="2026-08-10")
+    same = _theme_cov({"2026-08-06"})
+    upstream = {"schema": "market_session_coverage_v1", "status": "UNKNOWN", "as_of": "2026-08-10",
+                "unknown_reason": "expected sessions not supplied"}
+    dataset = {"as_of": "2026-08-11", "theme_coverage_by_id": {_AI: behind, _ROBOT: same, _DRONE: upstream}}
+    themes = {t["id"]: t for t in module.project_theme_coverage(dataset, config_names={})["themes"]}
+    assert themes[_AI]["coverage_state"] == "UNKNOWN"
+    assert themes[_AI]["missing_sessions"] is None
+    assert themes[_AI]["unknown_reason"] == "データの日付が基準日（2026-08-11）と異なるため"
+    assert themes[_ROBOT]["unknown_reason"] is None  # a matching row has no reason
+    assert themes[_ROBOT]["coverage_state"] == "INCOMPLETE"
+    # an upstream UNKNOWN keeps its own reason even when its date differs too
+    assert themes[_DRONE]["unknown_reason"] == "expected sessions not supplied"
+
+
+@pytest.mark.parametrize("dataset_as_of", [None, "", "  "])
+def test_theme_as_of_mismatch_without_base_date_says_base_date_unconfirmed(dataset_as_of):
+    dataset = {"as_of": dataset_as_of, "theme_coverage_by_id": {_AI: _theme_cov(set())}}
+    (theme,) = module.project_theme_coverage(dataset, config_names={})["themes"]
+    assert theme["coverage_state"] == "UNKNOWN"
+    assert theme["unknown_reason"] == "基準日が未確認のため"
+
+
+def test_theme_as_of_mismatch_reason_is_on_the_row_and_matching_rows_are_unchanged(monkeypatch):
+    payload = _theme_payload({_AI: _theme_cov(set(), as_of="2026-08-10"), _ROBOT: _theme_cov({"2026-08-06"})})
+    rendered = _render_themes(payload, monkeypatch)
+    ai = _visible(_theme_li(rendered, "AIデータセンター・電力インフラ"))
+    assert ai.endswith("取得状況: 未確認（理由: データの日付が基準日（2026-08-11）と異なるため）")
+    robot = _visible(_theme_li(rendered, "フィジカルAI・ロボット中核"))
+    assert robot.endswith("欠けた営業日 1日（8/6）")
+    assert "理由" not in robot
+    # the source rows' wording is not touched by the theme reason
+    assert "データの日付が基準日" not in rendered.split("テーマ別の取得状況（Money Flow）", 1)[0]
+    assert "取得状況に欠けがあるもの" in rendered  # only the matching INCOMPLETE theme is counted
+
+
+_NAME_UNIT = '<span class="home-freshness-name" style="display:inline-block;word-break:keep-all;overflow-wrap:anywhere;">'
+
+
+def test_source_row_name_and_code_are_one_unit():
+    # #1305 (A-2c, ⭐️ミナ PR #1287 P3-1): at 320px the name moves after the chip as a whole.
+    payload = freshness_dataset({"portfolio": "STALE", "brand_new_source": "STALE"})
+    rendered = module.render_freshness(payload)
+    assert (
+        f'</span> {_NAME_UNIT}<strong>保有</strong> <span class="codex-evidence__meta">portfolio</span></span>'
+        '<p class="codex-evidence__meta"'
+    ) in rendered
+    assert f"{_NAME_UNIT}<strong>brand_new_source</strong></span><p" in rendered
+    # every row name is wrapped: no bare <strong> name right after a chip
+    assert "</span> <strong>" not in rendered.split("テーマ別の取得状況", 1)[0]
+
+
+def test_theme_row_name_and_id_are_one_unit(monkeypatch):
+    rendered = _render_themes(_theme_payload({_AI: _theme_cov({"2026-08-06"}), "theme:new-x": _theme_cov(set())}), monkeypatch)
+    section = _theme_section(rendered)
+    assert (
+        f'{_NAME_UNIT}<strong>AIデータセンター・電力インフラ</strong>'
+        f' <span class="codex-evidence__meta">{_AI}</span></span><p'
+    ) in section
+    assert f"{_NAME_UNIT}<strong>theme:new-x</strong></span><p" in section
+    assert "</span> <strong>" not in section
 
 
 def test_theme_without_japanese_name_uses_config_name_then_id(monkeypatch):
@@ -1205,7 +1272,7 @@ def test_theme_without_japanese_name_uses_config_name_then_id(monkeypatch):
     )
     section = _theme_section(rendered)
     assert '<strong>Gaming</strong> <span class="codex-evidence__meta">theme:gaming</span>' in section
-    assert "<strong>theme:new-x</strong><p" in section  # never blank
+    assert "<strong>theme:new-x</strong></span><p" in section  # never blank
 
 
 def test_theme_config_names_read_only_and_fail_safe(tmp_path):
