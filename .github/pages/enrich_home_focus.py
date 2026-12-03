@@ -457,7 +457,7 @@ def render_today_focus(
             # #1295: each reason with its own observation date, so an old holding is not
             # read as today's focus (and a fresh pick is not shown with the oldest date).
             why = "・".join(
-                f'{_e(pair["label"])}{_date_chunk(f"（{_e(pair["as_of"])} 観測）")}' for pair in reason_dates
+                _e(pair["label"]) + _date_chunk("（" + _e(pair["as_of"]) + " 観測）") for pair in reason_dates
             )
             date_meta = ""
         else:
