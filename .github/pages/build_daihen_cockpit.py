@@ -3,6 +3,7 @@ from __future__ import annotations
 import html
 import json
 import sys
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Mapping
 
@@ -12,6 +13,7 @@ PAGES_DIR = Path(__file__).resolve().parent
 if str(PAGES_DIR) not in sys.path:
     sys.path.insert(0, str(PAGES_DIR))
 
+from data_date import render_data_date
 from live_cockpit_shell import LiveCockpitFirstView, render_first_view
 from scenario_delta import ScenarioSnapshot, build_scenario_delta
 
@@ -357,7 +359,19 @@ def _attention_summary(model: Mapping[str, Any]) -> str:
 """
 
 
-def page_content(model: Mapping[str, Any]) -> str:
+def _today_jst() -> date:
+    return datetime.now(timezone(timedelta(hours=9))).date()
+
+
+def page_content(model: Mapping[str, Any], generated_on: date | None = None) -> str:
+    """ダイヘン投資判断コックピットのページ本文。
+
+    ``generated_on`` は Pages の生成日（JST）で、``build()`` が1回だけ決めて渡す（#1189 I4）。
+    read model の固定時刻 ``GENERATED_AT`` は生成日に使わない。省略は既存の呼び出し（テスト）
+    との互換のためだけで、そのときに限りここで JST の今日を使う。
+    """
+    if generated_on is None:
+        generated_on = _today_jst()
     review = model["review_context"]
     earnings = model["earnings_driver"]
     valuation = model["valuation"]
@@ -385,6 +399,9 @@ def page_content(model: Mapping[str, Any]) -> str:
     warning_count = len(warnings)
     judgment_summary_html = _judgment_summary(model)
     decision_history_html = _decision_history_summary(model)
+    # #1189 I4: 事実（株価基準日と生成日からの日数）だけ。upstream_status は渡さない
+    # （この read model の鮮度は固定の GENERATED_AT 基準で、今日から見た状態ではないため）。
+    data_date_html = render_data_date(valuation.get("price_as_of"), generated_on, label="株価基準日")
     first_view_html = render_first_view(
         LiveCockpitFirstView(
             company_name="ダイヘン",
@@ -409,6 +426,8 @@ permalink: /decision-cockpit/daihen/
 <p class="breadcrumb"><a href="{{{{ '/' | relative_url }}}}">Home</a> / ダイヘン 投資判断コックピット</p>
 
 # 🎯 ダイヘン 投資判断コックピット
+
+{data_date_html}
 
 {judgment_summary_html}
 <div class="notice-card"><strong>この画面は売買指示を生成しません。</strong><br>既存Canonical outputを読み取り専用でまとめ、判断に必要な不足・古さ・要確認事項を隠さず表示します。</div>
@@ -494,11 +513,15 @@ def load_model() -> dict[str, Any]:
     return build_daihen_operational_read_model(upstream, generated_at=GENERATED_AT)
 
 
-def build() -> None:
+def build(generated_on: date | None = None) -> None:
+    # このページは publish-site.yml の別ステップで生成されるため、build_site.main() の生成日を受け取れない。
+    # 引数が無いときだけ、ここで JST の今日を1回決める（I2 Investor DNA と同じ例外、⭐️ミナ #1189 7349211912 の3）。
+    if generated_on is None:
+        generated_on = _today_jst()
     model = load_model()
     target = SITE / "decision-cockpit" / "daihen" / "index.md"
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(page_content(model), encoding="utf-8")
+    target.write_text(page_content(model, generated_on), encoding="utf-8")
 
     home = SITE / "index.md"
     home_text = home.read_text(encoding="utf-8")
