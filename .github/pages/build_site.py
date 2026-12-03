@@ -1168,7 +1168,6 @@ def build_trade_journal(generated_on: date) -> None:
         "市場認識、投資判断、売買、反省、改善を時系列で振り返る",
         "/trade-journal/",
     )
-    index += "<link rel=\"stylesheet\" href=\"{{ '/assets/design-system.css' | relative_url }}\">\n\n"
     index += (
         "# Trade Journal\n\n"
         "思考から改善までを一続きの研究記録として公開します。"

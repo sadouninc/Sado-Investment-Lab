@@ -61,10 +61,10 @@ class InvestorDnaDataDateTest(unittest.TestCase):
         self.assertLess(page.index("Capital feasibility"), page.index(marker))
         self.assertLess(page.index(marker), page.index('<div class="metric-grid">'))
 
-    def test_design_system_css_is_loaded_once(self) -> None:
-        page = self.render()
-        self.assertEqual(page.count("{{ '/assets/design-system.css' | relative_url }}"), 1)
-        self.assertLess(page.index("design-system.css"), page.index("# Investor DNA Engine"))
+    def test_page_does_not_add_its_own_design_system_link(self) -> None:
+        # design-system.css は build_architecture.publish_navigation_shell() が共通 layout に読み込む。
+        # ページ側で重ねて読み込まない（#1189 I2 の AC「読み込んでいなければ」）。
+        self.assertNotIn("design-system.css", self.render())
 
     def test_generated_at_is_not_used_as_data_date(self) -> None:
         page = self.render(source_updated_date=None)

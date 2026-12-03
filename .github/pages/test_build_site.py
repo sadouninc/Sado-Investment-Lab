@@ -376,7 +376,8 @@ class TradeJournalIndexDataDateTest(unittest.TestCase):
         self.assertIn(f'<time datetime="{latest.isoformat()}">{latest.isoformat()}</time>', page)
         self.assertIn(f"{expected_days}日前", page)
         self.assertIn("生成日 2026-12-03 時点", page)
-        self.assertIn("/assets/design-system.css", page)
+        # design-system.css は共通 layout が読み込む（build_architecture）。ページ側で重ねない。
+        self.assertNotIn("design-system.css", page)
         # 説明文の直後・年見出しの前に置く。
         self.assertLess(page.index("自動生成されます。"), page.index('<p class="codex-data-date">'))
         self.assertLess(page.index('<p class="codex-data-date">'), page.index(f"\n## {max(e.day.year for e in entries)}\n"))

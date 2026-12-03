@@ -44,8 +44,6 @@ description: 自分の勝ち方と現在の実行環境を分離し、再現可�
 permalink: /research/investor-dna/
 ---
 
-<link rel="stylesheet" href="{{ '/assets/design-system.css' | relative_url }}">
-
 <p class="breadcrumb"><a href="{{ '/' | relative_url }}">Home</a> / Research / Investor DNA</p>
 
 # Investor DNA Engine
