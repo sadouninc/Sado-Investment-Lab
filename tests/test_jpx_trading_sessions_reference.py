@@ -102,3 +102,47 @@ def test_consistent_with_market_calendar_closures(ref):
         assert day not in sessions, f"market_calendar closure listed as session: {day}"
         if _iso(day).weekday() < 5:
             assert day in closed, f"weekday closure missing from closures: {day}"
+
+
+# --- #1143 slice B0-2: range extended to the last day JPX lists (2027-12-31) ---
+
+B0_CLOSURES = [
+    "2026-09-21", "2026-09-22", "2026-09-23", "2026-10-12", "2026-11-03",
+    "2026-11-23", "2026-12-31", "2027-01-01", "2027-01-11", "2027-02-11",
+    "2027-02-23", "2027-03-22",
+]
+B0_2_CLOSURES = [
+    "2027-04-29", "2027-05-03", "2027-05-04", "2027-05-05", "2027-07-19",
+    "2027-08-11", "2027-09-20", "2027-09-23", "2027-10-11", "2027-11-03",
+    "2027-11-23", "2027-12-31",
+]
+
+
+def test_b0_2_range_and_counts(ref):
+    assert ref["range"] == {"start": "2026-09-01", "end": "2027-12-31"}
+    assert len(ref["sessions"]) == 325
+    assert [c["date"] for c in ref["closures"]] == B0_CLOSURES + B0_2_CLOSURES
+
+
+def test_b0_part_unchanged(ref):
+    """The 2026-09〜2027-03 part from B0 (PR #1240) is append-only, not rewritten."""
+    head = [d for d in ref["sessions"] if d <= "2027-03-31"]
+    assert len(head) == 140
+    assert head[0] == "2026-09-01" and head[-1] == "2027-03-31"
+    assert ref["sessions"][:140] == head
+    assert [c["date"] for c in ref["closures"][:12]] == B0_CLOSURES
+
+
+def test_year_end_and_year_start_sessions(ref):
+    sessions = set(ref["sessions"])
+    # 大納会: last session of each year; 12/31 is a JPX 休業日 (weekday in 2026 and 2027).
+    assert max(d for d in sessions if d.startswith("2026-")) == "2026-12-30"
+    assert max(d for d in sessions if d.startswith("2027-")) == "2027-12-30"
+    assert "2027-12-31" not in sessions
+    # 大発会: first session of 2027 (1/1 元日, 1/2-1/3 are weekend 休業日).
+    assert min(d for d in sessions if d.startswith("2027-")) == "2027-01-04"
+    # Golden Week 2027: 4/29 and 5/3-5/5 closed, 4/30 and 5/6 open.
+    for day in ("2027-04-29", "2027-05-03", "2027-05-04", "2027-05-05"):
+        assert day not in sessions
+    for day in ("2027-04-30", "2027-05-06"):
+        assert day in sessions
