@@ -6,8 +6,8 @@
 > Visual Authority: #320  
 > Navigation Authority: #314
 
-<section class="codex-page-shell">
-<header class="codex-page-header">
+<section class="codex-page-shell" markdown="1">
+<header class="codex-page-header" markdown="1">
 <p class="codex-eyebrow">Architecture / Runtime</p>
 
 Investment OSの本体は、**GitHub上の永続状態・Issue / PR・Actions・履歴**です。AIは意味理解・整理・提案を担い、検証可能な処理はdeterministic logicへ分離します。最終の投資判断Authorityは👑サドに残ります。
@@ -26,7 +26,7 @@ Investment OSの本体は、**GitHub上の永続状態・Issue / PR・Actions・
 
 <details class="codex-progressive-disclosure" open>
 <summary><strong>0. System Overview — User / AI / GitHub</strong><span>誰が、どの入口から、GitHub上のInvestment OSを利用するか。</span></summary>
-<div class="codex-progressive-disclosure__content">
+<div class="codex-progressive-disclosure__content" markdown="1">
 <img src="https://raw.githubusercontent.com/sadouninc/Sado-Investment-Lab/main/00_Framework/Architecture/diagrams/349_system_overview.svg" alt="Sado Investment OS全体図。ユーザー、スマートフォンとPC、ChatGPT/Codex、Pages/Cockpit、GitHub上のOS、OpenAI API、BrokerとMarketの責務境界を示す。" loading="lazy" style="width:100%;height:auto">
 
 - **対話UI:** ChatGPT / Codex
@@ -38,7 +38,7 @@ Investment OSの本体は、**GitHub上の永続状態・Issue / PR・Actions・
 
 <details class="codex-progressive-disclosure">
 <summary><strong>1. Runtime Architecture</strong><span>AI Semantic LayerとDeterministic Logicを一本の自動化pipelineに見せない。</span></summary>
-<div class="codex-progressive-disclosure__content">
+<div class="codex-progressive-disclosure__content" markdown="1">
 <img src="https://raw.githubusercontent.com/sadouninc/Sado-Investment-Lab/main/00_Framework/Architecture/diagrams/349_runtime_architecture.svg" alt="Runtime Architecture図。AI Semantic Layer、GitHub Operating Substrate、Canonical State、Deterministic Logic、Derived Read Model、Owner judgmentを別レイヤーとして示す。" loading="lazy" style="width:100%;height:auto">
 
 ```text
@@ -58,7 +58,7 @@ Input / Event
 
 <details class="codex-progressive-disclosure">
 <summary><strong>2. Git as State Machine</strong><span>Issue / branch / commit / PR / review / CI / mergeを監査可能なstate transitionとして読む。</span></summary>
-<div class="codex-progressive-disclosure__content">
+<div class="codex-progressive-disclosure__content" markdown="1">
 <img src="https://raw.githubusercontent.com/sadouninc/Sado-Investment-Lab/main/00_Framework/Architecture/diagrams/349_git_state_machine.svg" alt="Git State Machine図。未解決要求からbranch、commit、PR、reviewとCI、acceptedまたはrejected、merge後の次状態への遷移を示す。" loading="lazy" style="width:100%;height:auto">
 
 **重要:** `merge = BUY/SELL承認` ではありません。mergeはsoftware / data / document stateの受理です。投資判断Authorityは別に残ります。
@@ -67,7 +67,7 @@ Input / Event
 
 <details class="codex-progressive-disclosure">
 <summary><strong>3. Versioned Input / Self-evolving Observation</strong><span>データだけでなく「何を観測するか」そのものもGitでversion管理する。</span></summary>
-<div class="codex-progressive-disclosure__content">
+<div class="codex-progressive-disclosure__content" markdown="1">
 <img src="https://raw.githubusercontent.com/sadouninc/Sado-Investment-Lab/main/00_Framework/Architecture/diagrams/349_versioned_input.svg" alt="Versioned Input図。新signal requirementからsensor、rule、config、agent contract変更をPRでreviewし、将来の観測dimensionを追加する流れを示す。" loading="lazy" style="width:100%;height:auto">
 
 将来のreplayでは、Past Canonical Stateだけでなく、**Past Logic / config / observation contractのversion**も必要です。PR3ではReplay Engine自体は実装しません。
