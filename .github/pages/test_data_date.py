@@ -195,6 +195,10 @@ class DataDateCssTest(unittest.TestCase):
         self.assertEqual(basis["color"], "var(--codex-text-muted)")
         self.assertEqual(self.by_selector[".codex-data-date time"]["white-space"], "nowrap")
 
+    def test_age_does_not_break_mid_phrase(self):
+        # ⭐️ミナ P3①: 未来日付の「生成日より3日後（要確認）」が 390px で途中改行しないこと。
+        self.assertEqual(self.by_selector[".codex-data-date__age"]["white-space"], "nowrap")
+
     def test_no_new_colors_or_tokens(self):
         for selector, declarations in self.rules:
             if "codex-data-date" not in selector:

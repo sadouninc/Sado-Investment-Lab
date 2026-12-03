@@ -390,6 +390,6 @@
 }
 .codex-data-date__fact { display: inline-block; }
 .codex-data-date__label { color: var(--codex-text-muted); }
-.codex-data-date__age { font-weight: 700; }
+.codex-data-date__age { font-weight: 700; white-space: nowrap; }
 .codex-data-date__basis { display: inline-block; color: var(--codex-text-muted); font-size: .8rem; }
 .codex-data-date time { white-space: nowrap; }
