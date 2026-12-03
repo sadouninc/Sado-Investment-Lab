@@ -393,3 +393,5 @@
 .codex-data-date__age { font-weight: 700; white-space: nowrap; }
 .codex-data-date__basis { display: inline-block; color: var(--codex-text-muted); font-size: .8rem; }
 .codex-data-date time { white-space: nowrap; }
+/* #1189 slice I8: ページ見出しのメタ行に置いたときだけ外側の余白を0にし、メタ行の gap に揃える。メタ行の外では上の余白のまま。 */
+.codex-page-header__meta > .codex-data-date { margin: 0; }

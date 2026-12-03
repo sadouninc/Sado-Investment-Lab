@@ -151,10 +151,16 @@ class RealResearchNotesTest(unittest.TestCase):
         self.assertNotIn("<time", meta)
 
     def test_source_and_other_meta_chips_are_kept(self):
-        self.assertIn("<span>Source: 6758_Sony.md</span>", self.pages[self.SONY])
+        self.assertIn("<span>元ノート: 6758_Sony.md</span>", self.pages[self.SONY])
         strong_watch = _header_meta(self.pages["infrastructure/ai-dc-strong-watch/index.md"])
         self.assertIn("Valuation: 3社とも未接続 / UNKNOWN", strong_watch)
-        self.assertIn("<span>Source: AI_DC_Strong_Watch.md</span>", strong_watch)
+        self.assertIn("<span>元ノート: AI_DC_Strong_Watch.md</span>", strong_watch)
+
+    def test_meta_row_has_no_english_source_label(self):
+        for name, page in self.pages.items():
+            if name == "index.md":
+                continue
+            self.assertNotIn("Source:", _header_meta(page), name)
 
     def test_index_page_has_no_component(self):
         self.assertNotIn(MARKER, self.pages["index.md"])
@@ -221,6 +227,31 @@ class MainCallTest(unittest.TestCase):
         source = inspect.getsource(company_cards)
         self.assertNotIn("date.today", source)
         self.assertNotIn("datetime.now", source)
+
+
+class MetaRowSpacingCssTest(unittest.TestCase):
+    """#1189 I8: メタ行の中だけ .codex-data-date の外側の余白を0にする（静的確認）。"""
+
+    CSS = (Path(__file__).resolve().parent / "design-system.css").read_text(encoding="utf-8")
+
+    @staticmethod
+    def _rules(css: str) -> list[tuple[str, str]]:
+        css = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
+        return [(sel.strip(), body.strip()) for sel, body in re.findall(r"([^{}]+)\{([^{}]*)\}", css)]
+
+    def test_margin_reset_is_scoped_to_header_meta(self):
+        rules = self._rules(self.CSS)
+        scoped = [body for sel, body in rules if sel == ".codex-page-header__meta > .codex-data-date"]
+        self.assertEqual(scoped, ["margin: 0;"])
+
+    def test_standalone_component_margin_is_unchanged(self):
+        rules = self._rules(self.CSS)
+        standalone = [body for sel, body in rules if sel == ".codex-data-date"]
+        self.assertEqual(len(standalone), 1)
+        self.assertIn("margin: .25rem 0 .75rem;", standalone[0])
+        for sel, body in rules:
+            if "margin" in body and ".codex-data-date" in sel and sel != ".codex-data-date":
+                self.assertEqual(sel, ".codex-page-header__meta > .codex-data-date", sel)
 
 
 if __name__ == "__main__":

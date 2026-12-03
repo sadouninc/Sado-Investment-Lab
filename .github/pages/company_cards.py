@@ -163,7 +163,7 @@ def _render_strong_watch_summary(summary: CompanyCardSummary, generated_on: date
         '<div class="codex-page-header__meta">'
         + _render_note_date(summary, generated_on)
         + '<span class="codex-status-chip" data-state="unavailable">Valuation: 3社とも未接続 / UNKNOWN</span>'
-        f'<span>Source: {html.escape(summary.source_name)}</span>'
+        f'<span>元ノート: {html.escape(summary.source_name)}</span>'
         '</div>\n'
         '</header>\n'
         '<div class="codex-summary-grid strong-watch-grid">\n'
@@ -193,7 +193,7 @@ def render_company_page_summary(summary: CompanyCardSummary, generated_on: date 
         f'<h1>{html.escape(summary.title)}</h1>\n'
         '<div class="codex-page-header__meta">'
         + _render_note_date(summary, generated_on)
-        + f'<span>Source: {html.escape(summary.source_name)}</span>'
+        + f'<span>元ノート: {html.escape(summary.source_name)}</span>'
         '</div>\n'
         '</header>\n'
         '<div class="codex-summary-grid">\n'
