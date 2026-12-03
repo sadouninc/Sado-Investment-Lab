@@ -508,7 +508,7 @@ def test_freshness_shows_upstream_status_verbatim_for_all_states():
     assert 'data-state="stale">鮮度不足 / STALE' in rendered
     assert 'data-state="unknown">未確認 / MISSING' in rendered
     assert "監視リスト（watchlist）: watchlist fixture reason" in rendered
-    assert "データの日付: 2026-08-01" in rendered
+    assert 'データの日付: <span style="white-space:nowrap;">2026-08-01</span>' in rendered
     # #1051 slice D: STATUS_NOT_OK alone repeats the chip, so no comparison is shown
     assert "基準日と比較できません" not in rendered
     assert "最新" not in rendered
@@ -912,7 +912,7 @@ def test_more_than_three_missing_days_are_summarised_with_hoka():
     rendered = _render_with_coverage(payload)
     assert _sector_line(rendered).endswith(" ・ 欠けた営業日 4日（8/5・8/6・8/7 ほか 1日）")
     # the disclosure keeps every date verbatim
-    assert "欠けた営業日: 2026-08-05、2026-08-06、2026-08-07、2026-08-10" in rendered
+    assert "欠けた営業日: 2026-08-05、2026-08-06、2026-08-07、2026-08-10" in _visible(rendered)
 
 
 def test_complete_row_adds_nothing():
@@ -993,9 +993,9 @@ def test_duplicate_and_extra_observations_are_disclosed_not_counted_as_missing()
     )
     assert "取得状況に欠けがあるもの: 1件（セクター循環）" in rendered
     disclosure = rendered.split("上流の理由（原文）を見る", 1)[1]
-    assert "同じ営業日に同じ内容の観測が複数: 2026-08-07" in disclosure
-    assert "同じ営業日に内容の異なる観測: 2026-08-10" in disclosure
-    assert "休場日の日付の観測: 2026-08-08" in disclosure
+    assert "同じ営業日に同じ内容の観測が複数: 2026-08-07" in _visible(disclosure)
+    assert "同じ営業日に内容の異なる観測: 2026-08-10" in _visible(disclosure)
+    assert "休場日の日付の観測: 2026-08-08" in _visible(disclosure)
 
 
 def test_real_shaped_sector_coverage_with_out_of_range_extra():
@@ -1013,7 +1013,7 @@ def test_real_shaped_sector_coverage_with_out_of_range_extra():
     payload["source_status"][1]["as_of"] = "2026-11-20"
     rendered = module.render_freshness(payload, coverage_by_source={"sector_rotation": coverage})
     assert "欠けた営業日 2日（11/11・11/19）" in _sector_line(rendered)
-    assert "欠けた営業日: 2026-11-11、2026-11-19 / 対象期間の外の日付の観測: 1件" in rendered
+    assert "欠けた営業日: 2026-11-11、2026-11-19 / 対象期間の外の日付の観測: 1件" in _visible(rendered)
 
 
 def test_disclosure_and_count_text_are_escaped():
@@ -1116,11 +1116,11 @@ def test_theme_incomplete_row_lists_missing_days_like_a2a(monkeypatch):
     ) in drone
     # disclosure: same form as A-2a, dates never abbreviated
     disclosure = rendered.split("上流の理由（原文）を見る", 1)[1]
-    assert f"AIデータセンター・電力インフラ（{_AI}）: 欠けた営業日: 2026-08-06、2026-08-10" in disclosure
+    assert f"AIデータセンター・電力インフラ（{_AI}）: 欠けた営業日: 2026-08-06、2026-08-10" in _visible(disclosure)
     assert (
         f"防衛ドローン・小型量産の国内調達（{_DRONE}）: 欠けた営業日: "
         "2026-08-05、2026-08-06、2026-08-07、2026-08-10"
-    ) in disclosure
+    ) in _visible(disclosure)
 
 
 def test_theme_complete_row_has_no_missing_phrase(monkeypatch):
@@ -1360,5 +1360,70 @@ def test_fact_html_splits_only_a_trailing_parenthetical():
     assert module._fact_html("欠けた営業日 2日（8/6・8/10）") == (
         '欠けた営業日 2日<span style="display:inline-block;">（8/6・8/10）</span>'
     )
-    assert module._fact_html("データの日付: 2026-08-11") == "データの日付: 2026-08-11"
+    assert module._fact_html("データの日付: 2026-08-11") == (
+        'データの日付: <span style="white-space:nowrap;">2026-08-11</span>'
+    )
     assert module._fact_html("<b>（x）</b>") == "&lt;b&gt;（x）&lt;/b&gt;"
+
+
+# #1309 (A-2d, ⭐️ミナ PR #1307 review 6171058472 P3-1): dates never break mid-date at 320px.
+_DATE_UNIT = '<span style="white-space:nowrap;">'
+
+
+def test_date_html_wraps_only_full_dates_and_escapes():
+    assert module._date_html("データの日付: 2026-08-11") == f"データの日付: {_DATE_UNIT}2026-08-11</span>"
+    assert module._date_html("<b>2026-08-11</b>") == f"&lt;b&gt;{_DATE_UNIT}2026-08-11</span>&lt;/b&gt;"
+    # not a YYYY-MM-DD date: left as plain escaped text
+    assert module._date_html("12026-08-111 ・ 8/6 ・ 2026-8-1 ・ 未確認") == "12026-08-111 ・ 8/6 ・ 2026-8-1 ・ 未確認"
+    assert module._date_html("a & b") == "a &amp; b"
+
+
+def test_theme_mismatch_reason_date_and_data_date_are_unbroken_units(monkeypatch):
+    payload = _theme_payload({_AI: _theme_cov(set(), as_of="2026-08-10"), _ROBOT: _theme_cov({"2026-08-06"})})
+    rendered = _render_themes(payload, monkeypatch)
+    ai_li = _theme_li(rendered, "AIデータセンター・電力インフラ")
+    assert f"データの日付: {_DATE_UNIT}2026-08-10</span>" in ai_li
+    assert (
+        '取得状況: 未確認<span style="display:inline-block;">'
+        f"（理由: データの日付が基準日（{_DATE_UNIT}2026-08-11</span>）と異なるため）</span>"
+    ) in ai_li
+    # visible wording is unchanged (#1305 text)
+    assert _visible(ai_li).endswith("取得状況: 未確認（理由: データの日付が基準日（2026-08-11）と異なるため）")
+    robot_li = _theme_li(rendered, "フィジカルAI・ロボット中核")
+    assert f"データの日付: {_DATE_UNIT}2026-08-11</span>" in robot_li
+    assert _visible(robot_li).endswith("欠けた営業日 1日（8/6）")
+    # the read model keeps plain text (no markup in the data)
+    themes = {t["id"]: t for t in module.project_theme_coverage(payload, config_names={})["themes"]}
+    assert "<" not in themes[_AI]["unknown_reason"]
+
+
+def test_source_row_data_date_is_an_unbroken_unit_and_wording_unchanged():
+    rendered = module.render_freshness(freshness_dataset({"market": "OK", "portfolio": "STALE"}))
+    sources = rendered.split("テーマ別の取得状況", 1)[0]
+    assert f"データの日付: {_DATE_UNIT}2026-08-01</span>" in sources
+    assert "データの日付: 2026-08-01" in _visible(sources)
+    # every date in a row's fact line is inside a no-wrap unit (none left bare)
+    fact_lines = re.findall(r'<p class="codex-evidence__meta" style="margin:\.15rem 0 0;">(.*?)</p>', sources)
+    assert fact_lines
+    for line in fact_lines:
+        assert re.search(r"(?<![>\d])\d{4}-\d{2}-\d{2}(?!\d)", line) is None, line
+
+
+def test_all_themes_row_reason_date_is_a_unit_and_stays_escaped():
+    theme = {"all_themes": True, "coverage_state": "UNKNOWN", "raw_status": "UNKNOWN",
+             "unknown_reason": "<script>x</script> 2026-08-11 時点"}
+    row = module._theme_row(theme)
+    assert "<script>" not in row
+    assert f"&lt;script&gt;x&lt;/script&gt; {_DATE_UNIT}2026-08-11</span> 時点" in row
+    assert _visible(row).endswith("全テーマ: 取得状況を確認できません（理由: <script>x</script> 2026-08-11 時点）")
+
+
+def test_disclosure_dates_are_units_and_wording_unchanged(monkeypatch):
+    payload = _theme_payload({_AI: _theme_cov({"2026-08-06", "2026-08-10"})})
+    rendered = _render_themes(payload, monkeypatch)
+    disclosure = rendered.split("上流の理由（原文）を見る", 1)[1]
+    assert (
+        f"欠けた営業日: {_DATE_UNIT}2026-08-06</span>、{_DATE_UNIT}2026-08-10</span>"
+    ) in disclosure
+    assert f"AIデータセンター・電力インフラ（{_AI}）: 欠けた営業日: 2026-08-06、2026-08-10" in _visible(disclosure)
+
