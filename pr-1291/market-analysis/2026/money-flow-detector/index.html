@@ -27,7 +27,7 @@
 <body>
 <div id="sado-pr-preview-banner" role="status" aria-label="Pull request preview">
   <strong>PR PREVIEW · #1291 · NOT PRODUCTION</strong>
-  <span>Head 020e12b900c8 · Built 2026-12-03T06:23:20Z</span>
+  <span>Head 2bc2adf38706 · Built 2026-12-03T06:52:37Z</span>
 </div>
 <style>
   #sado-pr-preview-banner {
@@ -317,14 +317,18 @@
   }
   const generatedOn = parseDataDate(PAGES_GENERATED_ON);
 
-  // data_date.py の render_data_date と同じ文言: 今日 / N日前 / 生成日よりN日後（要確認）/ 不明。判定はしない。
-  function renderDateWithAge(value) {
+  // data_date.py の render_data_date と同じ文言と構造: 今日 / N日前 / 生成日よりN日後（要確認）/ 不明。判定はしない。
+  // 共通部品のクラス（design-system.css の .codex-data-date__fact / __age / time の nowrap）で描き、
+  // スマートフォン幅でも日付と経過日数がそれぞれ途中で折り返さないようにする（⭐️ミナ Design Gate B1）。
+  function renderDateFact(value, label = '') {
+    const labelHtml = label ? `<span class="codex-data-date__label">${esc(label)}</span>` : '';
     const parsed = parseDataDate(value);
-    if (!parsed || !generatedOn) return UNKNOWN_DATE;
+    if (!parsed || !generatedOn) return `<span class="codex-data-date__fact">${labelHtml}${UNKNOWN_DATE}</span>`;
     const days = Math.round((generatedOn.ms - parsed.ms) / 86400000);
     const age = days === 0 ? '今日' : (days > 0 ? `${days}日前` : `生成日より${-days}日後（要確認）`);
-    return `<time datetime="${parsed.iso}">${parsed.iso}</time>（${age}）`;
+    return `<span class="codex-data-date__fact">${labelHtml}<time datetime="${parsed.iso}">${parsed.iso}</time>（<span class="codex-data-date__age">${age}</span>）</span>`;
   }
+  const renderDateWithAge = (value) => `<span class="codex-data-date">${renderDateFact(value)}</span>`;
 
   const renderLimitation = (value) => limitationJa[value]
     ? `${limitationJa[value]} (${value})`
@@ -391,12 +395,12 @@
     const newest = rows.map((row) => row.as_of).filter(Boolean).sort().at(-1) || '—';
     const oldest = latest.map((row) => parseDataDate(row.as_of)).filter(Boolean)
       .sort((a, b) => a.ms - b.ms)[0];
-    const basis = generatedOn ? `生成日 ${generatedOn.iso} 時点` : '生成日 不明';
+    const basis = `<span class="codex-data-date__basis">${generatedOn ? `生成日 ${generatedOn.iso} 時点` : '生成日 不明'}</span>`;
     // newest は生の as_of 文字列なので、比較は parseDataDate で正規化した日付同士で行う（Amazon Q 6164617665）。
     const newestParsed = parseDataDate(newest);
-    const oldestNote = oldest && newestParsed && oldest.iso !== newestParsed.iso ? ` ／ 最も古い行: ${renderDateWithAge(oldest.iso)}` : '';
+    const oldestNote = oldest && newestParsed && oldest.iso !== newestParsed.iso ? renderDateFact(oldest.iso, '最も古い行: ') : '';
     summary.innerHTML = `<strong>Latest: ${esc(newest)}</strong><p>${latest.length} Sector / Theme、WARMING・INFLOW candidate ${signals.length}件。</p>`
-      + `<p>${basis}${oldestNote}</p>`;
+      + `<p class="codex-data-date">${oldestNote}${basis}</p>`;
     stateTable.innerHTML = '<table><thead><tr><th>Kind</th><th>Sector / Theme</th><th>State</th><th>Flow</th><th>RS</th><th>Activity</th><th>Breadth</th><th>Heat</th><th>Acceleration</th><th>As of</th></tr></thead><tbody>'
       + latest.map((row) => {
         const s = row.scores || {};
