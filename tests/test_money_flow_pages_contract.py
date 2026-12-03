@@ -99,6 +99,16 @@ class MoneyFlowPagesContractTests(unittest.TestCase):
         self.assertIn("oldest.iso !== newestParsed.iso", text)
         self.assertNotIn("oldest.iso !== newest ", text)
 
+    def test_dates_use_shared_data_date_component_classes(self) -> None:
+        """⭐️ミナ Design Gate B1: 日付は共通部品のクラスで描き、スマートフォン幅で途中で割れない。"""
+        text = PAGE.read_text(encoding="utf-8")
+        self.assertIn('<span class="codex-data-date__fact">', text)
+        self.assertIn('（<span class="codex-data-date__age">${age}</span>）', text)
+        self.assertIn('<span class="codex-data-date">${renderDateFact(value)}</span>', text)
+        self.assertIn('<p class="codex-data-date">${oldestNote}${basis}</p>', text)
+        self.assertIn('<span class="codex-data-date__basis">', text)
+        self.assertIn("renderDateFact(oldest.iso, '最も古い行: ')", text)
+
 
 if __name__ == "__main__":
     unittest.main()
