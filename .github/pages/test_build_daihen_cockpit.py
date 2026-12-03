@@ -3,8 +3,11 @@ from __future__ import annotations
 import copy
 import importlib.util
 import sys
+import tempfile
 import unittest
+from datetime import date
 from pathlib import Path
+from unittest import mock
 
 
 MODULE_PATH = Path(__file__).with_name("build_daihen_cockpit.py")
@@ -120,6 +123,118 @@ class DaihenCockpitPageTests(unittest.TestCase):
         self.assertIn("前回との差分を確定するための情報が不足しています。", page)
         self.assertIn("現在値から過去値を逆算しません", page)
         self.assertIn(model["decision_history"]["comparison_ref"], page)
+
+
+GENERATED_ON = date(2026, 12, 3)
+
+
+def _without_data_date(page: str) -> str:
+    parts = page.split('<p class="codex-data-date">', 1)
+    assert len(parts) == 2, "codex-data-date element not found in page"
+    head, rest = parts
+    return head + rest.split("</p>", 1)[1]
+
+
+class DaihenCockpitDataDateTests(unittest.TestCase):
+    """#1189 I4: 共通部品「データの日付と経過日数」を H1 の直後・判断サマリーの前に1回だけ出す。"""
+
+    def test_data_date_is_once_right_after_h1_and_before_judgment_summary(self):
+        model = MODULE.load_model()
+        page = MODULE.page_content(model, GENERATED_ON)
+        self.assertEqual(page.count('<p class="codex-data-date">'), 1)
+        h1 = page.index("# 🎯 ダイヘン 投資判断コックピット")
+        part = page.index('<p class="codex-data-date">')
+        summary = page.index(MODULE._judgment_summary(model).strip()[:40])
+        self.assertLess(h1, part)
+        self.assertLess(part, summary)
+        between = page[h1:part].replace("# 🎯 ダイヘン 投資判断コックピット", "").strip()
+        self.assertEqual(between, "")  # 直後（間に他の要素なし）
+
+    def test_shows_price_as_of_and_days_from_generated_on(self):
+        model = MODULE.load_model()
+        self.assertEqual(model["valuation"]["price_as_of"], "2026-10-30")
+        page = MODULE.page_content(model, GENERATED_ON)
+        part = page.split('<p class="codex-data-date">', 1)[1].split("</p>", 1)[0]
+        self.assertIn("株価基準日: ", part)
+        self.assertIn('<time datetime="2026-10-30">2026-10-30</time>', part)
+        self.assertIn("34日前", part)
+        self.assertIn("生成日 2026-12-03 時点", part)
+        self.assertNotIn("data-state=", part)  # upstream_status は渡さない（チップなし）
+
+    def test_missing_or_unreadable_price_as_of_is_unknown(self):
+        for value in (None, "", "2026-02-30", "2026/10/30", "2026-10-30T15:00:00+09:00", 20261030):
+            with self.subTest(value=value):
+                model = MODULE.load_model()
+                if value is None:
+                    model["valuation"].pop("price_as_of", None)
+                else:
+                    model["valuation"]["price_as_of"] = value
+                page = MODULE.page_content(model, GENERATED_ON)
+                part = page.split('<p class="codex-data-date">', 1)[1].split("</p>", 1)[0]
+                self.assertIn("日付不明", part)
+                self.assertIn("不明（新しいとは限りません）", part)
+                self.assertNotIn("<time", part)
+
+    def test_price_as_of_after_generated_on_is_flagged_as_after(self):
+        model = MODULE.load_model()
+        model["valuation"]["price_as_of"] = "2026-12-05"
+        page = MODULE.page_content(model, GENERATED_ON)
+        self.assertIn("生成日より2日後（要確認）", page)
+
+    def test_no_judgment_words_added_and_existing_rows_kept(self):
+        model = MODULE.load_model()
+        before = MODULE.page_content(model, GENERATED_ON)
+        part = before.split('<p class="codex-data-date">', 1)[1].split("</p>", 1)[0]
+        for word in ("古い", "注意"):
+            self.assertNotIn(word, part)
+        self.assertIn("- 株価基準日: **2026-10-30**", before)
+        self.assertIn("- 情報鮮度: ", before)
+        self.assertIn("**株価情報が古い場合、現在の割安度として無警告では使用しません。**", before)
+        # 部品の行を除けば、生成日を変えてもページは同じ（他の行・順序は生成日に依存しない）
+        other = MODULE.page_content(model, date(2027, 1, 1))
+        self.assertEqual(_without_data_date(before), _without_data_date(other))
+
+    def test_publish_workflow_check_strings_still_present(self):
+        page = MODULE.page_content(MODULE.load_model(), GENERATED_ON)
+        self.assertIn("前回から何が変わった？", page)
+        self.assertIn("Scenario: Base維持", page)
+
+    def _build_into(self, tmp: str, generated_on=None):
+        site = Path(tmp) / "site-src"
+        site.mkdir()
+        (site / "index.md").write_text("home\n", encoding="utf-8")
+        with mock.patch.object(MODULE, "SITE", site):
+            if generated_on is None:
+                MODULE.build()
+            else:
+                MODULE.build(generated_on)
+        return (site / "decision-cockpit" / "daihen" / "index.md").read_text(encoding="utf-8")
+
+    def test_build_uses_given_generated_on(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            page = self._build_into(tmp, GENERATED_ON)
+        self.assertIn("生成日 2026-12-03 時点", page)
+        self.assertIn("34日前", page)
+
+    def test_build_without_argument_uses_jst_today_once(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(
+            MODULE, "_today_jst", return_value=date(2026, 11, 30)
+        ) as today:
+            page = self._build_into(tmp)
+        today.assert_called_once_with()
+        self.assertIn("生成日 2026-11-30 時点", page)
+        self.assertIn("31日前", page)
+
+    def test_today_jst_is_the_jst_calendar_date(self):
+        from datetime import datetime, timezone
+
+        class _Fixed(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return datetime(2026, 12, 2, 15, 30, tzinfo=timezone.utc).astimezone(tz)
+
+        with mock.patch.object(MODULE, "datetime", _Fixed):
+            self.assertEqual(MODULE._today_jst(), date(2026, 12, 3))  # UTC 15:30 = JST 翌日 00:30
 
 
 if __name__ == "__main__":

@@ -74,7 +74,12 @@ class KeyPersonWatchTest(unittest.TestCase):
         index = (self.site / "research" / "ai-key-person-watch" / "index.md").read_text(encoding="utf-8")
         self.assertIn("重要な追加情報はまだ記録されていません", index)
         self.assertNotIn("追加情報なし", index)
-        self.assertIn("最新記録: 不明", index)
+        # #1189 I3: 0件は共通部品の「不明」パターン（旧: 「最新記録: 不明」）。
+        self.assertIn('<p class="codex-data-date">', index)
+        self.assertIn('<span class="codex-status-chip" data-state="unknown">日付不明</span>', index)
+        self.assertIn("最新記録の日付: </span>不明（新しいとは限りません）", index)
+        self.assertIn("生成日 2026-12-02 時点", index)
+        self.assertNotIn("watch-freshness", index)
 
     def test_incomplete_record_is_shown_as_excerpt_instead_of_dropped(self) -> None:
         # #1199: 必須3項目が揃わない記録も捨てない（修正前は0件になっていた）。
@@ -214,13 +219,23 @@ class KeyPersonWatchFixtureTest(unittest.TestCase):
     def test_latest_record_date_and_age_are_shown(self) -> None:
         build_site.build_key_person_watch(today=date(2026, 12, 2))
         index = (self.site / "research" / "ai-key-person-watch" / "index.md").read_text(encoding="utf-8")
-        self.assertIn('data-latest-date="2026-11-25"', index)
-        self.assertIn('data-age-days="7"', index)
+        # #1189 I3: 共通部品「データの日付と経過日数」に置き換え。最新記録は発見順に依存しない最大日付。
+        # 旧: <p class="watch-freshness" data-latest-date=… data-age-days="7">最新記録: …（生成日 … 時点で7日前）</p>
         self.assertIn(
-            '最新記録: <time datetime="2026-11-25">2026-11-25</time>（生成日 2026-12-02 時点で7日前）</p>', index
+            '<p class="codex-data-date"><span class="codex-data-date__fact">'
+            '<span class="codex-data-date__label">最新記録の日付: </span>'
+            '<time datetime="2026-11-25">2026-11-25</time>'
+            '（<span class="codex-data-date__age">7日前</span>）</span>'
+            '<span class="codex-data-date__basis">生成日 2026-12-02 時点</span></p>',
+            index,
         )
+        self.assertNotIn("watch-freshness", index)
         self.assertNotIn("（ページ生成時点（", index)
-        self.assertLess(index.index("最新記録:"), index.index("## 最新ニュース"))
+        # 位置: 説明文の直後、「最新ニュース」より前。
+        description = index.index("重要な差分だけを記録します。")
+        self.assertLess(description, index.index('<p class="codex-data-date">'))
+        self.assertEqual(1, index.count('<p class="codex-data-date">'))
+        self.assertLess(index.index('<p class="codex-data-date">'), index.index("## 最新ニュース"))
 
 
 STRUCTURED_FIXTURE_CARD = (
@@ -358,9 +373,31 @@ class KeyPersonWatchMonthNavigationTest(unittest.TestCase):
     def test_future_latest_date_keeps_its_handling(self) -> None:
         self.write("2026-12.md", "## 2026-12-09 — 合成：未来日付\n\n- 本文 https://example.com/f\n")
         html = build_site.render_key_person_freshness(build_site.discover_key_person_news(), date(2026, 12, 2))
-        self.assertIn('data-latest-date="2026-12-09" data-age-days="-7"', html)
-        self.assertIn("最新記録: <time", html)
-        self.assertIn("（生成日 2026-12-02 より後の日付）", html)
+        # #1189 I3: 未来日付は共通部品の「生成日より N日後（要確認）」（旧: 「（生成日 … より後の日付）」）。
+        self.assertIn('<time datetime="2026-12-09">2026-12-09</time>', html)
+        self.assertIn("生成日より7日後（要確認）", html)
+        self.assertIn("生成日 2026-12-02 時点", html)
+
+
+    def test_unreadable_dates_only_is_unknown_and_max_date_ignores_order(self) -> None:
+        # #1189 I3: 読めない日付だけなら「不明」。最大日付は並び順に依存しない。
+        from types import SimpleNamespace
+
+        unreadable = [SimpleNamespace(day="2026-13-40"), SimpleNamespace(day="")]
+        html = build_site.render_key_person_freshness(unreadable, date(2026, 12, 2))
+        self.assertIn("最新記録の日付: </span>不明（新しいとは限りません）", html)
+        self.assertNotIn("<time", html)
+        mixed = [SimpleNamespace(day="2026-11-01"), SimpleNamespace(day="bad"), SimpleNamespace(day="2026-11-30")]
+        for entries in (mixed, list(reversed(mixed))):
+            html = build_site.render_key_person_freshness(entries, date(2026, 12, 2))
+            self.assertIn('<time datetime="2026-11-30">2026-11-30</time>', html)
+            self.assertIn('<span class="codex-data-date__age">2日前</span>', html)
+
+    def test_main_passes_the_single_generated_on(self) -> None:
+        # #1189 I3: 生成日は main() で1回だけ決めたものを渡す（ページ側で別に今日を取らない）。
+        import inspect
+
+        self.assertIn("build_key_person_watch(today=generated_on)", inspect.getsource(build_site.main))
 
 
 class KeyPersonWatchCssTest(unittest.TestCase):

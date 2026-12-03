@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 import json
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+
+from data_date import render_data_date
 
 ROOT = Path(__file__).resolve().parents[2]
 REPORT = ROOT / "data" / "generated" / "public" / "investor-dna.json"
@@ -24,10 +27,8 @@ def esc(value: object) -> str:
     return str(value).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
-def main() -> None:
-    if not REPORT.is_file():
-        return
-    payload = json.loads(REPORT.read_text(encoding="utf-8"))
+def render_page(payload: dict, generated_on: date) -> str:
+    """Investor DNA のページ本文。``generated_on`` は Pages の生成日（JST）で、呼び出し側が1回だけ決めて渡す（#1189 I2）。"""
     profile = payload["investor_profile"]
     rows = payload["securities"]
     strong = [row for row in rows if row["sample_count"] >= 3][:10]
@@ -52,6 +53,9 @@ permalink: /research/investor-dna/
 > Market opportunity × Native Investor DNA × Current Environment × Capital feasibility
 
 """
+    # #1189 I2: 取引データの日付と「何日前か」を共通部品で出す（上流の判定なし＝パターン1。判定はしない）。
+    # generated_at（レポートの生成時刻）はデータの日付ではないので使わない。
+    page += render_data_date(payload.get("source_updated_date"), generated_on, label="取引データの日付") + "\n\n"
     page += (
         '<div class="metric-grid">'
         f'<div class="metric-card"><span>Trade Episodes</span><strong>{profile["sample_count"]}</strong></div>'
@@ -179,6 +183,22 @@ permalink: /research/investor-dna/
         page += f'- {esc(item)}\n'
     page += "\n低サンプルや価格履歴不足では `UNKNOWN` を返し、原因を推測で埋めません。環境スコアは能力評価ではなく、現在その能力を実行できる条件の評価です。\n"
 
+    return page
+
+
+def _today_jst() -> date:
+    return datetime.now(timezone(timedelta(hours=9))).date()
+
+
+def main(generated_on: date | None = None) -> None:
+    # このページは publish-site.yml の別ステップで生成されるため、build_site.main() の生成日を受け取れない。
+    # 引数が無いとき（__main__ 経由）だけ、ここで JST の今日を1回決める（⭐️ミナ #1189 7349211912 の3の例外）。
+    if not REPORT.is_file():
+        return
+    if generated_on is None:
+        generated_on = _today_jst()
+    payload = json.loads(REPORT.read_text(encoding="utf-8"))
+    page = render_page(payload, generated_on)
     SITE.mkdir(parents=True, exist_ok=True)
     (SITE / "index.md").write_text(page, encoding="utf-8")
 

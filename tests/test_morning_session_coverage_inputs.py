@@ -8,6 +8,7 @@ history lines. Nothing is fetched; repository data is not read.
 from __future__ import annotations
 
 import json
+import re
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -400,8 +401,18 @@ def test_sector_coverage_is_unchanged_by_theme_coverage(tmp_path):
     assert list(dataset["coverage_by_source"]) == ["sector_rotation"]
 
 
-def test_home_does_not_read_theme_coverage(tmp_path):
-    """A-1 adds data only: Home renders the same with or without ``theme_coverage_by_id``."""
+def _home_source_rows(html: str) -> list[str]:
+    """The source summary chips and source rows of the Home freshness card."""
+    return re.findall(r'<ul class="home-freshness-(?:summary|sources)".*?</ul>', html, flags=re.S)
+
+
+def test_home_theme_coverage_adds_rows_without_changing_source_rows(tmp_path):
+    """#1286 (A-2b) shows theme rows; the A-1 invariant kept: source rows never change.
+
+    Replaces A-1's ``test_home_does_not_read_theme_coverage`` (🎐リン #1286 comment
+    7368171446). Both (a) the old invalid input and (b) a #1066-format INCOMPLETE
+    entry leave the sector_rotation / market rows identical to the plain render.
+    """
     import importlib.util
     import sys
 
@@ -431,8 +442,42 @@ def test_home_does_not_read_theme_coverage(tmp_path):
     expected_as_of = AS_OF
     plain = home.enrich_text(text, dataset, expected_as_of=expected_as_of)
     assert home.STATUS_SECTION_START in plain and "\nold\n" not in plain  # the section was rendered
-    with_theme = dict(dataset)
-    with_theme["theme_coverage_by_id"] = {
+    plain_rows = _home_source_rows(plain)
+    assert len(plain_rows) >= 2 and any("sector_rotation" in row for row in plain_rows)
+    assert any("market" in row for row in plain_rows)
+
+    # (a) the old invalid input: INCOMPLETE without a session list -> a 未確認 theme row.
+    invalid = dict(dataset)
+    invalid["theme_coverage_by_id"] = {
         "theme:drone": {"status": "INCOMPLETE", "counts": {"MISSING": 20}, "sessions": []},
     }
-    assert home.enrich_text(text, with_theme, expected_as_of=expected_as_of) == plain
+    rendered = home.enrich_text(text, invalid, expected_as_of=expected_as_of)
+    assert rendered != plain
+    assert _home_source_rows(rendered) == plain_rows
+    (themes,) = re.findall(r'<ul class="home-freshness-themes".*?</ul>', rendered, flags=re.S)
+    assert "theme:drone" in themes and "未確認" in themes
+    assert "欠けた営業日" not in themes
+
+    # (b) a #1066-format INCOMPLETE entry (built by A-1) -> the missing session is shown.
+    gap = "2026-11-19"
+    theme_dir = tmp_path / "theme"
+    theme_dir.mkdir()
+    theme_sessions, theme_history = write(
+        theme_dir, sessions_payload(), theme_lines({"theme:drone": [d for d in WINDOW if d != gap]})
+    )
+    incomplete = dict(dataset)
+    gmd.attach_theme_coverage_by_id(
+        incomplete,
+        target_date=AS_OF,
+        include_sector=True,
+        sessions_path=theme_sessions,
+        history_path=theme_history,
+    )
+    assert incomplete["theme_coverage_by_id"]["theme:drone"]["status"] == "INCOMPLETE"
+    assert incomplete["coverage_by_source"] == dataset["coverage_by_source"]
+    rendered = home.enrich_text(text, incomplete, expected_as_of=expected_as_of)
+    assert rendered != plain
+    assert _home_source_rows(rendered) == plain_rows
+    (themes,) = re.findall(r'<ul class="home-freshness-themes".*?</ul>', rendered, flags=re.S)
+    assert "theme:drone" in themes and "欠けた営業日" in themes
+    assert gap in rendered  # listed in full in the disclosure

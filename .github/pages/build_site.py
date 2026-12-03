@@ -554,7 +554,13 @@ def _key_person_today() -> date:
 
 
 def render_key_person_freshness(entries: list[KeyPersonNews], today: date) -> str:
-    """最新記録の日付と、ページ生成時点での経過日数（新しい閾値は作らない。#1189 の方針）。"""
+    """最新記録の日付と、ページ生成時点での経過日数を共通部品で出す（#1189 I3。閾値・判定は持たない）。
+
+    最新記録の日付は発見順に依存しない最大日付。0件・読めない日付だけなら部品の「不明」パターン。
+    生成日より後の日付は部品の「生成日より N日後（要確認）」に任せる。
+    """
+    from data_date import render_data_date
+
     latest: date | None = None
     for entry in entries:
         try:
@@ -563,21 +569,7 @@ def render_key_person_freshness(entries: list[KeyPersonNews], today: date) -> st
             continue
         if latest is None or day > latest:
             latest = day
-    if latest is None:
-        return (
-            '<p class="watch-freshness" data-latest-date="unknown">'
-            "最新記録: 不明</p>\n\n"
-        )
-    elapsed = (today - latest).days
-    if elapsed >= 0:
-        age = f"生成日 {today.isoformat()} 時点で{elapsed}日前"
-    else:
-        age = f"生成日 {today.isoformat()} より後の日付"
-    return (
-        f'<p class="watch-freshness" data-latest-date="{latest.isoformat()}" data-age-days="{elapsed}">'
-        f'最新記録: <time datetime="{latest.isoformat()}">{latest.isoformat()}</time>'
-        f"（{age}）</p>\n\n"
-    )
+    return render_data_date(latest.isoformat() if latest else None, today, label="最新記録の日付") + "\n\n"
 
 
 def build_key_person_watch(today: date | None = None) -> None:
@@ -1152,7 +1144,10 @@ def build_journal_page(entry: JournalEntry) -> str:
     return page
 
 
-def build_trade_journal() -> None:
+def build_trade_journal(generated_on: date) -> None:
+    """Trade Journal を生成する。``generated_on`` は ``main()`` で1回だけ決めた Pages の生成日（JST、#1189 I2）。"""
+    from data_date import render_data_date
+
     entries = discover_journal_entries()
     groups: dict[int, dict[int, list[JournalEntry]]] = {}
     for entry in entries:
@@ -1170,6 +1165,11 @@ def build_trade_journal() -> None:
         "思考から改善までを一続きの研究記録として公開します。"
         "日誌は `01_Portfolio/Transactions/` の日付見出しから自動生成されます。\n"
     )
+    # #1189 I2: 最新の日誌の日付と「何日前か」を出す（判定はしない）。0件なら部品の「不明」パターン。
+    latest = max((entry.day for entry in entries), default=None)
+    index += "\n" + render_data_date(
+        latest.isoformat() if latest else None, generated_on, label="最新の記録の日付"
+    ) + "\n"
     for year, months in sorted(groups.items(), reverse=True):
         index += f"\n## {year}\n"
         for month, month_entries in sorted(months.items(), reverse=True):
@@ -1187,8 +1187,13 @@ def build_trade_journal() -> None:
     write(SITE / "trade-journal" / "index.md", index)
 
 
-def build_trade_analysis_v2() -> None:
-    """Build the interactive, raw-data Trade Analysis page."""
+def build_trade_analysis_v2(generated_on: date) -> None:
+    """Build the interactive, raw-data Trade Analysis page.
+
+    ``generated_on`` は ``main()`` で1回だけ決めた Pages の生成日（JST、#1189 I5）。
+    """
+    from data_date import render_data_date
+
     source = PUBLIC_TRADE_DATA if PUBLIC_TRADE_DATA.is_file() else TRADE_DATA_FIXTURE
     payload = json.loads(source.read_text(encoding="utf-8"))
     if payload.get("schema_version", 1) < 2:
@@ -1206,6 +1211,8 @@ def build_trade_analysis_v2() -> None:
 
 銘柄、数量、価格、実現損益を含む実取引データから、投資判断の再現性を検証します。
 口座番号、認証情報、住所など、投資分析に不要な個人情報は公開しません。
+
+""" + render_data_date(payload.get("updated_date"), generated_on, label="取引データの日付") + """
 
 <p class="breadcrumb"><a href="{{ '/' | relative_url }}">Home</a> ＞ Trade Analysis</p>
 
@@ -1259,10 +1266,10 @@ def build_trade_analysis_v2() -> None:
     write(SITE / "trade-analysis" / "index.md", page)
 
 
-def build_market_compass_page() -> None:
+def build_market_compass_page(generated_on: date) -> None:
     from build_market_compass import build as build_market_compass
 
-    build_market_compass()
+    build_market_compass(generated_on)
 
 
 def build_progress_dashboard() -> None:
@@ -1276,6 +1283,11 @@ def build_progress_dashboard() -> None:
 
 
 def main() -> None:
+    # #1189: Pages の生成日（JST）はここで1回だけ決め、データの日付を出すページに渡す。
+    from datetime import datetime, timedelta, timezone
+
+    generated_on = datetime.now(timezone(timedelta(hours=9))).date()
+
     if SITE.exists():
         shutil.rmtree(SITE)
     (SITE / "_layouts").mkdir(parents=True)
@@ -1297,10 +1309,10 @@ def main() -> None:
     build_companies()
     build_market_analysis()
     build_market_phase()
-    build_key_person_watch()
-    build_trade_journal()
-    build_trade_analysis_v2()
-    build_market_compass_page()
+    build_key_person_watch(today=generated_on)
+    build_trade_journal(generated_on)
+    build_trade_analysis_v2(generated_on)
+    build_market_compass_page(generated_on)
     build_progress_dashboard()
 
 

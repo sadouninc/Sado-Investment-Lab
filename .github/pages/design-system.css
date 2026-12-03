@@ -7,7 +7,7 @@
   --codex-border-subtle: #d4c8b6;
   --codex-border-emphasis: #a79678;
   --codex-accent-primary: #284b3b;
-  --codex-accent-brass: #8c6f3d;
+  --codex-accent-brass: #7f6436;
   --codex-state-supportive: #476b58;
   --codex-state-challenging: #8d622b;
   --codex-state-critical: #8a443b;
@@ -163,6 +163,9 @@
 .codex-alert[data-state="stale"] { border-left-color: var(--codex-state-stale); }
 .codex-alert[data-state="unavailable"] { border-left-color: var(--codex-state-unavailable); }
 .codex-alert[data-state="unknown"] { border-left-color: var(--codex-state-unknown); }
+.codex-alert[data-state="supportive"] { border-left-color: var(--codex-state-supportive); }
+.codex-alert[data-state="challenging"] { border-left-color: var(--codex-state-challenging); }
+.codex-alert[data-state="normal"] { border-left-color: var(--codex-accent-primary); }
 .codex-alert strong { font-family: "Noto Sans JP", sans-serif; }
 .codex-alert p { margin: 0; color: var(--codex-text-muted); }
 
@@ -374,3 +377,19 @@
     overflow: hidden;
   }
 }
+
+/* #1189 slice I1: 共通部品「データの日付と経過日数」。事実（日付・経過日数・生成日）だけを並べ、判定はしない。
+   新しい色・トークンは作らない。状態チップは既存の .codex-status-chip / data-state を使う。 */
+.codex-data-date {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .4rem .6rem;
+  margin: .25rem 0 .75rem;
+  font-size: .9rem;
+}
+.codex-data-date__fact { display: inline-block; }
+.codex-data-date__label { color: var(--codex-text-muted); }
+.codex-data-date__age { font-weight: 700; white-space: nowrap; }
+.codex-data-date__basis { display: inline-block; color: var(--codex-text-muted); font-size: .8rem; }
+.codex-data-date time { white-space: nowrap; }

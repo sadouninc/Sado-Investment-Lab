@@ -8,7 +8,11 @@ from typing import Any, Mapping
 from zoneinfo import ZoneInfo
 
 from scripts.cockpit_source_alignment import explain_source_alignment
-from scripts.cockpit_source_quality_read_model import build_source_quality_read_model
+from scripts.cockpit_source_quality_read_model import (
+    COVERAGE_UNKNOWN,
+    _coverage_view,
+    build_source_quality_read_model,
+)
 from scripts.home_portfolio_impact import project_portfolio_impact
 from scripts.japan_market_calendar import is_japan_market_business_day
 from scripts.morning_dataset.providers.sector_rotation import _previous_market_business_day
@@ -16,6 +20,8 @@ from scripts.morning_dataset.providers.sector_rotation import _previous_market_b
 ROOT = Path(__file__).resolve().parents[2]
 SITE_HOME = ROOT / "site-src" / "index.md"
 MORNING_DATASET = ROOT / "data" / "generated" / "public" / "morning-dataset.json"
+# #1143 A-2b: read only, for the English theme name fallback (never written here).
+MONEY_FLOW_THEMES_CONFIG = ROOT / "data" / "config" / "money-flow-themes-v1.json"
 SECTOR_ROTATION_ROUTE = "/market-analysis/2026/sector-rotation/"
 PORTFOLIO_PREFLIGHT_ROUTE = "/risk-preflight/"
 
@@ -70,6 +76,21 @@ SOURCE_NAMES_JA = {
     "events": "イベント予定",
     "watchlist": "監視リスト",
     "sector_rotation": "セクター循環",
+}
+
+# #1143 slice A-2b (⭐️ミナ #1143 comment 7363751459 §2, 🎐リン #1286): display
+# names only. The data config is not changed; an id missing here falls back to
+# the config's English ``name`` and then to the id itself (never blank).
+THEME_NAMES_JA = {
+    "theme:ai-data-center-power-infrastructure": "AIデータセンター・電力インフラ",
+    "theme:defense-drone-small-mass-domestic": "防衛ドローン・小型量産の国内調達",
+    "theme:physical-ai-robotics-core": "フィジカルAI・ロボット中核",
+}
+# #1143 A-1: the single whole-history entry when no theme id can be identified.
+THEME_COVERAGE_ALL_THEMES = "*"
+THEME_COVERAGE_DISPLAY = {
+    "COMPLETE": ("normal", "欠けなし"),
+    "INCOMPLETE": ("challenging", "一部欠損"),
 }
 
 # #1051 slice B (U2): structured #1117 not_comparable_reasons codes only. Upstream
@@ -128,6 +149,42 @@ def _source_name_parts(name: str | None) -> tuple[str, str | None]:
 
 def _text_or_none(value: Any) -> str | None:
     return value if isinstance(value, str) and value.strip() else None
+
+
+def _date_list(value: Any) -> list[str] | None:
+    """Copy a read-model list of ISO dates; None when it is not one (never guessed)."""
+    if not isinstance(value, (list, tuple)) or not all(isinstance(day, str) for day in value):
+        return None
+    return list(value)
+
+
+# #1143 slice A-2a: coverage facts that are not missing days. Listed in the
+# disclosure as upstream facts; Home never turns them into "missing".
+_COVERAGE_DATE_FACTS = (
+    ("duplicate_sessions", "同じ営業日に同じ内容の観測が複数"),
+    ("conflict_sessions", "同じ営業日に内容の異なる観測"),
+    ("market_closed_observation_dates", "休場日の日付の観測"),
+)
+_COVERAGE_COUNT_FACTS = (
+    ("out_of_range_observation_count", "対象期間の外の日付の観測"),
+    ("future_observation_count", "基準日より後の日付の観測"),
+    ("invalid_observation_count", "日付を読めない観測"),
+)
+
+
+def _coverage_facts(coverage_side: Any) -> list[str]:
+    if not isinstance(coverage_side, Mapping):
+        return []
+    facts: list[str] = []
+    for key, label in _COVERAGE_DATE_FACTS:
+        days = _date_list(coverage_side.get(key))
+        if days:
+            facts.append(f"{label}: " + "、".join(days))
+    for key, label in _COVERAGE_COUNT_FACTS:
+        count = coverage_side.get(key)
+        if isinstance(count, int) and not isinstance(count, bool) and count > 0:
+            facts.append(f"{label}: {count}件")
+    return facts
 
 
 def project_freshness(
@@ -198,6 +255,12 @@ def project_freshness(
                     else []
                 ),
                 "quality": entry.get("quality") if isinstance(entry, Mapping) else None,
+                # #1143 slice A-2a: #1066 MISSING sessions and the other coverage
+                # facts, copied from the #1117 read model as-is (never recomputed).
+                "missing_sessions": _date_list(
+                    coverage_side.get("unobserved_sessions") if isinstance(coverage_side, Mapping) else None
+                ),
+                "coverage_facts": _coverage_facts(coverage_side),
                 # #1051 slice D: #1219/#1220 structured fields, copied as-is
                 # (never recomputed here; validated only when rendered).
                 "age_days": row.get("age_days"),
@@ -305,12 +368,50 @@ _FACT_SEPARATOR = " ・ "
 _FACT_STYLE = "display:inline-block;"
 
 
+# #1143 slice A-2a (⭐️ミナ PR #1241 review 6149846573 「B2 の表示仕様」).
+_MISSING_DATES_SHOWN = 3
+_COVERAGE_UNCONFIRMED = "取得状況: 未確認"
+
+
+def _month_day(iso_day: str) -> str:
+    """``2026-11-11`` -> ``11/11``; anything else is shown verbatim."""
+    parts = iso_day.split("-")
+    if len(parts) == 3 and all(part.isdigit() for part in parts):
+        return f"{int(parts[1])}/{int(parts[2])}"
+    return iso_day
+
+
+def _coverage_phrase(row: Mapping[str, Any]) -> str | None:
+    """Missing business days for the one-line row (#1066 ``MISSING`` only).
+
+    COMPLETE adds nothing. INCOMPLETE lists the read model's unobserved
+    sessions (``NOT_YET_DUE`` is never among them). Any other state (not
+    supplied, UNKNOWN, INVALID, as_of mismatch) is 未確認, never "0日".
+    """
+    state = row.get("coverage_state")
+    if state == "COMPLETE":
+        return None
+    missing = row.get("missing_sessions")
+    if state != "INCOMPLETE" or missing is None:
+        return _COVERAGE_UNCONFIRMED
+    if not missing:
+        # INCOMPLETE without a missing day: the other facts are in the disclosure.
+        return "欠けた営業日 0日（ほかの取得の問題は「上流の理由（原文）」に記載）"
+    shown = "・".join(_month_day(day) for day in missing[:_MISSING_DATES_SHOWN])
+    rest = len(missing) - _MISSING_DATES_SHOWN
+    if rest > 0:
+        shown += f" ほか {rest}日"
+    return f"欠けた営業日 {len(missing)}日（{shown}）"
+
+
 def _freshness_row(row: Mapping[str, Any]) -> str:
     main, code = _source_name_parts(row["name"])
     code_html = f' <span class="codex-evidence__meta">{_e(code)}</span>' if code else ""
     # #1051 slice D (Mina 2): date, comparison and age/reason on one line.
     facts = ["データの日付: " + (row["as_of"] or "未確認")]
-    facts += [text for text in (_alignment_phrase(row), _age_text(row)) if text]
+    facts += [
+        text for text in (_alignment_phrase(row), _age_text(row), _coverage_phrase(row)) if text
+    ]
     return (
         '<li>'
         f'<span class="codex-status-chip" data-state="{row["token"]}">'
@@ -323,6 +424,187 @@ def _freshness_row(row: Mapping[str, Any]) -> str:
     )
 
 
+def _theme_config_names(path: Path | None = None) -> dict[str, str]:
+    """``{theme id: English name}`` from the Money Flow config; {} if unreadable."""
+    try:
+        payload = json.loads((path or MONEY_FLOW_THEMES_CONFIG).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    themes = payload.get("themes") if isinstance(payload, Mapping) else None
+    names: dict[str, str] = {}
+    for theme in themes if isinstance(themes, list) else []:
+        if isinstance(theme, Mapping) and isinstance(theme.get("id"), str):
+            name = _text_or_none(theme.get("name"))
+            if name:
+                names[theme["id"]] = name
+    return names
+
+
+def _theme_name_parts(theme_id: str, config_names: Mapping[str, str]) -> tuple[str, str | None]:
+    """(main label, theme id). Japanese name, else the config name, else the id."""
+    main = THEME_NAMES_JA.get(theme_id) or config_names.get(theme_id)
+    return (main, theme_id) if main else (theme_id, None)
+
+
+def project_theme_coverage(
+    dataset: Mapping[str, Any] | None,
+    *,
+    config_names: Mapping[str, str] | None = None,
+) -> dict[str, Any]:
+    """#1143 slice A-2b: per-theme rows from ``theme_coverage_by_id`` (read only).
+
+    Each entry is validated with the same #1117 coverage view as the sources
+    (``_coverage_view``); nothing is recomputed. The upstream order is kept.
+    UNKNOWN, an invalid entry (including INCOMPLETE without a session list) and
+    an ``as_of`` that differs from the dataset are 未確認, never "0日".
+    """
+    raw = dataset.get("theme_coverage_by_id") if isinstance(dataset, Mapping) else None
+    if not isinstance(raw, Mapping) or not raw:
+        return {"available": False, "themes": []}
+    names = _theme_config_names() if config_names is None else config_names
+    dataset_as_of = _text_or_none(dataset.get("as_of")) if isinstance(dataset, Mapping) else None
+    themes: list[dict[str, Any]] = []
+    for theme_id, entry in raw.items():
+        theme_id = str(theme_id)
+        raw_status = entry.get("status") if isinstance(entry, Mapping) else None
+        raw_as_of = _text_or_none(entry.get("as_of")) if isinstance(entry, Mapping) else None
+        view, problem = _coverage_view(entry)
+        reason = None
+        missing: list[str] | None = None
+        facts: list[str] = []
+        if problem == COVERAGE_UNKNOWN:
+            state = "UNKNOWN"
+            reason = view.get("unknown_reason") if isinstance(view, Mapping) else None
+        elif problem is not None or view is None:
+            state = "INVALID"
+        elif view["as_of"] != dataset_as_of:
+            state = "UNKNOWN"  # different snapshot dates are never combined
+        else:
+            state = view["status"]
+            missing = _date_list(view.get("unobserved_sessions"))
+            facts = _coverage_facts(view)
+            if state == "INCOMPLETE" and missing is None:
+                state = "INVALID"
+        main, code = _theme_name_parts(theme_id, names)
+        if theme_id == THEME_COVERAGE_ALL_THEMES:
+            main, code = "全テーマ", None
+            if reason is None and isinstance(entry, Mapping):
+                reason = _text_or_none(entry.get("input_problem"))
+        themes.append(
+            {
+                "id": theme_id,
+                "name": main,
+                "code": code,
+                "all_themes": theme_id == THEME_COVERAGE_ALL_THEMES,
+                "coverage_state": state,
+                "raw_status": raw_status if isinstance(raw_status, str) and raw_status.strip() else None,
+                "as_of": raw_as_of,
+                "unknown_reason": _text_or_none(reason),
+                "missing_sessions": missing,
+                "coverage_facts": facts,
+            }
+        )
+    return {"available": True, "themes": themes}
+
+
+def _theme_confirmed(theme: Mapping[str, Any]) -> bool:
+    return not theme["all_themes"] and theme["coverage_state"] in THEME_COVERAGE_DISPLAY
+
+
+def _theme_row(theme: Mapping[str, Any]) -> str:
+    if _theme_confirmed(theme):
+        code = theme["coverage_state"]
+        token, label = THEME_COVERAGE_DISPLAY[code]
+    else:
+        # the upstream code when there is one; otherwise the read-model state
+        code = theme["raw_status"] if theme["coverage_state"] == "UNKNOWN" and theme["raw_status"] else theme["coverage_state"]
+        token, label = "unknown", "未確認"
+    chip = f'<span class="codex-status-chip" data-state="{token}">{_e(label)} / {_e(code)}</span> '
+    reason = f'（理由: {theme["unknown_reason"]}）' if theme["unknown_reason"] else ""
+    if theme["all_themes"]:
+        return f'<li>{chip}全テーマ: {_e("取得状況を確認できません" + reason)}</li>'
+    code_html = f' <span class="codex-evidence__meta">{_e(theme["code"])}</span>' if theme["code"] else ""
+    facts = ["データの日付: " + (theme["as_of"] or "未確認")]
+    if _theme_confirmed(theme):
+        phrase = _coverage_phrase(theme)
+        if phrase:
+            facts.append(phrase)
+    else:
+        facts.append(_COVERAGE_UNCONFIRMED + reason)
+    return (
+        f'<li>{chip}<strong>{_e(theme["name"])}</strong>{code_html}'
+        f'<p class="codex-evidence__meta" style="{_ROW_LINE_STYLE}">'
+        + _FACT_SEPARATOR.join(f'<span style="{_FACT_STYLE}">{_fact_html(fact)}</span>' for fact in facts)
+        + '</p></li>'
+    )
+
+
+def _fact_html(fact: str) -> str:
+    """Escaped fact; a trailing "（…）" is its own inline-block unit.
+
+    At 320px "欠けた営業日 19日（11/4・11/5・11/6 ほか 16日）" is wider than the
+    card, so the outer unit wraps; the inner unit makes it wrap only before
+    "（" and never inside the parentheses (⭐️ミナ 7363751459 §6).
+    """
+    head, sep, tail = fact.partition("（")
+    if not sep or not head or not tail.endswith("）"):
+        return _e(fact)
+    return f'{_e(head)}<span style="{_FACT_STYLE}">{_e(sep + tail)}</span>'
+
+
+def _render_theme_coverage(projection: Mapping[str, Any]) -> str:
+    heading = '<p class="home-freshness-themes-title"><strong>テーマ別の取得状況（Money Flow）</strong></p>'
+    if not projection["available"]:
+        return heading + (
+            '<p><span class="codex-status-chip" data-state="unknown">未確認 / UNKNOWN</span> '
+            'テーマ別の取得状況: Morning Dataset に記録がありません。欠けがないことを意味しません。</p>'
+        )
+    themes = projection["themes"]
+    complete = [t for t in themes if _theme_confirmed(t) and t["coverage_state"] == "COMPLETE"]
+    shown = [t for t in themes if t not in complete]  # INCOMPLETE and 未確認 are never folded
+    html_parts = [heading]
+    if shown:
+        html_parts.append(
+            f'<ul class="home-freshness-themes" style="{_SOURCE_LIST_STYLE}">'
+            + "".join(_theme_row(t) for t in shown)
+            + '</ul>'
+        )
+    if complete:
+        html_parts.append(
+            '<details class="codex-disclosure">'
+            f'<summary>欠けのないテーマ（{len(complete)}件）を見る</summary>'
+            '<div class="codex-disclosure__body">'
+            f'<ul class="home-freshness-themes" style="{_SOURCE_LIST_STYLE}">'
+            + "".join(_theme_row(t) for t in complete)
+            + '</ul></div></details>'
+        )
+    return "".join(html_parts)
+
+
+_COUNT_NAMES_SHOWN = 3
+
+
+def _named_count(label: str, names: list[str]) -> str:
+    text = f"{label}: {len(names)}件"
+    if names:
+        listed = "、".join(names[:_COUNT_NAMES_SHOWN])
+        rest = len(names) - _COUNT_NAMES_SHOWN
+        if rest > 0:
+            listed += f" ほか {rest}件"
+        text += f"（{listed}）"
+    return text
+
+
+def _source_coverage_kind(row: Mapping[str, Any]) -> str:
+    """GAP / COMPLETE / UNCONFIRMED, matching what ``_coverage_phrase`` prints."""
+    state = row.get("coverage_state")
+    if state == "COMPLETE":
+        return "COMPLETE"
+    if state == "INCOMPLETE" and row.get("missing_sessions") is not None:
+        return "GAP"
+    return "UNCONFIRMED"  # ❤️レイ P3-3: INCOMPLETE without a list is not a gap
+
+
 def render_freshness(
     dataset: Mapping[str, Any] | None,
     *,
@@ -331,6 +613,9 @@ def render_freshness(
     projection = project_freshness(dataset, coverage_by_source=coverage_by_source)
     generated_at = format_generated_at(projection["generated_at"])
     observed = projection["observation_date"] or "未確認"
+    theme_projection = project_theme_coverage(dataset) if isinstance(dataset, Mapping) else None
+    themes_html = _render_theme_coverage(theme_projection) if theme_projection else ""
+    themes = theme_projection["themes"] if theme_projection else []
 
     if projection["sources_available"]:
         rows = projection["sources"]
@@ -347,6 +632,23 @@ def render_freshness(
             ' style="list-style:none;display:flex;flex-wrap:wrap;gap:.5rem;padding:0;margin:.5rem 0;">'
             f'{chips}</ul>'
         )
+        # Kept next to the chips so a gap inside the folded 正常 group is not hidden.
+        # #1143 A-2b: body weight, named (sources first, then themes); 未確認 is
+        # counted separately and never as a gap.
+        gap_names = [_source_name_parts(row["name"])[0] for row in rows if _source_coverage_kind(row) == "GAP"]
+        gap_names += [t["name"] for t in themes if _theme_confirmed(t) and t["coverage_state"] == "INCOMPLETE"]
+        unconfirmed = sum(1 for row in rows if _source_coverage_kind(row) == "UNCONFIRMED")
+        unconfirmed += sum(1 for t in themes if not _theme_confirmed(t))
+        if gap_names:
+            summary_html += (
+                '<p class="home-freshness-coverage-count">'
+                f'{_e(_named_count("取得状況に欠けがあるもの", gap_names))}</p>'
+            )
+        if unconfirmed:
+            summary_html += (
+                '<p class="home-freshness-coverage-count">'
+                f'取得状況が未確認のもの: {unconfirmed}件</p>'
+            )
         problems = [row for key, _, _ in FRESHNESS_GROUPS if key != "OK" for row in grouped[key]]
         healthy = grouped["OK"]
         if problems:
@@ -367,7 +669,7 @@ def render_freshness(
             + '</ul></div></details>'
             if healthy else ""
         )
-        sources_html = summary_html + problems_html + healthy_html
+        sources_html = summary_html + problems_html + themes_html + healthy_html
 
         reasons = []
         for row in rows:
@@ -375,11 +677,38 @@ def render_freshness(
                 main, code = _source_name_parts(row["name"])
                 label = f"{main}（{code}）" if code else main
                 reasons.append(f'<li>{_e(label)}: {_e(row["reason"])}</li>')
+        coverage_items = []
+        for row in rows:
+            if row.get("coverage_state") != "INCOMPLETE":
+                continue
+            main, code = _source_name_parts(row["name"])
+            label = f"{main}（{code}）" if code else main
+            facts = []
+            if row.get("missing_sessions"):
+                facts.append("欠けた営業日: " + "、".join(row["missing_sessions"]))
+            facts += row.get("coverage_facts") or []
+            if facts:
+                coverage_items.append(f'<li>{_e(label)}: {_e(" / ".join(facts))}</li>')
+        for theme in themes:  # #1143 A-2b: same form, dates never abbreviated
+            if not _theme_confirmed(theme) or theme["coverage_state"] != "INCOMPLETE":
+                continue
+            label = f'{theme["name"]}（{theme["code"]}）' if theme["code"] else theme["name"]
+            facts = []
+            if theme["missing_sessions"]:
+                facts.append("欠けた営業日: " + "、".join(theme["missing_sessions"]))
+            facts += theme["coverage_facts"]
+            if facts:
+                coverage_items.append(f'<li>{_e(label)}: {_e(" / ".join(facts))}</li>')
         if projection["coverage_supplied"]:
-            # #1143 B1 (⭐️ミナ B1): connected but not drawn yet; never imply "no gaps".
-            coverage_note = "営業日の取得状況（欠けた日）は read model に接続済みですが、この画面にはまだ表示していません。欠けた日がないことを意味しません。"
+            # #1143 A-2a: the gaps are drawn on each row; 未確認 never means "no gaps".
+            coverage_note = "欠けた営業日は各行に表示しています。取得状況が未確認の行は欠けがないことを意味しません。"
         else:
             coverage_note = "営業日の取得状況（欠損の有無）は未接続のため未確認です。欠損0件とは扱いません。"
+        coverage_html = (
+            '<p class="codex-evidence__meta">営業日の取得状況（上流の記録のまま）</p>'
+            f'<ul>{"".join(coverage_items)}</ul>'
+            if coverage_items else ""
+        )
         reason_items = "".join(reasons) or "<li>上流の source_status に理由の記載はありません。</li>"
         disclosure = (
             '<details class="codex-disclosure">'
@@ -387,6 +716,7 @@ def render_freshness(
             '<div class="codex-disclosure__body">'
             '<p class="codex-evidence__meta">上流の理由は英語の原文のまま表示します（Homeでは訳したり要約したりしません）。</p>'
             f'<ul>{reason_items}</ul>'
+            f'{coverage_html}'
             f'<p>{_e(coverage_note)}</p></div>'
             '</details>'
         )
@@ -394,6 +724,7 @@ def render_freshness(
         sources_html = (
             '<p><span class="codex-status-chip" data-state="unknown">未確認 / UNKNOWN</span> '
             'sourceの状態を取得できません。0件ではありません。</p>'
+            + themes_html
         )
         disclosure = ""
 

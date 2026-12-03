@@ -1,0 +1,203 @@
+{
+  "description": "大きい文字の境目: 24px または 18.66px 以上かつ太字 700 は 3.0（#f06b66 は 3.00、#d67c7a は 2.99）",
+  "cases": {
+    "pass": {
+      "schema": "pages_browser_ux_observation_v1",
+      "pages": [
+        {
+          "route": "/large/",
+          "theme": "light",
+          "viewport": 390,
+          "markdown": false,
+          "text_elements": [
+            {
+              "selector": "main h1",
+              "text": "大見出し",
+              "color": "#f06b66",
+              "font_size_px": 24,
+              "font_weight": 400,
+              "background_chain": [
+                {
+                  "tag": "main",
+                  "background_color": "rgba(0, 0, 0, 0)",
+                  "background_image": "none"
+                },
+                {
+                  "tag": "body",
+                  "background_color": "rgb(255, 255, 255)",
+                  "background_image": "none"
+                },
+                {
+                  "tag": "html",
+                  "background_color": "rgba(0, 0, 0, 0)",
+                  "background_image": "none"
+                }
+              ]
+            },
+            {
+              "selector": "main h2",
+              "text": "太字の見出し",
+              "color": "#f06b66",
+              "font_size_px": 18.66,
+              "font_weight": 700,
+              "background_chain": [
+                {
+                  "tag": "main",
+                  "background_color": "rgba(0, 0, 0, 0)",
+                  "background_image": "none"
+                },
+                {
+                  "tag": "body",
+                  "background_color": "rgb(255, 255, 255)",
+                  "background_image": "none"
+                },
+                {
+                  "tag": "html",
+                  "background_color": "rgba(0, 0, 0, 0)",
+                  "background_image": "none"
+                }
+              ]
+            }
+          ],
+          "controls": []
+        },
+        {
+          "route": "/large/",
+          "theme": "dark",
+          "viewport": 390,
+          "markdown": false,
+          "text_elements": [
+            {
+              "selector": "main p",
+              "text": "本文",
+              "color": "rgb(230, 230, 230)",
+              "font_size_px": 16,
+              "font_weight": 400,
+              "background_chain": [
+                {
+                  "tag": "main",
+                  "background_color": "rgba(0, 0, 0, 0)",
+                  "background_image": "none"
+                },
+                {
+                  "tag": "body",
+                  "background_color": "rgb(18, 18, 18)",
+                  "background_image": "none"
+                },
+                {
+                  "tag": "html",
+                  "background_color": "rgba(0, 0, 0, 0)",
+                  "background_image": "none"
+                }
+              ]
+            }
+          ],
+          "controls": []
+        }
+      ],
+      "provenance": {
+        "commit": "f3ebc18a0e1d2c3b4a5968778695a4b3c2d1e0f9",
+        "source": "jekyll_site"
+      }
+    },
+    "fail": {
+      "schema": "pages_browser_ux_observation_v1",
+      "pages": [
+        {
+          "route": "/large/",
+          "theme": "light",
+          "viewport": 390,
+          "markdown": false,
+          "text_elements": [
+            {
+              "selector": "main h1",
+              "text": "大見出し",
+              "color": "#d67c7a",
+              "font_size_px": 24,
+              "font_weight": 400,
+              "background_chain": [
+                {
+                  "tag": "main",
+                  "background_color": "rgba(0, 0, 0, 0)",
+                  "background_image": "none"
+                },
+                {
+                  "tag": "body",
+                  "background_color": "rgb(255, 255, 255)",
+                  "background_image": "none"
+                },
+                {
+                  "tag": "html",
+                  "background_color": "rgba(0, 0, 0, 0)",
+                  "background_image": "none"
+                }
+              ]
+            },
+            {
+              "selector": "main h2",
+              "text": "太字でない見出し",
+              "color": "#f06b66",
+              "font_size_px": 18.66,
+              "font_weight": 400,
+              "background_chain": [
+                {
+                  "tag": "main",
+                  "background_color": "rgba(0, 0, 0, 0)",
+                  "background_image": "none"
+                },
+                {
+                  "tag": "body",
+                  "background_color": "rgb(255, 255, 255)",
+                  "background_image": "none"
+                },
+                {
+                  "tag": "html",
+                  "background_color": "rgba(0, 0, 0, 0)",
+                  "background_image": "none"
+                }
+              ]
+            }
+          ],
+          "controls": []
+        },
+        {
+          "route": "/large/",
+          "theme": "dark",
+          "viewport": 390,
+          "markdown": false,
+          "text_elements": [
+            {
+              "selector": "main p",
+              "text": "本文",
+              "color": "rgb(230, 230, 230)",
+              "font_size_px": 16,
+              "font_weight": 400,
+              "background_chain": [
+                {
+                  "tag": "main",
+                  "background_color": "rgba(0, 0, 0, 0)",
+                  "background_image": "none"
+                },
+                {
+                  "tag": "body",
+                  "background_color": "rgb(18, 18, 18)",
+                  "background_image": "none"
+                },
+                {
+                  "tag": "html",
+                  "background_color": "rgba(0, 0, 0, 0)",
+                  "background_image": "none"
+                }
+              ]
+            }
+          ],
+          "controls": []
+        }
+      ],
+      "provenance": {
+        "commit": "f3ebc18a0e1d2c3b4a5968778695a4b3c2d1e0f9",
+        "source": "jekyll_site"
+      }
+    }
+  }
+}

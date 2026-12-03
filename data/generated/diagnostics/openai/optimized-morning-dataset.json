@@ -1,36 +1,38 @@
 {
   "schema_version": "1.0",
-  "generated_at": "2026-12-01T23:47:45+00:00",
-  "as_of": "2026-12-02",
+  "generated_at": "2026-12-02T23:48:13+00:00",
+  "as_of": "2026-12-03",
   "data_quality": {
     "status": "PARTIAL",
-    "completeness": 0.5,
-    "available_sources": 4,
-    "ok_sources": 4,
+    "completeness": 0.25,
+    "available_sources": 2,
+    "ok_sources": 2,
     "usable_sources": 7,
     "total_sources": 8,
-    "completeness_label": "4 / 8",
+    "completeness_label": "2 / 8",
     "source_counts": {
-      "OK": 4,
-      "PARTIAL": 1,
-      "STALE": 2,
+      "OK": 2,
+      "PARTIAL": 2,
+      "STALE": 3,
       "MISSING": 1
     }
   },
   "warnings": [
-    "portfolio source is stale: portfolio snapshot is 116 days old (freshness limit 3)",
+    "market source is partial: series older than the expected latest session: nikkei_225 (2026-12-01 < expected 2026-12-02)",
+    "portfolio source is stale: portfolio snapshot is 117 days old (freshness limit 3)",
     "capital source is missing: capital_snapshots table not found in canonical history database",
+    "investor_dna source is stale: investor_dna source is 119 days old (freshness limit 7)",
     "events source is partial: coverage is not explicitly complete",
-    "watchlist source is stale: watchlist snapshot is 113 days old (freshness limit 3)"
+    "watchlist source is stale: watchlist snapshot is 114 days old (freshness limit 3)"
   ],
   "source_status": [
     {
       "name": "market",
       "source": "https://query1.finance.yahoo.com/v8/finance/chart/",
       "source_reference": "https://query1.finance.yahoo.com/v8/finance/chart/",
-      "as_of": "2026-12-01T14:30:00+00:00",
-      "status": "OK",
-      "reason": null,
+      "as_of": "2026-12-02T14:30:00+00:00",
+      "status": "PARTIAL",
+      "reason": "series older than the expected latest session: nikkei_225 (2026-12-01 < expected 2026-12-02)",
       "age_days": null,
       "freshness_limit_days": null,
       "reason_code": null
@@ -41,8 +43,8 @@
       "source_reference": "data/portfolio/current.json",
       "as_of": "2026-08-08",
       "status": "STALE",
-      "reason": "portfolio snapshot is 116 days old (freshness limit 3)",
-      "age_days": 116,
+      "reason": "portfolio snapshot is 117 days old (freshness limit 3)",
+      "age_days": 117,
       "freshness_limit_days": 3,
       "reason_code": "age_exceeds_limit"
     },
@@ -61,7 +63,7 @@
       "name": "candidates",
       "source": "data/generated/public/candidate-selector.json",
       "source_reference": "data/generated/public/candidate-selector.json",
-      "as_of": "2026-12-02",
+      "as_of": "2026-12-03",
       "status": "OK",
       "reason": null,
       "age_days": null,
@@ -73,17 +75,17 @@
       "source": "data/generated/public/investor-dna.json",
       "source_reference": "data/generated/public/investor-dna.json",
       "as_of": "2026-08-06",
-      "status": "OK",
-      "reason": null,
-      "age_days": null,
-      "freshness_limit_days": null,
-      "reason_code": null
+      "status": "STALE",
+      "reason": "investor_dna source is 119 days old (freshness limit 7)",
+      "age_days": 119,
+      "freshness_limit_days": 7,
+      "reason_code": "age_exceeds_limit"
     },
     {
       "name": "events",
       "source": "data/events/calendar.json",
       "source_reference": "data/events/calendar.json",
-      "as_of": "2026-12-02",
+      "as_of": "2026-12-03",
       "status": "PARTIAL",
       "reason": "coverage is not explicitly complete",
       "age_days": null,
@@ -96,8 +98,8 @@
       "source_reference": "Current_Status.md",
       "as_of": "2026-08-11",
       "status": "STALE",
-      "reason": "watchlist snapshot is 113 days old (freshness limit 3)",
-      "age_days": 113,
+      "reason": "watchlist snapshot is 114 days old (freshness limit 3)",
+      "age_days": 114,
       "freshness_limit_days": 3,
       "reason_code": "age_exceeds_limit"
     },
@@ -105,7 +107,7 @@
       "name": "sector_rotation",
       "source": "data/generated/public/money-flow/sector-history.jsonl",
       "source_reference": "data/generated/public/money-flow/sector-history.jsonl",
-      "as_of": "2026-12-01",
+      "as_of": "2026-12-02",
       "status": "OK",
       "reason": null,
       "age_days": null,
@@ -117,83 +119,83 @@
     "phase": null,
     "indices": {
       "nikkei_225": {
-        "value": 60070.75,
-        "previous_close": 58711.109375,
-        "change": 1359.640625,
-        "change_pct": 2.3158149104553516,
-        "as_of": "2026-11-30T00:00:00+00:00",
+        "value": 60355.8515625,
+        "previous_close": 60070.75,
+        "change": 285.1015625,
+        "change_pct": 0.47460962698151765,
+        "as_of": "2026-12-01T00:00:00+00:00",
         "symbol": "^N225",
         "kind": "index",
         "source": "Yahoo Finance chart endpoint"
       },
       "topix": {
-        "value": 411.0,
-        "previous_close": 407.8999938964844,
-        "change": 3.100006103515625,
-        "change_pct": 0.7599917013733359,
-        "as_of": "2026-12-01T00:00:00+00:00",
+        "value": 411.8999938964844,
+        "previous_close": 411.0,
+        "change": 0.899993896484375,
+        "change_pct": 0.21897661714948297,
+        "as_of": "2026-12-02T00:00:00+00:00",
         "symbol": "1306.T",
         "kind": "etf_proxy",
         "proxy_for": "TOPIX",
         "source": "Yahoo Finance chart endpoint"
       },
       "growth_250_proxy": {
-        "value": 542.4000244140625,
-        "previous_close": 537.0,
-        "change": 5.4000244140625,
-        "change_pct": 1.0055911385591247,
-        "as_of": "2026-12-01T00:00:00+00:00",
+        "value": 548.2000122070312,
+        "previous_close": 542.4000244140625,
+        "change": 5.79998779296875,
+        "change_pct": 1.0693192352331273,
+        "as_of": "2026-12-02T00:00:00+00:00",
         "symbol": "2516.T",
         "kind": "etf_proxy",
         "proxy_for": "TSE Growth Market 250",
         "source": "Yahoo Finance chart endpoint"
       },
       "sp500": {
-        "value": 7404.2001953125,
-        "previous_close": 7344.72998046875,
-        "change": 59.47021484375,
-        "change_pct": 0.8096991312396011,
-        "as_of": "2026-12-01T14:30:00+00:00",
+        "value": 7401.259765625,
+        "previous_close": 7404.2001953125,
+        "change": -2.9404296875,
+        "change_pct": -0.039712995461164684,
+        "as_of": "2026-12-02T14:30:00+00:00",
         "symbol": "^GSPC",
         "kind": "index",
         "source": "Yahoo Finance chart endpoint"
       },
       "nasdaq": {
-        "value": 24800.046875,
-        "previous_close": 24479.2109375,
-        "change": 320.8359375,
-        "change_pct": 1.3106465658519555,
-        "as_of": "2026-12-01T14:30:00+00:00",
+        "value": 24689.01171875,
+        "previous_close": 24800.05078125,
+        "change": -111.0390625,
+        "change_pct": -0.4477372384412645,
+        "as_of": "2026-12-02T14:30:00+00:00",
         "symbol": "^IXIC",
         "kind": "index",
         "source": "Yahoo Finance chart endpoint"
       },
       "dow": {
-        "value": 50935.328125,
-        "previous_close": 50823.73046875,
-        "change": 111.59765625,
-        "change_pct": 0.21957785314208308,
-        "as_of": "2026-12-01T14:30:00+00:00",
+        "value": 51257.3203125,
+        "previous_close": 50935.328125,
+        "change": 321.9921875,
+        "change_pct": 0.6321588558530563,
+        "as_of": "2026-12-02T14:30:00+00:00",
         "symbol": "^DJI",
         "kind": "index",
         "source": "Yahoo Finance chart endpoint"
       },
       "sox": {
-        "value": 9883.185546875,
-        "previous_close": 9438.7099609375,
-        "change": 444.4755859375,
-        "change_pct": 4.709071343191824,
-        "as_of": "2026-12-01T14:30:00+00:00",
+        "value": 9626.7978515625,
+        "previous_close": 9883.1904296875,
+        "change": -256.392578125,
+        "change_pct": -2.5942288570585297,
+        "as_of": "2026-12-02T14:30:00+00:00",
         "symbol": "^SOX",
         "kind": "index",
         "source": "Yahoo Finance chart endpoint"
       },
       "vix": {
-        "value": 19.260000228881836,
-        "previous_close": 21.959999084472656,
-        "change": -2.6999988555908203,
-        "change_pct": -12.29507726846819,
-        "as_of": "2026-12-01T08:00:00+00:00",
+        "value": 18.3799991607666,
+        "previous_close": 19.260000228881836,
+        "change": -0.8800010681152344,
+        "change_pct": -4.56906052781664,
+        "as_of": "2026-12-02T08:00:00+00:00",
         "symbol": "^VIX",
         "kind": "index",
         "source": "Yahoo Finance chart endpoint"
@@ -301,7 +303,44 @@
         "RESEARCH_COMPARISON"
       ],
       "selection_reason": "investment_relevance 90 — 政府R&D支援と防衛省直接調達が同一企業で接続し、企業収益・資金繰りへの転換点を検証する価値が高い。; change_signal 90 — 1〜9月累計: 売上高 2,294百万円（+84.0%）・営業利益 △456百万円・経常利益 △559百万円・純利益 △196百万円。通期予想: 売上高 4,000百万円（+53.9%）・営業利益 △1,360百万円・経常利益 △950百万円・純利益 △600百万円、「直近に公表されている業績予想からの修正の有無：無」。; theme_relevance 100 — #259 Small / Mass / Counter-UAS / Domestic Procurement Themeのcanonical INCLUDE銘柄。",
-      "last_researched_at": null
+      "last_researched_at": null,
+      "evidence_as_of": "2026-12-01",
+      "evidence_has_undated": true,
+      "evidence_sources": [
+        {
+          "source": "OWNER_PICK",
+          "reference": "防衛省の継続受注、SBIR/K Program政府資金、黒字化・資金繰り改善への転換点を重点監視",
+          "observed_at": null,
+          "date_state": "UNDATED",
+          "dates": {}
+        },
+        {
+          "source": "RESEARCH_COMPARISON",
+          "reference": "Comparison research only (not individual Company Research): 03_Companies/Mobility/6232_ACSL_vs_278A_Terra_Drone.md (as_of=2026-08-13)",
+          "observed_at": null,
+          "date_state": "UNDATED",
+          "dates": {}
+        },
+        {
+          "source": "NEWS_THEME",
+          "reference": "data/candidates/news-theme.json#candidates[0]",
+          "observed_at": "2026-08-11",
+          "date_state": "DATED",
+          "dates": {
+            "updated_at": "2026-08-11"
+          }
+        },
+        {
+          "source": "EARNINGS_CHANGE",
+          "reference": "data/candidates/earnings-change.json#candidates[3]",
+          "observed_at": "2026-12-01",
+          "date_state": "DATED",
+          "dates": {
+            "disclosed_at": "2026-11-13",
+            "updated_at": "2026-12-01"
+          }
+        }
+      ]
     },
     {
       "security_code": "7011",
@@ -314,7 +353,21 @@
         "EARNINGS_CHANGE"
       ],
       "selection_reason": "investment_relevance 60 — 保有の信用建玉銘柄（公開投影 2026-12-01）で、通期見通しの修正幅が大きい。; change_signal 70 — 会社公表の2026年度見通し: 受注高 80,000億円・売上収益 60,000億円・事業利益 6,000億円・当期利益 4,400億円（8/4 公表時点は 70,000・54,000・5,400・3,800億円）。上期の当期利益は 2,032億円（前年同期比 +883億円）。",
-      "last_researched_at": null
+      "last_researched_at": null,
+      "evidence_as_of": "2026-12-01",
+      "evidence_has_undated": false,
+      "evidence_sources": [
+        {
+          "source": "EARNINGS_CHANGE",
+          "reference": "data/candidates/earnings-change.json#candidates[0]",
+          "observed_at": "2026-12-01",
+          "date_state": "DATED",
+          "dates": {
+            "disclosed_at": "2026-11-06",
+            "updated_at": "2026-12-01"
+          }
+        }
+      ]
     },
     {
       "security_code": "6622",
@@ -329,7 +382,37 @@
         "RESEARCH_INDEX"
       ],
       "selection_reason": "investment_relevance 55 — 保有の信用建玉銘柄（公開投影 2026-12-01）で、通期予想の増益率が大きい。; change_signal 55 — 中間期: 売上高 126,089百万円（+19.8%）・営業利益 11,089百万円（+60.0%）・経常利益 11,575百万円（+46.6%）・純利益 7,369百万円（+42.5%）。通期予想: 売上高 300,000百万円（+26.2%）・営業利益 30,000百万円（+59.8%）・経常利益 30,500百万円（+51.7%）・純利益 20,000百万円（+41.8%）。短信上「直近に公表されている業績予想からの修正の有無：無」。",
-      "last_researched_at": "2026-08-08"
+      "last_researched_at": "2026-08-08",
+      "evidence_as_of": "2026-12-01",
+      "evidence_has_undated": true,
+      "evidence_sources": [
+        {
+          "source": "PORTFOLIO",
+          "reference": "Portfolio snapshot holding (as_of=2026-08-08; source_status=PARTIAL; NOT current-position verification) (信用買い100株)",
+          "observed_at": null,
+          "date_state": "UNDATED",
+          "dates": {}
+        },
+        {
+          "source": "RESEARCH_INDEX",
+          "reference": "Company Research exists: 03_Companies/Infrastructure/6622_Daihen.md",
+          "observed_at": "2026-08-08",
+          "date_state": "DATED",
+          "dates": {
+            "last_researched_at": "2026-08-08"
+          }
+        },
+        {
+          "source": "EARNINGS_CHANGE",
+          "reference": "data/candidates/earnings-change.json#candidates[2]",
+          "observed_at": "2026-12-01",
+          "date_state": "DATED",
+          "dates": {
+            "disclosed_at": "2026-11-05",
+            "updated_at": "2026-12-01"
+          }
+        }
+      ]
     },
     {
       "security_code": "7806",
@@ -342,7 +425,21 @@
         "EARNINGS_CHANGE"
       ],
       "selection_reason": "investment_relevance 50 — 保有の信用建玉銘柄（公開投影 2026-12-01）で、通期決算と新年度予想が出たばかり。; change_signal 55 — 2026年9月期実績: 売上高 143,560百万円（+45.3%）・経常利益 16,122百万円（+50.2%）。2027年9月期予想: 売上高 172,500百万円（+20.2%）・経常利益 19,500百万円（+21.0%）・純利益 12,500百万円（+12.3%）。年間配当予想 42円（前期 37円）。",
-      "last_researched_at": null
+      "last_researched_at": null,
+      "evidence_as_of": "2026-12-01",
+      "evidence_has_undated": false,
+      "evidence_sources": [
+        {
+          "source": "EARNINGS_CHANGE",
+          "reference": "data/candidates/earnings-change.json#candidates[1]",
+          "observed_at": "2026-12-01",
+          "date_state": "DATED",
+          "dates": {
+            "disclosed_at": "2026-11-11",
+            "updated_at": "2026-12-01"
+          }
+        }
+      ]
     },
     {
       "security_code": "6376",
@@ -355,7 +452,21 @@
         "EARNINGS_CHANGE"
       ],
       "selection_reason": "investment_relevance 45 — 保有の信用建玉銘柄（公開投影 2026-12-01）。; change_signal 35 — 1〜9月累計: 売上収益 177,885百万円（+16.8%）・営業利益 14,019百万円（+70.7%）・親会社帰属利益 11,609百万円（+58.3%）。通期予想（営業利益 19,700百万円、親会社帰属利益 15,800百万円）は「直近に公表されている業績予想からの修正の有無：無」。年間配当予想 60円（前期 40円）。",
-      "last_researched_at": null
+      "last_researched_at": null,
+      "evidence_as_of": "2026-12-01",
+      "evidence_has_undated": false,
+      "evidence_sources": [
+        {
+          "source": "EARNINGS_CHANGE",
+          "reference": "data/candidates/earnings-change.json#candidates[4]",
+          "observed_at": "2026-12-01",
+          "date_state": "DATED",
+          "dates": {
+            "disclosed_at": "2026-11-13",
+            "updated_at": "2026-12-01"
+          }
+        }
+      ]
     },
     {
       "security_code": "278A",
@@ -368,7 +479,18 @@
         "RESEARCH_COMPARISON"
       ],
       "selection_reason": "RESEARCH_COMPARISON: Comparison research only (not individual Company Research): 03_Companies/Mobility/6232_ACSL_vs_278A_Terra_Drone.md (as_of=2026-08-13)",
-      "last_researched_at": null
+      "last_researched_at": null,
+      "evidence_as_of": null,
+      "evidence_has_undated": true,
+      "evidence_sources": [
+        {
+          "source": "RESEARCH_COMPARISON",
+          "reference": "Comparison research only (not individual Company Research): 03_Companies/Mobility/6232_ACSL_vs_278A_Terra_Drone.md (as_of=2026-08-13)",
+          "observed_at": null,
+          "date_state": "UNDATED",
+          "dates": {}
+        }
+      ]
     },
     {
       "security_code": "3110",
@@ -381,7 +503,20 @@
         "RESEARCH_INDEX"
       ],
       "selection_reason": "RESEARCH_INDEX: Company Research exists: 03_Companies/Semiconductor/3110_Nittobo.md",
-      "last_researched_at": "2026-08-06"
+      "last_researched_at": "2026-08-06",
+      "evidence_as_of": "2026-08-06",
+      "evidence_has_undated": false,
+      "evidence_sources": [
+        {
+          "source": "RESEARCH_INDEX",
+          "reference": "Company Research exists: 03_Companies/Semiconductor/3110_Nittobo.md",
+          "observed_at": "2026-08-06",
+          "date_state": "DATED",
+          "dates": {
+            "last_researched_at": "2026-08-06"
+          }
+        }
+      ]
     },
     {
       "security_code": "4063",
@@ -395,7 +530,27 @@
         "RESEARCH_INDEX"
       ],
       "selection_reason": "PORTFOLIO: Portfolio snapshot holding (as_of=2026-08-08; source_status=PARTIAL; NOT current-position verification) (信用買い100株); RESEARCH_INDEX: Company Research exists: 03_Companies/Semiconductor/4063_ShinEtsu.md",
-      "last_researched_at": "2026-08-02"
+      "last_researched_at": "2026-08-02",
+      "evidence_as_of": "2026-08-02",
+      "evidence_has_undated": true,
+      "evidence_sources": [
+        {
+          "source": "PORTFOLIO",
+          "reference": "Portfolio snapshot holding (as_of=2026-08-08; source_status=PARTIAL; NOT current-position verification) (信用買い100株)",
+          "observed_at": null,
+          "date_state": "UNDATED",
+          "dates": {}
+        },
+        {
+          "source": "RESEARCH_INDEX",
+          "reference": "Company Research exists: 03_Companies/Semiconductor/4063_ShinEtsu.md",
+          "observed_at": "2026-08-02",
+          "date_state": "DATED",
+          "dates": {
+            "last_researched_at": "2026-08-02"
+          }
+        }
+      ]
     },
     {
       "security_code": "6758",
@@ -408,7 +563,18 @@
         "RESEARCH_INDEX"
       ],
       "selection_reason": "RESEARCH_INDEX: Company Research exists: 03_Companies/AI/6758_Sony.md (freshness date unavailable)",
-      "last_researched_at": null
+      "last_researched_at": null,
+      "evidence_as_of": null,
+      "evidence_has_undated": true,
+      "evidence_sources": [
+        {
+          "source": "RESEARCH_INDEX",
+          "reference": "Company Research exists: 03_Companies/AI/6758_Sony.md (freshness date unavailable)",
+          "observed_at": null,
+          "date_state": "UNDATED",
+          "dates": {}
+        }
+      ]
     }
   ],
   "investor_dna": {

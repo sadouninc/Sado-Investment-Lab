@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 import html
-from datetime import datetime, timezone
+import importlib.util
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -12,6 +13,27 @@ from scripts.developing_signal_store import ACTIVE_STATUSES, StoreReadResult, re
 ROOT = Path(__file__).resolve().parents[2]
 SITE = ROOT / "site-src"
 OUTPUT = SITE / "research" / "developing-signals" / "index.md"
+
+JST = ZoneInfo("Asia/Tokyo")
+
+
+def _load_data_date():
+    """共通部品 data_date.py をファイルの場所から読む（#1189 I3）。
+
+    このページは build_ai_morning_reports.py からファイル指定で読み込まれるため、
+    ``.github/pages`` が import path に無い場合でも同じ部品を使えるようにする。
+    """
+    spec = importlib.util.spec_from_file_location(
+        "_developing_signals_data_date", Path(__file__).with_name("data_date.py")
+    )
+    if spec is None or spec.loader is None:
+        raise RuntimeError("data_date component unavailable")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+render_data_date = _load_data_date().render_data_date
 
 DIRECTION_LABELS = {
     "STRENGTHENING": "↑ 強まっている",
@@ -121,9 +143,37 @@ def _card(signal: dict[str, Any], *, now: datetime) -> str:
 </article>"""
 
 
+def _latest_observed_jst_date(active: list[dict[str, Any]]) -> date | None:
+    """Active WATCH の ``last_observed_at`` のうち最も新しいものの JST の日付（#1189 I3）。
+
+    タイムゾーンの無い値・読めない値は使わない（JST と推測しない）。使える値が無ければ None。
+    """
+    latest: datetime | None = None
+    for signal in active:
+        value = signal.get("last_observed_at")
+        if not isinstance(value, str) or not value.strip():
+            continue
+        try:
+            observed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+        except ValueError:
+            continue
+        if observed.tzinfo is None or observed.utcoffset() is None:
+            continue
+        if latest is None or observed > latest:
+            latest = observed
+    return latest.astimezone(JST).date() if latest else None
+
+
 def render(result: StoreReadResult, *, now: datetime | None = None) -> str:
     now = now or datetime.now(timezone.utc)
     active = [signal for signal in result.signals if signal.get("status") in ACTIVE_STATUSES]
+    # #1189 I3: ページ全体の「最新の観測日」と経過日数。生成日は now の JST の日付（ページ側で別に今日を取らない）。
+    latest_observed = _latest_observed_jst_date(active)
+    data_date = render_data_date(
+        latest_observed.isoformat() if latest_observed else None,
+        now.astimezone(JST).date(),
+        label="最新の観測日",
+    )
     cards = "\n".join(_card(signal, now=now) for signal in active)
     if not cards:
         cards = '<div class="codex-alert" data-state="unknown"><strong>Active WATCHはありません。</strong><p>Signalを推測生成しません。</p></div>'
@@ -146,6 +196,8 @@ def render(result: StoreReadResult, *, now: datetime | None = None) -> str:
 <p>まだResearch結論ではないが、継続観測すべき兆候の方向・鮮度・次の確認点を確認します。</p>
 <div class="codex-page-header__meta"><span>Active WATCH: {len(active)}</span><span>Canonical store: {html.escape(result.status)}</span></div>
 </header>
+
+{data_date}
 
 {diagnostics}
 

@@ -4,8 +4,16 @@ from __future__ import annotations
 
 import html
 import json
+import sys
+from datetime import date
 from pathlib import Path
 from typing import Any
+
+PAGES_DIR = Path(__file__).resolve().parent
+if str(PAGES_DIR) not in sys.path:
+    sys.path.insert(0, str(PAGES_DIR))
+
+from data_date import parse_data_date, render_data_date
 
 from scripts.market_compass_state_evaluator import (
     evaluate_market_compass_universe_states,
@@ -147,6 +155,8 @@ def generate_market_compass_projection(
 
     evaluated = evaluate_market_compass_universe_states(universe)
     evaluated["macro_state"] = reentry.get("macro_state", "UNKNOWN")
+    # #1229 D: 売却済み銘柄の記録（W33 ファイル）そのものの観測日。節の「データの日付」に使う。
+    evaluated["reentry_watch_as_of"] = reentry.get("as_of")
     return evaluated
 
 
@@ -272,8 +282,14 @@ def _render_security_card(item: dict[str, Any], is_current_holding: bool) -> str
     return "\n".join(lines)
 
 
-def render_market_compass_page(evaluated_universe: dict[str, Any], boj_status: str | None = None) -> str:
-    as_of = html.escape(str(evaluated_universe.get("as_of", "UNKNOWN")))
+def render_market_compass_page(
+    evaluated_universe: dict[str, Any],
+    boj_status: str | None = None,
+    *,
+    generated_on: date | str,
+) -> str:
+    """市場コンパスのページ本文。``generated_on`` は Pages の生成日（JST）で、呼び出し側が1回だけ決めて渡す（#1189）。"""
+    as_of = evaluated_universe.get("as_of", "UNKNOWN")
     macro_state = boj_status if boj_status is not None else evaluated_universe.get("macro_state", "UNKNOWN")
 
     current_holdings = evaluated_universe.get("current_holdings", [])
@@ -284,7 +300,7 @@ def render_market_compass_page(evaluated_universe: dict[str, Any], boj_status: s
     page.append("---")
     page.append("layout: site")
     page.append("title: 市場コンパス")
-    page.append("description: 市場の先行リスク変化・保有株の危険管理・売却済み優良株のRe-entry候補をread-only投影")
+    page.append("description: 市場の先行リスク変化・保有株の危険管理・売却済み銘柄の過去の観測記録をread-only投影")
     page.append("permalink: /research/market-compass/")
     page.append("---")
     page.append("")
@@ -311,7 +327,7 @@ def render_market_compass_page(evaluated_universe: dict[str, Any], boj_status: s
 .mc-warning-banner p { margin: 0.2rem 0 0 0; }
 .mc-score-summary { display: flex; align-items: center; justify-content: space-between; font-size: 0.9rem; border-top: 1px dashed var(--codex-border-subtle, #d4c8b6); padding-top: 0.4rem; margin-top: 0.4rem; }
 .mc-score-total { font-size: 1.1rem; }
-.mc-card-details summary { font-size: 0.8rem; cursor: pointer; color: var(--codex-accent-brass, #8c6f3d); margin-top: 0.4rem; }
+.mc-card-details summary { font-size: 0.8rem; cursor: pointer; color: var(--codex-accent-brass, #7f6436); margin-top: 0.4rem; }
 .mc-details-body { font-size: 0.8rem; margin-top: 0.4rem; padding-top: 0.4rem; border-top: 1px dotted var(--codex-border-subtle, #ccc); }
 .mc-score-breakdown { list-style: none; padding-left: 0; margin: 0 0 0.4rem 0; }
 .mc-score-breakdown li { display: flex; justify-content: space-between; margin-bottom: 0.2rem; }
@@ -329,7 +345,9 @@ def render_market_compass_page(evaluated_universe: dict[str, Any], boj_status: s
     page.append('  <div class="mc-header codex-page-header">')
     page.append('    <h1>🧭 市場コンパス</h1>')
     page.append('    <p class="mc-subtitle">Market Compass v0.1 · 読み取り専用エビデンス</p>')
-    page.append(f'    <p class="mc-meta">観測基準日: <strong>{as_of}</strong> | Authority: <code>READ_ONLY_EVIDENCE</code></p>')
+    # #1189 I1: 観測基準日と「何日前か」を共通部品で出す（上流の判定なし＝パターン1。判定はしない）。
+    page.append("    " + render_data_date(as_of, generated_on, label="観測基準日"))
+    page.append('    <p class="mc-meta">Authority: <code>READ_ONLY_EVIDENCE</code></p>')
     page.append('  </div>')
 
     # Macro Risk Context Section (#512 BOJ Early Warning)
@@ -385,20 +403,33 @@ def render_market_compass_page(evaluated_universe: dict[str, Any], boj_status: s
         page.append('    <p>現在保有中の銘柄はありません。</p>')
     page.append('  </section>')
 
-    # Section B: Re-entry Watch (売却済み・再評価候補)
-    page.append('  <section class="mc-section">')
-    page.append('    <h2 class="mc-section-title">3. 売却済み・再評価候補 (Re-entry Watch)</h2>')
+    # Section B: 売却済み銘柄の過去の観測記録（#1229 D）。
+    # W33 の記録は更新経路がなく 2026-08 時点で止まっているため、今の候補ではなく過去の記録として出す。
+    # カードの中身（状態・点数）と判定ロジックは変えない。
+    reentry_as_of = evaluated_universe.get("reentry_watch_as_of")
+    reentry_date = parse_data_date(reentry_as_of)
+    period = f"{reentry_date.year}-{reentry_date.month:02d} 時点" if reentry_date else "時点不明"
+    record_point = f"{reentry_date.isoformat()} 時点の記録" if reentry_date else "観測日が不明な記録"
+    page.append('  <section class="mc-section mc-history-section">')
+    page.append(f'    <h2 class="mc-section-title">3. 売却済み銘柄の過去の観測記録（{period}・更新停止）</h2>')
+    page.append("    " + render_data_date(reentry_as_of, generated_on, label="観測日"))
     page.append('    <div class="mc-notice-box codex-alert">')
-    page.append('      <p style="margin:0;">※ <strong>Re-entry Watch</strong> は「買い推奨」ではありません。売却確定後にファンダメンタルズ整合性が維持されている優良銘柄を、再評価候補として保持する read-only 観察面です。現在保有銘柄とは明確に分離して表示されます。</p>')
+    page.append('      <p style="margin:0;">※ ここに並ぶのは、売却した銘柄をその後どう動いたか確かめるために残している<strong>過去の観測記録</strong>です。今の売買の候補ではなく、「買い推奨」でもありません。現在保有銘柄とは分けて表示しています。</p>')
+    page.append('      <p style="margin:0.4rem 0 0 0;">この記録を更新する仕組みはまだありません。作り直しは保有データ（#1175）と価格の取得元（#1253）の判断後です。</p>')
     page.append('    </div>')
 
     if reentry_watch:
-        page.append('    <div class="mc-grid codex-summary-grid">')
+        page.append('    <details class="mc-history-details codex-disclosure">')
+        page.append(
+            f'      <summary>{len(reentry_watch)}件 · {html.escape(record_point)}・更新されていません</summary>'
+        )
+        page.append('      <div class="mc-grid codex-summary-grid">')
         for item in reentry_watch:
             page.append(_render_security_card(item, is_current_holding=False))
-        page.append('    </div>')
+        page.append('      </div>')
+        page.append('    </details>')
     else:
-        page.append('    <p>Re-entry Watch 候補銘柄はありません。</p>')
+        page.append('    <p>過去の観測記録はありません。</p>')
     page.append('  </section>')
 
     # Section C: Membership Unknown / Data Quality & Semantics
@@ -433,14 +464,21 @@ def render_market_compass_page(evaluated_universe: dict[str, Any], boj_status: s
     return "\n".join(page) + "\n"
 
 
-def build() -> None:
+def _jst_today() -> date:
+    """単独実行（``__main__``）のときだけ使う生成日（JST）。通常は build_site.main() から渡される。"""
+    from datetime import datetime, timedelta, timezone
+
+    return datetime.now(timezone(timedelta(hours=9))).date()
+
+
+def build(generated_on: date | str) -> None:
     evaluated = generate_market_compass_projection()
-    content = render_market_compass_page(evaluated)
+    content = render_market_compass_page(evaluated, generated_on=generated_on)
 
     OUTPUT_FILE.parent.mkdir(parents=True, exist_ok=True)
     OUTPUT_FILE.write_text(content, encoding="utf-8")
 
 
 if __name__ == "__main__":
-    build()
+    build(_jst_today())
 

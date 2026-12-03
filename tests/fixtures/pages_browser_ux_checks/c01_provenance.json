@@ -1,0 +1,226 @@
+{
+  "description": "C01: 生成元の証跡（commit と _site / site-src）が無い、または site-src を直接描画した Markdown ページは UNKNOWN",
+  "cases": {
+    "pass": {
+      "schema": "pages_browser_ux_observation_v1",
+      "pages": [
+        {
+          "route": "/morning-dataset/",
+          "theme": "light",
+          "viewport": 390,
+          "markdown": true,
+          "text_elements": [
+            {
+              "selector": "main p",
+              "text": "本文",
+              "color": "rgb(33, 33, 33)",
+              "font_size_px": 16,
+              "font_weight": 400,
+              "background_chain": [
+                {
+                  "tag": "main",
+                  "background_color": "rgba(0, 0, 0, 0)",
+                  "background_image": "none"
+                },
+                {
+                  "tag": "body",
+                  "background_color": "rgb(255, 255, 255)",
+                  "background_image": "none"
+                },
+                {
+                  "tag": "html",
+                  "background_color": "rgba(0, 0, 0, 0)",
+                  "background_image": "none"
+                }
+              ]
+            }
+          ],
+          "controls": []
+        },
+        {
+          "route": "/morning-dataset/",
+          "theme": "dark",
+          "viewport": 390,
+          "markdown": true,
+          "text_elements": [
+            {
+              "selector": "main p",
+              "text": "本文",
+              "color": "rgb(230, 230, 230)",
+              "font_size_px": 16,
+              "font_weight": 400,
+              "background_chain": [
+                {
+                  "tag": "main",
+                  "background_color": "rgba(0, 0, 0, 0)",
+                  "background_image": "none"
+                },
+                {
+                  "tag": "body",
+                  "background_color": "rgb(18, 18, 18)",
+                  "background_image": "none"
+                },
+                {
+                  "tag": "html",
+                  "background_color": "rgba(0, 0, 0, 0)",
+                  "background_image": "none"
+                }
+              ]
+            }
+          ],
+          "controls": []
+        }
+      ],
+      "provenance": {
+        "commit": "f3ebc18a0e1d2c3b4a5968778695a4b3c2d1e0f9",
+        "source": "jekyll_site"
+      }
+    },
+    "unknown_no_provenance": {
+      "schema": "pages_browser_ux_observation_v1",
+      "pages": [
+        {
+          "route": "/morning-dataset/",
+          "theme": "light",
+          "viewport": 390,
+          "markdown": false,
+          "text_elements": [
+            {
+              "selector": "main p",
+              "text": "本文",
+              "color": "rgb(33, 33, 33)",
+              "font_size_px": 16,
+              "font_weight": 400,
+              "background_chain": [
+                {
+                  "tag": "main",
+                  "background_color": "rgba(0, 0, 0, 0)",
+                  "background_image": "none"
+                },
+                {
+                  "tag": "body",
+                  "background_color": "rgb(255, 255, 255)",
+                  "background_image": "none"
+                },
+                {
+                  "tag": "html",
+                  "background_color": "rgba(0, 0, 0, 0)",
+                  "background_image": "none"
+                }
+              ]
+            }
+          ],
+          "controls": []
+        },
+        {
+          "route": "/morning-dataset/",
+          "theme": "dark",
+          "viewport": 390,
+          "markdown": false,
+          "text_elements": [
+            {
+              "selector": "main p",
+              "text": "本文",
+              "color": "rgb(230, 230, 230)",
+              "font_size_px": 16,
+              "font_weight": 400,
+              "background_chain": [
+                {
+                  "tag": "main",
+                  "background_color": "rgba(0, 0, 0, 0)",
+                  "background_image": "none"
+                },
+                {
+                  "tag": "body",
+                  "background_color": "rgb(18, 18, 18)",
+                  "background_image": "none"
+                },
+                {
+                  "tag": "html",
+                  "background_color": "rgba(0, 0, 0, 0)",
+                  "background_image": "none"
+                }
+              ]
+            }
+          ],
+          "controls": []
+        }
+      ]
+    },
+    "unknown_site_src_markdown": {
+      "schema": "pages_browser_ux_observation_v1",
+      "pages": [
+        {
+          "route": "/morning-dataset/",
+          "theme": "light",
+          "viewport": 390,
+          "markdown": true,
+          "text_elements": [
+            {
+              "selector": "main p",
+              "text": "本文",
+              "color": "rgb(33, 33, 33)",
+              "font_size_px": 16,
+              "font_weight": 400,
+              "background_chain": [
+                {
+                  "tag": "main",
+                  "background_color": "rgba(0, 0, 0, 0)",
+                  "background_image": "none"
+                },
+                {
+                  "tag": "body",
+                  "background_color": "rgb(255, 255, 255)",
+                  "background_image": "none"
+                },
+                {
+                  "tag": "html",
+                  "background_color": "rgba(0, 0, 0, 0)",
+                  "background_image": "none"
+                }
+              ]
+            }
+          ],
+          "controls": []
+        },
+        {
+          "route": "/morning-dataset/",
+          "theme": "dark",
+          "viewport": 390,
+          "markdown": true,
+          "text_elements": [
+            {
+              "selector": "main p",
+              "text": "本文",
+              "color": "rgb(230, 230, 230)",
+              "font_size_px": 16,
+              "font_weight": 400,
+              "background_chain": [
+                {
+                  "tag": "main",
+                  "background_color": "rgba(0, 0, 0, 0)",
+                  "background_image": "none"
+                },
+                {
+                  "tag": "body",
+                  "background_color": "rgb(18, 18, 18)",
+                  "background_image": "none"
+                },
+                {
+                  "tag": "html",
+                  "background_color": "rgba(0, 0, 0, 0)",
+                  "background_image": "none"
+                }
+              ]
+            }
+          ],
+          "controls": []
+        }
+      ],
+      "provenance": {
+        "commit": "f3ebc18a0e1d2c3b4a5968778695a4b3c2d1e0f9",
+        "source": "site_src"
+      }
+    }
+  }
+}

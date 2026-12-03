@@ -220,6 +220,57 @@ class DesignSystemContractTests(unittest.TestCase):
                             contrast_ratio(text, _resolve(tokens[surface], tokens)), WCAG_AA_NORMAL_TEXT
                         )
 
+    def test_alert_has_a_border_rule_for_every_status_state(self):
+        """#950 F1: every alert state gets its own left-border color, using the same token as the status chip."""
+        rules = _css_rules(self.css)
+        alert_borders, chip_colors = {}, {}
+        for selector, declarations in rules:
+            alert = re.fullmatch(r'\.codex-alert\[data-state="(\w+)"\]', selector)
+            if alert and "border-left-color" in declarations:
+                alert_borders[alert.group(1)] = declarations["border-left-color"]
+            chip = re.fullmatch(r'\.codex-status-chip\[data-state="(\w+)"\]', selector)
+            if chip and "color" in declarations:
+                chip_colors[chip.group(1)] = declarations["color"]
+        self.assertEqual(set(STATUS_STATES), set(alert_borders))
+        for state in STATUS_STATES:
+            with self.subTest(state=state):
+                self.assertEqual(alert_borders[state], chip_colors[state])
+                self.assertRegex(alert_borders[state], r"^var\(--codex-[\w-]+\)$")  # existing tokens only
+        for theme in ("light", "dark"):
+            tokens = _tokens(rules, theme)
+            for state in STATUS_STATES:
+                _resolve(alert_borders[state], tokens)  # resolves to a color in both themes
+
+    def test_alert_states_in_generators_are_design_tokens(self):
+        """#950 F1: no generator or source page emits an alert state the CSS does not define (e.g. warning)."""
+        sources = sorted((ROOT / ".github" / "pages").glob("*.py")) + sorted(
+            (ROOT / "06_Research" / "Architecture").glob("*.md"))
+        pattern = re.compile(r'codex-alert[^>]*?data-state="([^"{}]*)"')
+        # Inline conditionals: both literal branches ("x" if ... else "y"). A variable branch cannot be
+        # resolved statically; C03 (scripts/pages_static_ux_checks.py) checks those values on the built site.
+        expression = re.compile(r'codex-alert[^>]*?data-state="\{"(\w+)" if [^{}"]*(?:"[^"{}]*"[^{}"]*)*?else (?:"(\w+)")?')
+        found = {}
+        for path in sources:
+            if path.name.startswith("test_"):
+                continue
+            text = path.read_text(encoding="utf-8")
+            for match in [*pattern.finditer(text), *expression.finditer(text)]:
+                for value in match.groups():
+                    if value is not None:
+                        found.setdefault(value, set()).add(path.name)
+        self.assertNotIn("warning", found)
+        self.assertLessEqual(set(found), set(STATUS_STATES), found)
+
+    def test_light_brass_text_meets_wcag_aa_on_canvas_and_panel(self):
+        """#1256: light brass is used as text (Home stage number, instrument icon); was 4.07 / 4.44."""
+        tokens = _tokens(_css_rules(self.css), "light")
+        brass = _resolve(tokens["--codex-accent-brass"], tokens)
+        for surface in ("--codex-surface-canvas", "--codex-surface-panel"):
+            with self.subTest(surface=surface):
+                self.assertGreaterEqual(
+                    contrast_ratio(brass, _resolve(tokens[surface], tokens)), WCAG_AA_NORMAL_TEXT
+                )
+
     def test_contrast_helper_matches_known_wcag_values(self):
         self.assertAlmostEqual(contrast_ratio("#ffffff", "#000000"), 21.0, places=2)
         self.assertAlmostEqual(contrast_ratio("#ffffff", "#78a08a"), 2.92, places=2)

@@ -74,7 +74,7 @@ Input / Event
 </div>
 </details>
 
-<div class="codex-alert" data-state="warning">
+<div class="codex-alert" data-state="challenging">
 <strong>Canonical truthへの昇格条件</strong>
 <p>Pages inputやAI outputを直接Canonical truthへ書き込みません。Validation → Proposed Change / Preview → Owner Approval → Persistenceを経由します。UNKNOWN / UNAVAILABLE / STALEも正常値へ丸めません。</p>
 </div>
