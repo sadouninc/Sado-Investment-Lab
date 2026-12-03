@@ -1,21 +1,77 @@
 {
   "schema_version": 1,
+  "updated_at": "2026-12-03",
+  "scope_note": "担当: 🍁カエデ（#1196 / 担当契約 #1191）。政策・産業テーマとの関連を一次資料（官公庁資料・取引所開示・会社の発表）で確認できた銘柄だけを収録。点数は調査の優先度（0〜100）で売買判断ではない。政策の確認は企業収益の実現を意味しない。最近の変化を一次資料で確認できない項目は change_signal を null にする。決算・業績修正の数値は🌅アサヒの earnings-change.json 側で扱い、ここではテーマ側の根拠だけを書く。",
   "candidates": [
     {
       "security_code": "6232",
       "company_name": "ACSL",
-      "reason": "防衛ドローン政策の直接受益候補。防衛省の小型空撮UAV継続受注に加え、SBIR/K Programの政府R&D支援が確認され、Defense Drone Theme #259のINCLUDE銘柄として監視する。",
+      "reason": "防衛ドローン政策の直接受益候補。防衛省向けの小型無人機の大型案件を2024年から3年連続で受注し、K Program（事業総額 約29億円）と SBIR（事業総額 約26億円）の政府研究開発を実施中。Defense Drone Theme #259 の INCLUDE 銘柄。",
       "signals": {
-        "investment_relevance": 90,
-        "change_signal": 90,
+        "investment_relevance": 85,
+        "change_signal": 70,
         "theme_relevance": 100
       },
       "signal_reasons": {
-        "investment_relevance": "政府R&D支援と防衛省直接調達が同一企業で接続し、企業収益・資金繰りへの転換点を検証する価値が高い。",
-        "change_signal": "2026年に防衛省受注約14.2億円、K Program最大29億円、SBIR最大約25.99億円の政府支援経路が確認された。",
-        "theme_relevance": "#259 Small / Mass / Counter-UAS / Domestic Procurement Themeのcanonical INCLUDE銘柄。"
+        "investment_relevance": "政府の研究開発支援（K Program・SBIR）と防衛分野の入札受注が同じ会社で続いており、政策 → 調達 → 受注 → 売上の転換を検証する価値が高い。ただし 2026年1〜9月の「防衛・安全保障」売上は 252,073千円で前年同期 444,260千円から減っており、受注が売上・利益に結び付くかは未確認。",
+        "change_signal": "2026-11-02 に防衛分野の入札で小型空撮機体 SOTEN とは別の小型無人機の大型案件（約5億円、納入は2027年中、2026年12月期業績への影響なし）を受注と公表し、2026-11-13 の第3四半期決算短信でも記載を確認。2027年12月期予想に織り込む予定と会社が記載。防衛省の令和9年度概算要求（2026-08-31）では迎撃UAV 76億円・小型攻撃用UAV 363億円（いずれも＋事項要求）など無人アセットの予算要求が続く（要求段階で予算確定ではない）。",
+        "theme_relevance": "#259 Small / Mass / Counter-UAS / Domestic Procurement Theme の canonical INCLUDE 銘柄。K Program は「小型無人機の自律制御・分散制御技術」（再委託先 Preferred Networks）。"
       },
-      "updated_at": "2026-08-11"
+      "source_url": "https://www2.jpx.co.jp/disc/62320/140120261113578530.pdf",
+      "source_urls": [
+        "https://www2.jpx.co.jp/disc/62320/140120261113578530.pdf",
+        "https://www.mod.go.jp/j/budget/yosan_gaiyo/fy2027/yosan_20260831.pdf"
+      ],
+      "source_checked_at": "2026-12-03T11:20:00Z",
+      "disclosed_at": "2026-11-13",
+      "updated_at": "2026-12-03"
+    },
+    {
+      "security_code": "278A",
+      "company_name": "Terra Drone",
+      "reason": "国産迎撃ドローンの量産調達で防衛装備庁と契約した企業。防衛装備庁の公表（2026-08-25）で、迎撃ドローン早期取得プログラムの実証（4機種）を経て Terra B1 の量産調達契約の相手方が TerraDrone 株式会社と確認できる。",
+      "signals": {
+        "investment_relevance": 80,
+        "change_signal": 75,
+        "theme_relevance": 95
+      },
+      "signal_reasons": {
+        "investment_relevance": "防衛ドローン政策が「予算要求 → 実証 → 量産調達契約」まで進んだ実例で、保有銘柄でもある。契約の数量・金額は防衛装備庁の公表に記載がなく、売上・利益への寄与は未確認。",
+        "change_signal": "防衛装備庁 2026-08-25「迎撃ドローン早期取得プログラムに基づく量産調達契約の締結について」: 7/15〜8/6 に海上自衛隊が4機種の実証試験を行い、その結果から Terra B1（TerraDrone 株式会社）と量産調達契約を締結。これに先立ち 2026-05-08 には防衛装備庁の一般競争入札でモジュール型UAV（汎用型）教育用 300式・115,434,000円の製造請負契約を締結（納期 2026-09-30、会社発表）。防衛省の令和9年度概算要求では迎撃UAVの取得 76億円＋事項要求（要求段階）。",
+        "theme_relevance": "防衛ドローン・国産化テーマの中核（迎撃ドローン・カウンターUAS）。政府の量産調達契約の相手方として一次資料に社名が出ている。"
+      },
+      "source_url": "https://www.mod.go.jp/atla/drone/pdf/r080825_drone.pdf",
+      "source_urls": [
+        "https://www.mod.go.jp/atla/drone/pdf/r080825_drone.pdf",
+        "https://prtimes.jp/main/html/rd/p/000000414.000020194.html",
+        "https://www.mod.go.jp/j/budget/yosan_gaiyo/fy2027/yosan_20260831.pdf"
+      ],
+      "source_checked_at": "2026-12-03T11:30:00Z",
+      "disclosed_at": "2026-08-25",
+      "updated_at": "2026-12-03"
+    },
+    {
+      "security_code": "4204",
+      "company_name": "積水化学工業",
+      "reason": "フィルム型ペロブスカイト太陽電池の国内量産を進める企業。子会社の積水ソーラーフィルムが政府の GX 専門家ワーキンググループに提出した資料（2026-02-05）で、900億円の投資・100MW ラインの 2027年4月稼働予定と、経済産業省の GX サプライチェーン構築支援事業の採択を記載。",
+      "signals": {
+        "investment_relevance": 50,
+        "change_signal": null,
+        "theme_relevance": 80
+      },
+      "signal_reasons": {
+        "investment_relevance": "国の GX 政策（ペロブスカイト太陽電池の社会実装）と会社の量産投資が接続している保有銘柄。ただし量産開始は 2027年4月予定で、会社は 2026年度は現有設備での限定的な生産と説明しており、収益への寄与は先。支援額は確認した資料に記載がなく不明。",
+        "theme_relevance": "積水ソーラーフィルム（積水化学 86%・日本政策投資銀行 14%）が堺工場で 100MW の製造ラインを 2027年稼働予定、2030年までに GW 級を目指すと GX 専門家WG 資料に記載。NEDO の GI 基金事業でロール・ツー・ロール製造の実用化開発（2022-03〜2026-03）を実施し、2027年4月の量産開始を目指すと NEDO 成果報告会 2026 の資料に記載。"
+      },
+      "source_url": "https://www.cas.go.jp/jp/seisaku/gx_jikkou_kaigi/senmonka_wg/dai14/shiryo5.pdf",
+      "source_urls": [
+        "https://www.cas.go.jp/jp/seisaku/gx_jikkou_kaigi/senmonka_wg/dai14/shiryo5.pdf",
+        "https://www.nedo.go.jp/content/800067944.pdf",
+        "https://www.nedo.go.jp/content/800068153.pdf"
+      ],
+      "source_checked_at": "2026-12-03T11:25:00Z",
+      "disclosed_at": "2026-02-05",
+      "updated_at": "2026-12-03"
     }
   ]
 }
