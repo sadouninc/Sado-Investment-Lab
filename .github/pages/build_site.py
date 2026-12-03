@@ -554,7 +554,13 @@ def _key_person_today() -> date:
 
 
 def render_key_person_freshness(entries: list[KeyPersonNews], today: date) -> str:
-    """最新記録の日付と、ページ生成時点での経過日数（新しい閾値は作らない。#1189 の方針）。"""
+    """最新記録の日付と、ページ生成時点での経過日数を共通部品で出す（#1189 I3。閾値・判定は持たない）。
+
+    最新記録の日付は発見順に依存しない最大日付。0件・読めない日付だけなら部品の「不明」パターン。
+    生成日より後の日付は部品の「生成日より N日後（要確認）」に任せる。
+    """
+    from data_date import render_data_date
+
     latest: date | None = None
     for entry in entries:
         try:
@@ -563,21 +569,7 @@ def render_key_person_freshness(entries: list[KeyPersonNews], today: date) -> st
             continue
         if latest is None or day > latest:
             latest = day
-    if latest is None:
-        return (
-            '<p class="watch-freshness" data-latest-date="unknown">'
-            "最新記録: 不明</p>\n\n"
-        )
-    elapsed = (today - latest).days
-    if elapsed >= 0:
-        age = f"生成日 {today.isoformat()} 時点で{elapsed}日前"
-    else:
-        age = f"生成日 {today.isoformat()} より後の日付"
-    return (
-        f'<p class="watch-freshness" data-latest-date="{latest.isoformat()}" data-age-days="{elapsed}">'
-        f'最新記録: <time datetime="{latest.isoformat()}">{latest.isoformat()}</time>'
-        f"（{age}）</p>\n\n"
-    )
+    return render_data_date(latest.isoformat() if latest else None, today, label="最新記録の日付") + "\n\n"
 
 
 def build_key_person_watch(today: date | None = None) -> None:
@@ -1310,7 +1302,7 @@ def main() -> None:
     build_companies()
     build_market_analysis()
     build_market_phase()
-    build_key_person_watch()
+    build_key_person_watch(today=generated_on)
     build_trade_journal(generated_on)
     build_trade_analysis_v2()
     build_market_compass_page(generated_on)
