@@ -129,7 +129,9 @@ GENERATED_ON = date(2026, 12, 3)
 
 
 def _without_data_date(page: str) -> str:
-    head, rest = page.split('<p class="codex-data-date">', 1)
+    parts = page.split('<p class="codex-data-date">', 1)
+    assert len(parts) == 2, "codex-data-date element not found in page"
+    head, rest = parts
     return head + rest.split("</p>", 1)[1]
 
 
