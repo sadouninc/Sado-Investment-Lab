@@ -47,9 +47,9 @@ from scripts.morning_dataset.providers import (
     MarketProvider,
     PortfolioProvider,
     SectorRotationProvider,
-    WatchlistProvider,
 )
 from scripts.morning_dataset.providers.sector_rotation import _previous_market_business_day
+from scripts.morning_dataset.providers.watchlist import DerivedWatchlistProvider
 from scripts.morning_dataset.schema import EMPTY_DATASET, REASON_CODE_AGE_EXCEEDS_LIMIT
 
 TODAY = date(2026, 11, 27)
@@ -245,15 +245,28 @@ def write_events(path: Path, *, as_of: str, extra_field: str = "0") -> None:
     )
 
 
-def write_watchlist(path: Path, *, as_of: str | None, raw: bytes | None = None) -> None:
+def write_watchlist(holdings: Path, margin: Path, *, as_of: str | None, raw: bytes | None = None) -> None:
+    """Holdings and margin inputs of the production ``DerivedWatchlistProvider`` (#1244).
+
+    The third input is the Candidate Selector snapshot (``write_selector``), as in production.
+    ``as_of=None`` writes inputs without an observation date; ``raw`` writes undecodable bytes.
+    """
     if raw is not None:
-        path.write_bytes(raw)
+        holdings.write_bytes(raw)
+        margin.write_bytes(raw)
         return
-    lines = ["# Current Status", "", "## Current Focus"]
-    if as_of is not None:
-        lines.append(f"> as_of: {as_of}")
-    lines += ["- 9001 Synthetic Rail の出来高確認", "", "## Other", "- not a watch item"]
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    date_field = f'"as_of": "{as_of}", ' if as_of is not None else ""
+    observed = f'"observed_at": "{as_of}T08:00:00+09:00", ' if as_of is not None else ""
+    holdings.write_text(
+        "{" + date_field + '"positions": [{"security_code": "9001", "security_name": "Synthetic Rail", '
+        '"position_type": "cash", "quantity": "100", "avg_open_price": "1000"}]}',
+        encoding="utf-8",
+    )
+    margin.write_text(
+        "{" + observed + '"positions": [{"security_code": "9002", "security_name": "Synthetic Grid", '
+        '"side": "BUY", "quantity": 100, "unrealized_pnl": "-1"}]}',
+        encoding="utf-8",
+    )
 
 
 def write_sector_history(path: Path, *, as_of: str, flow_score_literal: str = "0") -> None:
@@ -283,7 +296,8 @@ class Fixture:
         self.selector = root / "candidate-selector.json"
         self.investor_dna = root / "investor-dna.json"
         self.events = root / "calendar.json"
-        self.watchlist = root / "Current_Status.md"
+        self.holdings = root / "current.json"
+        self.margin = root / "margin-positions.json"
         self.sectors = root / "sector-history.jsonl"
 
     def write_all_fresh(self) -> None:
@@ -294,7 +308,7 @@ class Fixture:
         write_selector(self.selector, as_of=today)
         write_investor_dna(self.investor_dna, as_of=today)
         write_events(self.events, as_of=today)
-        write_watchlist(self.watchlist, as_of=today)
+        write_watchlist(self.holdings, self.margin, as_of=today)
         write_sector_history(self.sectors, as_of=SECTOR_AS_OF.isoformat())
 
     def providers(self, *, candidates: str = "sqlite", fetcher: Callable[[str], dict[str, Any]] | None = None) -> list[Any]:
@@ -310,7 +324,7 @@ class Fixture:
             CapitalProvider(self.capital, today=TODAY),
             candidate_provider,
             EventsProvider(self.events, today=TODAY),
-            WatchlistProvider(self.watchlist, today=TODAY),
+            DerivedWatchlistProvider(self.holdings, self.margin, self.selector, today=TODAY),
             SectorRotationProvider(self.sectors, report_date=TODAY),
             InvestorDnaFileProvider(self.investor_dna, target_date=TODAY),
         ]
@@ -472,7 +486,10 @@ class IntegrationContractTest(unittest.TestCase):
             # candidates: no database at all
             write_investor_dna(fixture.investor_dna, as_of=TODAY.isoformat())
             write_events(fixture.events, as_of=old)
-            write_watchlist(fixture.watchlist, as_of=None)
+            write_watchlist(fixture.holdings, fixture.margin, as_of=None)
+            # The selector is fresh (it is only the watchlist's third input here; candidates use the
+            # missing sqlite database), so the watchlist is PARTIAL because two inputs have no date.
+            write_selector(fixture.selector, as_of=TODAY.isoformat())
             write_sector_history(fixture.sectors, as_of=(SECTOR_AS_OF - timedelta(days=7)).isoformat())
             overrides = {str(spec["symbol"]): [] for spec in list(MARKET_SYMBOLS.values())[:2]}
             dataset = self.build(fixture, fetcher=market_fetcher(overrides))
@@ -528,9 +545,9 @@ class IntegrationContractTest(unittest.TestCase):
     def test_nonfinite_numbers_in_all_numeric_sources_never_break_strict_json(self) -> None:
         """Overflowing literals / inf injected into all seven numeric sources at once.
 
-        watchlist is Markdown text with no numeric field, so it receives no
-        non-finite input here and is expected to stay OK; its undecodable-input
-        case is covered by the invalid-metadata scenario.
+        watchlist publishes no numeric field (codes, names and share counts only), so the
+        non-finite selector priority does not reach it and it is expected to stay OK; its
+        undecodable-input case is covered by the invalid-metadata scenario.
         """
         today = TODAY.isoformat()
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -549,7 +566,7 @@ class IntegrationContractTest(unittest.TestCase):
             write_selector(fixture.selector, as_of=today, total_priority="1e400")
             write_investor_dna(fixture.investor_dna, as_of=today, fit="1e400")
             write_events(fixture.events, as_of=today, extra_field="1e400")
-            write_watchlist(fixture.watchlist, as_of=today)
+            write_watchlist(fixture.holdings, fixture.margin, as_of=today)
             write_sector_history(fixture.sectors, as_of=SECTOR_AS_OF.isoformat(), flow_score_literal="1e400")
             first_symbol = str(next(iter(MARKET_SYMBOLS.values()))["symbol"])
             fetcher = market_fetcher({first_symbol: [100.0, float("inf")]})
@@ -611,7 +628,10 @@ class IntegrationContractTest(unittest.TestCase):
                 generated_at=f"{today}T05:00:00+09:00",
                 invalid_utf8_status=True,
             )
-            write_watchlist(fixture.watchlist, as_of=None, raw=b"## Current Focus\n> as_of: 2026-11-27\n- \xff\xfe\n")
+            undecodable = b"{\"as_of\": \"2026-11-27\", \"positions\": [\"\xff\xfe\"]}"
+            write_watchlist(fixture.holdings, fixture.margin, as_of=None, raw=undecodable)
+            # The selector is the watchlist's third input; candidates use the sqlite path here.
+            fixture.selector.write_bytes(undecodable)
             dataset = self.build(fixture)
 
         self.assert_contract(
