@@ -1187,8 +1187,13 @@ def build_trade_journal(generated_on: date) -> None:
     write(SITE / "trade-journal" / "index.md", index)
 
 
-def build_trade_analysis_v2() -> None:
-    """Build the interactive, raw-data Trade Analysis page."""
+def build_trade_analysis_v2(generated_on: date) -> None:
+    """Build the interactive, raw-data Trade Analysis page.
+
+    ``generated_on`` は ``main()`` で1回だけ決めた Pages の生成日（JST、#1189 I5）。
+    """
+    from data_date import render_data_date
+
     source = PUBLIC_TRADE_DATA if PUBLIC_TRADE_DATA.is_file() else TRADE_DATA_FIXTURE
     payload = json.loads(source.read_text(encoding="utf-8"))
     if payload.get("schema_version", 1) < 2:
@@ -1206,6 +1211,8 @@ def build_trade_analysis_v2() -> None:
 
 銘柄、数量、価格、実現損益を含む実取引データから、投資判断の再現性を検証します。
 口座番号、認証情報、住所など、投資分析に不要な個人情報は公開しません。
+
+""" + render_data_date(payload.get("updated_date"), generated_on, label="取引データの日付") + """
 
 <p class="breadcrumb"><a href="{{ '/' | relative_url }}">Home</a> ＞ Trade Analysis</p>
 
@@ -1304,7 +1311,7 @@ def main() -> None:
     build_market_phase()
     build_key_person_watch(today=generated_on)
     build_trade_journal(generated_on)
-    build_trade_analysis_v2()
+    build_trade_analysis_v2(generated_on)
     build_market_compass_page(generated_on)
     build_progress_dashboard()
 
