@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 import shutil
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from build_primary_evidence import main as publish_primary_evidence_library
@@ -181,11 +182,14 @@ def publish_navigation_shell() -> None:
     SITE_LAYOUT.write_text(layout, encoding="utf-8")
 
 
-def publish_company_cards() -> None:
+def publish_company_cards(generated_on: date | None = None) -> None:
     """Overwrite legacy long-form Company output with a summary-first read model.
 
     Canonical research files stay unchanged. Missing metrics remain unavailable instead of
     being inferred by the presentation layer.
+
+    ``generated_on`` は ``main()`` で1回だけ決めた Pages の生成日（JST、#1189 I7）。あれば各ページの
+    見出しのメタ行に「研究ノートの日付と経過日数」を出す。``None`` のときは従来の Freshness チップ。
     """
     sources = sorted(
         path
@@ -206,7 +210,7 @@ def publish_company_cards() -> None:
         )
 
         page = front_matter(title, f"{title}の企業分析", url)
-        page += render_company_page_summary(summary)
+        page += render_company_page_summary(summary, generated_on)
         page += "\n"
         page += render_company_detail(content)
         write(COMPANY_SITE / category_slug / page_slug / "index.md", page)
@@ -224,9 +228,11 @@ def publish_company_cards() -> None:
 
 
 def main() -> None:
+    # #1189 I7: Pages の生成日（JST）はここで1回だけ決め、研究ノートの日付を出すページに渡す。
+    generated_on = datetime.now(timezone(timedelta(hours=9))).date()
     publish_shared_assets()
     publish_navigation_shell()
-    publish_company_cards()
+    publish_company_cards(generated_on)
     publish_primary_evidence_library()
     sources = sorted(path for path in SOURCE.glob("*.md") if path.name.lower() != "readme.md")
     cards: list[str] = []

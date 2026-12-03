@@ -1,183 +1,226 @@
-"""#1189 I7: 研究ノート（企業分析ページ）に「研究ノートの日付と経過日数」を出す。"""
+"""#1189 I7: 企業分析ページ（Company Cards）の見出しのメタ行に「研究ノートの日付と経過日数」を出す。
+
+公開ビルドでは ``build_architecture.publish_company_cards()`` が企業分析ページを作るため、規則と表示は
+``company_cards.py``、生成日の決定は ``build_architecture.main()`` にある（scope amendment 7372928468）。
+"""
 
 import inspect
+import re
 import tempfile
 import unittest
 from datetime import date
 from pathlib import Path
 
-import build_site
+import build_architecture
+import company_cards
 
 GENERATED_ON = date(2026, 12, 3)
-MARKER = 'class="codex-data-date"'
+MARKER = '<p class="codex-data-date">'
+META_OPEN = '<div class="codex-page-header__meta">'
 
 
-def _build(pages: dict[str, str], generated_on: date | None, *, root: Path | None = None) -> dict[str, str]:
-    """一時 ROOT の 03_Companies/<カテゴリ>/*.md から企業分析ページを生成し、出力本文を返す。
+def _publish(
+    generated_on: date | None,
+    *,
+    notes: dict[str, str] | None = None,
+) -> dict[str, str]:
+    """``publish_company_cards`` を一時の出力先で実行し、``{相対パス: 本文}`` を返す。
 
-    ``root`` を渡すと、その 03_Companies をそのまま使う（実際のノートの期待値の確認用）。
+    ``notes`` を渡すと一時の 03_Companies を使う（無ければ repo の実際のノート）。
     """
     with tempfile.TemporaryDirectory() as temporary:
-        if root is None:
-            root = Path(temporary) / "root"
-            for relative, body in pages.items():
-                path = root / "03_Companies" / relative
+        original = (build_architecture.COMPANY_SOURCE, build_architecture.COMPANY_SITE)
+        if notes is not None:
+            source = Path(temporary) / "03_Companies"
+            for relative, body in notes.items():
+                path = source / relative
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(body, encoding="utf-8")
-        original = (build_site.ROOT, build_site.SITE)
-        build_site.ROOT = root
-        build_site.SITE = Path(temporary) / "site"
+            build_architecture.COMPANY_SOURCE = source
+        build_architecture.COMPANY_SITE = Path(temporary) / "companies"
         try:
             if generated_on is None:
-                build_site.build_companies()
+                build_architecture.publish_company_cards()
             else:
-                build_site.build_companies(generated_on)
-            outputs = {}
-            for relative in pages:
-                category, name = relative.split("/")
-                path = (
-                    build_site.SITE
-                    / "companies"
-                    / build_site.slug(category)
-                    / build_site.slug(Path(name).stem)
-                    / "index.md"
-                )
-                outputs[relative] = path.read_text(encoding="utf-8")
-            outputs["__index__"] = (build_site.SITE / "companies" / "index.md").read_text(encoding="utf-8")
-            return outputs
+                build_architecture.publish_company_cards(generated_on)
+            site = build_architecture.COMPANY_SITE
+            return {
+                path.relative_to(site).as_posix(): path.read_text(encoding="utf-8")
+                for path in sorted(site.rglob("index.md"))
+            }
         finally:
-            build_site.ROOT, build_site.SITE = original
+            build_architecture.COMPANY_SOURCE, build_architecture.COMPANY_SITE = original
+
+
+def _header_meta(page: str) -> str:
+    start = page.index(META_OPEN) + len(META_OPEN)
+    return page[start:page.index("</header>", start)]
 
 
 class ResearchNoteDateRuleTest(unittest.TestCase):
+    rule = staticmethod(company_cards.research_note_date)
+
     def test_front_matter_as_of_wins_over_labeled_body_date(self):
         markdown = "---\ntitle: X\nas_of: 2026-08-13\n---\n\n# X\n\nUpdated: 2026-09-01\n"
-        self.assertEqual(build_site.research_note_date(markdown), "2026-08-13")
+        self.assertEqual(self.rule(markdown), "2026-08-13")
 
     def test_quoted_front_matter_as_of(self):
-        markdown = '---\ntitle: X\nas_of: "2026-08-13"\n---\n# X\n'
-        self.assertEqual(build_site.research_note_date(markdown), "2026-08-13")
+        self.assertEqual(self.rule('---\ntitle: X\nas_of: "2026-08-13"\n---\n# X\n'), "2026-08-13")
 
     def test_front_matter_without_as_of_falls_back_to_labeled_date(self):
-        markdown = "---\ntitle: X\n---\n# X\n\n更新日: 2026-08-12\n"
-        self.assertEqual(build_site.research_note_date(markdown), "2026-08-12")
+        self.assertEqual(self.rule("---\ntitle: X\n---\n# X\n\n更新日: 2026-08-12\n"), "2026-08-12")
 
     def test_horizontal_rule_is_not_front_matter(self):
         markdown = "# 日東紡\n\n> Updated: 2026-08-06\n\n---\n\nas_of: 2026-01-01\n\n---\n"
-        self.assertEqual(build_site.research_note_date(markdown), "2026-08-06")
+        self.assertEqual(self.rule(markdown), "2026-08-06")
 
-    def test_updated_label(self):
-        self.assertEqual(build_site.research_note_date("> Updated: 2026-08-08\n"), "2026-08-08")
-
-    def test_koshinbi_label(self):
-        self.assertEqual(build_site.research_note_date("更新日: 2026-08-12\n"), "2026-08-12")
+    def test_updated_and_koshinbi_labels(self):
+        self.assertEqual(self.rule("> Updated: 2026-08-08\n"), "2026-08-08")
+        self.assertEqual(self.rule("更新日: 2026-08-12\n"), "2026-08-12")
 
     def test_hyokabi_label_with_full_width_colon_and_emphasis(self):
-        self.assertEqual(build_site.research_note_date("**評価日：2026-08-02**\n"), "2026-08-02")
-        self.assertEqual(build_site.research_note_date("**評価日**：2026-08-02\n"), "2026-08-02")
-        self.assertEqual(build_site.research_note_date("評価日: **2026-08-02**\n"), "2026-08-02")
+        self.assertEqual(self.rule("**評価日：2026-08-02**\n"), "2026-08-02")
+        self.assertEqual(self.rule("**評価日**：2026-08-02\n"), "2026-08-02")
+        self.assertEqual(self.rule("評価日: **2026-08-02**\n"), "2026-08-02")
 
     def test_first_labeled_date_is_used(self):
-        markdown = "本文\n\n評価日：2026-08-02\n\nUpdated: 2026-09-09\n"
-        self.assertEqual(build_site.research_note_date(markdown), "2026-08-02")
+        self.assertEqual(self.rule("本文\n\n評価日：2026-08-02\n\nUpdated: 2026-09-09\n"), "2026-08-02")
 
     def test_unlabeled_dates_are_not_used(self):
         markdown = (
             "# Sony\n\n- FY2026 Q1 決算データ（2026-07-31公式IR時点）\n"
             "- issued shares at 2026-06-30: 1\n- Date: 2026-08-01\n"
         )
-        self.assertIsNone(build_site.research_note_date(markdown))
+        self.assertIsNone(self.rule(markdown))
 
     def test_label_without_colon_is_not_used(self):
-        self.assertIsNone(build_site.research_note_date("Updated 2026-08-08\n"))
+        self.assertIsNone(self.rule("Updated 2026-08-08\n"))
+
+    def test_summarize_company_uses_the_same_rule(self):
+        for markdown, expected in (
+            ("---\nas_of: 2026-08-13\n---\n# X\n", "2026-08-13"),
+            ("# X\n\n**評価日：2026-08-02**\n", "2026-08-02"),
+            ("# X\n\n> Updated: 2026-08-08\n", "2026-08-08"),
+            ("# X\n\n本文 2026-07-31\n", None),
+        ):
+            summary = company_cards.summarize_company("X", "Test", Path("x.md"), markdown)
+            self.assertEqual(summary.freshness, expected, markdown)
 
     def test_impossible_calendar_date_renders_unknown(self):
-        markdown = "Updated: 2026-02-30\n"
-        output = _build({"Semiconductor/X.md": "# X\n\n" + markdown}, GENERATED_ON)["Semiconductor/X.md"]
-        self.assertIn("不明（新しいとは限りません）", output)
-        self.assertNotIn('<time datetime="2026-02-30"', output)
+        summary = company_cards.summarize_company("X", "Test", Path("x.md"), "# X\n\nUpdated: 2026-02-30\n")
+        rendered = company_cards.render_company_page_summary(summary, GENERATED_ON)
+        self.assertIn("不明（新しいとは限りません）", rendered)
+        self.assertNotIn('<time datetime="2026-02-30"', rendered)
 
 
 class RealResearchNotesTest(unittest.TestCase):
     EXPECTED = {
-        "Semiconductor/3110_Nittobo.md": ("2026-08-06", "119日前"),
-        "Infrastructure/6622_Daihen.md": ("2026-08-08", "117日前"),
-        "Infrastructure/AI_DC_Strong_Watch.md": ("2026-08-12", "113日前"),
-        "Mobility/6232_ACSL_vs_278A_Terra_Drone.md": ("2026-08-13", "112日前"),
-        "Semiconductor/4063_ShinEtsu.md": ("2026-08-02", "123日前"),
+        "semiconductor/3110-nittobo/index.md": ("2026-08-06", "119日前"),
+        "infrastructure/6622-daihen/index.md": ("2026-08-08", "117日前"),
+        "infrastructure/ai-dc-strong-watch/index.md": ("2026-08-12", "113日前"),
+        "mobility/6232-acsl-vs-278a-terra-drone/index.md": ("2026-08-13", "112日前"),
+        "semiconductor/4063-shinetsu/index.md": ("2026-08-02", "123日前"),
     }
+    SONY = "ai/6758-sony/index.md"
 
-    def test_expected_dates_of_current_notes(self):
-        root = build_site.ROOT
-        for relative, (iso, _age) in self.EXPECTED.items():
-            markdown = (root / "03_Companies" / relative).read_text(encoding="utf-8")
-            self.assertEqual(build_site.research_note_date(markdown), iso, relative)
-        sony = (root / "03_Companies" / "AI" / "6758_Sony.md").read_text(encoding="utf-8")
-        self.assertIsNone(build_site.research_note_date(sony))
+    @classmethod
+    def setUpClass(cls):
+        cls.pages = _publish(GENERATED_ON)
 
-    def test_rendered_pages_show_date_and_age(self):
-        pages = list(self.EXPECTED) + ["AI/6758_Sony.md"]
-        outputs = _build(dict.fromkeys(pages, ""), GENERATED_ON, root=build_site.ROOT)
-        for relative, (iso, age) in self.EXPECTED.items():
-            output = outputs[relative]
-            self.assertIn(f'<time datetime="{iso}">{iso}</time>', output, relative)
-            self.assertIn(f'<span class="codex-data-date__age">{age}</span>', output, relative)
-            self.assertIn("研究ノートの日付: ", output, relative)
-            self.assertIn("生成日 2026-12-03 時点", output, relative)
-        sony = outputs["AI/6758_Sony.md"]
-        self.assertIn("研究ノートの日付: </span>不明（新しいとは限りません）", sony)
-        self.assertIn('data-state="unknown">日付不明</span>', sony)
+    def test_every_note_page_has_the_component_once_in_the_header_meta(self):
+        note_pages = [name for name in self.pages if name != "index.md"]
+        self.assertEqual(sorted(note_pages), sorted([*self.EXPECTED, self.SONY]))
+        for name in note_pages:
+            page = self.pages[name]
+            self.assertEqual(page.count(MARKER), 1, name)
+            self.assertTrue(_header_meta(page).startswith(MARKER), name)
+            self.assertNotIn("Freshness:", page, name)
+            self.assertIn("研究ノートの日付: ", page, name)
+            self.assertIn("生成日 2026-12-03 時点", page, name)
 
+    def test_expected_dates_and_ages(self):
+        for name, (iso, age) in self.EXPECTED.items():
+            meta = _header_meta(self.pages[name])
+            self.assertIn(f'<time datetime="{iso}">{iso}</time>', meta, name)
+            self.assertIn(f'<span class="codex-data-date__age">{age}</span>', meta, name)
 
-class PlacementTest(unittest.TestCase):
-    BODY = "# 日東紡\n\n> Updated: 2026-08-06\n\n本文\n"
+    def test_sony_is_unknown(self):
+        meta = _header_meta(self.pages[self.SONY])
+        self.assertIn("研究ノートの日付: </span>不明（新しいとは限りません）", meta)
+        self.assertIn('data-state="unknown">日付不明</span>', meta)
+        self.assertNotIn("<time", meta)
 
-    def test_component_is_right_after_breadcrumb_once(self):
-        output = _build({"Semiconductor/3110_Nittobo.md": self.BODY}, GENERATED_ON)["Semiconductor/3110_Nittobo.md"]
-        self.assertEqual(output.count(MARKER), 1)
-        breadcrumb_end = output.index(" / Semiconductor / 日東紡</p>\n\n") + len(" / Semiconductor / 日東紡</p>\n\n")
-        self.assertTrue(output[breadcrumb_end:].startswith('<p class="codex-data-date">'))
-        component_end = output.index("</p>", breadcrumb_end) + len("</p>")
-        self.assertEqual(output[component_end:], "\n\n" + self.BODY)
-        self.assertNotIn("codex-status-chip", output[breadcrumb_end:component_end])
-
-    def test_without_generated_on_output_is_unchanged(self):
-        pages = {"Semiconductor/3110_Nittobo.md": self.BODY, "AI/6758_Sony.md": "# Sony\n"}
-        without = _build(pages, None)
-        with_date = _build(pages, GENERATED_ON)
-        for relative, body in pages.items():
-            self.assertNotIn(MARKER, without[relative])
-            self.assertTrue(without[relative].endswith("</p>\n\n" + body))
-            # 部品（とその後の空行）を取り除けば、引数なしの出力と一致する。
-            start = with_date[relative].index('<p class="codex-data-date">')
-            end = with_date[relative].index("</p>", start) + len("</p>\n\n")
-            self.assertEqual(with_date[relative][:start] + with_date[relative][end:], without[relative])
+    def test_source_and_other_meta_chips_are_kept(self):
+        self.assertIn("<span>Source: 6758_Sony.md</span>", self.pages[self.SONY])
+        strong_watch = _header_meta(self.pages["infrastructure/ai-dc-strong-watch/index.md"])
+        self.assertIn("Valuation: 3社とも未接続 / UNKNOWN", strong_watch)
+        self.assertIn("<span>Source: AI_DC_Strong_Watch.md</span>", strong_watch)
 
     def test_index_page_has_no_component(self):
-        outputs = _build({"Semiconductor/3110_Nittobo.md": self.BODY}, GENERATED_ON)
-        self.assertNotIn(MARKER, outputs["__index__"])
+        self.assertNotIn(MARKER, self.pages["index.md"])
+
+
+class WithoutGeneratedOnTest(unittest.TestCase):
+    NOTES = {
+        "Semiconductor/3110_Nittobo.md": "# 日東紡\n\n> Updated: 2026-08-06\n\n## AIサマリー\n\n本文\n",
+        "AI/6758_Sony.md": "# Sony\n\n## Review State\n\n本文 2026-07-31\n",
+        "Infrastructure/AI_DC_Strong_Watch.md": (
+            "# AI/DC Strong Watch 3\n\n更新日: 2026-08-12\n\n状態: `STRONG_WATCH / ENTRY_REVIEW`\n"
+        ),
+    }
+
+    def test_without_generated_on_the_freshness_chip_is_kept(self):
+        pages = _publish(None, notes=self.NOTES)
+        for name, page in pages.items():
+            self.assertNotIn(MARKER, page, name)
+        self.assertIn(
+            '<span class="codex-status-chip" data-state="normal">Freshness: 2026-08-06</span>',
+            pages["semiconductor/3110-nittobo/index.md"],
+        )
+        self.assertIn(
+            '<span class="codex-status-chip" data-state="unavailable">Freshness: 更新日未記録</span>',
+            pages["ai/6758-sony/index.md"],
+        )
+
+    def test_component_replaces_only_the_freshness_chip(self):
+        without = _publish(None, notes=self.NOTES)
+        with_date = _publish(GENERATED_ON, notes=self.NOTES)
+        self.assertEqual(sorted(without), sorted(with_date))
+        chip = re.compile(r'<span class="codex-status-chip" data-state="[a-z]+">Freshness: [^<]*</span>')
+        component = re.compile(r'<p class="codex-data-date">.*?</p>')
+        for name in without:
+            self.assertEqual(
+                component.sub("", with_date[name]), chip.sub("", without[name]), name
+            )
 
     def test_source_notes_are_not_modified(self):
         with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary) / "root"
-            source = root / "03_Companies" / "Semiconductor" / "3110_Nittobo.md"
-            source.parent.mkdir(parents=True)
-            source.write_text(self.BODY, encoding="utf-8")
-            original = (build_site.ROOT, build_site.SITE)
-            build_site.ROOT, build_site.SITE = root, Path(temporary) / "site"
+            source = Path(temporary) / "03_Companies"
+            note = source / "Semiconductor" / "3110_Nittobo.md"
+            note.parent.mkdir(parents=True)
+            body = self.NOTES["Semiconductor/3110_Nittobo.md"]
+            note.write_text(body, encoding="utf-8")
+            original = (build_architecture.COMPANY_SOURCE, build_architecture.COMPANY_SITE)
+            build_architecture.COMPANY_SOURCE = source
+            build_architecture.COMPANY_SITE = Path(temporary) / "companies"
             try:
-                build_site.build_companies(GENERATED_ON)
+                build_architecture.publish_company_cards(GENERATED_ON)
             finally:
-                build_site.ROOT, build_site.SITE = original
-            self.assertEqual(source.read_text(encoding="utf-8"), self.BODY)
+                build_architecture.COMPANY_SOURCE, build_architecture.COMPANY_SITE = original
+            self.assertEqual(note.read_text(encoding="utf-8"), body)
 
 
 class MainCallTest(unittest.TestCase):
-    def test_main_passes_the_single_generated_on(self):
-        source = inspect.getsource(build_site.main)
-        self.assertIn("build_companies(generated_on)", source)
-        self.assertNotIn("build_companies()", source)
+    def test_main_decides_generated_on_once_and_passes_it(self):
+        source = inspect.getsource(build_architecture.main)
+        self.assertIn("publish_company_cards(generated_on)", source)
+        self.assertNotIn("publish_company_cards()", source)
         self.assertEqual(source.count("generated_on = "), 1)
+
+    def test_render_side_does_not_take_today(self):
+        source = inspect.getsource(company_cards)
+        self.assertNotIn("date.today", source)
+        self.assertNotIn("datetime.now", source)
 
 
 if __name__ == "__main__":

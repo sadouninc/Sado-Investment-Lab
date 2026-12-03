@@ -3,15 +3,41 @@ from __future__ import annotations
 import html
 import re
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 
 
-UPDATED = re.compile(r"^\s*(?:>\s*)?(?:Updated|更新日)[:：]\s*(.+?)\s*$", re.MULTILINE)
+# #1189 I7: 研究ノートの日付（決定的な規則。推測しない。規則はこの1か所だけ）。
+# 1) 先頭の YAML front matter の ``as_of:`` 2) 本文で最初に現れる「Updated / 更新日 / 評価日」＋コロン＋日付
+# 3) どちらも無ければ不明。ラベルの無い日付（決算日・IR 日付など）は使わない。
+_RESEARCH_NOTE_FRONT_MATTER = re.compile(r"\A---[ \t]*\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|\Z)", re.DOTALL)
+_RESEARCH_NOTE_AS_OF = re.compile(r"^as_of[ \t]*:[ \t]*(.*?)[ \t]*$", re.MULTILINE)
+_RESEARCH_NOTE_LABELED_DATE = re.compile(
+    r"(?:Updated|更新日|評価日)[ \t]*\**[ \t]*[:：][ \t]*\**[ \t]*(\d{4}-\d{2}-\d{2})(?!\d)"
+)
+RESEARCH_NOTE_DATE_LABEL = "研究ノートの日付"
 HEADING = re.compile(r"^##\s+(.+?)\s*$", re.MULTILINE)
 TITLE = re.compile(r"^#\s+.+?\s*$", re.MULTILINE)
 STRONG_WATCH_TITLE = "AI/DC Strong Watch 3"
 STRONG_WATCH_SOURCE = "AI_DC_Strong_Watch.md"
 STRONG_WATCH_STATE = "状態: `STRONG_WATCH / ENTRY_REVIEW`"
+
+
+def research_note_date(markdown: str) -> str | None:
+    """研究ノートの Markdown から日付の文字列（``YYYY-MM-DD`` 形）を1つだけ取る。無ければ ``None``。
+
+    暦日として正しいかは判定しない（``render_data_date`` が存在しない暦日を「不明」にする）。
+    front matter に ``as_of:`` があればそれを採用し、本文のラベル付き日付には進まない。
+    """
+    front = _RESEARCH_NOTE_FRONT_MATTER.match(markdown)
+    if front:
+        as_of = _RESEARCH_NOTE_AS_OF.search(front.group(1))
+        if as_of:
+            return as_of.group(1).strip().strip("\"'")
+    labeled = _RESEARCH_NOTE_LABELED_DATE.search(markdown)
+    if labeled:
+        return labeled.group(1)
+    return None
 
 
 @dataclass(frozen=True)
@@ -25,13 +51,12 @@ class CompanyCardSummary:
 
 
 def summarize_company(title: str, category: str, source: Path, content: str) -> CompanyCardSummary:
-    updated = UPDATED.search(content)
     sections = tuple(dict.fromkeys(match.group(1).strip() for match in HEADING.finditer(content)))
     return CompanyCardSummary(
         title=title,
         category=category,
         source_name=source.name,
-        freshness=updated.group(1).strip() if updated else None,
+        freshness=research_note_date(content),
         sections=sections,
         content=content,
     )
@@ -80,9 +105,22 @@ def _is_strong_watch_content(content: str) -> bool:
     return STRONG_WATCH_STATE in content or STRONG_WATCH_TITLE in content
 
 
-def _render_strong_watch_summary(summary: CompanyCardSummary) -> str:
+def _render_note_date(summary: CompanyCardSummary, generated_on: date | None) -> str:
+    """見出しのメタ行に置く研究ノートの日付。
+
+    ``generated_on``（``build_architecture.main()`` で1回だけ決めた Pages の生成日、JST）があれば
+    共通部品「データの日付と経過日数」を出す（#1189 I7）。``None`` のときは従来の Freshness チップ。
+    """
+    if generated_on is not None:
+        from data_date import render_data_date
+
+        return render_data_date(summary.freshness, generated_on, label=RESEARCH_NOTE_DATE_LABEL)
     freshness = html.escape(summary.freshness) if summary.freshness else "更新日未記録"
     freshness_state = "normal" if summary.freshness else "unavailable"
+    return f'<span class="codex-status-chip" data-state="{freshness_state}">Freshness: {freshness}</span>'
+
+
+def _render_strong_watch_summary(summary: CompanyCardSummary, generated_on: date | None = None) -> str:
     rows = _markdown_table_rows(summary.content, "3社比較")
     cards: list[str] = []
     anchors = {"5805": "watch-5805", "6504": "watch-6504", "6622": "watch-6622"}
@@ -123,8 +161,8 @@ def _render_strong_watch_summary(summary: CompanyCardSummary) -> str:
         f'<h1>{html.escape(summary.title)}</h1>\n'
         '<p>AI/Data Center需要が受注・能力増強・売上・利益へどこまで転換したかを3社で比較します。</p>\n'
         '<div class="codex-page-header__meta">'
-        f'<span class="codex-status-chip" data-state="{freshness_state}">Freshness: {freshness}</span>'
-        '<span class="codex-status-chip" data-state="unavailable">Valuation: 3社とも未接続 / UNKNOWN</span>'
+        + _render_note_date(summary, generated_on)
+        + '<span class="codex-status-chip" data-state="unavailable">Valuation: 3社とも未接続 / UNKNOWN</span>'
         f'<span>Source: {html.escape(summary.source_name)}</span>'
         '</div>\n'
         '</header>\n'
@@ -139,12 +177,10 @@ def _render_strong_watch_summary(summary: CompanyCardSummary) -> str:
     )
 
 
-def render_company_page_summary(summary: CompanyCardSummary) -> str:
+def render_company_page_summary(summary: CompanyCardSummary, generated_on: date | None = None) -> str:
     if _is_strong_watch_summary(summary):
-        return _render_strong_watch_summary(summary)
+        return _render_strong_watch_summary(summary, generated_on)
 
-    freshness = html.escape(summary.freshness) if summary.freshness else "更新日未記録"
-    freshness_state = "normal" if summary.freshness else "unavailable"
     section_count = len(summary.sections)
     section_preview = " / ".join(html.escape(item) for item in summary.sections[:4])
     if not section_preview:
@@ -156,8 +192,8 @@ def render_company_page_summary(summary: CompanyCardSummary) -> str:
         f'<span class="codex-status-chip" data-state="normal">{html.escape(summary.category)}</span>\n'
         f'<h1>{html.escape(summary.title)}</h1>\n'
         '<div class="codex-page-header__meta">'
-        f'<span class="codex-status-chip" data-state="{freshness_state}">Freshness: {freshness}</span>'
-        f'<span>Source: {html.escape(summary.source_name)}</span>'
+        + _render_note_date(summary, generated_on)
+        + f'<span>Source: {html.escape(summary.source_name)}</span>'
         '</div>\n'
         '</header>\n'
         '<div class="codex-summary-grid">\n'

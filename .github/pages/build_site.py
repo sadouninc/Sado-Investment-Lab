@@ -152,42 +152,7 @@ def build_themes() -> None:
     write(SITE / "themes" / "index.md", index)
 
 
-# #1189 I7: 研究ノートの日付（決定的な規則。推測しない）。
-# 1) 先頭の YAML front matter の ``as_of:`` 2) 本文で最初に現れる「Updated / 更新日 / 評価日」＋コロン＋日付
-# 3) どちらも無ければ不明。ラベルの無い日付（決算日・IR 日付など）は使わない。
-_RESEARCH_NOTE_FRONT_MATTER = re.compile(r"\A---[ \t]*\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|\Z)", re.DOTALL)
-_RESEARCH_NOTE_AS_OF = re.compile(r"^as_of[ \t]*:[ \t]*(.*?)[ \t]*$", re.MULTILINE)
-_RESEARCH_NOTE_LABELED_DATE = re.compile(
-    r"(?:Updated|更新日|評価日)[ \t]*\**[ \t]*[:：][ \t]*\**[ \t]*(\d{4}-\d{2}-\d{2})(?!\d)"
-)
-RESEARCH_NOTE_DATE_LABEL = "研究ノートの日付"
-
-
-def research_note_date(markdown: str) -> str | None:
-    """研究ノートの Markdown から日付の文字列（``YYYY-MM-DD`` 形）を1つだけ取る。無ければ ``None``。
-
-    暦日として正しいかは判定しない（``render_data_date`` が存在しない暦日を「不明」にする）。
-    front matter に ``as_of:`` があればそれを採用し、本文のラベル付き日付には進まない。
-    """
-    front = _RESEARCH_NOTE_FRONT_MATTER.match(markdown)
-    if front:
-        as_of = _RESEARCH_NOTE_AS_OF.search(front.group(1))
-        if as_of:
-            return as_of.group(1).strip().strip("\"'")
-    labeled = _RESEARCH_NOTE_LABELED_DATE.search(markdown)
-    if labeled:
-        return labeled.group(1)
-    return None
-
-
-def build_companies(generated_on: date | None = None) -> None:
-    """企業分析ページを生成する。``generated_on`` は ``main()`` で1回だけ決めた Pages の生成日（JST、#1189 I7）。
-
-    ``generated_on`` があれば、各研究ノートのパンくずの直後に「研究ノートの日付と経過日数」を1つ出す。
-    ``None`` のときは部品を入れない（従来どおりの出力）。一覧ページ（``/companies/``）は対象外。
-    """
-    if generated_on is not None:
-        from data_date import render_data_date
+def build_companies() -> None:
     sources = sorted(
         path
         for path in (ROOT / "03_Companies").glob("*/*.md")
@@ -207,12 +172,7 @@ def build_companies(generated_on: date | None = None) -> None:
         page = front_matter(title, f"{title}の企業分析", url)
         page += '<p class="breadcrumb"><a href="{{ \'/companies/\' | relative_url }}">Companies</a>'
         page += f" / {category} / {title}</p>\n\n"
-        markdown = source.read_text(encoding="utf-8")
-        if generated_on is not None:
-            page += render_data_date(
-                research_note_date(markdown), generated_on, label=RESEARCH_NOTE_DATE_LABEL
-            ) + "\n\n"
-        page += markdown
+        page += source.read_text(encoding="utf-8")
         write(SITE / "companies" / category_slug / page_slug / "index.md", page)
 
     index = front_matter("Companies", "企業品質と投資機会を複数時間軸で分析する", "/companies/")
@@ -1355,7 +1315,7 @@ def main() -> None:
 
     build_framework()
     build_themes()
-    build_companies(generated_on)
+    build_companies()
     build_market_analysis(generated_on)
     build_market_phase()
     build_key_person_watch(today=generated_on)
