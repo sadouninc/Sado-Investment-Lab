@@ -1,7 +1,7 @@
 {
   "as_of": "2026-12-01",
   "coverage_confirmed": false,
-  "coverage_note": "米労働統計局（BLS）の公式公表予定表で、2026-12〜2027-03 公表分の雇用統計とCPIを確認して収録（時刻 08:30 ET。収録分はすべて2027年の夏時間開始日 3/14 より前のため米東部標準時 -05:00。夏時間期間（3月第2日曜〜11月第1日曜）の公表分を追加する場合は -04:00）。日銀会合・FOMC は policy.json に収録済みのためここには入れない。その他の経済指標（日本の統計など）は未確認のため coverage_confirmed=false。",
+  "coverage_note": "米労働統計局（BLS）の公式公表予定表で、2026-12〜2027-03 公表分の雇用統計とCPIを確認して収録（時刻 08:30 ET。収録分はすべて2027年の夏時間開始日 3/14 より前のため米東部標準時 -05:00。夏時間期間（3月第2日曜〜11月第1日曜）の公表分を追加する場合は -04:00）。日銀会合・FOMC は policy.json に収録済みのためここには入れない。2026-12-03 追加: 日銀短観 2026年12月調査の概要公表（日銀「公表予定」2026-11-27 更新版、12/14 8:50。2027年3月調査は同ページ未掲載のため未収録）。日本の CPI（総務省統計局）は公表予定表を確認したが、イベントソースの契約テスト（tests/test_event_sources_contract.py の OFFICIAL_HOSTS）が www.stat.go.jp を含まないため未収録（追加は🎐リン経由で相談）。全国・東京都区部CPI・鉱工業生産・GDP など他の日本の統計は未収録のため coverage_confirmed=false。",
   "events": [
     {
       "title": "米雇用統計（Employment Situation、2026年11月分）",
@@ -24,6 +24,17 @@
       "source_checked_at": "2026-12-01T14:40:00Z",
       "status": "SCHEDULED",
       "reference_period": "2026年11月"
+    },
+    {
+      "title": "日本銀行 短観（全国企業短期経済観測調査、2026年12月調査）概要",
+      "date": "2026-12-14",
+      "scheduled_at": "2026-12-14T08:50:00+09:00",
+      "timezone": "Asia/Tokyo",
+      "country": "JP",
+      "source_url": "https://www.boj.or.jp/about/calendar/index.htm",
+      "source_checked_at": "2026-12-03T08:45:00Z",
+      "status": "SCHEDULED",
+      "reference_period": "2026年12月調査"
     },
     {
       "title": "米雇用統計（Employment Situation、2026年12月分）",
