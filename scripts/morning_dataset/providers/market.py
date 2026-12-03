@@ -182,6 +182,37 @@ def _validated_series(chart: dict[str, Any], symbol: str) -> list[tuple[int | fl
     return pairs
 
 
+# #1280: the market of each requested symbol, so the latest bar and the chart meta can
+# be dated with the same rule as ``session_date``. Derived; MARKET_SYMBOLS is unchanged.
+_SYMBOL_MARKET: dict[str, str] = {
+    str(spec["symbol"]): SERIES_MARKET[key] for key, spec in MARKET_SYMBOLS.items() if key in SERIES_MARKET
+}
+
+
+def _timestamp_session(market: str | None, ts: Any) -> date | None:
+    """Session date of a UTC epoch timestamp in ``market``'s time zone, or None if it cannot be dated."""
+    if market is None or not _is_finite_number(ts):
+        return None
+    try:
+        as_of = datetime.fromtimestamp(ts, tz=timezone.utc).isoformat(timespec="seconds")
+    except (OverflowError, OSError, ValueError):
+        return None
+    return session_date(market, as_of)
+
+
+def _meta_regular_market(chart: dict[str, Any], market: str | None) -> tuple[int | float | None, date | None]:
+    """``(regularMarketPrice, session of regularMarketTime)`` from the chart meta.
+
+    Either part is None when it is absent or not a finite number; a malformed meta never
+    fails the symbol, it just cannot be used to fill the latest bar.
+    """
+    meta = chart.get("meta")
+    if not isinstance(meta, dict):
+        return None, None
+    price = meta.get("regularMarketPrice")
+    return (price if _is_finite_number(price) else None), _timestamp_session(market, meta.get("regularMarketTime"))
+
+
 def _latest_quote(payload: dict[str, Any], symbol: str) -> dict[str, Any]:
     result = ((payload.get("chart") or {}).get("result") or [])
     if not result:
@@ -190,11 +221,39 @@ def _latest_quote(payload: dict[str, Any], symbol: str) -> dict[str, Any]:
     chart = result[0]
     if not isinstance(chart, dict):
         raise ValueError(f"chart result for {symbol} is not an object")
-    pairs = [(ts, close) for ts, close in _validated_series(chart, symbol) if close is not None]
-    if not pairs:
-        raise ValueError(f"no close values for {symbol}")
-    ts, close = pairs[-1]
-    previous = pairs[-2][1] if len(pairs) > 1 else None
+    series = _validated_series(chart, symbol)
+    pairs = [(ts, close) for ts, close in series if close is not None]
+
+    # #1280: record the shape of the latest bar (a timestamp whose close is null, with the
+    # confirmed value only in meta.regularMarketPrice, is the suspected cause of ^N225 being
+    # one session behind). Recorded only; the freshness check does not read it.
+    market = _SYMBOL_MARKET.get(symbol)
+    latest_bar: dict[str, Any] | None = None
+    fill_value: int | float | None = None
+    if series:
+        latest_ts, latest_close = series[-1]
+        bar_session = _timestamp_session(market, latest_ts)
+        meta_price, meta_session = _meta_regular_market(chart, market)
+        latest_bar = {
+            "session_date": bar_session.isoformat() if bar_session else None,
+            "close_missing": latest_close is None,
+            "meta_session_date": meta_session.isoformat() if meta_session else None,
+        }
+        # Fill only the latest bar, only from the same session's meta price. Any other
+        # mismatch keeps the previous behaviour (last non-null bar, then PARTIAL if stale).
+        if latest_close is None and meta_price is not None and bar_session is not None and meta_session == bar_session:
+            fill_value = meta_price
+
+    if fill_value is not None:
+        ts, close = series[-1][0], fill_value
+        previous = pairs[-1][1] if pairs else None
+        value_source = "meta.regularMarketPrice"
+    else:
+        if not pairs:
+            raise ValueError(f"no close values for {symbol}")
+        ts, close = pairs[-1]
+        previous = pairs[-2][1] if len(pairs) > 1 else None
+        value_source = "chart.close"
     change = close - previous if previous not in (None, 0) else None
     change_pct = (change / previous * 100) if change is not None and previous not in (None, 0) else None
     for label, value in (("change", change), ("change_pct", change_pct)):
@@ -206,6 +265,8 @@ def _latest_quote(payload: dict[str, Any], symbol: str) -> dict[str, Any]:
         "change": change,
         "change_pct": change_pct,
         "as_of": datetime.fromtimestamp(ts, tz=timezone.utc).isoformat(timespec="seconds"),
+        "value_source": value_source,
+        "latest_bar": latest_bar,
     }
 
 

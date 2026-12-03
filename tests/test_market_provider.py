@@ -196,6 +196,165 @@ class MarketProviderTest(unittest.TestCase):
         self.assertNotIn("scale", us_10y)
         self.assertEqual("TSE Growth Market 250", result.data["indices"]["growth_250_proxy"]["proxy_for"])
 
+    # --- #1280: latest bar with a null close, filled only from the same session's meta ---
+
+    @staticmethod
+    def jp_chart(close_values: list, meta: dict | None = None, first_session: date = date(2026, 8, 5)) -> dict:
+        """Tokyo daily bars stamped at 00:00 JST (15:00 UTC the day before), as Yahoo returns them."""
+        start = int(datetime(first_session.year, first_session.month, first_session.day, tzinfo=timezone.utc).timestamp()) - 9 * 3600
+        result: dict = {
+            "timestamp": [start + 86400 * i for i in range(len(close_values))],
+            "indicators": {"quote": [{"close": close_values}]},
+        }
+        if meta is not None:
+            result["meta"] = meta
+        return {"chart": {"result": [result], "error": None}}
+
+    @staticmethod
+    def jp_close_time(session: date) -> int:
+        """regularMarketTime of the Tokyo close (15:30 JST) on ``session``."""
+        return int(datetime(session.year, session.month, session.day, 6, 30, tzinfo=timezone.utc).timestamp())
+
+    def collect_nikkei(self, payload: dict):
+        def fetcher(symbol: str) -> dict:
+            return payload if symbol == "^N225" else chart([100.0, 101.0])
+
+        return MarketProvider(fetcher=fetcher, today=TODAY).collect()
+
+    def test_null_latest_close_is_filled_from_same_session_meta(self) -> None:
+        # TODAY's expected Tokyo session is 2026-08-06; its bar exists but its close is null.
+        payload = self.jp_chart(
+            [100.0, None],
+            meta={"regularMarketPrice": 104.0, "regularMarketTime": self.jp_close_time(date(2026, 8, 6))},
+        )
+        result = self.collect_nikkei(payload)
+        self.assertEqual("OK", result.status)
+        nikkei = result.data["indices"]["nikkei_225"]
+        self.assertEqual(104.0, nikkei["value"])
+        self.assertEqual("meta.regularMarketPrice", nikkei["value_source"])
+        self.assertEqual("2026-08-05T15:00:00+00:00", nikkei["as_of"])  # the null bar's own timestamp
+        self.assertEqual(
+            {"session_date": "2026-08-06", "close_missing": True, "meta_session_date": "2026-08-06"},
+            nikkei["latest_bar"],
+        )
+
+    def test_meta_from_another_session_is_not_used(self) -> None:
+        payload = self.jp_chart(
+            [100.0, None],
+            meta={"regularMarketPrice": 104.0, "regularMarketTime": self.jp_close_time(date(2026, 8, 5))},
+        )
+        result = self.collect_nikkei(payload)
+        self.assertEqual("PARTIAL", result.status)
+        self.assertIn("nikkei_225 (2026-08-05 < expected 2026-08-06)", result.reason)
+        nikkei = result.data["indices"]["nikkei_225"]
+        self.assertEqual(100.0, nikkei["value"])
+        self.assertEqual("chart.close", nikkei["value_source"])
+        self.assertEqual(
+            {"session_date": "2026-08-06", "close_missing": True, "meta_session_date": "2026-08-05"},
+            nikkei["latest_bar"],
+        )
+
+    def test_missing_or_invalid_meta_is_not_used(self) -> None:
+        same_session = self.jp_close_time(date(2026, 8, 6))
+        cases = {
+            "no meta": None,
+            "meta not an object": "104.0",
+            "no price": {"regularMarketTime": same_session},
+            "price not a number": {"regularMarketPrice": "104.0", "regularMarketTime": same_session},
+            "price NaN": {"regularMarketPrice": float("nan"), "regularMarketTime": same_session},
+            "price inf": {"regularMarketPrice": float("inf"), "regularMarketTime": same_session},
+            "price bool": {"regularMarketPrice": True, "regularMarketTime": same_session},
+            "no time": {"regularMarketPrice": 104.0},
+            "time not a number": {"regularMarketPrice": 104.0, "regularMarketTime": str(same_session)},
+            "time NaN": {"regularMarketPrice": 104.0, "regularMarketTime": float("nan")},
+            "time out of range": {"regularMarketPrice": 104.0, "regularMarketTime": 1e300},
+        }
+        for label, meta in cases.items():
+            with self.subTest(label):
+                payload = self.jp_chart([100.0, None])
+                if meta is not None:
+                    payload["chart"]["result"][0]["meta"] = meta
+                result = self.collect_nikkei(payload)
+                self.assertEqual("PARTIAL", result.status)
+                nikkei = result.data["indices"]["nikkei_225"]
+                self.assertEqual(100.0, nikkei["value"])
+                self.assertEqual("chart.close", nikkei["value_source"])
+                self.assertTrue(nikkei["latest_bar"]["close_missing"])
+
+    def test_present_latest_close_is_unchanged_and_ignores_meta(self) -> None:
+        payload = self.jp_chart(
+            [100.0, 102.0],
+            meta={"regularMarketPrice": 999.0, "regularMarketTime": self.jp_close_time(date(2026, 8, 6))},
+        )
+        result = self.collect_nikkei(payload)
+        self.assertEqual("OK", result.status)
+        nikkei = result.data["indices"]["nikkei_225"]
+        self.assertEqual(102.0, nikkei["value"])
+        self.assertEqual(100.0, nikkei["previous_close"])
+        self.assertAlmostEqual(2.0, nikkei["change_pct"])
+        self.assertEqual("chart.close", nikkei["value_source"])
+        self.assertEqual(
+            {"session_date": "2026-08-06", "close_missing": False, "meta_session_date": "2026-08-06"},
+            nikkei["latest_bar"],
+        )
+        # Every other series (TOPIX proxy, US indices) keeps the plain chart close.
+        self.assertEqual(101.0, result.data["indices"]["topix"]["value"])
+        self.assertEqual("chart.close", result.data["indices"]["topix"]["value_source"])
+        self.assertAlmostEqual(1.0, result.data["indices"]["sp500"]["change_pct"])
+        self.assertFalse(result.data["indices"]["sp500"]["latest_bar"]["close_missing"])
+
+    def test_filled_value_uses_previous_non_null_close_for_change(self) -> None:
+        payload = self.jp_chart(
+            [100.0, 200.0, None],
+            meta={"regularMarketPrice": 210.0, "regularMarketTime": self.jp_close_time(date(2026, 8, 6))},
+            first_session=date(2026, 8, 4),
+        )
+        nikkei = self.collect_nikkei(payload).data["indices"]["nikkei_225"]
+        self.assertEqual(210.0, nikkei["value"])
+        self.assertEqual(200.0, nikkei["previous_close"])
+        self.assertAlmostEqual(10.0, nikkei["change"])
+        self.assertAlmostEqual(5.0, nikkei["change_pct"])
+
+    def test_meta_does_not_create_a_missing_bar(self) -> None:
+        # The chart has no bar for 2026-08-06 at all; meta for that session is recorded only.
+        payload = self.jp_chart(
+            [99.0, 100.0],
+            meta={"regularMarketPrice": 104.0, "regularMarketTime": self.jp_close_time(date(2026, 8, 6))},
+            first_session=date(2026, 8, 4),
+        )
+        result = self.collect_nikkei(payload)
+        self.assertEqual("PARTIAL", result.status)
+        nikkei = result.data["indices"]["nikkei_225"]
+        self.assertEqual(100.0, nikkei["value"])
+        self.assertEqual("chart.close", nikkei["value_source"])
+        self.assertEqual(
+            {"session_date": "2026-08-05", "close_missing": False, "meta_session_date": "2026-08-06"},
+            nikkei["latest_bar"],
+        )
+
+    def test_filled_value_is_scaled_and_checked_like_a_chart_close(self) -> None:
+        # ^TNX: US session 2026-08-06 (bar at 00:00 UTC on 08-07 is 08-06 in New York).
+        tnx_bar = int(datetime(2026, 8, 6, 4, tzinfo=timezone.utc).timestamp())
+        tnx_close_time = int(datetime(2026, 8, 6, 20, tzinfo=timezone.utc).timestamp())
+        payload = {"chart": {"result": [{
+            "timestamp": [tnx_bar - 86400, tnx_bar],
+            "indicators": {"quote": [{"close": [40.0, None]}]},
+            "meta": {"regularMarketPrice": 42.0, "regularMarketTime": tnx_close_time},
+        }], "error": None}}
+
+        def fetcher(symbol: str) -> dict:
+            return payload if symbol == "^TNX" else chart([100.0, 101.0])
+
+        us_10y = MarketProvider(fetcher=fetcher, today=TODAY).collect().data["macro"]["us_10y"]
+        self.assertAlmostEqual(4.2, us_10y["value"])
+        self.assertAlmostEqual(4.0, us_10y["previous_close"])
+        self.assertAlmostEqual(0.2, us_10y["change"])
+        self.assertEqual("meta.regularMarketPrice", us_10y["value_source"])
+
+        payload["chart"]["result"][0]["indicators"]["quote"][0]["close"] = [-1.7e308, None]
+        payload["chart"]["result"][0]["meta"]["regularMarketPrice"] = 1.7e308
+        self.assert_symbol_failed(self.collect_with_bad("us_10y", payload), "us_10y")
+
     def test_every_symbol_malformed_is_missing(self) -> None:
         def fetcher(symbol: str) -> dict:
             return chart([100.0, float("nan")])
