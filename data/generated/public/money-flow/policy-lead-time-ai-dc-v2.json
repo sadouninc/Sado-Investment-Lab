@@ -3,6 +3,7 @@
     "classification": "DATA_LIMITED",
     "data_quality": "LIMITED",
     "limitations": [
+      "HISTORY_GAP",
       "RETROSPECTIVE_MEMBERSHIP"
     ],
     "policy_evidence_in_market_score": false,
