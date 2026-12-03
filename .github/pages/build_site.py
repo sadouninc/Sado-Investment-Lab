@@ -18,6 +18,8 @@ TRADE_DATA_FIXTURE = PAGES / "fixtures" / "trade-analysis-summary.json"
 TRADE_IMPROVEMENT_NOTES = ROOT / "08_Trade_Analysis" / "Improvement_Notes.md"
 MARKET_CHART_IMAGE = ROOT / "assets" / "images" / "market-analysis" / "2026" / "nikkei-daily-decline-factors-2026-08-05.jpg"
 MARKET_CHART_PLACEHOLDER = "{{ MARKET_CHART_DATA_URI }}"
+# #1189 I6: Market Analysis の本文で Pages の生成日（JST）に置き換えるプレースホルダ（Liquid と紛れない形）。
+MARKET_GENERATED_ON_PLACEHOLDER = "__PAGES_GENERATED_ON__"
 MARKET_PHASE_DATA = (
     ROOT / "data" / "generated" / "public" / "market-phase" / "ai-semiconductor.json"
 )
@@ -183,7 +185,12 @@ def build_companies() -> None:
     write(SITE / "companies" / "index.md", index)
 
 
-def build_market_analysis() -> None:
+def build_market_analysis(generated_on: date | None = None) -> None:
+    """Market Analysis を生成する。``generated_on`` は ``main()`` で1回だけ決めた Pages の生成日（JST、#1189 I6）。
+
+    本文に ``MARKET_GENERATED_ON_PLACEHOLDER`` があれば ``YYYY-MM-DD`` に置き換える（無いページは不変）。
+    ``None`` のときは置き換えない（ページ側は生成日を読めず「不明」と出す。今日の日付で補わない）。
+    """
     sources = sorted(
         (ROOT / "04_Market" / "Analysis").glob("*/*.md"),
         reverse=True,
@@ -211,6 +218,8 @@ def build_market_analysis() -> None:
                 MARKET_CHART_PLACEHOLDER,
                 f"data:image/jpeg;base64,{encoded_chart}",
             )
+        if generated_on is not None and MARKET_GENERATED_ON_PLACEHOLDER in content:
+            content = content.replace(MARKET_GENERATED_ON_PLACEHOLDER, generated_on.isoformat())
         page += content
         write(SITE / "market-analysis" / year / page_slug / "index.md", page)
 
@@ -1307,7 +1316,7 @@ def main() -> None:
     build_framework()
     build_themes()
     build_companies()
-    build_market_analysis()
+    build_market_analysis(generated_on)
     build_market_phase()
     build_key_person_watch(today=generated_on)
     build_trade_journal(generated_on)

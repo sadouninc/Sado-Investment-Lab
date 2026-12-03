@@ -82,6 +82,10 @@ Policy Intelligenceのcheckpointと、独立して計算されたMarket Money Fl
   const policySummary = document.getElementById('policy-lead-time-summary');
   const policyTable = document.getElementById('policy-lead-time-table');
   const states = ['COLD', 'WARMING', 'INFLOW', 'HOT', 'OVERHEATED'];
+  // #1189 I6: 経過日数の基準は Pages の生成日（JST）。build_site.py の build_market_analysis が置換する。
+  // ページ側で今日の日付は取らない。置換されていなければ読めないので「不明」と出す。
+  const PAGES_GENERATED_ON = '__PAGES_GENERATED_ON__';
+  const UNKNOWN_DATE = '不明（新しいとは限りません）';
 
   const esc = (value) => String(value ?? '')
     .replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
@@ -101,6 +105,34 @@ Policy Intelligenceのcheckpointと、独立して計算されたMarket Money Fl
     CONGLOMERATE_EXPOSURE: '複合企業を含みFusion以外の株価要因が大きい',
     NARROW_MEMBERSHIP: '少数銘柄basketで産業全体を完全代表しない',
   };
+  // data_date.py の parse_data_date と同じ規則: YYYY-MM-DD だけを日付にする（存在しない暦日は不可）。
+  // 暦日の差は UTC の日付同士で計算し、閲覧者のタイムゾーンに依存させない。
+  function parseDataDate(value) {
+    if (typeof value !== 'string') return null;
+    const text = value.trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return null;
+    const [year, month, day] = text.split('-').map(Number);
+    if (year < 1) return null;
+    const utc = new Date(0);
+    utc.setUTCFullYear(year, month - 1, day);
+    if (utc.getUTCFullYear() !== year || utc.getUTCMonth() !== month - 1 || utc.getUTCDate() !== day) return null;
+    return { iso: text, ms: utc.getTime() };
+  }
+  const generatedOn = parseDataDate(PAGES_GENERATED_ON);
+
+  // data_date.py の render_data_date と同じ文言と構造: 今日 / N日前 / 生成日よりN日後（要確認）/ 不明。判定はしない。
+  // 共通部品のクラス（design-system.css の .codex-data-date__fact / __age / time の nowrap）で描き、
+  // スマートフォン幅でも日付と経過日数がそれぞれ途中で折り返さないようにする（⭐️ミナ Design Gate B1）。
+  function renderDateFact(value, label = '') {
+    const labelHtml = label ? `<span class="codex-data-date__label">${esc(label)}</span>` : '';
+    const parsed = parseDataDate(value);
+    if (!parsed || !generatedOn) return `<span class="codex-data-date__fact">${labelHtml}${UNKNOWN_DATE}</span>`;
+    const days = Math.round((generatedOn.ms - parsed.ms) / 86400000);
+    const age = days === 0 ? '今日' : (days > 0 ? `${days}日前` : `生成日より${-days}日後（要確認）`);
+    return `<span class="codex-data-date__fact">${labelHtml}<time datetime="${parsed.iso}">${parsed.iso}</time>（<span class="codex-data-date__age">${age}</span>）</span>`;
+  }
+  const renderDateWithAge = (value) => `<span class="codex-data-date">${renderDateFact(value)}</span>`;
+
   const renderLimitation = (value) => limitationJa[value]
     ? `${limitationJa[value]} (${value})`
     : String(value ?? '');
@@ -164,11 +196,18 @@ Policy Intelligenceのcheckpointと、独立して計算されたMarket Money Fl
     const latest = latestPerEntity(rows);
     const signals = latest.filter((row) => row.selection_signal === true);
     const newest = rows.map((row) => row.as_of).filter(Boolean).sort().at(-1) || '—';
-    summary.innerHTML = `<strong>Latest: ${esc(newest)}</strong><p>${latest.length} Sector / Theme、WARMING・INFLOW candidate ${signals.length}件。</p>`;
+    const oldest = latest.map((row) => parseDataDate(row.as_of)).filter(Boolean)
+      .sort((a, b) => a.ms - b.ms)[0];
+    const basis = `<span class="codex-data-date__basis">${generatedOn ? `生成日 ${generatedOn.iso} 時点` : '生成日 不明'}</span>`;
+    // newest は生の as_of 文字列なので、比較は parseDataDate で正規化した日付同士で行う（Amazon Q 6164617665）。
+    const newestParsed = parseDataDate(newest);
+    const oldestNote = oldest && newestParsed && oldest.iso !== newestParsed.iso ? renderDateFact(oldest.iso, '最も古い行: ') : '';
+    summary.innerHTML = `<strong>Latest: ${esc(newest)}</strong><p>${latest.length} Sector / Theme、WARMING・INFLOW candidate ${signals.length}件。</p>`
+      + `<p class="codex-data-date">${oldestNote}${basis}</p>`;
     stateTable.innerHTML = '<table><thead><tr><th>Kind</th><th>Sector / Theme</th><th>State</th><th>Flow</th><th>RS</th><th>Activity</th><th>Breadth</th><th>Heat</th><th>Acceleration</th><th>As of</th></tr></thead><tbody>'
       + latest.map((row) => {
         const s = row.scores || {};
-        return `<tr><td>${esc(row.kind)}</td><td>${esc(row.name || row.id)}</td><td><strong>${esc(row.state)}</strong></td><td>${num(row.flow_score)}</td><td>${num(s.relative_strength)}</td><td>${num(s.activity)}</td><td>${num(s.breadth)}</td><td>${num(s.heat)}</td><td>${num(s.acceleration)}</td><td>${esc(row.as_of)}</td></tr>`;
+        return `<tr><td>${esc(row.kind)}</td><td>${esc(row.name || row.id)}</td><td><strong>${esc(row.state)}</strong></td><td>${num(row.flow_score)}</td><td>${num(s.relative_strength)}</td><td>${num(s.activity)}</td><td>${num(s.breadth)}</td><td>${num(s.heat)}</td><td>${num(s.acceleration)}</td><td>${renderDateWithAge(row.as_of)}</td></tr>`;
       }).join('') + '</tbody></table>';
 
     const metrics = computeStability(rows);
