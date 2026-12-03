@@ -70,6 +70,32 @@ class MoneyFlowPagesContractTests(unittest.TestCase):
         self.assertIn("DATA UNAVAILABLE", text)
         self.assertIn("response.status === 404", text)
 
+    def test_as_of_age_uses_pages_generated_on_not_browser_today(self) -> None:
+        """#1189 I6: 行ごとの As of に経過日数。基準は Pages の生成日で、ページ側で今日を取らない。"""
+        text = PAGE.read_text(encoding="utf-8")
+        script = text[text.index("<script>"):]
+        self.assertEqual(script.count("'__PAGES_GENERATED_ON__'"), 1)
+        self.assertNotIn("new Date()", script)
+        self.assertNotIn("Date.now() -", script)
+        self.assertNotIn("toLocaleDateString", script)
+        # data_date.py と同じ文言（判定・閾値の文言は足さない）。
+        for phrase in ("今日", "日前", "生成日より", "日後（要確認）", "不明（新しいとは限りません）"):
+            self.assertIn(phrase, script)
+        # 仕様の「最も古い行: 」以外に判定の文言を出さない。
+        judged = script.replace("最も古い行: ", "")
+        for judgement in ("古い", "注意", "停止"):
+            self.assertNotIn(judgement, judged)
+        self.assertIn('<time datetime="${parsed.iso}">', script)
+        self.assertIn("<td>${renderDateWithAge(row.as_of)}</td>", script)
+
+    def test_summary_card_keeps_latest_and_adds_generated_on_and_oldest_row(self) -> None:
+        text = PAGE.read_text(encoding="utf-8")
+        self.assertIn("<strong>Latest: ${esc(newest)}</strong>", text)
+        self.assertIn("WARMING・INFLOW candidate ${signals.length}件。", text)
+        self.assertIn("生成日 ${generatedOn.iso} 時点", text)
+        self.assertIn("最も古い行: ", text)
+        self.assertIn("oldest.iso !== newest", text)
+
 
 if __name__ == "__main__":
     unittest.main()
