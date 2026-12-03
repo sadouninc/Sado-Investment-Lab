@@ -366,6 +366,17 @@ _SOURCE_LIST_STYLE = "list-style:none;padding:0;margin:.5rem 0 0;display:grid;ga
 _FACT_SEPARATOR = " ・ "
 # Each fact wraps as a unit when it fits, so "（上限 3日）" never splits mid-number.
 _FACT_STYLE = "display:inline-block;"
+# #1305 (A-2c, ⭐️ミナ PR #1287 P3-1): the row name (and its id) moves to the
+# next line as one unit after the chip instead of splitting mid-name at 320px.
+# A name still wider than the card (防衛ドローン・小型量産の国内調達 at 320px)
+# breaks only at "・" (keep-all); "anywhere" is the no-overflow fallback.
+_NAME_CLASS = "home-freshness-name"
+_NAME_STYLE = "display:inline-block;word-break:keep-all;overflow-wrap:anywhere;"
+
+
+def _name_html(name: str, code: str | None) -> str:
+    code_html = f' <span class="codex-evidence__meta">{_e(code)}</span>' if code else ""
+    return f'<span class="{_NAME_CLASS}" style="{_NAME_STYLE}"><strong>{_e(name)}</strong>{code_html}</span>'
 
 
 # #1143 slice A-2a (⭐️ミナ PR #1241 review 6149846573 「B2 の表示仕様」).
@@ -406,7 +417,6 @@ def _coverage_phrase(row: Mapping[str, Any]) -> str | None:
 
 def _freshness_row(row: Mapping[str, Any]) -> str:
     main, code = _source_name_parts(row["name"])
-    code_html = f' <span class="codex-evidence__meta">{_e(code)}</span>' if code else ""
     # #1051 slice D (Mina 2): date, comparison and age/reason on one line.
     facts = ["データの日付: " + (row["as_of"] or "未確認")]
     facts += [
@@ -416,8 +426,8 @@ def _freshness_row(row: Mapping[str, Any]) -> str:
         '<li>'
         f'<span class="codex-status-chip" data-state="{row["token"]}">'
         f'{_e(row["label"])} / {_e(row["status"])}</span> '
-        f'<strong>{_e(main)}</strong>{code_html}'
-        f'<p class="codex-evidence__meta" style="{_ROW_LINE_STYLE}">'
+        + _name_html(main, code)
+        + f'<p class="codex-evidence__meta" style="{_ROW_LINE_STYLE}">'
         + _FACT_SEPARATOR.join(f'<span style="{_FACT_STYLE}">{_e(fact)}</span>' for fact in facts)
         + '</p>'
         '</li>'
@@ -444,6 +454,13 @@ def _theme_name_parts(theme_id: str, config_names: Mapping[str, str]) -> tuple[s
     """(main label, theme id). Japanese name, else the config name, else the id."""
     main = THEME_NAMES_JA.get(theme_id) or config_names.get(theme_id)
     return (main, theme_id) if main else (theme_id, None)
+
+
+def _as_of_mismatch_reason(dataset_as_of: str | None) -> str:
+    """Why a theme whose ``as_of`` differs from the dataset is 未確認 (#1305)."""
+    if dataset_as_of:
+        return f"データの日付が基準日（{dataset_as_of}）と異なるため"
+    return "基準日が未確認のため"
 
 
 def project_theme_coverage(
@@ -479,6 +496,9 @@ def project_theme_coverage(
             state = "INVALID"
         elif view["as_of"] != dataset_as_of:
             state = "UNKNOWN"  # different snapshot dates are never combined
+            # #1305 (A-2c): say why the row is 未確認. An upstream UNKNOWN keeps
+            # its own reason (the branch above), so this never replaces it.
+            reason = _as_of_mismatch_reason(dataset_as_of)
         else:
             state = view["status"]
             missing = _date_list(view.get("unobserved_sessions"))
@@ -523,7 +543,6 @@ def _theme_row(theme: Mapping[str, Any]) -> str:
     reason = f'（理由: {theme["unknown_reason"]}）' if theme["unknown_reason"] else ""
     if theme["all_themes"]:
         return f'<li>{chip}全テーマ: {_e("取得状況を確認できません" + reason)}</li>'
-    code_html = f' <span class="codex-evidence__meta">{_e(theme["code"])}</span>' if theme["code"] else ""
     facts = ["データの日付: " + (theme["as_of"] or "未確認")]
     if _theme_confirmed(theme):
         phrase = _coverage_phrase(theme)
@@ -532,7 +551,7 @@ def _theme_row(theme: Mapping[str, Any]) -> str:
     else:
         facts.append(_COVERAGE_UNCONFIRMED + reason)
     return (
-        f'<li>{chip}<strong>{_e(theme["name"])}</strong>{code_html}'
+        f'<li>{chip}{_name_html(theme["name"], theme["code"])}'
         f'<p class="codex-evidence__meta" style="{_ROW_LINE_STYLE}">'
         + _FACT_SEPARATOR.join(f'<span style="{_FACT_STYLE}">{_fact_html(fact)}</span>' for fact in facts)
         + '</p></li>'
