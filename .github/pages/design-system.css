@@ -377,3 +377,19 @@
     overflow: hidden;
   }
 }
+
+/* #1189 slice I1: 共通部品「データの日付と経過日数」。事実（日付・経過日数・生成日）だけを並べ、判定はしない。
+   新しい色・トークンは作らない。状態チップは既存の .codex-status-chip / data-state を使う。 */
+.codex-data-date {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .4rem .6rem;
+  margin: .25rem 0 .75rem;
+  font-size: .9rem;
+}
+.codex-data-date__fact { display: inline-block; }
+.codex-data-date__label { color: var(--codex-text-muted); }
+.codex-data-date__age { font-weight: 700; white-space: nowrap; }
+.codex-data-date__basis { display: inline-block; color: var(--codex-text-muted); font-size: .8rem; }
+.codex-data-date time { white-space: nowrap; }

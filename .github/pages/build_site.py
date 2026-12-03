@@ -1259,10 +1259,10 @@ def build_trade_analysis_v2() -> None:
     write(SITE / "trade-analysis" / "index.md", page)
 
 
-def build_market_compass_page() -> None:
+def build_market_compass_page(generated_on: date) -> None:
     from build_market_compass import build as build_market_compass
 
-    build_market_compass()
+    build_market_compass(generated_on)
 
 
 def build_progress_dashboard() -> None:
@@ -1276,6 +1276,11 @@ def build_progress_dashboard() -> None:
 
 
 def main() -> None:
+    # #1189: Pages の生成日（JST）はここで1回だけ決め、データの日付を出すページに渡す。
+    from datetime import datetime, timedelta, timezone
+
+    generated_on = datetime.now(timezone(timedelta(hours=9))).date()
+
     if SITE.exists():
         shutil.rmtree(SITE)
     (SITE / "_layouts").mkdir(parents=True)
@@ -1300,7 +1305,7 @@ def main() -> None:
     build_key_person_watch()
     build_trade_journal()
     build_trade_analysis_v2()
-    build_market_compass_page()
+    build_market_compass_page(generated_on)
     build_progress_dashboard()
 
 
