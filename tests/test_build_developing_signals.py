@@ -207,3 +207,103 @@ def test_no_utc_timestamp_without_jst_in_same_block():
     for block in re.findall(r"<(?:dd|li)>(.*?)</(?:dd|li)>", page, re.S):
         if utc.search(block):
             assert "JST" in block
+
+
+# --- #1189 I3: ページ先頭の「最新の観測日」と経過日数（共通部品 data_date） ---
+
+DATA_DATE_OPEN = '<p class="codex-data-date">'
+
+
+def _data_date_block(page: str) -> str:
+    start = page.index(DATA_DATE_OPEN)
+    return page[start:page.index("</p>", start) + len("</p>")]
+
+
+def test_latest_observed_date_and_age_follow_the_header():
+    builder = load_builder()
+    page = builder.render(
+        StoreReadResult(
+            "OK",
+            (
+                signal(last_observed_at="2026-08-10T00:00:00+00:00"),
+                signal(signal_id="b", last_observed_at="2026-08-12T00:00:00+00:00"),
+                signal(signal_id="c", last_observed_at="2026-08-11T23:00:00+00:00"),
+            ),
+            (),
+        ),
+        now=datetime(2026, 8, 13, 0, 30, tzinfo=timezone.utc),
+    )
+    assert page.count(DATA_DATE_OPEN) == 1
+    # 位置: ヘッダー（codex-page-header）の直後、「継続観測中」より前。
+    assert page.index("</header>") < page.index(DATA_DATE_OPEN) < page.index('id="active-watch"')
+    assert _data_date_block(page) == (
+        '<p class="codex-data-date"><span class="codex-data-date__fact">'
+        '<span class="codex-data-date__label">最新の観測日: </span>'
+        '<time datetime="2026-08-12">2026-08-12</time>'
+        '（<span class="codex-data-date__age">1日前</span>）</span>'
+        '<span class="codex-data-date__basis">生成日 2026-08-13 時点</span></p>'
+    )
+    # カード内の既存の「鮮度」表示は変えない。
+    assert "最終観測 1日前" in page
+
+
+def test_latest_observed_date_is_the_jst_date():
+    builder = load_builder()
+    # 2026-08-12T16:00Z は JST では 08-13 01:00。生成日も now の JST の日付（08-13 09:00 JST）。
+    page = builder.render(
+        StoreReadResult("OK", (signal(last_observed_at="2026-08-12T16:00:00Z"),), ()),
+        now=datetime(2026, 8, 13, 0, 0, tzinfo=timezone.utc),
+    )
+    block = _data_date_block(page)
+    assert '<time datetime="2026-08-13">2026-08-13</time>' in block
+    assert "今日" in block
+    assert "生成日 2026-08-13 時点" in block
+
+
+def test_no_usable_observation_is_unknown():
+    builder = load_builder()
+    now = datetime(2026, 8, 13, tzinfo=timezone.utc)
+    cases = {
+        "no active": StoreReadResult("OK", (signal(status="PROMOTED"),), ()),
+        "store partial": StoreReadResult("PARTIAL", (), ("line 2 invalid",)),
+        "naive": StoreReadResult("OK", (signal(last_observed_at="2026-08-12T00:00:00"),), ()),
+        "date only": StoreReadResult("OK", (signal(last_observed_at="2026-08-12"),), ()),
+        "unreadable": StoreReadResult("OK", (signal(last_observed_at="not a date"),), ()),
+        "missing": StoreReadResult("OK", (signal(last_observed_at=None),), ()),
+    }
+    for label, result in cases.items():
+        block = _data_date_block(builder.render(result, now=now))
+        assert '<span class="codex-status-chip" data-state="unknown">日付不明</span>' in block, label
+        assert "最新の観測日: </span>不明（新しいとは限りません）" in block, label
+        assert "<time" not in block, label
+        assert "生成日 2026-08-13 時点" in block, label
+
+
+def test_unusable_values_are_skipped_not_guessed():
+    builder = load_builder()
+    page = builder.render(
+        StoreReadResult(
+            "OK",
+            (
+                signal(last_observed_at="2026-08-12T23:00:00"),  # タイムゾーンなし（JST と推測しない）
+                signal(signal_id="b", last_observed_at="2026-08-05T00:00:00+00:00"),
+                signal(signal_id="c", status="PROMOTED", last_observed_at="2026-08-12T00:00:00+00:00"),
+            ),
+            (),
+        ),
+        now=datetime(2026, 8, 13, tzinfo=timezone.utc),
+    )
+    block = _data_date_block(page)
+    assert '<time datetime="2026-08-05">2026-08-05</time>' in block
+    assert "8日前" in block
+
+
+def test_future_observation_is_left_to_the_component():
+    builder = load_builder()
+    page = builder.render(
+        StoreReadResult("OK", (signal(last_observed_at="2026-08-16T00:00:00+00:00"),), ()),
+        now=datetime(2026, 8, 13, tzinfo=timezone.utc),
+    )
+    block = _data_date_block(page)
+    assert '<time datetime="2026-08-16">2026-08-16</time>' in block
+    assert "生成日より3日後（要確認）" in block
