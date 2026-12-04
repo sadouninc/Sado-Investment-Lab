@@ -378,6 +378,9 @@ _NAME_STYLE = "display:inline-block;word-break:keep-all;overflow-wrap:anywhere;"
 # #1309 (A-2d, ⭐️ミナ PR #1307 review 6171058472 P3-1): a YYYY-MM-DD date in a
 # fact (データの日付, the 未確認 reason) never breaks mid-date at 320px. The
 # read-model text stays plain; the unit is added only when rendering.
+# #1321 (A-2e): the same unit is used for every other Home date line (as of:,
+# 表示中:, Dataset as of:, Portfolio as of:, 期待営業日, market reasons such as
+# ``(2026-12-01 < expected 2026-12-02)``). Wording and order are unchanged.
 _DATE_STYLE = "white-space:nowrap;"
 _DATE_PATTERN = re.compile(r"(?<!\d)\d{4}-\d{2}-\d{2}(?!\d)")
 
@@ -767,7 +770,7 @@ def render_freshness(
         <p class="eyebrow">FRESHNESS</p>
         <h3 id="home-freshness-title">鮮度と基準日</h3>
         <p>生成時刻: <strong>{_date_html(generated_at)}</strong></p>
-        <p>観測日（基準日）: <strong>{_e(observed)}</strong></p>
+        <p>観測日（基準日）: <strong>{_date_html(observed)}</strong></p>
         <p class="codex-evidence__meta">{_e(FRESHNESS_NOTE)}</p>
         {sources_html}
         {disclosure}
@@ -836,12 +839,12 @@ def _status_card(title: str, source: Mapping[str, Any], detail: str) -> str:
     status, token, label = _status(source.get("status"))
     as_of = source.get("as_of") or "時点不明"
     reason = source.get("reason")
-    reason_html = f'<p class="codex-evidence__meta">{_e(reason)}</p>' if reason else ""
+    reason_html = f'<p class="codex-evidence__meta">{_date_html(reason)}</p>' if reason else ""
     return (
         '<article class="codex-summary-card">'
         f'<span class="codex-status-chip" data-state="{token}">{_e(label)} / {_e(status)}</span>'
         f'<h3>{_e(title)}</h3><p>{_e(detail)}</p>'
-        f'<p class="codex-evidence__meta">as of: {_e(as_of)}</p>{reason_html}'
+        f'<p class="codex-evidence__meta">as of: {_date_html(as_of)}</p>{reason_html}'
         '</article>'
     )
 
@@ -906,7 +909,7 @@ def render_sector_heatmap(
     <p>今日の判断に影響しそうな変化を、既存Canonical stateだけで俯瞰します。</p>
     <div class="codex-alert" data-state="{alert_token}">
       <strong>{unavailable_title}</strong>
-      <p>{_e(unavailable_reason)}</p>
+      <p>{_date_html(unavailable_reason)}</p>
     </div>
   </section>
 
@@ -937,7 +940,7 @@ def render_sector_heatmap(
     <p>TOPIX-17 Sector RotationはMorning Dataset基準日の前の日本市場営業日に確定したデータです。当日リアルタイムではありません。Homeで独自score・ranking・BUY/SELLは生成しません。</p>
     <div class="codex-alert" data-state="{token}">
       <strong>Sector Rotation: {_e(label)} / {_e(status)}</strong>
-      <p>as of: {_e(as_of)} / source: canonical sector-history.jsonl</p>
+      <p>as of: {_date_html(as_of)} / source: canonical sector-history.jsonl</p>
     </div>
     <div class="home-heatmap-grid" aria-label="TOPIX-17 Sector Rotation HeatMap">
 {grid}
@@ -965,8 +968,8 @@ def render_portfolio_impact(dataset: Mapping[str, Any]) -> str:
     <h2 id="portfolio-impact-title">自分の保有銘柄にどう関係する？</h2>
     <div class="codex-alert" data-state="unavailable">
       <strong>自分への影響は判定できません / UNAVAILABLE</strong>
-      <p>{_e(reason)}</p>
-      <p>Portfolio source: {_e(label)} / {_e(status)} / as of: {_e(as_of)}</p>
+      <p>{_date_html(reason)}</p>
+      <p>Portfolio source: {_e(label)} / {_e(status)} / as of: {_date_html(as_of)}</p>
     </div>
   </section>
 
@@ -1005,8 +1008,8 @@ def render_portfolio_impact(dataset: Mapping[str, Any]) -> str:
     <h2 id="portfolio-impact-title">自分の保有銘柄にどう関係する？</h2>
     <div class="codex-alert" data-state="{alert_token}">
       <strong>自分への影響: 未判定 / {impact_state}</strong>
-      <p>{_e(reason)}</p>
-      <p>{_e(freshness_note)} Portfolio as of: {_e(as_of)}</p>
+      <p>{_date_html(reason)}</p>
+      <p>{_e(freshness_note)} Portfolio as of: {_date_html(as_of)}</p>
     </div>
     <div class="home-portfolio-grid" aria-label="Canonical Portfolio holdings">
 {grid}
@@ -1110,7 +1113,7 @@ def render_status_section(
     warnings = [str(item) for item in (dataset.get("warnings") or []) if item]
     warning_html = (
         '<div class="codex-alert" data-state="challenging"><strong>既存Dataset warning</strong><ul>'
-        + ''.join(f'<li>{_e(item)}</li>' for item in warnings[:5])
+        + ''.join(f'<li>{_date_html(item)}</li>' for item in warnings[:5])
         + '</ul></div>'
         if warnings else
         '<div class="codex-alert" data-state="normal"><strong>Morning Datasetに明示warningはありません</strong><p>これはBUY/SELL判断ではありません。</p></div>'
@@ -1129,18 +1132,18 @@ def render_status_section(
     if freshness == "NOT_GENERATED_TODAY":
         dataset_alert = f'''<div class="codex-alert" data-state="stale">
       <strong>今日のMorning Datasetはまだ生成されていません / NOT_GENERATED_TODAY</strong>
-      <p>表示中: {_e(dataset.get('as_of') or '時点不明')} / 期待営業日: {_e(expected.isoformat())}</p>
+      <p>表示中: {_date_html(dataset.get('as_of') or '時点不明')} / 期待営業日: {_date_html(expected.isoformat())}</p>
       <p>source completenessのPARTIALとは別の、当日pipeline未生成状態です。</p>
     </div>'''
     elif freshness == "DATASET_DATE_INVALID":
         dataset_alert = f'''<div class="codex-alert" data-state="unavailable">
       <strong>Morning Datasetの日付を検証できません / DATASET_DATE_INVALID</strong>
-      <p>表示値: {_e(dataset.get('as_of') or '時点不明')} / 期待営業日: {_e(expected.isoformat())}</p>
+      <p>表示値: {_date_html(dataset.get('as_of') or '時点不明')} / 期待営業日: {_date_html(expected.isoformat())}</p>
     </div>'''
     else:
         dataset_alert = f'''<div class="codex-alert" data-state="{quality_token}">
       <strong>Morning Dataset: {_e(quality_label)} / {_e(quality_status)}</strong>
-      <p>Dataset as of: {_e(dataset.get('as_of') or '時点不明')} / completeness: {_e(quality.get('completeness_label') or '不明')}</p>
+      <p>Dataset as of: {_date_html(dataset.get('as_of') or '時点不明')} / completeness: {_e(quality.get('completeness_label') or '不明')}</p>
     </div>'''
 
     return f'''{STATUS_SECTION_START}

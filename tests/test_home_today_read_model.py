@@ -116,7 +116,7 @@ def test_heatmap_projects_canonical_state_and_transition_without_recalculation()
     assert "⇧ 流入へ移行" in rendered
     assert "HOT → HOT" in rendered
     assert "→ 継続" in rendered
-    assert "as of: 2026-08-10" in rendered
+    assert "as of: <span style=\"white-space:nowrap;\">2026-08-10</span>" in rendered
     assert "/market-analysis/2026/sector-rotation/" in rendered
     assert 'data-sector-state="warming"' in rendered
     assert 'data-sector-state="inflow"' in rendered
@@ -334,7 +334,7 @@ def test_previous_business_day_dataset_is_not_shown_as_normal_partial():
     )
     assert "NOT_GENERATED_TODAY" in rendered
     assert "今日のMorning Datasetはまだ生成されていません" in rendered
-    assert "表示中: 2026-08-11" in rendered
+    assert "表示中: <span style=\"white-space:nowrap;\">2026-08-11</span>" in rendered
     assert "source completenessのPARTIALとは別" in rendered
     assert 'data-state="stale"' in rendered
 
@@ -490,7 +490,7 @@ def test_freshness_separates_generated_time_and_observation_date():
     rendered = module.render_freshness(payload)
     # #1051 slice D: timezone-aware ISO 8601 is shown in JST with the original text
     assert "生成時刻: 2026-08-11 08:47 JST（2026-08-10T23:47:33+00:00）" in _visible(rendered)
-    assert "観測日（基準日）: <strong>2026-08-11</strong>" in rendered
+    assert "観測日（基準日）: <strong><span style=\"white-space:nowrap;\">2026-08-11</span></strong>" in rendered
     assert "正常 / OK" in rendered
     # ALIGNED is not FRESH: a same-day base date is never labelled as latest
     assert "日付の一致であり、鮮度の保証ではありません" in rendered
@@ -550,7 +550,7 @@ def test_status_section_includes_freshness_in_every_state():
         assert "鮮度と基準日" in rendered
         assert rendered.count('id="home-freshness-title"') == 1
     assert "NOT_GENERATED_TODAY" in old
-    assert "観測日（基準日）: <strong>2026-08-11</strong>" in old
+    assert "観測日（基準日）: <strong><span style=\"white-space:nowrap;\">2026-08-11</span></strong>" in old
 
 
 def test_freshness_behind_shows_lag_and_never_prints_none():
@@ -1440,3 +1440,97 @@ def test_generated_at_dates_are_unbroken_units_including_the_utc_original():
     assert "生成時刻: 2026-08-11 08:47 JST（2026-08-10T23:47:33+00:00）" in _visible(rendered)
     line = rendered.split("生成時刻: <strong>", 1)[1].split("</strong>", 1)[0]
     assert re.search(r"(?<![>\d])\d{4}-\d{2}-\d{2}(?!\d)", line) is None, line
+
+
+# #1321 (#1143 A-2e, ⭐️ミナ PR #1310 review 6180745716 P3-2, ❤️レイ review
+# 6171829875 P3-1): every other Home date line (as of:, 表示中:, Dataset as of:,
+# Portfolio as of:, 期待営業日, market reasons) keeps each YYYY-MM-DD as one
+# no-wrap unit. Wording, counts, states and order are unchanged.
+_BARE_DATE = re.compile(r"(?<!\d)\d{4}-\d{2}-\d{2}(?!\d)")
+
+
+def _bare_dates(rendered: str) -> list[str]:
+    """Dates left in visible text after removing the no-wrap units."""
+    without_units = re.sub(
+        r'<span style="white-space:nowrap;">\d{4}-\d{2}-\d{2}</span>', "", rendered
+    )
+    return _BARE_DATE.findall(html.unescape(re.sub(r"<[^>]+>", "", without_units)))
+
+
+def _dated_home_dataset(*, portfolio_status: str = "OK") -> dict:
+    payload = portfolio_dataset(status=portfolio_status)
+    payload["generated_at"] = "2026-08-10T23:47:33+00:00"
+    payload["source_status"][0] = {
+        "name": "market", "status": "PARTIAL", "as_of": "2026-08-11",
+        "reason": "stale series: nikkei225 (2026-08-10 < expected 2026-08-11)",
+    }
+    payload["warnings"] = ["market partial: nikkei225 (2026-08-10 < expected 2026-08-11)"]
+    return payload
+
+
+@pytest.mark.parametrize("portfolio_status", ["OK", "STALE"])
+def test_home_status_section_has_no_bare_date_when_current(portfolio_status):
+    rendered = module.render_status_section(
+        _dated_home_dataset(portfolio_status=portfolio_status), expected_as_of=date(2026, 8, 11)
+    )
+    assert _bare_dates(rendered) == []
+    visible = _visible(rendered)
+    assert "Dataset as of: 2026-08-11 / completeness: 6 / 8" in visible
+    assert "as of: 2026-08-11" in visible
+    assert "stale series: nikkei225 (2026-08-10 < expected 2026-08-11)" in visible
+    assert "market partial: nikkei225 (2026-08-10 < expected 2026-08-11)" in visible
+    assert "as of: 2026-08-10 / source: canonical sector-history.jsonl" in visible
+    assert "観測日（基準日）: 2026-08-11" in visible
+    assert (
+        f"Dataset as of: {_DATE_UNIT}2026-08-11</span> / completeness: 6 / 8"
+    ) in rendered
+    assert (
+        f"nikkei225 ({_DATE_UNIT}2026-08-10</span> &lt; expected {_DATE_UNIT}2026-08-11</span>)"
+    ) in rendered
+    portfolio_as_of = "2026-08-12" if portfolio_status == "OK" else "2026-08-01"
+    assert f"Portfolio as of: {_DATE_UNIT}{portfolio_as_of}</span>" in rendered
+    assert f"Portfolio as of: {portfolio_as_of}" in visible
+
+
+def test_home_status_section_has_no_bare_date_when_not_generated_today():
+    rendered = module.render_status_section(
+        _dated_home_dataset(), expected_as_of=date(2026, 8, 12)
+    )
+    assert "NOT_GENERATED_TODAY" in rendered
+    assert _bare_dates(rendered) == []
+    assert (
+        f"表示中: {_DATE_UNIT}2026-08-11</span> / 期待営業日: {_DATE_UNIT}2026-08-12</span>"
+    ) in rendered
+    assert "表示中: 2026-08-11 / 期待営業日: 2026-08-12" in _visible(rendered)
+
+
+def test_home_status_section_invalid_dataset_date_keeps_expected_date_unit():
+    payload = _dated_home_dataset()
+    payload["as_of"] = "2026-8-11"
+    rendered = module.render_status_section(payload, expected_as_of=date(2026, 8, 12))
+    assert "DATASET_DATE_INVALID" in rendered
+    assert _bare_dates(rendered) == []
+    # the invalid value is shown verbatim (not a full date, so not wrapped)
+    assert f"表示値: 2026-8-11 / 期待営業日: {_DATE_UNIT}2026-08-12</span>" in rendered
+
+
+def test_home_unavailable_sector_and_portfolio_reasons_keep_dates_as_units():
+    payload = _dated_home_dataset()
+    payload["source_status"][1] = {
+        "name": "sector_rotation", "status": "MISSING", "as_of": None,
+        "reason": "<b>no snapshot</b> after 2026-08-09",
+    }
+    payload["source_status"] = [s for s in payload["source_status"] if s["name"] != "portfolio"]
+    payload.pop("portfolio")
+    rendered = module.render_status_section(payload, expected_as_of=date(2026, 8, 11))
+    assert _bare_dates(rendered) == []
+    assert "<b>no snapshot</b>" not in rendered
+    assert f"&lt;b&gt;no snapshot&lt;/b&gt; after {_DATE_UNIT}2026-08-09</span>" in rendered
+    assert "Portfolio source: 取得できません / MISSING / as of: 時点不明" in rendered
+
+
+def test_home_date_lines_keep_read_model_plain():
+    payload = _dated_home_dataset()
+    before = deepcopy(payload)
+    module.render_status_section(payload, expected_as_of=date(2026, 8, 11))
+    assert payload == before
