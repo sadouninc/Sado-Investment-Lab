@@ -1,7 +1,7 @@
 {
   "as_of": "2026-12-01",
   "coverage_confirmed": false,
-  "coverage_note": "米労働統計局（BLS）の公式公表予定表で、2026-12〜2027-03 公表分の雇用統計とCPIを確認して収録（時刻 08:30 ET。収録分はすべて2027年の夏時間開始日 3/14 より前のため米東部標準時 -05:00。夏時間期間（3月第2日曜〜11月第1日曜）の公表分を追加する場合は -04:00）。日銀会合・FOMC は policy.json に収録済みのためここには入れない。2026-12-03 追加: 日銀短観 2026年12月調査の概要公表（日銀「公表予定」2026-11-27 更新版、12/14 8:50。2027年3月調査は同ページ未掲載のため未収録）。日本の CPI（総務省統計局）は公表予定表を確認したが、イベントソースの契約テスト（tests/test_event_sources_contract.py の OFFICIAL_HOSTS）が www.stat.go.jp を含まないため未収録（追加は🎐リン経由で相談）。全国・東京都区部CPI・鉱工業生産・GDP など他の日本の統計は未収録のため coverage_confirmed=false。",
+  "coverage_note": "米労働統計局（BLS）の公式公表予定表で、2026-12〜2027-03 公表分の雇用統計とCPIを確認して収録（時刻 08:30 ET。収録分はすべて2027年の夏時間開始日 3/14 より前のため米東部標準時 -05:00。夏時間期間（3月第2日曜〜11月第1日曜）の公表分を追加する場合は -04:00）。日銀会合・FOMC は policy.json に収録済みのためここには入れない。2026-12-03 追加: 日銀短観 2026年12月調査の概要公表（日銀「公表予定」2026-11-27 更新版、12/14 8:50。2027年3月調査は同ページ未掲載のため未収録）。日本の CPI（総務省統計局）は公表予定表を確認したが、イベントソースの契約テスト（tests/test_event_sources_contract.py の OFFICIAL_HOSTS）が www.stat.go.jp を含まないため未収録（追加は🎐リン経由で相談）。全国・東京都区部CPI・鉱工業生産・GDP など他の日本の統計は未収録のため coverage_confirmed=false。2026-12-04 追加: 米生産者物価指数（PPI）2026年11月〜2027年2月分（BLS「Schedule of Releases for the Producer Price Index」、各 08:30 ET、すべて夏時間開始前のため -05:00）と、日銀「公表予定」（2026-12-04 更新版、掲載範囲は 12/7〜12/30）の企業物価指数（11月、12/10 8:50）・企業向けサービス価格指数（11月、12/24 8:50）。2027年1月以降の日銀統計は同ページ未掲載のため未収録。同日、BLS の12月公表カレンダー（https://www.bls.gov/schedule/ 2026-11-09 更新）で雇用統計（11月分）12/4・CPI（11月分）12/10 が予定どおりであることを再確認した（2026年の予算失効による日程変更ページは 2026年3月分までで、収録分への変更なし）。",
   "events": [
     {
       "title": "米雇用統計（Employment Situation、2026年11月分）",
@@ -11,6 +11,17 @@
       "country": "US",
       "source_url": "https://www.bls.gov/schedule/news_release/empsit.htm",
       "source_checked_at": "2026-12-01T14:40:00Z",
+      "status": "SCHEDULED",
+      "reference_period": "2026年11月"
+    },
+    {
+      "title": "日本銀行 企業物価指数（2026年11月）",
+      "date": "2026-12-10",
+      "scheduled_at": "2026-12-10T08:50:00+09:00",
+      "timezone": "Asia/Tokyo",
+      "country": "JP",
+      "source_url": "https://www.boj.or.jp/about/calendar/index.htm",
+      "source_checked_at": "2026-12-04T08:40:00Z",
       "status": "SCHEDULED",
       "reference_period": "2026年11月"
     },
@@ -37,6 +48,28 @@
       "reference_period": "2026年12月調査"
     },
     {
+      "title": "米生産者物価指数（PPI、2026年11月分）",
+      "date": "2026-12-15",
+      "scheduled_at": "2026-12-15T08:30:00-05:00",
+      "timezone": "America/New_York",
+      "country": "US",
+      "source_url": "https://www.bls.gov/schedule/news_release/ppi.htm",
+      "source_checked_at": "2026-12-04T08:40:00Z",
+      "status": "SCHEDULED",
+      "reference_period": "2026年11月"
+    },
+    {
+      "title": "日本銀行 企業向けサービス価格指数（2026年11月）",
+      "date": "2026-12-24",
+      "scheduled_at": "2026-12-24T08:50:00+09:00",
+      "timezone": "Asia/Tokyo",
+      "country": "JP",
+      "source_url": "https://www.boj.or.jp/about/calendar/index.htm",
+      "source_checked_at": "2026-12-04T08:40:00Z",
+      "status": "SCHEDULED",
+      "reference_period": "2026年11月"
+    },
+    {
       "title": "米雇用統計（Employment Situation、2026年12月分）",
       "date": "2027-01-08",
       "scheduled_at": "2027-01-08T08:30:00-05:00",
@@ -55,6 +88,17 @@
       "country": "US",
       "source_url": "https://www.bls.gov/schedule/news_release/cpi.htm",
       "source_checked_at": "2026-12-01T14:40:00Z",
+      "status": "SCHEDULED",
+      "reference_period": "2026年12月"
+    },
+    {
+      "title": "米生産者物価指数（PPI、2026年12月分）",
+      "date": "2027-01-14",
+      "scheduled_at": "2027-01-14T08:30:00-05:00",
+      "timezone": "America/New_York",
+      "country": "US",
+      "source_url": "https://www.bls.gov/schedule/news_release/ppi.htm",
+      "source_checked_at": "2026-12-04T08:40:00Z",
       "status": "SCHEDULED",
       "reference_period": "2026年12月"
     },
@@ -81,6 +125,17 @@
       "reference_period": "2027年1月"
     },
     {
+      "title": "米生産者物価指数（PPI、2027年1月分）",
+      "date": "2027-02-12",
+      "scheduled_at": "2027-02-12T08:30:00-05:00",
+      "timezone": "America/New_York",
+      "country": "US",
+      "source_url": "https://www.bls.gov/schedule/news_release/ppi.htm",
+      "source_checked_at": "2026-12-04T08:40:00Z",
+      "status": "SCHEDULED",
+      "reference_period": "2027年1月"
+    },
+    {
       "title": "米雇用統計（Employment Situation、2027年2月分）",
       "date": "2027-03-05",
       "scheduled_at": "2027-03-05T08:30:00-05:00",
@@ -99,6 +154,17 @@
       "country": "US",
       "source_url": "https://www.bls.gov/schedule/news_release/cpi.htm",
       "source_checked_at": "2026-12-01T14:40:00Z",
+      "status": "SCHEDULED",
+      "reference_period": "2027年2月"
+    },
+    {
+      "title": "米生産者物価指数（PPI、2027年2月分）",
+      "date": "2027-03-12",
+      "scheduled_at": "2027-03-12T08:30:00-05:00",
+      "timezone": "America/New_York",
+      "country": "US",
+      "source_url": "https://www.bls.gov/schedule/news_release/ppi.htm",
+      "source_checked_at": "2026-12-04T08:40:00Z",
       "status": "SCHEDULED",
       "reference_period": "2027年2月"
     }
