@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import html
 import json
+import re
 import sys
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
@@ -93,6 +94,17 @@ class MarginView:
 def _e(value: Any) -> str:
     # Home は Jekyll（Liquid）を通るため、波括弧もエスケープしてテンプレート解釈を防ぐ。
     return html.escape(str(value), quote=True).replace("{", "&#123;").replace("}", "&#125;")
+
+
+# #1324: 日付（YYYY-MM-DD）をスマートフォン幅で途中で折らない。#1309（PR #1310）の
+# `enrich_home_today._date_html` と同じ規則を、このファイル内に置く（共通化は別 slice）。
+_DATE_PATTERN = re.compile(r"(?<!\d)\d{4}-\d{2}-\d{2}(?!\d)")
+_DATE_STYLE = "white-space:nowrap;"
+
+
+def _date_html(value: Any) -> str:
+    """エスケープ後のテキストで、各 ``YYYY-MM-DD`` を折り返さない塊（インライン style）にする。"""
+    return _DATE_PATTERN.sub(lambda m: f'<span style="{_DATE_STYLE}">{m.group(0)}</span>', _e(value))
 
 
 def today_jst(now: datetime | None = None) -> date:
@@ -265,7 +277,7 @@ def _row_html(row: MarginRow, freshness: SourceFreshness) -> str:
         f'<span class="codex-status-chip" data-state="{token}">{_e(chip)}</span>'
         f'<p class="eyebrow">{_e(row.security_code)} / {_e(side)}</p>'
         f"<h3>{_e(row.security_name)}</h3>"
-        f"<p>返済期限: {_e(deadline)}</p>"
+        f"<p>返済期限: {_date_html(deadline)}</p>"
         f"<p>{_e(days)}</p>"
         f"<p>{_e(quantity)}</p>"
         "</article>"
@@ -280,7 +292,7 @@ def _ok_row_html(row: MarginRow) -> str:
     else:
         quantity = f"{row.quantity:,}株" + ("（推定）" if row.quantity_derived else "")
     text = f"{row.security_name}（{row.security_code}）{side} — {row.repayment_deadline}・残り{row.days_to_due}日・{quantity}"
-    return f'          <li data-due-status="{_e(row.due_status.value)}">{_e(text)}</li>'
+    return f'          <li data-due-status="{_e(row.due_status.value)}">{_date_html(text)}</li>'
 
 
 def _summary_html(view: MarginView) -> str:
@@ -288,7 +300,7 @@ def _summary_html(view: MarginView) -> str:
     if view.freshness is not SourceFreshness.CURRENT:
         return (
             '<div class="codex-alert" data-state="stale">'
-            f"<strong>期日データは {_e(observed)} 時点。最新の建玉は未確認</strong>"
+            f"<strong>期日データは {_date_html(observed)} 時点。最新の建玉は未確認</strong>"
             "<p>観測が古いか観測日を確認できないため、期日の警告は出しません。残り日数は観測時点の建玉での参考値です。</p>"
             "</div>"
         )
@@ -309,7 +321,7 @@ def _summary_html(view: MarginView) -> str:
         parts.append(
             f'<div class="codex-alert" data-state="{"critical" if critical else "challenging"}">'
             f"<strong>30日以内に返済期限を迎える建玉: {len(alerts)}件</strong>"
-            f"<p>{_e(names)}</p>"
+            f"<p>{_date_html(names)}</p>"
             "</div>"
         )
     if unknown_rows:
@@ -330,7 +342,7 @@ def _summary_html(view: MarginView) -> str:
         parts.append(
             '<div class="codex-alert" data-state="normal">'
             "<strong>30日以内に返済期限を迎える建玉はありません</strong>"
-            f"<p>{_e(nearest_text)}</p>"
+            f"<p>{_date_html(nearest_text)}</p>"
             "</div>"
         )
     return "".join(parts)
@@ -383,10 +395,10 @@ def render_margin_section(view: MarginView) -> str:
         if any(row.quantity_derived for row in view.rows)
         else ""
     )
-    return f"""{head}    <p>建玉ごとの返済期限と、{_e(view.as_of.isoformat())} 時点の残り日数を期限の近い順に表示します。同じ銘柄・同じ期限の明細は株数を合計しています。</p>
+    return f"""{head}    <p>建玉ごとの返済期限と、{_date_html(view.as_of.isoformat())} 時点の残り日数を期限の近い順に表示します。同じ銘柄・同じ期限の明細は株数を合計しています。</p>
     {_summary_html(view)}{cards_html}{ok_html}
     <div class="codex-evidence">
-      <p class="codex-evidence__meta">出典: 証券会社画面の観測（{_e(observed)}）。建単価・損益・資金は表示しません。</p>
+      <p class="codex-evidence__meta">出典: 証券会社画面の観測（{_date_html(observed)}）。建単価・損益・資金は表示しません。</p>
       {derived_note}
       <p class="codex-evidence__meta">{DISCLAIMER}</p>
     </div>
