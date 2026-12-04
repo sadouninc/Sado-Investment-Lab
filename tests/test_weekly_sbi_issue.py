@@ -43,6 +43,22 @@ class WeeklySbiIssueTest(unittest.TestCase):
         ):
             self.assertIn(expected, body)
 
+    def test_body_does_not_ask_to_attach_private_files_to_public_issue(self):
+        # #1335 / #1144 P0-A: the repository is public, so the weekly issue
+        # must route CSV and holdings to the private 🎐リン hand-off instead.
+        for target in (date(2026, 8, 7), date(2027, 1, 1)):  # W32 and W53
+            with self.subTest(target=target):
+                body = WeeklyIssue.from_date(target).render_body()
+
+                self.assertIn("このIssueに添付しないでください", body)
+                self.assertIn("公開されています", body)
+                self.assertIn("🎐リン", body)
+                self.assertIn("非公開の保管先", body)
+                self.assertIn("CSVの中身は書きません", body)
+                self.assertNotIn("このIssueへ添付する", body)
+                self.assertNotIn("を添付した", body)
+                self.assertNotIn("♦️ソラへ受領確認", body)
+
     def test_duplicate_matches_exact_title_in_open_or_closed_export(self):
         issue = WeeklyIssue.from_date(date(2026, 8, 7))
         rows = [
