@@ -775,6 +775,50 @@ class Q3GateAuxTest(unittest.TestCase):
         self.assertEqual("UNKNOWN", q3["status"])
         self.assertIn("pr-checks.yml", q3["reason"])
 
+    def test_path_and_name_on_different_rows_is_unknown(self):
+        # #1320 (❤️レイ PR #1318 P3-1): path of PR Preflight + name of PR Review
+        # Evidence matches two different rows -> reason, counted in neither gate nor aux.
+        def cross(fx):
+            for page in fx["responses"]["/repos/example/lab/actions/runs?branch=gate-ok"]["pages"]:
+                for item in page:
+                    if item["name"] == "PR Preflight":
+                        item["name"] = "PR Review Evidence (#977)"
+
+        q3 = self.q3("gate-ok", mutate=cross)
+        self.assertEqual("UNKNOWN", q3["status"])
+        self.assertNotIn("value", q3)
+        self.assertIn(
+            "workflow .github/workflows/pr-preflight.yml の名前 'PR Review Evidence (#977)' が一覧の別の行と一致",
+            q3["reason"],
+        )
+        baseline = self.q3("gate-ok")["breakdown"]["per_pr"]
+        crossed = q3["partial"]["per_pr"]
+        pr = next(iter(baseline))
+        # the crossed attempt is still in the all-run total, but in neither gate nor aux
+        self.assertEqual(baseline[pr]["attempts"], crossed[pr]["attempts"])
+        self.assertEqual(baseline[pr]["gate"]["attempts"] - 1, crossed[pr]["gate"]["attempts"])
+        self.assertEqual(baseline[pr]["aux"], crossed[pr]["aux"])
+
+    def test_gate_workflow_pairs(self):
+        pre, ev = dm.Q3_GATE_CHECKS[0], dm.Q3_GATE_CHECKS[1]
+        A = lambda path, name: dm.Attempt(1, 1, "success", path, name)
+        # both match the same row / path only / name only: unchanged (#1318)
+        self.assertEqual(([pre], None), dm._gate_workflow(A(pre.path, pre.workflow)))
+        self.assertEqual(([pre], None), dm._gate_workflow(A(pre.path, None)))
+        self.assertEqual(([pre], None), dm._gate_workflow(A(None, pre.workflow)))
+        checks, reason = dm._gate_workflow(A(pre.path, "Other"))
+        self.assertEqual([pre], checks)
+        self.assertIn("名前が 'Other'", reason)
+        checks, reason = dm._gate_workflow(A(".github/workflows/x.yml", pre.workflow))
+        self.assertEqual([pre], checks)
+        self.assertIn("path が .github/workflows/x.yml", reason)
+        self.assertEqual(([], None), dm._gate_workflow(A(".github/workflows/x.yml", "Other")))
+        # path and name on different rows: no checks, reason given
+        checks, reason = dm._gate_workflow(A(pre.path, ev.workflow))
+        self.assertIsNone(checks)
+        self.assertIn("一覧の別の行と一致", reason)
+        self.assertIn(ev.path, reason)
+
     def test_missing_every_pr_gate_workflow_is_unknown(self):
         def drop_evidence(fx):
             route = fx["responses"]["/repos/example/lab/actions/runs?branch=gate-ok"]
