@@ -19,6 +19,11 @@ from scripts.actions_failure_analyzer import build_issue_draft, decide_issue_act
 from scripts.actions_failure_selection import select_open_pr_failure
 
 _REPO = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+# #1323: duplicate lookup reads only issues updated since the source run was created.
+# The duplicate marker embeds request_id = sha256(repository:run_id:error_class), so an
+# issue carrying it can only have been written after that run existed; its updated_at is
+# therefore >= run.created_at. The margin absorbs second-level timestamp rounding.
+ISSUE_SINCE_MARGIN = timedelta(hours=1)
 
 
 class IncompleteInventory(RuntimeError):
@@ -106,6 +111,20 @@ class GitHubReadOnlyClient:
         raise IncompleteInventory("pagination bound reached")
 
 
+def issue_inventory_since(analysis) -> str:
+    """`since` for the duplicate lookup, derived from the source run's created_at (fail closed)."""
+    raw = analysis.get("first_seen_at") if isinstance(analysis, dict) else None
+    if not isinstance(raw, str) or not raw:
+        raise IncompleteInventory("source run creation time unavailable")
+    try:
+        created = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+    except ValueError:
+        raise IncompleteInventory("source run creation time unavailable") from None
+    if created.tzinfo is None:
+        raise IncompleteInventory("source run creation time unavailable")
+    return (created.astimezone(timezone.utc) - ISSUE_SINCE_MARGIN).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 def collect_current_failure(client: GitHubReadOnlyClient, *, as_of: datetime, max_age_hours: int = 24):
     if as_of.tzinfo is None or not 1 <= max_age_hours <= 168:
         raise ValueError("invalid lookback")
@@ -127,7 +146,9 @@ def collect_current_failure(client: GitHubReadOnlyClient, *, as_of: datetime, ma
         jobs_inventory_complete={run_id: True}, max_age_hours=max_age_hours,
     )
     if final["decision"] == "ISSUE_DRAFT_ELIGIBLE":
-        issues = client.all_pages("issues", None, {"state": "all"})
+        issues = client.all_pages(
+            "issues", None, {"state": "all", "since": issue_inventory_since(final["analysis"])},
+        )
         final["decision"] = decide_issue_action(
             final["analysis"], issues, inventory_complete=True,
         )

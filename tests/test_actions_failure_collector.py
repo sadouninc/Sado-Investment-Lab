@@ -185,3 +185,75 @@ def test_counted_inventory_http_failure_stays_incomplete(status):
     with patch("scripts.actions_failure_collector.urlopen", side_effect=HTTPError("https://example.invalid", status, "test", {}, None)):
         with pytest.raises(IncompleteInventory):
             c.all_pages("actions/runs", "workflow_runs", {})
+
+
+# --- #1323: duplicate lookup must not hit the page bound once issues/PRs exceed 1000 ---
+
+class PagedIssueStub(Stub):
+    """Serves `issues` like GitHub: honours `since` (updated_at >= since) and pages by 100."""
+
+    def __init__(self, issues, **kwargs):
+        super().__init__(issues=issues, **kwargs)
+        self.issue_params = []
+
+    def get_json(self, endpoint, params):
+        if endpoint != "issues":
+            return super().get_json(endpoint, params)
+        self.calls.append((endpoint, params["page"]))
+        self.issue_params.append(dict(params))
+        items = self.responses["issues"]
+        if "since" in params:
+            items = [i for i in items if i["updated_at"] >= params["since"]]
+        start = (params["page"] - 1) * params["per_page"]
+        return items[start:start + params["per_page"]]
+
+
+def _old_inventory(count=1250):
+    # Issues and PRs last touched before the failing run (created 2026-10-17T23:00:00Z).
+    return [{"number": n, "state": "closed", "body": "", "updated_at": "2026-10-01T00:00:00Z"}
+            for n in range(1, count + 1)]
+
+
+def _marker():
+    first = collect_current_failure(Stub(), as_of=NOW)
+    return first["issue_draft"]["body"].splitlines()[2]
+
+
+def test_large_issue_inventory_does_not_hit_pagination_bound():
+    c = PagedIssueStub(_old_inventory())
+    out = collect_current_failure(c, as_of=NOW)
+    assert out["decision"] == "ISSUE_DRAFT_ELIGIBLE"
+    assert out["write_performed"] is False
+    assert c.issue_params[0]["state"] == "all"
+    # since = source run created_at minus the fixed margin; never later than the run.
+    assert c.issue_params[0]["since"] == "2026-10-17T22:00:00Z"
+
+
+def test_large_inventory_duplicate_marker_is_still_found():
+    marker = _marker()
+    # The marker issue was written after the run existed (updated_at >= run.created_at),
+    # including the boundary case of the same second as the run's creation.
+    for updated_at in ("2026-10-17T23:00:00Z", "2026-10-17T23:05:00Z"):
+        issues = _old_inventory() + [{"number": 1300, "state": "closed", "body": marker, "updated_at": updated_at}]
+        out = collect_current_failure(PagedIssueStub(issues), as_of=NOW)
+        assert out["decision"] == "DUPLICATE_SUPPRESSED"
+        assert "issue_draft" not in out
+
+
+def test_large_inventory_protected_issue_still_ignored():
+    issues = _old_inventory() + [{"number": 79, "body": _marker(), "updated_at": "2026-10-17T23:30:00Z"}]
+    assert collect_current_failure(PagedIssueStub(issues), as_of=NOW)["decision"] == "ISSUE_DRAFT_ELIGIBLE"
+
+
+def test_recent_inventory_beyond_bound_still_fails_closed():
+    recent = [{"number": n, "body": "", "updated_at": "2026-10-17T23:10:00Z"} for n in range(1, 1001)]
+    with pytest.raises(IncompleteInventory, match="pagination bound"):
+        collect_current_failure(PagedIssueStub(recent), as_of=NOW)
+
+
+@pytest.mark.parametrize("created_at", [None, "", "not-a-time", "2026-10-17T23:00:00"])
+def test_issue_since_requires_timezone_aware_run_creation(created_at):
+    from scripts.actions_failure_collector import issue_inventory_since
+
+    with pytest.raises(IncompleteInventory, match="creation time"):
+        issue_inventory_since({"first_seen_at": created_at})
