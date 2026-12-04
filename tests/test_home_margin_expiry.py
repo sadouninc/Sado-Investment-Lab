@@ -55,7 +55,7 @@ def _projection(positions, observed_at="2026-12-01T08:03:00+09:00"):
 
 
 def _d(day: str) -> str:
-    """#1324: 日付を折り返さない塊（#1309 と同じ規則）。"""
+    """#1324: 日付を折り返さない塊（#1309 と同じ規則）。#1328 で残り日数の表記にも使う。"""
     return f'<span style="white-space:nowrap;">{day}</span>'
 
 
@@ -171,7 +171,7 @@ class MarginViewTests(unittest.TestCase):
             self._view(_projection([_position("1111", "A", "2026-12-20"), _position("2222", "B", "2027-03-01")]))
         )
         self.assertIn("株数: 100株（推定）", section)
-        self.assertIn(f"B（2222）買建 — {_d('2027-03-01')}・残り90日・100株（推定）", section)
+        self.assertIn(f"B（2222）買建 — {_d('2027-03-01')}・{_d('残り90日')}・100株（推定）", section)
         self.assertIn("株数は推定です", section)
         exact = MODULE.render_margin_section(
             self._view(_projection([_position("1111", "A", "2026-12-20", source="EXACT")]))
@@ -315,7 +315,7 @@ class DateNoWrapTests(unittest.TestCase):
         self.assertIn(f"<p>返済期限: {_d('2026-12-20')}</p>", section)
         # 30日超の一覧（折りたたみの中）
         details = section[section.index("<details"):section.index("</details>")]
-        self.assertIn(f"遠い（3333）買建 — {_d('2027-03-01')}・残り90日・100株（推定）", details)
+        self.assertIn(f"遠い（3333）買建 — {_d('2027-03-01')}・{_d('残り90日')}・100株（推定）", details)
         # 要約（30日以内の警告の銘柄と期限）・基準日・出典の観測日
         self.assertIn(f"<p>近い（{_d('2026-12-20')}）</p>", section)
         self.assertIn(f"建玉ごとの返済期限と、{_d('2026-12-01')} 時点の残り日数", section)
@@ -324,7 +324,7 @@ class DateNoWrapTests(unittest.TestCase):
     def test_nearest_summary_and_stale_note_dates_are_wrapped(self):
         ok_only = self._section(_projection([_position("3333", "遠い", "2027-03-01")]))
         self._assert_every_date_is_wrapped(ok_only)
-        self.assertIn(f"最も近い期限は 遠い の {_d('2027-03-01')}（残り90日）です。", ok_only)
+        self.assertIn(f"最も近い期限は 遠い の {_d('2027-03-01')}（{_d('残り90日')}）です。", ok_only)
         stale = self._section(
             _projection([_position("3333", "遠い", "2027-03-01")], observed_at="2026-11-20T08:00:00+09:00")
         )
@@ -362,6 +362,78 @@ class DateNoWrapTests(unittest.TestCase):
         self.assertNotIn("{{", section)
         self.assertIn(f"&lt;b&gt;{_d('2027-01-01')}&lt;/b&gt;&#123;&#123; x &#125;&#125;", section)
         self.assertIn(f"&lt;i&gt;遠い&lt;/i&gt;（3333）買建 — {_d('2027-03-01')}", section)
+
+
+class DaysNoWrapTests(unittest.TestCase):
+    """#1328: 残り日数の表記を「残り」と数字・数字と「日」の間で折らない（#1324 と同じ規則）。"""
+
+    _NOWRAP_DAYS = re.compile(r'<span style="white-space:nowrap;">(残り日数: \d+日|期日から\d+日超過|残り\d+日)</span>')
+    _ANY_DAYS = re.compile(r"残り日数: \d+日|期日から\d+日超過|残り\d+日")
+
+    def _section(self, projection):
+        return MODULE.render_margin_section(MODULE.build_margin_view(projection, AS_OF))
+
+    def _assert_every_days_term_is_wrapped(self, section):
+        bare = self._NOWRAP_DAYS.sub("", section)
+        self.assertEqual(self._ANY_DAYS.findall(bare), [], "折り返し防止の塊に入っていない残り日数の表記がある")
+
+    def _mixed(self):
+        return _projection([
+            _position("1111", "近い", "2026-12-20"),
+            _position("2222", "当日", "2026-12-01"),
+            _position("3333", "超過", "2026-11-28"),
+            _position("4444", "遠い", "2027-03-01"),
+        ])
+
+    def test_card_list_and_overdue_terms_are_wrapped(self):
+        section = self._section(self._mixed())
+        self._assert_every_days_term_is_wrapped(section)
+        self.assertIn(f"<p>{_d('残り日数: 19日')}</p>", section)
+        self.assertIn(f"<p>{_d('残り日数: 0日')}</p>", section)
+        self.assertIn(f"<p>残り日数: {_d('期日から3日超過')}</p>", section)
+        details = section[section.index("<details"):section.index("</details>")]
+        self.assertIn(f"・{_d('残り90日')}・", details)
+
+    def test_nearest_summary_and_stale_cards_are_wrapped(self):
+        ok_only = self._section(_projection([_position("4444", "遠い", "2027-03-01")]))
+        self._assert_every_days_term_is_wrapped(ok_only)
+        self.assertIn(f"（{_d('残り90日')}）です。", ok_only)
+        stale = self._section(
+            _projection(
+                [_position("1111", "近い", "2026-12-20"), _position("3333", "超過", "2026-11-28")],
+                observed_at="2026-11-20T08:00:00+09:00",
+            )
+        )
+        self._assert_every_days_term_is_wrapped(stale)
+        self.assertIn(f"<p>{_d('残り日数: 19日')}（観測時点の建玉での参考値）</p>", stale)
+        self.assertIn(f"<p>残り日数: {_d('期日から3日超過')}（観測時点の建玉での参考値）</p>", stale)
+
+    def test_dates_stay_wrapped_and_not_nested(self):
+        section = self._section(self._mixed())
+        bare = _NOWRAP_DATE.sub("", section)
+        self.assertEqual(_ANY_DATE.findall(bare), [], "#1324 の日付の塊が壊れている")
+        self.assertNotIn('<span style="white-space:nowrap;"><span', section)
+
+    def test_visible_text_is_unchanged(self):
+        visible = _visible(self._section(self._mixed()))
+        for text in (
+            "残り日数: 19日",
+            "残り日数: 0日",
+            "残り日数: 期日から3日超過",
+            "遠い（4444）買建 — 2027-03-01・残り90日・100株（推定）",
+        ):
+            self.assertIn(text, visible)
+        self.assertIn(
+            "最も近い期限は 遠い の 2027-03-01（残り90日）です。",
+            _visible(self._section(_projection([_position("4444", "遠い", "2027-03-01")]))),
+        )
+        self.assertIn("残り日数: 未確認", _visible(self._section(_projection([_position("5555", "期限なし", None)]))))
+
+    def test_names_are_escaped_before_wrapping(self):
+        section = self._section(_projection([_position("4444", "<b>残り5日</b>{{ x }}", "2027-03-01")]))
+        self.assertNotIn("<b>", section)
+        self.assertNotIn("{{", section)
+        self.assertIn(f"&lt;b&gt;{_d('残り5日')}&lt;/b&gt;&#123;&#123; x &#125;&#125;（4444）", section)
 
 
 class PublicScopeTests(unittest.TestCase):
@@ -452,10 +524,10 @@ class RealProjectionTests(unittest.TestCase):
         self.assertEqual(first.due_status, MODULE.DueStatus.OK)
         section = MODULE.render_margin_section(view)
         self.assertEqual(_chips(section), [])  # 全件 30日超 → カードなし
-        self.assertIn(f"最も近い期限は ダイヘン の {_d('2027-01-14')}（残り44日）です。", section)
+        self.assertIn(f"最も近い期限は ダイヘン の {_d('2027-01-14')}（{_d('残り44日')}）です。", section)
         self.assertIn("<summary>30日超の建玉（3件）を見る</summary>", section)
         items = re.findall(r'<li data-due-status="OK">(.*?)</li>', section)
-        self.assertEqual(items[0], f"ダイヘン（6622）買建 — {_d('2027-01-14')}・残り44日・300株（推定）")
+        self.assertEqual(items[0], f"ダイヘン（6622）買建 — {_d('2027-01-14')}・{_d('残り44日')}・300株（推定）")
         self.assertEqual(len(items), 3)
 
     def test_real_file_invariants(self):

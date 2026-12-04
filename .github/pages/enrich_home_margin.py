@@ -107,6 +107,22 @@ def _date_html(value: Any) -> str:
     return _DATE_PATTERN.sub(lambda m: f'<span style="{_DATE_STYLE}">{m.group(0)}</span>', _e(value))
 
 
+# #1328: 残り日数の表記（「残り53日」「残り日数: 53日」「期日から3日超過」）も、
+# 「残り」と数字・数字と「日」の間で折らない。日付と同じ style の塊に、1回の置換で入れる
+# （日付の塊と重ならないよう、両方を1つの正規表現の選択肢にする）。
+_DATE_OR_DAYS_PATTERN = re.compile(
+    r"(?<!\d)\d{4}-\d{2}-\d{2}(?!\d)"
+    r"|残り日数: \d+日"
+    r"|期日から\d+日超過"
+    r"|残り\d+日"
+)
+
+
+def _date_days_html(value: Any) -> str:
+    """エスケープ後のテキストで、日付と残り日数の表記を折り返さない塊（インライン style）にする。"""
+    return _DATE_OR_DAYS_PATTERN.sub(lambda m: f'<span style="{_DATE_STYLE}">{m.group(0)}</span>', _e(value))
+
+
 def today_jst(now: datetime | None = None) -> date:
     return (now or datetime.now(timezone.utc)).astimezone(JST).date()
 
@@ -278,7 +294,7 @@ def _row_html(row: MarginRow, freshness: SourceFreshness) -> str:
         f'<p class="eyebrow">{_e(row.security_code)} / {_e(side)}</p>'
         f"<h3>{_e(row.security_name)}</h3>"
         f"<p>返済期限: {_date_html(deadline)}</p>"
-        f"<p>{_e(days)}</p>"
+        f"<p>{_date_days_html(days)}</p>"
         f"<p>{_e(quantity)}</p>"
         "</article>"
     )
@@ -292,7 +308,7 @@ def _ok_row_html(row: MarginRow) -> str:
     else:
         quantity = f"{row.quantity:,}株" + ("（推定）" if row.quantity_derived else "")
     text = f"{row.security_name}（{row.security_code}）{side} — {row.repayment_deadline}・残り{row.days_to_due}日・{quantity}"
-    return f'          <li data-due-status="{_e(row.due_status.value)}">{_date_html(text)}</li>'
+    return f'          <li data-due-status="{_e(row.due_status.value)}">{_date_days_html(text)}</li>'
 
 
 def _summary_html(view: MarginView) -> str:
@@ -342,7 +358,7 @@ def _summary_html(view: MarginView) -> str:
         parts.append(
             '<div class="codex-alert" data-state="normal">'
             "<strong>30日以内に返済期限を迎える建玉はありません</strong>"
-            f"<p>{_date_html(nearest_text)}</p>"
+            f"<p>{_date_days_html(nearest_text)}</p>"
             "</div>"
         )
     return "".join(parts)
