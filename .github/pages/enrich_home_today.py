@@ -4,6 +4,7 @@ from datetime import date, datetime, timedelta
 import html
 import json
 from pathlib import Path
+import re
 from typing import Any, Mapping
 from zoneinfo import ZoneInfo
 
@@ -374,6 +375,20 @@ _NAME_CLASS = "home-freshness-name"
 _NAME_STYLE = "display:inline-block;word-break:keep-all;overflow-wrap:anywhere;"
 
 
+# #1309 (A-2d, ⭐️ミナ PR #1307 review 6171058472 P3-1): a YYYY-MM-DD date in a
+# fact (データの日付, the 未確認 reason) never breaks mid-date at 320px. The
+# read-model text stays plain; the unit is added only when rendering.
+_DATE_STYLE = "white-space:nowrap;"
+_DATE_PATTERN = re.compile(r"(?<!\d)\d{4}-\d{2}-\d{2}(?!\d)")
+
+
+def _date_html(text: str) -> str:
+    """Escaped text with each ``YYYY-MM-DD`` wrapped in a no-wrap unit."""
+    return _DATE_PATTERN.sub(
+        lambda m: f'<span style="{_DATE_STYLE}">{m.group(0)}</span>', _e(text)
+    )
+
+
 def _name_html(name: str, code: str | None) -> str:
     code_html = f' <span class="codex-evidence__meta">{_e(code)}</span>' if code else ""
     return f'<span class="{_NAME_CLASS}" style="{_NAME_STYLE}"><strong>{_e(name)}</strong>{code_html}</span>'
@@ -428,7 +443,7 @@ def _freshness_row(row: Mapping[str, Any]) -> str:
         f'{_e(row["label"])} / {_e(row["status"])}</span> '
         + _name_html(main, code)
         + f'<p class="codex-evidence__meta" style="{_ROW_LINE_STYLE}">'
-        + _FACT_SEPARATOR.join(f'<span style="{_FACT_STYLE}">{_e(fact)}</span>' for fact in facts)
+        + _FACT_SEPARATOR.join(f'<span style="{_FACT_STYLE}">{_date_html(fact)}</span>' for fact in facts)
         + '</p>'
         '</li>'
     )
@@ -542,7 +557,7 @@ def _theme_row(theme: Mapping[str, Any]) -> str:
     chip = f'<span class="codex-status-chip" data-state="{token}">{_e(label)} / {_e(code)}</span> '
     reason = f'（理由: {theme["unknown_reason"]}）' if theme["unknown_reason"] else ""
     if theme["all_themes"]:
-        return f'<li>{chip}全テーマ: {_e("取得状況を確認できません" + reason)}</li>'
+        return f'<li>{chip}全テーマ: {_date_html("取得状況を確認できません" + reason)}</li>'
     facts = ["データの日付: " + (theme["as_of"] or "未確認")]
     if _theme_confirmed(theme):
         phrase = _coverage_phrase(theme)
@@ -567,8 +582,8 @@ def _fact_html(fact: str) -> str:
     """
     head, sep, tail = fact.partition("（")
     if not sep or not head or not tail.endswith("）"):
-        return _e(fact)
-    return f'{_e(head)}<span style="{_FACT_STYLE}">{_e(sep + tail)}</span>'
+        return _date_html(fact)
+    return f'{_date_html(head)}<span style="{_FACT_STYLE}">{_date_html(sep + tail)}</span>'
 
 
 def _render_theme_coverage(projection: Mapping[str, Any]) -> str:
@@ -695,7 +710,7 @@ def render_freshness(
             if row["reason"]:
                 main, code = _source_name_parts(row["name"])
                 label = f"{main}（{code}）" if code else main
-                reasons.append(f'<li>{_e(label)}: {_e(row["reason"])}</li>')
+                reasons.append(f'<li>{_e(label)}: {_date_html(row["reason"])}</li>')
         coverage_items = []
         for row in rows:
             if row.get("coverage_state") != "INCOMPLETE":
@@ -707,7 +722,7 @@ def render_freshness(
                 facts.append("欠けた営業日: " + "、".join(row["missing_sessions"]))
             facts += row.get("coverage_facts") or []
             if facts:
-                coverage_items.append(f'<li>{_e(label)}: {_e(" / ".join(facts))}</li>')
+                coverage_items.append(f'<li>{_e(label)}: {_date_html(" / ".join(facts))}</li>')
         for theme in themes:  # #1143 A-2b: same form, dates never abbreviated
             if not _theme_confirmed(theme) or theme["coverage_state"] != "INCOMPLETE":
                 continue
@@ -717,7 +732,7 @@ def render_freshness(
                 facts.append("欠けた営業日: " + "、".join(theme["missing_sessions"]))
             facts += theme["coverage_facts"]
             if facts:
-                coverage_items.append(f'<li>{_e(label)}: {_e(" / ".join(facts))}</li>')
+                coverage_items.append(f'<li>{_e(label)}: {_date_html(" / ".join(facts))}</li>')
         if projection["coverage_supplied"]:
             # #1143 A-2a: the gaps are drawn on each row; 未確認 never means "no gaps".
             coverage_note = "欠けた営業日は各行に表示しています。取得状況が未確認の行は欠けがないことを意味しません。"
@@ -751,7 +766,7 @@ def render_freshness(
       <article class="codex-summary-card" aria-labelledby="home-freshness-title">
         <p class="eyebrow">FRESHNESS</p>
         <h3 id="home-freshness-title">鮮度と基準日</h3>
-        <p>生成時刻: <strong>{_e(generated_at)}</strong></p>
+        <p>生成時刻: <strong>{_date_html(generated_at)}</strong></p>
         <p>観測日（基準日）: <strong>{_e(observed)}</strong></p>
         <p class="codex-evidence__meta">{_e(FRESHNESS_NOTE)}</p>
         {sources_html}
