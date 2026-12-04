@@ -54,6 +54,20 @@ def _projection(positions, observed_at="2026-12-01T08:03:00+09:00"):
     }
 
 
+def _d(day: str) -> str:
+    """#1324: 日付を折り返さない塊（#1309 と同じ規則）。"""
+    return f'<span style="white-space:nowrap;">{day}</span>'
+
+
+_NOWRAP_DATE = re.compile(r'<span style="white-space:nowrap;">(\d{4}-\d{2}-\d{2})</span>')
+_ANY_DATE = re.compile(r"(?<!\d)\d{4}-\d{2}-\d{2}(?!\d)")
+
+
+def _visible(fragment: str) -> str:
+    """タグを除いた見える文言（エスケープは戻さない）。"""
+    return re.sub(r"<[^>]+>", "", fragment)
+
+
 def _chips(section: str) -> list[str]:
     return re.findall(r'<span class="codex-status-chip" data-state="([a-z]+)">([^<]*)</span>', section)
 
@@ -98,7 +112,7 @@ class MarginViewTests(unittest.TestCase):
         self.assertEqual(view.freshness, MODULE.SourceFreshness.STALE)
         self.assertFalse(any(r.is_active_alert for r in view.rows))
         section = MODULE.render_margin_section(view)
-        self.assertIn("期日データは 2026-11-23 時点。最新の建玉は未確認", section)
+        self.assertIn(f"期日データは {_d('2026-11-23')} 時点。最新の建玉は未確認", section)
         self.assertNotIn('data-state="critical"', section)
         self.assertNotIn('data-state="challenging"', section)
         self.assertNotIn("30日以内に返済期限を迎える建玉:", section)
@@ -157,7 +171,7 @@ class MarginViewTests(unittest.TestCase):
             self._view(_projection([_position("1111", "A", "2026-12-20"), _position("2222", "B", "2027-03-01")]))
         )
         self.assertIn("株数: 100株（推定）", section)
-        self.assertIn("B（2222）買建 — 2027-03-01・残り90日・100株（推定）", section)
+        self.assertIn(f"B（2222）買建 — {_d('2027-03-01')}・残り90日・100株（推定）", section)
         self.assertIn("株数は推定です", section)
         exact = MODULE.render_margin_section(
             self._view(_projection([_position("1111", "A", "2026-12-20", source="EXACT")]))
@@ -279,6 +293,77 @@ class CollapseOkRowsTests(unittest.TestCase):
         self.assertIn('data-due-status="STALE"', section)
 
 
+class DateNoWrapTests(unittest.TestCase):
+    """#1324: 信用期日セクション内の日付をスマートフォン幅で途中で折らない（#1309 と同じ規則）。"""
+
+    def _section(self, projection):
+        return MODULE.render_margin_section(MODULE.build_margin_view(projection, AS_OF))
+
+    def _assert_every_date_is_wrapped(self, section):
+        bare = _NOWRAP_DATE.sub("", section)
+        self.assertEqual(_ANY_DATE.findall(bare), [], "折り返し防止の塊に入っていない日付がある")
+
+    def test_current_cards_list_summary_and_source_dates_are_wrapped(self):
+        section = self._section(
+            _projection([
+                _position("1111", "近い", "2026-12-20"),
+                _position("3333", "遠い", "2027-03-01"),
+            ])
+        )
+        self._assert_every_date_is_wrapped(section)
+        # 30日以内のカードの返済期限
+        self.assertIn(f"<p>返済期限: {_d('2026-12-20')}</p>", section)
+        # 30日超の一覧（折りたたみの中）
+        details = section[section.index("<details"):section.index("</details>")]
+        self.assertIn(f"遠い（3333）買建 — {_d('2027-03-01')}・残り90日・100株（推定）", details)
+        # 要約（30日以内の警告の銘柄と期限）・基準日・出典の観測日
+        self.assertIn(f"<p>近い（{_d('2026-12-20')}）</p>", section)
+        self.assertIn(f"建玉ごとの返済期限と、{_d('2026-12-01')} 時点の残り日数", section)
+        self.assertIn(f"出典: 証券会社画面の観測（{_d('2026-12-01')}）", section)
+
+    def test_nearest_summary_and_stale_note_dates_are_wrapped(self):
+        ok_only = self._section(_projection([_position("3333", "遠い", "2027-03-01")]))
+        self._assert_every_date_is_wrapped(ok_only)
+        self.assertIn(f"最も近い期限は 遠い の {_d('2027-03-01')}（残り90日）です。", ok_only)
+        stale = self._section(
+            _projection([_position("3333", "遠い", "2027-03-01")], observed_at="2026-11-20T08:00:00+09:00")
+        )
+        self._assert_every_date_is_wrapped(stale)
+        self.assertIn(f"期日データは {_d('2026-11-20')} 時点。", stale)
+        self.assertIn(f"<p>返済期限: {_d('2027-03-01')}</p>", stale)
+
+    def test_visible_text_is_unchanged(self):
+        section = self._section(
+            _projection([
+                _position("1111", "近い", "2026-12-20"),
+                _position("2222", "期限なし", None),
+                _position("3333", "遠い", "2027-03-01"),
+            ])
+        )
+        visible = _visible(section)
+        for text in (
+            "返済期限: 2026-12-20",
+            "返済期限: 未確認",
+            "遠い（3333）買建 — 2027-03-01・残り90日・100株（推定）",
+            "近い（2026-12-20）",
+            "建玉ごとの返済期限と、2026-12-01 時点の残り日数を期限の近い順に表示します。",
+            "出典: 証券会社画面の観測（2026-12-01）。建単価・損益・資金は表示しません。",
+        ):
+            self.assertIn(text, visible)
+        self.assertIn("観測日不明", _visible(self._section(_projection([_position("3333", "遠い", "2027-03-01")], observed_at=None))))
+
+    def test_dates_inside_names_are_escaped_before_wrapping(self):
+        projection = _projection(
+            [_position("1111", "<b>2027-01-01</b>{{ x }}", "2026-12-20"), _position("3333", "<i>遠い</i>", "2027-03-01")]
+        )
+        section = self._section(projection)
+        self.assertNotIn("<b>", section)
+        self.assertNotIn("<i>", section)
+        self.assertNotIn("{{", section)
+        self.assertIn(f"&lt;b&gt;{_d('2027-01-01')}&lt;/b&gt;&#123;&#123; x &#125;&#125;", section)
+        self.assertIn(f"&lt;i&gt;遠い&lt;/i&gt;（3333）買建 — {_d('2027-03-01')}", section)
+
+
 class PublicScopeTests(unittest.TestCase):
     """AC3: 非公開項目が公開HTMLに出ないことを固定する。"""
 
@@ -367,10 +452,10 @@ class RealProjectionTests(unittest.TestCase):
         self.assertEqual(first.due_status, MODULE.DueStatus.OK)
         section = MODULE.render_margin_section(view)
         self.assertEqual(_chips(section), [])  # 全件 30日超 → カードなし
-        self.assertIn("最も近い期限は ダイヘン の 2027-01-14（残り44日）です。", section)
+        self.assertIn(f"最も近い期限は ダイヘン の {_d('2027-01-14')}（残り44日）です。", section)
         self.assertIn("<summary>30日超の建玉（3件）を見る</summary>", section)
-        items = re.findall(r'<li data-due-status="OK">([^<]*)</li>', section)
-        self.assertEqual(items[0], "ダイヘン（6622）買建 — 2027-01-14・残り44日・300株（推定）")
+        items = re.findall(r'<li data-due-status="OK">(.*?)</li>', section)
+        self.assertEqual(items[0], f"ダイヘン（6622）買建 — {_d('2027-01-14')}・残り44日・300株（推定）")
         self.assertEqual(len(items), 3)
 
     def test_real_file_invariants(self):
