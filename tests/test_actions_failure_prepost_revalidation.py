@@ -202,3 +202,31 @@ def test_semantic_identity_change_holds(monkeypatch):
     with pytest.raises(IncompleteInventory, match="semantic identity changed"):
         _revalidate_before_post(client, calls, result, as_of=NOW)
 
+
+
+def test_pre_post_recheck_replays_collector_issue_params_including_since(monkeypatch):
+    """#1323: the fresh issue GET uses exactly the collector's endpoint and params."""
+    from scripts.actions_failure_collector import collect_current_failure
+
+    calls, _, inner = fixture()
+    calls[3] = ("issues", None, {"state": "all", "since": "2026-11-05T14:30:00Z"}, [])
+
+    def serve(endpoint, key, params):
+        # The collector's run query uses its own `created` window; every other GET must
+        # arrive with exactly the params in `calls` (so a missing `since` would not match).
+        for ep, k, p, value in calls:
+            if (ep, k) == (endpoint, key) and (ep == "actions/runs" or p == params):
+                return value
+        raise AssertionError(f"unexpected GET {endpoint} {params}")
+
+    inner.all_pages.side_effect = serve
+    recorder = _RecordingClient(inner)
+    result = collect_current_failure(recorder, as_of=NOW)
+    assert result["decision"] == "ISSUE_DRAFT_ELIGIBLE"
+    collector_issue_call = recorder.calls[3]
+    assert collector_issue_call[:3] == ("issues", None, {"state": "all", "since": "2026-11-05T14:30:00Z"})
+
+    inner.all_pages.reset_mock()
+    assert _revalidate_before_post(inner, deepcopy(recorder.calls), result, as_of=NOW) == []
+    fresh_issue_call = inner.all_pages.call_args_list[0]
+    assert fresh_issue_call.args == ("issues", None, {"state": "all", "since": "2026-11-05T14:30:00Z"})
