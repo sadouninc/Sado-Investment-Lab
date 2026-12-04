@@ -489,7 +489,7 @@ def test_freshness_separates_generated_time_and_observation_date():
     before = deepcopy(payload)
     rendered = module.render_freshness(payload)
     # #1051 slice D: timezone-aware ISO 8601 is shown in JST with the original text
-    assert "生成時刻: <strong>2026-08-11 08:47 JST（2026-08-10T23:47:33+00:00）</strong>" in rendered
+    assert "生成時刻: 2026-08-11 08:47 JST（2026-08-10T23:47:33+00:00）" in _visible(rendered)
     assert "観測日（基準日）: <strong>2026-08-11</strong>" in rendered
     assert "正常 / OK" in rendered
     # ALIGNED is not FRESH: a same-day base date is never labelled as latest
@@ -804,7 +804,7 @@ def test_generated_at_is_jst_only_when_timezone_is_known(raw, expected):
     payload = freshness_dataset({"market": "OK"})
     payload["generated_at"] = raw
     rendered = module.render_freshness(payload)
-    assert f"生成時刻: <strong>{html.escape(expected)}</strong>" in rendered
+    assert f"生成時刻: <strong>{module._date_html(expected)}</strong>" in rendered
 
 
 def test_generated_at_original_text_is_escaped():
@@ -1427,3 +1427,16 @@ def test_disclosure_dates_are_units_and_wording_unchanged(monkeypatch):
     ) in disclosure
     assert f"AIデータセンター・電力インフラ（{_AI}）: 欠けた営業日: 2026-08-06、2026-08-10" in _visible(disclosure)
 
+
+def test_generated_at_dates_are_unbroken_units_including_the_utc_original():
+    # #1309 follow-up (⭐️ミナ PR #1310 review 6180745716 P3-1, 🎐リン 7397332739):
+    # the 生成時刻 line also keeps each YYYY-MM-DD (JST and the UTC original in
+    # parentheses) as one no-wrap unit at 390px; wording is unchanged.
+    rendered = module.render_freshness(freshness_dataset({"market": "OK"}))
+    assert (
+        f"生成時刻: <strong>{_DATE_UNIT}2026-08-11</span> 08:47 JST"
+        f"（{_DATE_UNIT}2026-08-10</span>T23:47:33+00:00）</strong>"
+    ) in rendered
+    assert "生成時刻: 2026-08-11 08:47 JST（2026-08-10T23:47:33+00:00）" in _visible(rendered)
+    line = rendered.split("生成時刻: <strong>", 1)[1].split("</strong>", 1)[0]
+    assert re.search(r"(?<![>\d])\d{4}-\d{2}-\d{2}(?!\d)", line) is None, line

@@ -766,7 +766,7 @@ def render_freshness(
       <article class="codex-summary-card" aria-labelledby="home-freshness-title">
         <p class="eyebrow">FRESHNESS</p>
         <h3 id="home-freshness-title">鮮度と基準日</h3>
-        <p>生成時刻: <strong>{_e(generated_at)}</strong></p>
+        <p>生成時刻: <strong>{_date_html(generated_at)}</strong></p>
         <p>観測日（基準日）: <strong>{_e(observed)}</strong></p>
         <p class="codex-evidence__meta">{_e(FRESHNESS_NOTE)}</p>
         {sources_html}
