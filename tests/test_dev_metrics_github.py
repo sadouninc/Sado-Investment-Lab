@@ -201,12 +201,21 @@ class VolumeAndQualityTest(unittest.TestCase):
 
     def test_q3_attempt_and_pr_units(self):
         q3 = run()[0]["metrics"]["Q3"]
-        self.assertEqual("MEASURED", q3["status"])
+        # The basic fixture's runs carry no workflow path / name, so no merge gate
+        # check can be found: UNKNOWN with a reason, never silently all-aux (#1313).
+        self.assertEqual("UNKNOWN", q3["status"])
+        self.assertIn("gate workflow", q3["reason"])
+        self.assertNotIn("value", q3)
         # Run 500 predates the PR and is ignored; run 501 attempt 1 failed then passed.
-        self.assertEqual({"attempts": 3, "failed_attempts": 2, "unfinished_attempts": 0}, q3["breakdown"]["per_pr"]["105"])
-        self.assertEqual(4, q3["breakdown"]["attempts"])
-        self.assertEqual(2, q3["breakdown"]["failed_attempts"])
-        self.assertEqual((1, 3), (q3["numerator"], q3["denominator"]))
+        per_pr = q3["partial"]["per_pr"]["105"]
+        self.assertEqual(
+            {"attempts": 3, "failed_attempts": 2, "unfinished_attempts": 0},
+            {k: per_pr[k] for k in ("attempts", "failed_attempts", "unfinished_attempts")},
+        )
+        self.assertEqual(per_pr["attempts"], per_pr["aux"]["attempts"])
+        self.assertEqual(4, q3["partial"]["attempts"])
+        self.assertEqual(2, q3["partial"]["failed_attempts"])
+        self.assertEqual(1, q3["partial"]["prs_with_failure"])
 
     def test_q3_missing_runs_is_unknown(self):
         fx = load_fixture()
@@ -682,3 +691,113 @@ class CliAndTransportTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+Q3_FIXTURE = Path(__file__).parent / "fixtures" / "dev_metrics" / "scenario_q3_gate_aux.json"
+
+
+class Q3GateAuxTest(unittest.TestCase):
+    """#1313 (M2.3): Q3 split into merge gate checks and Q3-aux."""
+
+    def q3(self, *cases, mutate=None):
+        fx = json.loads(Q3_FIXTURE.read_text(encoding="utf-8"))
+        if mutate:
+            mutate(fx)
+        reader = dm.Reader(FakeTransport(fx["responses"]), fx["repo"], per_page=fx["per_page"])
+        prs = [
+            dm.PR(
+                number=item["number"],
+                title=f"pr {item['number']}",
+                body=None,
+                url="",
+                created_at=dm.parse_ts(item["created_at"]),
+                merged_at=dm.parse_ts(item["merged_at"]),
+                head_ref=item["branch"],
+                block=None,
+            )
+            for item in (fx["prs"][case] for case in cases)
+        ]
+        return dm.metric_q3(reader, prs)
+
+    def test_gate_names_are_constants(self):
+        checks = {f"{g.path}:{g.job}" for g in dm.Q3_GATE_CHECKS}
+        self.assertEqual(
+            {
+                ".github/workflows/pr-preflight.yml:preflight",
+                ".github/workflows/pr-review-evidence.yml:pr-review-evidence",
+                ".github/workflows/publish-site.yml:build",
+            },
+            checks,
+        )
+
+    def test_gate_success_with_aux_startup_failure(self):
+        q3 = self.q3("gate-ok")
+        self.assertEqual("MEASURED", q3["status"])
+        self.assertEqual((0, 0, 1), (q3["value"], q3["numerator"], q3["denominator"]))
+        gate, aux = q3["breakdown"]["gate"], q3["breakdown"]["aux"]
+        self.assertEqual((2, 0, 0), (gate["attempts"], gate["failed_attempts"], gate["prs_with_failure"]))
+        self.assertEqual((1, 1, 1), (aux["attempts"], aux["failed_attempts"], aux["prs_with_failure"]))
+        self.assertEqual(1, q3["breakdown"]["failed_attempts"])  # all-run total keeps the aux failure
+
+    def test_gate_failure_attempt_and_pr_units(self):
+        q3 = self.q3("gate-ok", "gate-fail")
+        self.assertEqual("MEASURED", q3["status"])
+        self.assertEqual((1, 2), (q3["numerator"], q3["denominator"]))
+        per_pr = q3["breakdown"]["per_pr"]["802"]
+        # preflight #1 failed, #2 passed; evidence passed; Pages build passed.
+        self.assertEqual({"attempts": 4, "failed_attempts": 1, "unfinished_attempts": 0}, per_pr["gate"])
+        # Pages preview failed: not a gate job, so aux.
+        self.assertEqual({"attempts": 1, "failed_attempts": 1, "unfinished_attempts": 0}, per_pr["aux"])
+        gate, aux = q3["breakdown"]["gate"], q3["breakdown"]["aux"]
+        self.assertEqual((6, 1, 1), (gate["attempts"], gate["failed_attempts"], gate["prs_with_failure"]))
+        self.assertEqual((2, 2, 2), (aux["attempts"], aux["failed_attempts"], aux["prs_with_failure"]))
+
+    def test_renamed_gate_job_is_unknown(self):
+        q3 = self.q3("gate-ok", "renamed-job")
+        self.assertEqual("UNKNOWN", q3["status"])
+        self.assertIn("preflight", q3["reason"])
+        self.assertIn("preflight-v2", q3["reason"])
+        self.assertNotIn("value", q3)
+
+    def test_renamed_workflow_name_is_unknown(self):
+        q3 = self.q3("renamed-workflow")
+        self.assertEqual("UNKNOWN", q3["status"])
+        self.assertIn("PR Preflight v2", q3["reason"])
+
+    def test_moved_workflow_path_is_unknown(self):
+        def move(fx):
+            for page in fx["responses"]["/repos/example/lab/actions/runs?branch=gate-ok"]["pages"]:
+                for item in page:
+                    if item["name"] == "PR Preflight":
+                        item["path"] = ".github/workflows/pr-checks.yml"
+
+        q3 = self.q3("gate-ok", mutate=move)
+        self.assertEqual("UNKNOWN", q3["status"])
+        self.assertIn("pr-checks.yml", q3["reason"])
+
+    def test_missing_every_pr_gate_workflow_is_unknown(self):
+        def drop_evidence(fx):
+            route = fx["responses"]["/repos/example/lab/actions/runs?branch=gate-ok"]
+            route["pages"] = [[r for r in page if r["name"] != "PR Review Evidence (#977)"] for page in route["pages"]]
+
+        q3 = self.q3("gate-ok", mutate=drop_evidence)
+        self.assertEqual("UNKNOWN", q3["status"])
+        self.assertIn("pr-review-evidence.yml", q3["reason"])
+
+    def test_path_filtered_gate_workflow_may_be_absent(self):
+        # Pages ``publish-site`` has ``paths`` filters: no run is not a rename.
+        self.assertEqual("MEASURED", self.q3("gate-ok")["status"])
+
+    def test_gate_workflow_startup_failure_counts_as_gate_failure(self):
+        q3 = self.q3("gate-startup")
+        self.assertEqual("MEASURED", q3["status"])
+        self.assertEqual({"attempts": 2, "failed_attempts": 1, "unfinished_attempts": 0}, q3["breakdown"]["per_pr"]["805"]["gate"])
+        self.assertEqual(1, q3["numerator"])
+
+    def test_jobs_fetch_failure_is_unknown(self):
+        def break_jobs(fx):
+            fx["responses"]["/repos/example/lab/actions/runs/701/attempts/1/jobs"] = {"error": 403}
+
+        q3 = self.q3("gate-ok", mutate=break_jobs)
+        self.assertEqual("UNKNOWN", q3["status"])
+        self.assertIn("801", q3["reason"])
