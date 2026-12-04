@@ -134,9 +134,20 @@ DATE_CHUNK_OPEN = '<span class="home-focus-date" style="display:inline-block;">'
 DATE_CHUNK_RE = re.compile(re.escape(DATE_CHUNK_OPEN) + r"(.*?)</span>")
 
 
+def strip_date_chunks(rendered):
+    """Remove only the #1308 / #1331 date-chunk wrapper (text is unchanged)."""
+    return DATE_CHUNK_RE.sub(r"\1", rendered)
+
+
 def render_visible(*args):
     """Rendered HTML with only the #1308 date-chunk wrapper removed (text is unchanged)."""
-    return DATE_CHUNK_RE.sub(r"\1", home_focus.render_today_focus(*args))
+    return strip_date_chunks(home_focus.render_today_focus(*args))
+
+
+def focus_cards(rendered):
+    """The TODAY FOCUS cards grid only (excludes the STALE note and the delta block)."""
+    start = rendered.index('<div class="summary-grid home-today-focus-grid">')
+    return rendered[start:rendered.index('<div class="home-focus-delta">', start)]
 
 
 class HomeTodayFocusReasonDatesTest(unittest.TestCase):
@@ -248,10 +259,11 @@ class HomeTodayFocusDateChunkTest(unittest.TestCase):
     """#1308: "（YYYY-MM-DD 観測）" stays one unit at 320px (⭐️ミナ PR #1306 P3-1)."""
 
     def test_each_reason_date_is_one_unbroken_chunk(self):
-        rendered = home_focus.render_today_focus(derived_dataset())
+        rendered = focus_cards(home_focus.render_today_focus(derived_dataset()))
         self.assertIn(f"信用建玉（買・売）{DATE_CHUNK_OPEN}（2026-12-01 観測）</span>・保有{DATE_CHUNK_OPEN}（2026-08-08 観測）</span>",
                       rendered)
         self.assertIn(f"オーナー指定（Owner Pick）{DATE_CHUNK_OPEN}（2026-12-03 観測）</span></p>", rendered)
+        # #1331: counted inside the cards; the STALE note's date chunk is tested separately
         self.assertEqual(rendered.count(DATE_CHUNK_OPEN), 6)  # 1 + 2 + 3 reasons
         for chunk in DATE_CHUNK_RE.findall(rendered):
             self.assertRegex(chunk, r"^（\d{4}-\d{2}-\d{2} 観測）$")
@@ -369,7 +381,9 @@ def model_zero():
 
 class HomeFocusDeltaTest(unittest.TestCase):
     def render(self, model, as_of="2026-11-30"):
-        return home_focus.render_focus_delta(model, dataset_as_of=as_of)
+        # Visible wording checks: only the #1331 date-chunk wrapper is removed.
+        # The wrapper itself is asserted in HomeFocusDateNoBreakTest.
+        return strip_date_chunks(home_focus.render_focus_delta(model, dataset_as_of=as_of))
 
     def test_normal_shows_added_continued_removed_with_evidence(self):
         model = model_normal()
@@ -565,6 +579,114 @@ class HomeFocusDeltaTest(unittest.TestCase):
         other_day = self.render(partial_zero, as_of="2026-12-01")
         self.assertIn('data-state="stale">基準日と不一致 / PARTIAL', other_day)
         self.assertNotIn("/ OK", other_day)
+
+class HomeFocusDateNoBreakTest(unittest.TestCase):
+    """#1331 (⭐️ミナ PR #1327 P3-1): the remaining dates in TODAY FOCUS never split mid-date."""
+
+    def chunk(self, value):
+        return f"{DATE_CHUNK_OPEN}{value}</span>"
+
+    def delta(self, model, as_of="2026-11-30"):
+        return home_focus.render_focus_delta(model, dataset_as_of=as_of)
+
+    def assert_every_date_is_chunked(self, rendered):
+        bare = re.sub(DATE_CHUNK_RE, "", rendered)
+        self.assertNotRegex(bare, r"\d{4}-\d{2}-\d{2}")
+        for chunk in DATE_CHUNK_RE.findall(rendered):
+            self.assertRegex(chunk, r"^(（\d{4}-\d{2}-\d{2} 観測）|\d{4}-\d{2}-\d{2})$")
+
+    def test_stale_note_oldest_input_date_is_a_chunk(self):
+        rendered = home_focus.render_today_focus(derived_dataset("STALE"))
+        self.assertIn(f"入力のうち最も古い日付: {self.chunk('2026-08-08')}</p></div>", rendered)
+        legacy = home_focus.render_today_focus(HomeTodayFocusTest().dataset("STALE"))
+        self.assertIn(f"入力のうち最も古い日付: {self.chunk('2026-08-12')}</p></div>", legacy)
+        self.assert_every_date_is_chunked(rendered)
+
+    def test_stale_note_without_a_date_is_unchanged(self):
+        dataset = HomeTodayFocusTest().dataset("STALE")
+        dataset["source_status"][0].pop("as_of")
+        rendered = home_focus.render_today_focus(dataset)
+        self.assertIn("入力のうち最も古い日付: 時点不明</p></div>", rendered)
+
+    def test_normal_delta_dates_are_chunks(self):
+        rendered = self.delta(model_normal())
+        self.assertIn(f"根拠日: {self.chunk('2026-11-28')}</span></li>", rendered)
+        self.assertIn(f"根拠日: {self.chunk('2026-11-20')} / 前日の根拠日: {self.chunk('2026-11-20')}</span>", rendered)
+        self.assertIn(f"前日の根拠日: {self.chunk('2026-11-25')}</span></li>", rendered)
+        self.assertIn(f"（初回: {self.chunk('2026-11-26')}）", rendered)
+        self.assertIn(f"根拠日が変わっていない観測開始日: {self.chunk('2026-11-26')}</li>", rendered)
+        self.assertIn(f"根拠日が最後に変わった観測日: {self.chunk('2026-11-26')}</li>", rendered)
+
+    def test_delta_heading_observed_and_previous_dates_are_chunks(self):
+        rendered = self.delta(model_normal())
+        self.assertIn(f"<p>観測日: {self.chunk('2026-11-30')} / 前日: {self.chunk('2026-11-27')}</p>", rendered)
+        self.assert_every_date_is_chunked(rendered)
+
+    def test_mismatch_notice_dates_are_chunks(self):
+        rendered = self.delta(model_normal(), as_of="2026-12-01")
+        self.assertIn(
+            f"差分の観測日（{self.chunk('2026-11-30')}）がMorning Datasetの基準日（{self.chunk('2026-12-01')}）と異なります",
+            rendered)
+
+    def test_zero_branches_dates_are_chunks(self):
+        same_day = self.delta(model_zero())
+        self.assertIn(f"観測日 {self.chunk('2026-11-30')} の注目候補は、前日（{self.chunk('2026-11-27')}）と比べて", same_day)
+        self.assert_every_date_is_chunked(same_day)
+        other_day = self.delta(model_zero(), as_of="2026-12-01")
+        self.assertIn(
+            f"観測日 {self.chunk('2026-11-30')} の結果では0件でした。今日（基準日 {self.chunk('2026-12-01')}）の結果ではありません。",
+            other_day)
+        self.assert_every_date_is_chunked(other_day)
+        unknown_day = self.delta(model_zero(), as_of=None)
+        self.assertIn(f"観測日 {self.chunk('2026-11-30')} の結果では0件でした。今日の結果かどうかは確認できません。", unknown_day)
+        self.assert_every_date_is_chunked(unknown_day)
+
+    def test_output_equals_previous_html_except_the_wrapper(self):
+        # Removing only the date-chunk wrapper gives exactly the HTML of the previous
+        # implementation (plain escaping): wording, order, chips and states are unchanged.
+        delta_cases = [
+            (model_normal(), "2026-11-30"), (model_normal(), "2026-12-01"), (model_normal(), None),
+            (model_zero(), "2026-11-30"), (model_zero(), "2026-12-01"), (model_zero(), "x"),
+            (model_partial(), "2026-12-01"), (model_stale(), "2026-11-30"), (None, "2026-11-30"),
+        ]
+        page_cases = [(derived_dataset("STALE"), model_normal()), (HomeTodayFocusTest().dataset("STALE"), None),
+                      (derived_dataset("OK"), model_zero())]
+        new_delta = [self.delta(m, as_of=a) for m, a in delta_cases]
+        new_page = [home_focus.render_today_focus(d, m) for d, m in page_cases]
+        original = home_focus._date_html
+        home_focus._date_html = home_focus._e
+        try:
+            old_delta = [self.delta(m, as_of=a) for m, a in delta_cases]
+            old_page = [home_focus.render_today_focus(d, m) for d, m in page_cases]
+        finally:
+            home_focus._date_html = original
+        for new, old in zip(new_delta + new_page, old_delta + old_page):
+            self.assertEqual(strip_date_chunks(new), strip_date_chunks(old))
+            self.assertNotIn(DATE_CHUNK_OPEN + DATE_CHUNK_OPEN, new)
+            for chunk in DATE_CHUNK_RE.findall(new):
+                self.assertNotIn("<", chunk)
+        self.assertGreater(sum(n.count(DATE_CHUNK_OPEN) for n in new_delta),
+                           sum(o.count(DATE_CHUNK_OPEN) for o in old_delta))
+
+    def test_incomplete_dates_and_non_dates_are_not_wrapped(self):
+        for text in ("未確認", "2026-11", "2026/11/30", "12026-11-300", "時点不明"):
+            self.assertEqual(home_focus._date_html(text), home_focus._e(text))
+        self.assertEqual(home_focus._date_html("2026-11-30T09:00"), f"{self.chunk('2026-11-30')}T09:00")
+
+    def test_escaping_is_kept_before_wrapping(self):
+        self.assertEqual(home_focus._date_html('<b>2026-11-30</b>&"'),
+                         f"&lt;b&gt;{self.chunk('2026-11-30')}&lt;/b&gt;&amp;&quot;")
+        row = {"security_code": "9999", "company_name": "<i>x</i>", "evidence_date": "<b>2026-11-28</b>",
+               "previous_evidence_date": "2026-11-27"}
+        rendered = home_focus._delta_security_item(row, removed=False)
+        self.assertNotIn("<b>", rendered)
+        self.assertNotIn("<i>", rendered)
+        self.assertIn(f"&lt;b&gt;{self.chunk('2026-11-28')}&lt;/b&gt;", rendered)
+
+    def test_chunk_stays_inline_block_without_nowrap(self):
+        rendered = self.delta(model_normal(), as_of="2026-12-01") + home_focus.render_today_focus(derived_dataset())
+        self.assertNotIn("nowrap", rendered)
+
 
 class HomeFocusStateTokenTest(unittest.TestCase):
     """#1051 slice B: only state tokens defined in design-system.css are emitted."""
