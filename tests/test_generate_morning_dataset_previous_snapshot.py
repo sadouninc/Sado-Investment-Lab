@@ -160,7 +160,10 @@ class TwoDayGenerationTest(unittest.TestCase):
         rendered = rendered_delta(second)
         self.assertIn("確認済み / OK", rendered)
         self.assertIn("新規 1件 / 継続 1件 / 根拠更新 0件 / 除外 1件 / 分類未確認 0件", rendered)
-        self.assertIn("観測日: 2026-11-30 / 前日: 2026-11-27", rendered)
+        self.assertIn(
+            '観測日: <span class="home-focus-date" style="display:inline-block;">2026-11-30</span>'
+            ' / 前日: <span class="home-focus-date" style="display:inline-block;">2026-11-27</span>',
+            rendered)
         self.assertIn("富士電機（6504）", rendered)
         self.assertIn("ダイヘン（6622）", rendered)
         self.assertIn("SWCC（5805）", rendered)

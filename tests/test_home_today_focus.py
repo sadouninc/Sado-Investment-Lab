@@ -617,6 +617,11 @@ class HomeFocusDateNoBreakTest(unittest.TestCase):
         self.assertIn(f"根拠日が変わっていない観測開始日: {self.chunk('2026-11-26')}</li>", rendered)
         self.assertIn(f"根拠日が最後に変わった観測日: {self.chunk('2026-11-26')}</li>", rendered)
 
+    def test_delta_heading_observed_and_previous_dates_are_chunks(self):
+        rendered = self.delta(model_normal())
+        self.assertIn(f"<p>観測日: {self.chunk('2026-11-30')} / 前日: {self.chunk('2026-11-27')}</p>", rendered)
+        self.assert_every_date_is_chunked(rendered)
+
     def test_mismatch_notice_dates_are_chunks(self):
         rendered = self.delta(model_normal(), as_of="2026-12-01")
         self.assertIn(

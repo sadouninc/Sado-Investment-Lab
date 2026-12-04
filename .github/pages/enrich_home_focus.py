@@ -327,7 +327,7 @@ def render_focus_delta(read_model: Any, *, dataset_as_of: Any = None) -> str:
         + f'<div class="codex-alert" data-state="{alert_token}">'
         + notice
         + f'<span class="codex-status-chip" data-state="{chip_token}">{_e(chip_label)} / {_e(status)}</span>'
-        f'<p>観測日: {_e(_text(observed))} / 前日: {_e(_text(projection["previous_date"]))}</p>'
+        f'<p>観測日: {_date_html(_text(observed))} / 前日: {_date_html(_text(projection["previous_date"]))}</p>'
         f'<p>{count_text}</p>{missing_html}'
         '</div>'
         + f'<div class="summary-grid home-today-focus-grid">{cards_html}</div>'
