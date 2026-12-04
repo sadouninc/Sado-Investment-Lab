@@ -158,7 +158,14 @@ def inspect(root: Path) -> dict:
             match = re.search(r"^def _expectation_first_view\(.*?(?=^def |^class |\Z)",
                               source, flags=re.S | re.M)
             teaser = match.group(0) if match else ""
-            if "cockpit-expectation-summary" in teaser:
+            if not match or not re.search(
+                r"<(?:div|a)\b[^>]*cockpit-expectation-summary[^>]*>", teaser
+            ):
+                findings.append(finding("REQUIRED_EXPECTATION_TEASER_MISSING", "P1",
+                    "/decision-cockpit/daihen/",
+                    "expected teaser function or card not found in source; browser NOT_RUN",
+                    "市場期待カードの生成コードを確認し、ブラウザでも確認する"))
+            else:
                 # A link anywhere else in this function is not proof that the teaser navigates.
                 # Only treat an anchor inside the teaser itself as a source-level indication;
                 # actual target existence and click behavior still require browser validation.
@@ -221,4 +228,3 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
-
