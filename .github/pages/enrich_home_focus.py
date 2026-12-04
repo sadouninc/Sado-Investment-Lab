@@ -105,10 +105,10 @@ def _persistence_disclosure(row: Mapping[str, Any]) -> str:
         f'<summary>{_e(_security_name(row))}の固定化の診断を見る（推奨ではありません）</summary>'
         '<div class="codex-disclosure__body"><ul>'
         f'<li>観測された日数: {_e(observed_text)}'
-        f'（初回: {_e(_text(persistence.get("first_observed")))}）</li>'
+        f'（初回: {_date_html(_text(persistence.get("first_observed")))}）</li>'
         f'<li>連続: {_e(run_text)}（{_e(run_label)}）</li>'
-        f'<li>根拠日が変わっていない観測開始日: {_e(_text(persistence.get("evidence_unchanged_since_observation")))}</li>'
-        f'<li>根拠日が最後に変わった観測日: {_e(_text(persistence.get("evidence_last_changed_observed_on")))}</li>'
+        f'<li>根拠日が変わっていない観測開始日: {_date_html(_text(persistence.get("evidence_unchanged_since_observation")))}</li>'
+        f'<li>根拠日が最後に変わった観測日: {_date_html(_text(persistence.get("evidence_last_changed_observed_on")))}</li>'
         f'<li>根拠日の後退: {_e(regressed)}</li>'
         '</ul><p>同じ銘柄が続いていることの診断です。新規の推奨ではありません。</p></div>'
         '</details>'
@@ -119,9 +119,9 @@ def _delta_security_item(row: Mapping[str, Any], *, removed: bool) -> str:
     evidence = row.get("previous_evidence_date") if removed else row.get("evidence_date")
     evidence_label = "前日の根拠日" if removed else "根拠日"
     parts = [f'<li><strong>{_e(_security_name(row))}</strong>']
-    parts.append(f'<span class="codex-evidence__meta"> {evidence_label}: {_e(_text(evidence))}')
+    parts.append(f'<span class="codex-evidence__meta"> {evidence_label}: {_date_html(_text(evidence))}')
     if not removed and isinstance(row.get("previous_evidence_date"), str):
-        parts.append(f' / 前日の根拠日: {_e(row["previous_evidence_date"])}')
+        parts.append(f' / 前日の根拠日: {_date_html(row["previous_evidence_date"])}')
     missing = [str(item) for item in row.get("missing") or [] if item]
     if missing:
         parts.append(f' / 不足: {_e(", ".join(missing))}')
@@ -203,7 +203,7 @@ def render_focus_delta(read_model: Any, *, dataset_as_of: Any = None) -> str:
         and observed != dataset_as_of
     )
     mismatch_notice = (
-        f'<strong>差分の観測日（{_e(observed)}）がMorning Datasetの基準日（{_e(dataset_as_of)}）と異なります</strong>'
+        f'<strong>差分の観測日（{_date_html(observed)}）がMorning Datasetの基準日（{_date_html(dataset_as_of)}）と異なります</strong>'
         '<p>この差分を今日の注目候補として扱わず、記録として表示します。</p>'
         if date_mismatch else ""
     )
@@ -220,7 +220,7 @@ def render_focus_delta(read_model: Any, *, dataset_as_of: Any = None) -> str:
             + '<div class="codex-alert" data-state="unknown">'
             + unknown_date_notice
             + f'<span class="codex-status-chip" data-state="unknown">基準日未確認 / {_e(status)}</span>'
-            f'<p>観測日 {_e(_text(observed))} の結果では0件でした。今日の結果かどうかは確認できません。</p>'
+            f'<p>観測日 {_date_html(_text(observed))} の結果では0件でした。今日の結果かどうかは確認できません。</p>'
             '<p>新しい推奨がないことを示すものではありません。</p>'
             '</div>'
             f'<p class="codex-evidence__meta">{_e(DELTA_NOTE)}</p>'
@@ -233,7 +233,7 @@ def render_focus_delta(read_model: Any, *, dataset_as_of: Any = None) -> str:
             + '<div class="codex-alert" data-state="stale">'
             + mismatch_notice
             + f'<span class="codex-status-chip" data-state="stale">基準日と不一致 / {_e(status)}</span>'
-            f'<p>観測日 {_e(observed)} の結果では0件でした。今日（基準日 {_e(dataset_as_of)}）の結果ではありません。</p>'
+            f'<p>観測日 {_date_html(observed)} の結果では0件でした。今日（基準日 {_date_html(dataset_as_of)}）の結果ではありません。</p>'
             '<p>未確認ではありません。新しい推奨がないことを示すものでもありません。</p>'
             '</div>'
             f'<p class="codex-evidence__meta">{_e(DELTA_NOTE)}</p>'
@@ -246,7 +246,7 @@ def render_focus_delta(read_model: Any, *, dataset_as_of: Any = None) -> str:
             header
             + f'<div class="codex-alert" data-state="{zero_token}">'
             f'<span class="codex-status-chip" data-state="{zero_token}">確認済み・候補0件 / {_e(status)}</span>'
-            f'<p>観測日 {_e(_text(observed))} の注目候補は、前日（{_e(_text(projection["previous_date"]))}）と比べて確認済みで0件です。</p>'
+            f'<p>観測日 {_date_html(_text(observed))} の注目候補は、前日（{_date_html(_text(projection["previous_date"]))}）と比べて確認済みで0件です。</p>'
             '<p>未確認ではありません。新しい推奨がないことを示すものでもありません。</p>'
             '</div>'
             f'<p class="codex-evidence__meta">{_e(DELTA_NOTE)}</p>'
@@ -353,6 +353,18 @@ _DATE_STYLE = "display:inline-block;"
 
 def _date_chunk(text: str) -> str:
     return f'<span class="{_DATE_CLASS}" style="{_DATE_STYLE}">{text}</span>'
+
+
+# #1331 (⭐️ミナ PR #1327 review 6185251598 P3-1): the remaining dates in this section
+# (STALE note, delta observation / previous / base / evidence dates, persistence
+# diagnosis) no longer split mid-date at 360px. Escape first, then turn only each
+# "YYYY-MM-DD" into the same #1308 inline-block chunk; surrounding text and anything
+# that is not a complete date are output exactly as before.
+_DATE_IN_TEXT = re.compile(r"(?<!\d)\d{4}-\d{2}-\d{2}(?!\d)")
+
+
+def _date_html(value: Any) -> str:
+    return _DATE_IN_TEXT.sub(lambda m: _date_chunk(m.group(0)), _e(value))
 
 
 def _split_reason_labels(reason: str) -> list[str]:
@@ -476,7 +488,7 @@ def render_today_focus(
     cards_html = "\n".join(cards)
     stale_note = (
         '<div class="codex-alert" data-state="stale"><strong>Current Focusは古い情報です</strong>'
-        f'<p>STALEを現在の優先順位へ昇格せず、組み立てた順のまま参考表示します。入力のうち最も古い日付: {_e(as_of)}</p></div>'
+        f'<p>STALEを現在の優先順位へ昇格せず、組み立てた順のまま参考表示します。入力のうち最も古い日付: {_date_html(as_of)}</p></div>'
         if status == "STALE" else ""
     )
     return f'''{FOCUS_MARKER}
