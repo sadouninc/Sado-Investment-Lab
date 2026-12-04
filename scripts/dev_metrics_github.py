@@ -566,11 +566,22 @@ def _attempts_for_pr(reader: Reader, pr: PR) -> list[Attempt]:
     return [attempts[key] for key in sorted(attempts)]
 
 
-def _gate_workflow(attempt: Attempt) -> tuple[list[GateCheck], str | None]:
-    """Gate checks of the attempt's workflow, and a rename problem if any."""
+def _gate_workflow(attempt: Attempt) -> tuple[list[GateCheck] | None, str | None]:
+    """Gate checks of the attempt's workflow, and a rename problem if any.
+
+    ``None`` checks: the path and the name each match a *different* row of
+    ``Q3_GATE_CHECKS`` (#1320, ❤️レイ PR #1318 P3-1).  The (name, path) pair
+    is not in the list, so the attempt is counted in neither gate nor aux and
+    the problem makes Q3 UNKNOWN.
+    """
 
     by_path = [g for g in Q3_GATE_CHECKS if attempt.path is not None and g.path == attempt.path]
     by_name = [g for g in Q3_GATE_CHECKS if attempt.workflow is not None and g.workflow == attempt.workflow]
+    if by_path and by_name and not [g for g in by_path if g in by_name]:
+        return None, (
+            f"workflow {attempt.path} の名前 {attempt.workflow!r} が一覧の別の行と一致"
+            f"（一覧で {attempt.path} の名前は {by_path[0].workflow!r}、{attempt.workflow!r} の path は {by_name[0].path}）"
+        )
     if by_path and attempt.workflow is not None and not by_name:
         return by_path, f"workflow {attempt.path} の名前が {attempt.workflow!r}（一覧は {by_path[0].workflow!r}）"
     if by_name and attempt.path is not None and not by_path:
@@ -611,6 +622,8 @@ def _split_pr_attempts(
         checks, rename = _gate_workflow(att)
         if rename:
             problems.append(rename)
+        if checks is None:
+            continue
         if not checks:
             _q3_add(aux, att.conclusion)
             continue
