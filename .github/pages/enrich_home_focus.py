@@ -343,6 +343,18 @@ def _source_status(dataset: Mapping[str, Any], name: str) -> Mapping[str, Any]:
     return {"name": name, "status": "MISSING", "reason": "source status not available"}
 
 
+# #1308 (⭐️ミナ PR #1306 review 6171059181 P3-1): each "（YYYY-MM-DD 観測）" moves to
+# the next line as one unit instead of splitting mid-date at 320px. Same approach as
+# #1307's _FACT_STYLE: an inline-block only breaks inside when wider than the card,
+# so it never overflows. The reason label itself still wraps normally.
+_DATE_CLASS = "home-focus-date"
+_DATE_STYLE = "display:inline-block;"
+
+
+def _date_chunk(text: str) -> str:
+    return f'<span class="{_DATE_CLASS}" style="{_DATE_STYLE}">{text}</span>'
+
+
 def _split_reason_labels(reason: str) -> list[str]:
     """Split "注目候補・信用建玉（買・売）" on ・ outside full-width parentheses."""
     labels, depth, current = [], 0, ""
@@ -444,11 +456,13 @@ def render_today_focus(
         if reason_dates:
             # #1295: each reason with its own observation date, so an old holding is not
             # read as today's focus (and a fresh pick is not shown with the oldest date).
-            why = "・".join(f'{_e(pair["label"])}（{_e(pair["as_of"])} 観測）' for pair in reason_dates)
+            why = "・".join(
+                _e(pair["label"]) + _date_chunk("（" + _e(pair["as_of"]) + " 観測）") for pair in reason_dates
+            )
             date_meta = ""
         else:
             why = _e(item["reason"])
-            date_meta = f'<p class="codex-evidence__meta">観測日（Current Focus as of）: {_e(as_of)}</p>'
+            date_meta = f'<p class="codex-evidence__meta">観測日（Current Focus as of）: {_date_chunk(_e(as_of))}</p>'
         cards.append(
             '<article class="codex-summary-card">'
             f'<span class="codex-status-chip" data-state="{token}">{_e(label)} / {_e(status)}</span>'

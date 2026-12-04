@@ -3,6 +3,7 @@ from __future__ import annotations
 import copy
 import importlib.util
 import json
+import re
 import sys
 import tempfile
 import unittest
@@ -129,9 +130,18 @@ def derived_dataset(status="STALE", rows=None):
     }
 
 
+DATE_CHUNK_OPEN = '<span class="home-focus-date" style="display:inline-block;">'
+DATE_CHUNK_RE = re.compile(re.escape(DATE_CHUNK_OPEN) + r"(.*?)</span>")
+
+
+def render_visible(*args):
+    """Rendered HTML with only the #1308 date-chunk wrapper removed (text is unchanged)."""
+    return DATE_CHUNK_RE.sub(r"\1", home_focus.render_today_focus(*args))
+
+
 class HomeTodayFocusReasonDatesTest(unittest.TestCase):
     def test_each_reason_shows_its_own_observation_date(self):
-        rendered = home_focus.render_today_focus(derived_dataset("OK"))
+        rendered = render_visible(derived_dataset("OK"))
         self.assertIn("なぜ見る: オーナー指定（Owner Pick）（2026-12-03 観測）</p>", rendered)
         self.assertIn("なぜ見る: 注目候補（2026-12-03 観測）・信用建玉（買）（2026-12-01 観測）</p>", rendered)
 
@@ -143,11 +153,11 @@ class HomeTodayFocusReasonDatesTest(unittest.TestCase):
             {"label": "信用建玉（買・売）", "as_of": "2026-12-01"},
             {"label": "保有", "as_of": "2026-08-08"},
         ])
-        rendered = home_focus.render_today_focus(derived_dataset())
+        rendered = render_visible(derived_dataset())
         self.assertIn("信用建玉（買・売）（2026-12-01 観測）・保有（2026-08-08 観測）", rendered)
 
     def test_fresh_pick_is_not_shown_with_the_oldest_input_date(self):
-        rendered = home_focus.render_today_focus(derived_dataset())
+        rendered = render_visible(derived_dataset())
         acsl = rendered[rendered.index("<h3>6232 ACSL</h3>"):]
         acsl = acsl[:acsl.index("</article>")]
         self.assertIn("2026-12-03 観測", acsl)
@@ -155,7 +165,7 @@ class HomeTodayFocusReasonDatesTest(unittest.TestCase):
         self.assertNotIn("Current Focus as of", rendered)
 
     def test_stale_notice_and_chips_remain(self):
-        rendered = home_focus.render_today_focus(derived_dataset("STALE"))
+        rendered = render_visible(derived_dataset("STALE"))
         self.assertEqual(rendered.count("情報が古い / STALE"), 3)
         self.assertIn("Current Focusは古い情報です", rendered)
         self.assertIn("STALEを現在の優先順位へ昇格せず", rendered)
@@ -163,7 +173,7 @@ class HomeTodayFocusReasonDatesTest(unittest.TestCase):
 
     def test_rows_without_per_reason_dates_keep_the_source_date(self):
         legacy = HomeTodayFocusTest().dataset()  # hand-written Current Focus rows
-        rendered = home_focus.render_today_focus(legacy)
+        rendered = render_visible(legacy)
         self.assertIn("なぜ見る: 受注から利益への転換を見る</p>", rendered)
         self.assertIn("観測日（Current Focus as of）: 2026-08-12", rendered)
         self.assertNotIn(" 観測）", rendered)
@@ -177,17 +187,17 @@ class HomeTodayFocusReasonDatesTest(unittest.TestCase):
         ]
         projection = home_focus.project_today_focus(derived_dataset("PARTIAL", broken))
         self.assertEqual([item["reason_dates"] for item in projection["items"]], [None, None, None])
-        rendered = home_focus.render_today_focus(derived_dataset("PARTIAL", broken))
+        rendered = render_visible(derived_dataset("PARTIAL", broken))
         self.assertEqual(rendered.count("観測日（Current Focus as of）: 2026-08-08"), 3)
         self.assertNotIn(" 観測）", rendered)
 
     def test_cards_do_not_show_share_counts_or_amounts(self):
-        rendered = home_focus.render_today_focus(derived_dataset())
+        rendered = render_visible(derived_dataset())
         for leaked in ("300", "200", "株", "円", "quantity"):
             self.assertNotIn(leaked, rendered)
 
     def test_description_matches_the_derived_order(self):
-        rendered = home_focus.render_today_focus(derived_dataset())
+        rendered = render_visible(derived_dataset())
         self.assertIn("保有・信用建玉・朝の注目候補から組み立てた先頭最大3件", rendered)
         self.assertNotIn("記録順のまま", rendered)
         self.assertNotIn("記録された順序", rendered)
@@ -222,16 +232,52 @@ class HomeTodayFocusReasonDatesTest(unittest.TestCase):
              {"label": "信用建玉（買・売）", "as_of": "2026-12-01"},
              {"label": "保有", "as_of": "2026-08-08"}],
         ])
-        rendered = home_focus.render_today_focus(dataset)
+        rendered = render_visible(dataset)
         self.assertIn("なぜ見る: 注目候補（2026-12-03 観測）・信用建玉（買・売）（2026-12-01 観測）・保有（2026-08-08 観測）",
                       rendered)
         self.assertNotIn("観測日（Current Focus as of）", rendered)
 
     def test_reason_dates_are_escaped(self):
         rows = [derived_row("9999", "x", [REASON_CANDIDATE], {REASON_CANDIDATE: "2026-12-03"}, "<b>注目</b>")]
-        rendered = home_focus.render_today_focus(derived_dataset("OK", rows))
+        rendered = render_visible(derived_dataset("OK", rows))
         self.assertNotIn("<b>", rendered)
         self.assertIn("&lt;b&gt;注目&lt;/b&gt;（2026-12-03 観測）", rendered)
+
+
+class HomeTodayFocusDateChunkTest(unittest.TestCase):
+    """#1308: "（YYYY-MM-DD 観測）" stays one unit at 320px (⭐️ミナ PR #1306 P3-1)."""
+
+    def test_each_reason_date_is_one_unbroken_chunk(self):
+        rendered = home_focus.render_today_focus(derived_dataset())
+        self.assertIn(f"信用建玉（買・売）{DATE_CHUNK_OPEN}（2026-12-01 観測）</span>・保有{DATE_CHUNK_OPEN}（2026-08-08 観測）</span>",
+                      rendered)
+        self.assertIn(f"オーナー指定（Owner Pick）{DATE_CHUNK_OPEN}（2026-12-03 観測）</span></p>", rendered)
+        self.assertEqual(rendered.count(DATE_CHUNK_OPEN), 6)  # 1 + 2 + 3 reasons
+        for chunk in DATE_CHUNK_RE.findall(rendered):
+            self.assertRegex(chunk, r"^（\d{4}-\d{2}-\d{2} 観測）$")
+
+    def test_chunk_is_inline_block_only_so_it_cannot_overflow(self):
+        # inline-block moves as a unit and only breaks inside when wider than the card;
+        # nowrap would overflow a narrow card instead.
+        self.assertEqual(home_focus._DATE_STYLE, "display:inline-block;")
+        self.assertNotIn("nowrap", home_focus.render_today_focus(derived_dataset()))
+
+    def test_reason_labels_are_outside_the_chunk_and_still_wrap(self):
+        rendered = home_focus.render_today_focus(derived_dataset())
+        for chunk in DATE_CHUNK_RE.findall(rendered):
+            for label in ("注目候補", "信用建玉", "保有", "オーナー指定"):
+                self.assertNotIn(label, chunk)
+
+    def test_escaping_is_kept_inside_the_chunk(self):
+        rows = [derived_row("9999", "x", [REASON_CANDIDATE], {REASON_CANDIDATE: "2026-12-03"}, "<b>注目</b>")]
+        rendered = home_focus.render_today_focus(derived_dataset("OK", rows))
+        self.assertIn(f"&lt;b&gt;注目&lt;/b&gt;{DATE_CHUNK_OPEN}（2026-12-03 観測）</span>", rendered)
+        self.assertNotIn("<b>", rendered)
+
+    def test_fallback_date_is_a_chunk_and_its_wording_is_unchanged(self):
+        rendered = home_focus.render_today_focus(HomeTodayFocusTest().dataset())
+        self.assertIn(f"観測日（Current Focus as of）: {DATE_CHUNK_OPEN}2026-08-12</span></p>", rendered)
+        self.assertIn("観測日（Current Focus as of）: 2026-08-12", render_visible(HomeTodayFocusTest().dataset()))
 
 
 # --- #1051 Stage A: focus delta (5 display states) ---------------------------
