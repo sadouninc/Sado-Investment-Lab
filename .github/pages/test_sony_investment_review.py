@@ -96,14 +96,18 @@ def _trillion_jpy_to_cho(value: str) -> str:
 
 def _investor_text(text: str) -> str:
     """Owner 30秒サマリー以降で、実装契約の節を除いた本文（見出しを含む）を返す。"""
-    body = text[text.index("## いま注目する理由"):]
-    lines = body.splitlines()
+    start = text.find("## いま注目する理由")
+    if start == -1:
+        raise AssertionError("投資家向けの節の先頭見出し '## いま注目する理由' が見つからない")
+    lines = text[start:].splitlines()
     kept, skipping, skip_level = [], False, 0
     for line in lines:
         if line.startswith("#"):
             level = len(line) - len(line.lstrip("#"))
             if line in CONTRACT_HEADINGS:
-                skipping, skip_level = True, level
+                # 契約節の中の入れ子の契約見出しで skip_level を深くしない
+                if not skipping or level < skip_level:
+                    skipping, skip_level = True, level
                 continue
             if skipping and level <= skip_level:
                 skipping = False
