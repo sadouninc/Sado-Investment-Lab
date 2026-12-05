@@ -98,7 +98,8 @@ class TradeJournalBuildTest(unittest.TestCase):
             content=content,
         )
         page = build_site.build_journal_page(entry)
-        public_page = page.split('<details class="source-journal">', 1)[0]
+        self.assertEqual(page.count('<details class="source-journal" markdown="1">'), 1)
+        public_page = page.split('<details class="source-journal" markdown="1">', 1)[0]
 
         for expected in (
             "テラドローン（278A）",

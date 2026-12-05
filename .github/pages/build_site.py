@@ -1145,7 +1145,7 @@ def build_journal_page(entry: JournalEntry) -> str:
         + render_journal_section("Reflection", reflection, required=True)
         + render_journal_section("Lessons Learned", lessons)
         + render_journal_section("Next Scenario", next_scenario)
-        + '<details class="source-journal">\n'
+        + '<details class="source-journal" markdown="1">\n'
         "<summary>元の投資日誌を表示</summary>\n\n"
         f"{entry.content}\n\n"
         "</details>\n"
