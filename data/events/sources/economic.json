@@ -1,7 +1,7 @@
 {
   "as_of": "2026-12-01",
   "coverage_confirmed": false,
-  "coverage_note": "米労働統計局（BLS）の公式公表予定表で、2026-12〜2027-03 公表分の雇用統計とCPIを確認して収録（時刻 08:30 ET。収録分はすべて2027年の夏時間開始日 3/14 より前のため米東部標準時 -05:00。夏時間期間（3月第2日曜〜11月第1日曜）の公表分を追加する場合は -04:00）。日銀会合・FOMC は policy.json に収録済みのためここには入れない。2026-12-03 追加: 日銀短観 2026年12月調査の概要公表（日銀「公表予定」2026-11-27 更新版、12/14 8:50。2027年3月調査は同ページ未掲載のため未収録）。日本の CPI（総務省統計局）は公表予定表を確認したが、イベントソースの契約テスト（tests/test_event_sources_contract.py の OFFICIAL_HOSTS）が www.stat.go.jp を含まないため未収録（追加は🎐リン経由で相談）。全国・東京都区部CPI・鉱工業生産・GDP など他の日本の統計は未収録のため coverage_confirmed=false。2026-12-04 追加: 米生産者物価指数（PPI）2026年11月〜2027年2月分（BLS「Schedule of Releases for the Producer Price Index」、各 08:30 ET、すべて夏時間開始前のため -05:00）と、日銀「公表予定」（2026-12-04 更新版、掲載範囲は 12/7〜12/30）の企業物価指数（11月、12/10 8:50）・企業向けサービス価格指数（11月、12/24 8:50）。2027年1月以降の日銀統計は同ページ未掲載のため未収録。同日、BLS の12月公表カレンダー（https://www.bls.gov/schedule/ 2026-11-09 更新）で雇用統計（11月分）12/4・CPI（11月分）12/10 が予定どおりであることを再確認した（2026年の予算失効による日程変更ページは 2026年3月分までで、収録分への変更なし）。",
+  "coverage_note": "米労働統計局（BLS）の公式公表予定表で、2026-12〜2027-03 公表分の雇用統計とCPIを確認して収録（時刻 08:30 ET。収録分はすべて2027年の夏時間開始日 3/14 より前のため米東部標準時 -05:00。夏時間期間（3月第2日曜〜11月第1日曜）の公表分を追加する場合は -04:00）。日銀会合・FOMC は policy.json に収録済みのためここには入れない。2026-12-03 追加: 日銀短観 2026年12月調査の概要公表（日銀「公表予定」2026-11-27 更新版、12/14 8:50。2027年3月調査は同ページ未掲載のため未収録）。日本の CPI（総務省統計局）は公表予定表を確認したが、イベントソースの契約テスト（tests/test_event_sources_contract.py の OFFICIAL_HOSTS）が www.stat.go.jp を含まないため未収録（追加は🎐リン経由で相談）。全国・東京都区部CPI・鉱工業生産・GDP など他の日本の統計は未収録のため coverage_confirmed=false。2026-12-04 追加: 米生産者物価指数（PPI）2026年11月〜2027年2月分（BLS「Schedule of Releases for the Producer Price Index」、各 08:30 ET、すべて夏時間開始前のため -05:00）と、日銀「公表予定」（2026-12-04 更新版、掲載範囲は 12/7〜12/30）の企業物価指数（11月、12/10 8:50）・企業向けサービス価格指数（11月、12/24 8:50）。2027年1月以降の日銀統計は同ページ未掲載のため未収録。同日、BLS の12月公表カレンダー（https://www.bls.gov/schedule/ 2026-11-09 更新）で雇用統計（11月分）12/4・CPI（11月分）12/10 が予定どおりであることを再確認した（2026年の予算失効による日程変更ページは 2026年3月分までで、収録分への変更なし）。 2026-12-05 追加: BLS「Schedule of Selected Releases for December 2026」（https://www.bls.gov/schedule/2026/12_sched_list.htm 、Last Modified 2026-11-09）から労働生産性・単位労働コスト改定値（2026年第3四半期、12/8 08:30 ET）と輸入・輸出物価指数（11月分、12/17 08:30 ET）、日銀「公表予定」（2026-12-04 更新版）から資金循環統計 速報（7〜9月期、12/17 8:50）。同日、既存の CPI（11月分）12/10・PPI（11月分）12/15 が同カレンダーで予定どおり、日銀 企業物価指数 12/10・短観 12/14・企業向けサービス価格指数 12/24 が日銀「公表予定」12/4 更新版で予定どおりであることを再確認（日程変更の注記なし）。as_of は契約テストの基準日に合わせ 2026-12-01 のまま。",
   "events": [
     {
       "title": "米雇用統計（Employment Situation、2026年11月分）",
@@ -13,6 +13,17 @@
       "source_checked_at": "2026-12-01T14:40:00Z",
       "status": "SCHEDULED",
       "reference_period": "2026年11月"
+    },
+    {
+      "title": "米労働生産性・単位労働コスト（Productivity and Costs 改定値、2026年第3四半期）",
+      "date": "2026-12-08",
+      "scheduled_at": "2026-12-08T08:30:00-05:00",
+      "timezone": "America/New_York",
+      "country": "US",
+      "source_url": "https://www.bls.gov/schedule/2026/12_sched_list.htm",
+      "source_checked_at": "2026-12-05T01:41:00Z",
+      "status": "SCHEDULED",
+      "reference_period": "2026年7〜9月期"
     },
     {
       "title": "日本銀行 企業物価指数（2026年11月）",
@@ -55,6 +66,28 @@
       "country": "US",
       "source_url": "https://www.bls.gov/schedule/news_release/ppi.htm",
       "source_checked_at": "2026-12-04T08:40:00Z",
+      "status": "SCHEDULED",
+      "reference_period": "2026年11月"
+    },
+    {
+      "title": "日本銀行 資金循環統計（速報、2026年7〜9月期）",
+      "date": "2026-12-17",
+      "scheduled_at": "2026-12-17T08:50:00+09:00",
+      "timezone": "Asia/Tokyo",
+      "country": "JP",
+      "source_url": "https://www.boj.or.jp/about/calendar/index.htm",
+      "source_checked_at": "2026-12-05T01:41:00Z",
+      "status": "SCHEDULED",
+      "reference_period": "2026年7〜9月期"
+    },
+    {
+      "title": "米輸入・輸出物価指数（Import/Export Price Indexes、2026年11月分）",
+      "date": "2026-12-17",
+      "scheduled_at": "2026-12-17T08:30:00-05:00",
+      "timezone": "America/New_York",
+      "country": "US",
+      "source_url": "https://www.bls.gov/schedule/2026/12_sched_list.htm",
+      "source_checked_at": "2026-12-05T01:41:00Z",
       "status": "SCHEDULED",
       "reference_period": "2026年11月"
     },
