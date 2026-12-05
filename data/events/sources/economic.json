@@ -21,7 +21,7 @@
       "timezone": "America/New_York",
       "country": "US",
       "source_url": "https://www.bls.gov/schedule/2026/12_sched_list.htm",
-      "source_checked_at": "2026-12-05T01:50:00Z",
+      "source_checked_at": "2026-12-05T01:41:00Z",
       "status": "SCHEDULED",
       "reference_period": "2026年7〜9月期"
     },
@@ -76,7 +76,7 @@
       "timezone": "Asia/Tokyo",
       "country": "JP",
       "source_url": "https://www.boj.or.jp/about/calendar/index.htm",
-      "source_checked_at": "2026-12-05T01:50:00Z",
+      "source_checked_at": "2026-12-05T01:41:00Z",
       "status": "SCHEDULED",
       "reference_period": "2026年7〜9月期"
     },
@@ -87,7 +87,7 @@
       "timezone": "America/New_York",
       "country": "US",
       "source_url": "https://www.bls.gov/schedule/2026/12_sched_list.htm",
-      "source_checked_at": "2026-12-05T01:50:00Z",
+      "source_checked_at": "2026-12-05T01:41:00Z",
       "status": "SCHEDULED",
       "reference_period": "2026年11月"
     },
