@@ -266,6 +266,10 @@ def _cells(rendered: str) -> list[str]:
     return re.findall(r'<article class="home-heatmap-cell".*?</article>', rendered, flags=re.S)
 
 
+def _cell_text(cell: str) -> str:
+    return html.unescape(re.sub(r"<[^>]+>", "", cell))
+
+
 def test_heatmap_explains_cold_only_when_cells_are_shown():
     rendered = module.render_sector_heatmap(dataset())
     assert _cells(rendered)
@@ -306,11 +310,32 @@ def test_heatmap_shows_canonical_topix_relative_returns_verbatim():
 
     cells = _cells(module.render_sector_heatmap(payload))
     assert len(cells) == 3
-    assert "TOPIX比 5日 -3.53% / 20日 +6.63%" in cells[0]
+    assert "TOPIX比 5日 -3.53% / 20日 +6.63%" in _cell_text(cells[0])
     assert "60日" not in cells[0]
-    assert "TOPIX比 5日 0.00% / 20日 不明" in cells[1]
-    assert "TOPIX比 不明" in cells[2]
+    assert "TOPIX比 5日 0.00% / 20日 不明" in _cell_text(cells[1])
+    assert "TOPIX比 不明" in _cell_text(cells[2])
     assert payload == before
+
+
+def test_heatmap_relative_period_and_value_stay_on_one_line():
+    """⭐️ミナ review 6213965786 B1: 「20日」 and its value must not break apart."""
+    payload = dataset()
+    sectors = payload["sector_rotation"]["sectors"]
+    sectors[0]["evidence"] = ["relative_return_5d=-3.53%", "relative_return_20d=6.63%"]
+    sectors[1]["evidence"] = ["relative_return_5d=0.00%"]
+    cells = _cells(module.render_sector_heatmap(payload))
+
+    nowrap = '<span style="white-space:nowrap;">{}</span>'
+    assert nowrap.format("5日 -3.53%") in cells[0]
+    assert nowrap.format("20日 +6.63%") in cells[0]
+    assert nowrap.format("5日 0.00%") in cells[1]
+    assert nowrap.format("20日 不明") in cells[1]
+    relative = re.search(r'<p class="home-heatmap-cell__relative">(.*?)</p>', cells[0]).group(1)
+    outside = re.sub(r'<span style="white-space:nowrap;">.*?</span>', "", relative)
+    assert re.search(r"\d|日", outside) is None
+    assert "TOPIX比 不明" in cells[2] and "nowrap" not in re.search(
+        r'<p class="home-heatmap-cell__relative">(.*?)</p>', cells[2]
+    ).group(1)
 
 
 def test_heatmap_relative_return_missing_or_conflicting_is_unknown_not_zero():
@@ -321,7 +346,7 @@ def test_heatmap_relative_return_missing_or_conflicting_is_unknown_not_zero():
     sectors[2]["evidence"] = ["relative_return_5d=1.00%", "relative_return_5d=-1.00%"]
     cells = _cells(module.render_sector_heatmap(payload))
     for cell in cells:
-        assert "TOPIX比 不明" in cell
+        assert "TOPIX比 不明" in _cell_text(cell)
         assert "0.00%" not in cell
 
 

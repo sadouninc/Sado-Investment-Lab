@@ -112,6 +112,22 @@ def _sector_relative_text(row: Mapping[str, Any]) -> str:
     return "TOPIX比 " + " / ".join(parts)
 
 
+def _sector_relative_html(row: Mapping[str, Any]) -> str:
+    """Same text as ``_sector_relative_text`` with each period/value pair kept on one line.
+
+    ⭐️ミナ PR #1350 review 6213965786 B1: a line break between 「20日」 and its value
+    lets the reader pair a value with the wrong period.
+    """
+    values = _sector_relative_returns(row)
+    if not values:
+        return _e("TOPIX比 不明")
+    parts = [
+        f'<span style="{_DATE_STYLE}">{_e(label)} {_e(values.get(horizon, "不明"))}</span>'
+        for horizon, label in (("5d", "5日"), ("20d", "20日"))
+    ]
+    return "TOPIX比 " + " / ".join(parts)
+
+
 # #1051 Stage A: upstream source_status shown as a state, never rephrased.
 # The raw upstream code is always printed next to the label.
 SOURCE_STATUS_DISPLAY = {
@@ -990,7 +1006,7 @@ def render_sector_heatmap(
         transition, change = _transition_text(row)
         state_label = SECTOR_STATE_LABELS.get(state, "状態不明")
         name = _sector_display_name(row)
-        relative = _sector_relative_text(row)
+        relative_html = _sector_relative_html(row)
         cells.append(
             '<article class="home-heatmap-cell" '
             f'data-sector-state="{_e(state.lower())}">'
@@ -998,7 +1014,7 @@ def render_sector_heatmap(
             f'<h3>{_e(name)}</h3>'
             f'<p class="home-heatmap-cell__transition">{_e(transition)}</p>'
             f'<p class="home-heatmap-cell__change">{_e(change)}</p>'
-            f'<p class="home-heatmap-cell__relative">{_e(relative)}</p>'
+            f'<p class="home-heatmap-cell__relative">{relative_html}</p>'
             '</article>'
         )
 
@@ -1007,7 +1023,7 @@ def render_sector_heatmap(
     <p class="eyebrow">MARKET HEATMAP</p>
     <h2 id="heatmap-title">市場・テーマの動き</h2>
     <p>TOPIX-17 Sector RotationはMorning Dataset基準日の前の日本市場営業日に確定したデータです。当日リアルタイムではありません。Homeで独自score・ranking・BUY/SELLは生成しません。</p>
-    <p class="home-heatmap-note">{_e(SECTOR_COLD_EXPLANATION)}各業種の「TOPIX比」は、TOPIXに対する騰落の差（canonicalの値をそのまま表示）です。</p>
+    <p class="home-heatmap-note">{_e(SECTOR_COLD_EXPLANATION)}各業種の「TOPIX比」は、TOPIXに対する騰落の差（元データの値をそのまま表示）です。</p>
     <div class="codex-alert" data-state="{token}">
       <strong>Sector Rotation: {_e(label)} / {_e(status)}</strong>
       <p>as of: {_date_html(as_of)} / source: canonical sector-history.jsonl</p>
