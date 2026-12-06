@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
-  "generated_at": "2026-12-03T23:48:03+00:00",
-  "as_of": "2026-12-04",
+  "generated_at": "2026-12-06T23:47:17+00:00",
+  "as_of": "2026-12-07",
   "data_quality": {
     "status": "PARTIAL",
     "completeness": 0.375,
@@ -18,18 +18,18 @@
     }
   },
   "warnings": [
-    "portfolio source is stale: portfolio snapshot is 118 days old (freshness limit 3)",
+    "portfolio source is stale: portfolio snapshot is 121 days old (freshness limit 3)",
     "capital source is missing: capital_snapshots table not found in canonical history database",
-    "investor_dna source is stale: investor_dna source is 120 days old (freshness limit 7)",
+    "investor_dna source is stale: investor_dna source is 123 days old (freshness limit 7)",
     "events source is partial: coverage is not explicitly complete",
-    "watchlist source is stale: watchlist input is 118 days old (freshness limit 3); old input(s): holdings 2026-08-08 (118 days)"
+    "watchlist source is stale: watchlist input is 121 days old (freshness limit 3); old input(s): margin_positions 2026-12-01 (6 days), holdings 2026-08-08 (121 days)"
   ],
   "source_status": [
     {
       "name": "market",
       "source": "https://query1.finance.yahoo.com/v8/finance/chart/",
       "source_reference": "https://query1.finance.yahoo.com/v8/finance/chart/",
-      "as_of": "2026-12-03T14:30:00+00:00",
+      "as_of": "2026-12-06T23:47:16+00:00",
       "status": "OK",
       "reason": null,
       "age_days": null,
@@ -42,8 +42,8 @@
       "source_reference": "data/portfolio/current.json",
       "as_of": "2026-08-08",
       "status": "STALE",
-      "reason": "portfolio snapshot is 118 days old (freshness limit 3)",
-      "age_days": 118,
+      "reason": "portfolio snapshot is 121 days old (freshness limit 3)",
+      "age_days": 121,
       "freshness_limit_days": 3,
       "reason_code": "age_exceeds_limit"
     },
@@ -62,7 +62,7 @@
       "name": "candidates",
       "source": "data/generated/public/candidate-selector.json",
       "source_reference": "data/generated/public/candidate-selector.json",
-      "as_of": "2026-12-04",
+      "as_of": "2026-12-07",
       "status": "OK",
       "reason": null,
       "age_days": null,
@@ -75,8 +75,8 @@
       "source_reference": "data/generated/public/investor-dna.json",
       "as_of": "2026-08-06",
       "status": "STALE",
-      "reason": "investor_dna source is 120 days old (freshness limit 7)",
-      "age_days": 120,
+      "reason": "investor_dna source is 123 days old (freshness limit 7)",
+      "age_days": 123,
       "freshness_limit_days": 7,
       "reason_code": "age_exceeds_limit"
     },
@@ -84,7 +84,7 @@
       "name": "events",
       "source": "data/events/calendar.json",
       "source_reference": "data/events/calendar.json",
-      "as_of": "2026-12-04",
+      "as_of": "2026-12-07",
       "status": "PARTIAL",
       "reason": "coverage is not explicitly complete",
       "age_days": null,
@@ -97,8 +97,8 @@
       "source_reference": "data/generated/public/candidate-selector.json, data/portfolio/margin-positions.json, data/portfolio/current.json",
       "as_of": "2026-08-08",
       "status": "STALE",
-      "reason": "watchlist input is 118 days old (freshness limit 3); old input(s): holdings 2026-08-08 (118 days)",
-      "age_days": 118,
+      "reason": "watchlist input is 121 days old (freshness limit 3); old input(s): margin_positions 2026-12-01 (6 days), holdings 2026-08-08 (121 days)",
+      "age_days": 121,
       "freshness_limit_days": 3,
       "reason_code": "age_exceeds_limit"
     },
@@ -106,7 +106,7 @@
       "name": "sector_rotation",
       "source": "data/generated/public/money-flow/sector-history.jsonl",
       "source_reference": "data/generated/public/money-flow/sector-history.jsonl",
-      "as_of": "2026-12-03",
+      "as_of": "2026-12-04",
       "status": "OK",
       "reason": null,
       "age_days": null,
@@ -118,32 +118,32 @@
     "phase": null,
     "indices": {
       "nikkei_225": {
-        "value": 61609.9,
-        "previous_close": 60632.73046875,
-        "change": 977.1695312500015,
-        "change_pct": 1.6116205285421423,
-        "as_of": "2026-12-03T00:00:00+00:00",
-        "value_source": "meta.regularMarketPrice",
+        "value": 59944.73046875,
+        "previous_close": 61609.8984375,
+        "change": -1665.16796875,
+        "change_pct": -2.7027604508051986,
+        "as_of": "2026-12-04T00:00:00+00:00",
+        "value_source": "chart.close",
         "latest_bar": {
-          "session_date": "2026-12-03",
-          "close_missing": true,
-          "meta_session_date": "2026-12-03"
+          "session_date": "2026-12-04",
+          "close_missing": false,
+          "meta_session_date": "2026-12-04"
         },
         "symbol": "^N225",
         "kind": "index",
         "source": "Yahoo Finance chart endpoint"
       },
       "topix": {
-        "value": 418.79998779296875,
-        "previous_close": 411.8999938964844,
-        "change": 6.899993896484375,
-        "change_pct": 1.675162417753866,
-        "as_of": "2026-12-03T00:00:00+00:00",
+        "value": 411.20001220703125,
+        "previous_close": 418.79998779296875,
+        "change": -7.5999755859375,
+        "change_pct": -1.8147029148660103,
+        "as_of": "2026-12-04T00:00:00+00:00",
         "value_source": "chart.close",
         "latest_bar": {
-          "session_date": "2026-12-03",
+          "session_date": "2026-12-04",
           "close_missing": false,
-          "meta_session_date": "2026-12-03"
+          "meta_session_date": "2026-12-04"
         },
         "symbol": "1306.T",
         "kind": "etf_proxy",
@@ -151,16 +151,16 @@
         "source": "Yahoo Finance chart endpoint"
       },
       "growth_250_proxy": {
-        "value": 570.9000244140625,
-        "previous_close": 548.2000122070312,
-        "change": 22.70001220703125,
-        "change_pct": 4.140826651141782,
-        "as_of": "2026-12-03T00:00:00+00:00",
+        "value": 548.9000244140625,
+        "previous_close": 570.9000244140625,
+        "change": -22.0,
+        "change_pct": -3.853564382411698,
+        "as_of": "2026-12-04T00:00:00+00:00",
         "value_source": "chart.close",
         "latest_bar": {
-          "session_date": "2026-12-03",
+          "session_date": "2026-12-04",
           "close_missing": false,
-          "meta_session_date": "2026-12-03"
+          "meta_session_date": "2026-12-04"
         },
         "symbol": "2516.T",
         "kind": "etf_proxy",
@@ -168,80 +168,80 @@
         "source": "Yahoo Finance chart endpoint"
       },
       "sp500": {
-        "value": 7405.97998046875,
-        "previous_close": 7401.259765625,
-        "change": 4.72021484375,
-        "change_pct": 0.06377582996982409,
-        "as_of": "2026-12-03T14:30:00+00:00",
+        "value": 7297.06982421875,
+        "previous_close": 7405.97998046875,
+        "change": -108.91015625,
+        "change_pct": -1.470570492186325,
+        "as_of": "2026-12-04T14:30:00+00:00",
         "value_source": "chart.close",
         "latest_bar": {
-          "session_date": "2026-12-03",
+          "session_date": "2026-12-04",
           "close_missing": false,
-          "meta_session_date": "2026-12-03"
+          "meta_session_date": "2026-12-04"
         },
         "symbol": "^GSPC",
         "kind": "index",
         "source": "Yahoo Finance chart endpoint"
       },
       "nasdaq": {
-        "value": 24773.01953125,
-        "previous_close": 24689.009765625,
-        "change": 84.009765625,
-        "change_pct": 0.3402719121686625,
-        "as_of": "2026-12-03T14:30:00+00:00",
+        "value": 24186.779296875,
+        "previous_close": 24773.01953125,
+        "change": -586.240234375,
+        "change_pct": -2.366446422227559,
+        "as_of": "2026-12-04T14:30:00+00:00",
         "value_source": "chart.close",
         "latest_bar": {
-          "session_date": "2026-12-03",
+          "session_date": "2026-12-04",
           "close_missing": false,
-          "meta_session_date": "2026-12-03"
+          "meta_session_date": "2026-12-04"
         },
         "symbol": "^IXIC",
         "kind": "index",
         "source": "Yahoo Finance chart endpoint"
       },
       "dow": {
-        "value": 51156.87109375,
-        "previous_close": 51257.3203125,
-        "change": -100.44921875,
-        "change_pct": -0.195970484093964,
-        "as_of": "2026-12-03T14:30:00+00:00",
+        "value": 50760.7890625,
+        "previous_close": 51156.87109375,
+        "change": -396.08203125,
+        "change_pct": -0.7742499155668467,
+        "as_of": "2026-12-04T14:30:00+00:00",
         "value_source": "chart.close",
         "latest_bar": {
-          "session_date": "2026-12-03",
+          "session_date": "2026-12-04",
           "close_missing": false,
-          "meta_session_date": "2026-12-03"
+          "meta_session_date": "2026-12-04"
         },
         "symbol": "^DJI",
         "kind": "index",
         "source": "Yahoo Finance chart endpoint"
       },
       "sox": {
-        "value": 10002.2939453125,
-        "previous_close": 9626.7998046875,
-        "change": 375.494140625,
-        "change_pct": 3.900508458087636,
-        "as_of": "2026-12-03T14:30:00+00:00",
+        "value": 9362.48046875,
+        "previous_close": 10002.2900390625,
+        "change": -639.8095703125,
+        "change_pct": -6.396630849673586,
+        "as_of": "2026-12-04T14:30:00+00:00",
         "value_source": "chart.close",
         "latest_bar": {
-          "session_date": "2026-12-03",
+          "session_date": "2026-12-04",
           "close_missing": false,
-          "meta_session_date": "2026-12-03"
+          "meta_session_date": "2026-12-04"
         },
         "symbol": "^SOX",
         "kind": "index",
         "source": "Yahoo Finance chart endpoint"
       },
       "vix": {
-        "value": 18.459999084472656,
-        "previous_close": 18.3799991607666,
-        "change": 0.07999992370605469,
-        "change_pct": 0.4352553175128547,
-        "as_of": "2026-12-03T08:00:00+00:00",
+        "value": 21.670000076293945,
+        "previous_close": 18.459999084472656,
+        "change": 3.210000991821289,
+        "change_pct": 17.388955314311648,
+        "as_of": "2026-12-04T08:00:00+00:00",
         "value_source": "chart.close",
         "latest_bar": {
-          "session_date": "2026-12-03",
+          "session_date": "2026-12-04",
           "close_missing": false,
-          "meta_session_date": "2026-12-03"
+          "meta_session_date": "2026-12-04"
         },
         "symbol": "^VIX",
         "kind": "index",
@@ -351,7 +351,7 @@
       ],
       "selection_reason": "investment_relevance 85 — 政府の研究開発支援（K Program・SBIR）と防衛分野の入札受注が同じ会社で続いており、政策 → 調達 → 受注 → 売上の転換を検証する価値が高い。ただし 2026年1〜9月の「防衛・安全保障」売上は 252,073千円で前年同期 444,260千円から減っており、受注が売上・利益に結び付くかは未確認。; change_signal 70 — 1〜9月累計: 売上高 2,294百万円（+84.0%）・営業利益 △456百万円・経常利益 △559百万円・純利益 △196百万円。通期予想: 売上高 4,000百万円（+53.9%）・営業利益 △1,360百万円・経常利益 △950百万円・純利益 △600百万円、「直近に公表されている業績予想からの修正の有無：無」。; theme_relevance 100 — #259 Small / Mass / Counter-UAS / Domestic Procurement Theme の canonical INCLUDE 銘柄。K Program は「小型無人機の自律制御・分散制御技術」（再委託先 Preferred Networks）。",
       "last_researched_at": null,
-      "evidence_as_of": "2026-12-03",
+      "evidence_as_of": "2026-12-04",
       "evidence_has_undated": true,
       "evidence_sources": [
         {
@@ -371,11 +371,11 @@
         {
           "source": "NEWS_THEME",
           "reference": "data/candidates/news-theme.json#candidates[0]",
-          "observed_at": "2026-12-03",
+          "observed_at": "2026-12-04",
           "date_state": "DATED",
           "dates": {
             "disclosed_at": "2026-11-13",
-            "updated_at": "2026-12-03"
+            "updated_at": "2026-12-04"
           }
         },
         {
@@ -462,19 +462,46 @@
       "candidate_sources": [
         "NEWS_THEME"
       ],
-      "selection_reason": "investment_relevance 50 — 国の GX 政策（ペロブスカイト太陽電池の社会実装）と会社の量産投資が接続している保有銘柄。ただし量産開始は 2027年4月予定で、会社は 2026年度は現有設備での限定的な生産と説明しており、収益への寄与は先。支援額は確認した資料に記載がなく不明。; theme_relevance 80 — 積水ソーラーフィルム（積水化学 86%・日本政策投資銀行 14%）が堺工場で 100MW の製造ラインを 2027年稼働予定、2030年までに GW 級を目指すと GX 専門家WG 資料に記載。NEDO の GI 基金事業でロール・ツー・ロール製造の実用化開発（2022-03〜2026-03）を実施し、2027年4月の量産開始を目指すと NEDO 成果報告会 2026 の資料に記載。",
+      "selection_reason": "investment_relevance 50 — 国の GX 政策（ペロブスカイト太陽電池の社会実装）と会社の量産投資が接続している保有銘柄。ただし 2027年4月の量産開始までは現有設備での生産で、収益への寄与は先。支援額は確認した資料に記載がなく不明。; theme_relevance 80 — 積水ソーラーフィルム（積水化学 86%・日本政策投資銀行 14%）が堺工場で 100MW の製造ラインを 2027年稼働予定、2030年までに GW 級を目指すと GX 専門家WG 資料に記載。NEDO の GI 基金事業でロール・ツー・ロール製造の実用化開発（2022-03〜2026-03）を実施し、2027年4月の量産開始を目指すと NEDO 成果報告会 2026 の資料に記載。",
       "last_researched_at": null,
-      "evidence_as_of": "2026-12-03",
+      "evidence_as_of": "2026-12-04",
       "evidence_has_undated": false,
       "evidence_sources": [
         {
           "source": "NEWS_THEME",
           "reference": "data/candidates/news-theme.json#candidates[2]",
-          "observed_at": "2026-12-03",
+          "observed_at": "2026-12-04",
           "date_state": "DATED",
           "dates": {
             "disclosed_at": "2026-02-05",
-            "updated_at": "2026-12-03"
+            "updated_at": "2026-12-04"
+          }
+        }
+      ]
+    },
+    {
+      "security_code": "6504",
+      "company_name": "富士電機",
+      "rank": 5,
+      "status": "NOT_STARTED",
+      "total_priority": 60.0,
+      "owner_pick": false,
+      "candidate_sources": [
+        "NEWS_THEME"
+      ],
+      "selection_reason": "investment_relevance 55 — データセンター・電力向けの需要が会社の開示に明記された保有銘柄で、テーマ（AI・データセンター・電力）との接続を検証する価値がある。ただし同短信の本文には受注高・受注残の記載がなく、施設・電源システム分野は前年同期の国内データセンター向け大口案件の反動で減収と記載。データセンター需要がどこまで受注・売上に結び付いているかは一次資料で未確認。政府の予算・調達との直接の結び付きも未確認（政策起点ではなく民間設備投資起点のテーマ関連）。; theme_relevance 70 — 第1四半期決算短信（2026-07-30 開示）の概況に「海外のデータセンター需要の拡大に対応した生産体制強化」、変圧器・開閉装置、電機盤・電源盤の生産能力増強、SiC パワー半導体の設備投資計画の推進を記載。",
+      "last_researched_at": null,
+      "evidence_as_of": "2026-12-04",
+      "evidence_has_undated": false,
+      "evidence_sources": [
+        {
+          "source": "NEWS_THEME",
+          "reference": "data/candidates/news-theme.json#candidates[3]",
+          "observed_at": "2026-12-04",
+          "date_state": "DATED",
+          "dates": {
+            "disclosed_at": "2026-07-30",
+            "updated_at": "2026-12-04"
           }
         }
       ]
@@ -482,7 +509,7 @@
     {
       "security_code": "6622",
       "company_name": "ダイヘン",
-      "rank": 5,
+      "rank": 6,
       "status": "STALE",
       "total_priority": 55.0,
       "owner_pick": false,
@@ -527,7 +554,7 @@
     {
       "security_code": "7806",
       "company_name": "MTG",
-      "rank": 6,
+      "rank": 7,
       "status": "NOT_STARTED",
       "total_priority": 52.27,
       "owner_pick": false,
@@ -554,7 +581,7 @@
     {
       "security_code": "6376",
       "company_name": "日機装",
-      "rank": 7,
+      "rank": 8,
       "status": "NOT_STARTED",
       "total_priority": 40.45,
       "owner_pick": false,
@@ -635,30 +662,6 @@
           "dates": {
             "last_researched_at": "2026-08-02"
           }
-        }
-      ]
-    },
-    {
-      "security_code": "6758",
-      "company_name": "Sony Group",
-      "rank": null,
-      "status": "STALE",
-      "total_priority": null,
-      "owner_pick": false,
-      "candidate_sources": [
-        "RESEARCH_INDEX"
-      ],
-      "selection_reason": "RESEARCH_INDEX: Company Research exists: 03_Companies/AI/6758_Sony.md (freshness date unavailable)",
-      "last_researched_at": null,
-      "evidence_as_of": null,
-      "evidence_has_undated": true,
-      "evidence_sources": [
-        {
-          "source": "RESEARCH_INDEX",
-          "reference": "Company Research exists: 03_Companies/AI/6758_Sony.md (freshness date unavailable)",
-          "observed_at": null,
-          "date_state": "UNDATED",
-          "dates": {}
         }
       ]
     }
@@ -896,6 +899,32 @@
         "source": "repository-reviewed-economic"
       },
       {
+        "title": "米労働生産性・単位労働コスト（Productivity and Costs 改定値、2026年第3四半期）",
+        "date": "2026-12-08",
+        "scheduled_at": "2026-12-08T08:30:00-05:00",
+        "timezone": "America/New_York",
+        "country": "US",
+        "source_url": "https://www.bls.gov/schedule/2026/12_sched_list.htm",
+        "source_checked_at": "2026-12-05T01:41:00Z",
+        "status": "SCHEDULED",
+        "reference_period": "2026年7〜9月期",
+        "category": "economic",
+        "source": "repository-reviewed-economic"
+      },
+      {
+        "title": "日本銀行 企業物価指数（2026年11月）",
+        "date": "2026-12-10",
+        "scheduled_at": "2026-12-10T08:50:00+09:00",
+        "timezone": "Asia/Tokyo",
+        "country": "JP",
+        "source_url": "https://www.boj.or.jp/about/calendar/index.htm",
+        "source_checked_at": "2026-12-04T08:40:00Z",
+        "status": "SCHEDULED",
+        "reference_period": "2026年11月",
+        "category": "economic",
+        "source": "repository-reviewed-economic"
+      },
+      {
         "title": "米消費者物価指数（CPI、2026年11月分）",
         "date": "2026-12-10",
         "scheduled_at": "2026-12-10T08:30:00-05:00",
@@ -922,6 +951,58 @@
         "source": "repository-reviewed-economic"
       },
       {
+        "title": "米生産者物価指数（PPI、2026年11月分）",
+        "date": "2026-12-15",
+        "scheduled_at": "2026-12-15T08:30:00-05:00",
+        "timezone": "America/New_York",
+        "country": "US",
+        "source_url": "https://www.bls.gov/schedule/news_release/ppi.htm",
+        "source_checked_at": "2026-12-04T08:40:00Z",
+        "status": "SCHEDULED",
+        "reference_period": "2026年11月",
+        "category": "economic",
+        "source": "repository-reviewed-economic"
+      },
+      {
+        "title": "日本銀行 資金循環統計（速報、2026年7〜9月期）",
+        "date": "2026-12-17",
+        "scheduled_at": "2026-12-17T08:50:00+09:00",
+        "timezone": "Asia/Tokyo",
+        "country": "JP",
+        "source_url": "https://www.boj.or.jp/about/calendar/index.htm",
+        "source_checked_at": "2026-12-05T01:41:00Z",
+        "status": "SCHEDULED",
+        "reference_period": "2026年7〜9月期",
+        "category": "economic",
+        "source": "repository-reviewed-economic"
+      },
+      {
+        "title": "米輸入・輸出物価指数（Import/Export Price Indexes、2026年11月分）",
+        "date": "2026-12-17",
+        "scheduled_at": "2026-12-17T08:30:00-05:00",
+        "timezone": "America/New_York",
+        "country": "US",
+        "source_url": "https://www.bls.gov/schedule/2026/12_sched_list.htm",
+        "source_checked_at": "2026-12-05T01:41:00Z",
+        "status": "SCHEDULED",
+        "reference_period": "2026年11月",
+        "category": "economic",
+        "source": "repository-reviewed-economic"
+      },
+      {
+        "title": "日本銀行 企業向けサービス価格指数（2026年11月）",
+        "date": "2026-12-24",
+        "scheduled_at": "2026-12-24T08:50:00+09:00",
+        "timezone": "Asia/Tokyo",
+        "country": "JP",
+        "source_url": "https://www.boj.or.jp/about/calendar/index.htm",
+        "source_checked_at": "2026-12-04T08:40:00Z",
+        "status": "SCHEDULED",
+        "reference_period": "2026年11月",
+        "category": "economic",
+        "source": "repository-reviewed-economic"
+      },
+      {
         "title": "米雇用統計（Employment Situation、2026年12月分）",
         "date": "2027-01-08",
         "scheduled_at": "2027-01-08T08:30:00-05:00",
@@ -931,71 +1012,6 @@
         "source_checked_at": "2026-12-01T14:40:00Z",
         "status": "SCHEDULED",
         "reference_period": "2026年12月",
-        "category": "economic",
-        "source": "repository-reviewed-economic"
-      },
-      {
-        "title": "米消費者物価指数（CPI、2026年12月分）",
-        "date": "2027-01-13",
-        "scheduled_at": "2027-01-13T08:30:00-05:00",
-        "timezone": "America/New_York",
-        "country": "US",
-        "source_url": "https://www.bls.gov/schedule/news_release/cpi.htm",
-        "source_checked_at": "2026-12-01T14:40:00Z",
-        "status": "SCHEDULED",
-        "reference_period": "2026年12月",
-        "category": "economic",
-        "source": "repository-reviewed-economic"
-      },
-      {
-        "title": "米雇用統計（Employment Situation、2027年1月分）",
-        "date": "2027-02-05",
-        "scheduled_at": "2027-02-05T08:30:00-05:00",
-        "timezone": "America/New_York",
-        "country": "US",
-        "source_url": "https://www.bls.gov/schedule/news_release/empsit.htm",
-        "source_checked_at": "2026-12-01T14:40:00Z",
-        "status": "SCHEDULED",
-        "reference_period": "2027年1月",
-        "category": "economic",
-        "source": "repository-reviewed-economic"
-      },
-      {
-        "title": "米消費者物価指数（CPI、2027年1月分）",
-        "date": "2027-02-11",
-        "scheduled_at": "2027-02-11T08:30:00-05:00",
-        "timezone": "America/New_York",
-        "country": "US",
-        "source_url": "https://www.bls.gov/schedule/news_release/cpi.htm",
-        "source_checked_at": "2026-12-01T14:40:00Z",
-        "status": "SCHEDULED",
-        "reference_period": "2027年1月",
-        "category": "economic",
-        "source": "repository-reviewed-economic"
-      },
-      {
-        "title": "米雇用統計（Employment Situation、2027年2月分）",
-        "date": "2027-03-05",
-        "scheduled_at": "2027-03-05T08:30:00-05:00",
-        "timezone": "America/New_York",
-        "country": "US",
-        "source_url": "https://www.bls.gov/schedule/news_release/empsit.htm",
-        "source_checked_at": "2026-12-01T14:40:00Z",
-        "status": "SCHEDULED",
-        "reference_period": "2027年2月",
-        "category": "economic",
-        "source": "repository-reviewed-economic"
-      },
-      {
-        "title": "米消費者物価指数（CPI、2027年2月分）",
-        "date": "2027-03-10",
-        "scheduled_at": "2027-03-10T08:30:00-05:00",
-        "timezone": "America/New_York",
-        "country": "US",
-        "source_url": "https://www.bls.gov/schedule/news_release/cpi.htm",
-        "source_checked_at": "2026-12-01T14:40:00Z",
-        "status": "SCHEDULED",
-        "reference_period": "2027年2月",
         "category": "economic",
         "source": "repository-reviewed-economic"
       }
@@ -1215,7 +1231,7 @@
           "OWNER_PICK"
         ],
         "as_of": {
-          "OWNER_PICK": "2026-12-04"
+          "OWNER_PICK": "2026-12-07"
         },
         "holding_quantity": null,
         "margin": [],
@@ -1230,7 +1246,7 @@
           "MARGIN"
         ],
         "as_of": {
-          "CANDIDATE": "2026-12-04",
+          "CANDIDATE": "2026-12-07",
           "MARGIN": "2026-12-01"
         },
         "holding_quantity": null,
@@ -1251,7 +1267,7 @@
           "MARGIN"
         ],
         "as_of": {
-          "CANDIDATE": "2026-12-04",
+          "CANDIDATE": "2026-12-07",
           "MARGIN": "2026-12-01"
         },
         "holding_quantity": null,
@@ -1272,7 +1288,7 @@
           "MARGIN"
         ],
         "as_of": {
-          "CANDIDATE": "2026-12-04",
+          "CANDIDATE": "2026-12-07",
           "MARGIN": "2026-12-01"
         },
         "holding_quantity": null,
@@ -1286,6 +1302,27 @@
         "reason": "注目候補・信用建玉（買）"
       },
       {
+        "security_code": "6504",
+        "name": "富士電機",
+        "reasons": [
+          "CANDIDATE",
+          "MARGIN"
+        ],
+        "as_of": {
+          "CANDIDATE": "2026-12-07",
+          "MARGIN": "2026-12-01"
+        },
+        "holding_quantity": null,
+        "margin": [
+          {
+            "side": "BUY",
+            "quantity": "100"
+          }
+        ],
+        "text": "6504 富士電機",
+        "reason": "注目候補・信用建玉（買）"
+      },
+      {
         "security_code": "6622",
         "name": "ダイヘン",
         "reasons": [
@@ -1293,7 +1330,7 @@
           "MARGIN"
         ],
         "as_of": {
-          "CANDIDATE": "2026-12-04",
+          "CANDIDATE": "2026-12-07",
           "MARGIN": "2026-12-01"
         },
         "holding_quantity": null,
@@ -1318,7 +1355,7 @@
           "MARGIN"
         ],
         "as_of": {
-          "CANDIDATE": "2026-12-04",
+          "CANDIDATE": "2026-12-07",
           "MARGIN": "2026-12-01"
         },
         "holding_quantity": null,
@@ -1339,7 +1376,7 @@
           "MARGIN"
         ],
         "as_of": {
-          "CANDIDATE": "2026-12-04",
+          "CANDIDATE": "2026-12-07",
           "MARGIN": "2026-12-01"
         },
         "holding_quantity": null,
@@ -1359,7 +1396,7 @@
           "CANDIDATE"
         ],
         "as_of": {
-          "CANDIDATE": "2026-12-04"
+          "CANDIDATE": "2026-12-07"
         },
         "holding_quantity": null,
         "margin": [],
@@ -1374,7 +1411,7 @@
           "MARGIN"
         ],
         "as_of": {
-          "CANDIDATE": "2026-12-04",
+          "CANDIDATE": "2026-12-07",
           "MARGIN": "2026-12-01"
         },
         "holding_quantity": null,
@@ -1386,25 +1423,11 @@
         ],
         "text": "4063 信越化学工業",
         "reason": "注目候補・信用建玉（買）"
-      },
-      {
-        "security_code": "6758",
-        "name": "Sony Group",
-        "reasons": [
-          "CANDIDATE"
-        ],
-        "as_of": {
-          "CANDIDATE": "2026-12-04"
-        },
-        "holding_quantity": null,
-        "margin": [],
-        "text": "6758 Sony Group",
-        "reason": "注目候補"
       }
     ],
     "inputs": {
       "candidates": {
-        "as_of": "2026-12-04"
+        "as_of": "2026-12-07"
       },
       "margin_positions": {
         "as_of": "2026-12-01"

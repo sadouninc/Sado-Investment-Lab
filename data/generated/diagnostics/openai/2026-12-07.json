@@ -1,0 +1,39 @@
+{
+  "generated_at": "2026-12-06T23:47:56+00:00",
+  "dataset_as_of": "2026-12-07",
+  "dataset_schema_version": "1.0",
+  "dataset_status": "PARTIAL",
+  "dataset_sha256": "59dc05c14b5c2fdf7782f8ea129df0916f73e88c795a83d4b52154ddb3ee4886",
+  "model": "gpt-5-2025-08-07",
+  "response_id": "resp_02383d67bae55866006b15f407784887d2811bf390f1886ccf",
+  "execution_seconds": 38.676,
+  "input_tokens": 12371,
+  "output_tokens": 5814,
+  "total_tokens": 18185,
+  "estimated_cost_usd": null,
+  "cost_basis": "pricing_not_configured",
+  "context_optimization": {
+    "raw_dataset_chars": 231649,
+    "optimized_prompt_chars": 35345,
+    "reduction_ratio": 0.8474,
+    "estimated_input_tokens": 8836,
+    "hard_cap_chars": 40000,
+    "status": "OK"
+  },
+  "candidate_focus": {
+    "as_of": "2026-12-07",
+    "verified_focus_available": false,
+    "verified_security_codes": [],
+    "verified_candidates": [],
+    "conflicting_security_codes": [],
+    "candidate_source_status": "OK",
+    "candidate_source_as_of": "2026-12-07",
+    "candidate_count": 10,
+    "scored_count": 8,
+    "verified_count": 0,
+    "reason": "優先度のある候補の根拠がすべて古いか、日付・銘柄コード・会社名を確認できません"
+  },
+  "optimized_dataset_path": "data/generated/diagnostics/openai/optimized-morning-dataset.json",
+  "report_path": "05_Daily_Reports/Morning/2026-12-07.md",
+  "status": "OK"
+}
