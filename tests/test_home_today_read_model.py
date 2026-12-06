@@ -262,6 +262,115 @@ def test_sector_missing_report_date_rejects_even_matching_source_and_payload():
     assert "home-heatmap-cell" not in rendered
 
 
+def _cells(rendered: str) -> list[str]:
+    return re.findall(r'<article class="home-heatmap-cell".*?</article>', rendered, flags=re.S)
+
+
+def test_heatmap_explains_cold_only_when_cells_are_shown():
+    rendered = module.render_sector_heatmap(dataset())
+    assert _cells(rendered)
+    assert module.SECTOR_COLD_EXPLANATION in rendered
+    assert "下落や資金流出を意味しません" in rendered
+
+    missing = dataset()
+    missing["source_status"][1] = {"name": "sector_rotation", "status": "MISSING"}
+    stale = dataset()
+    stale["source_status"][1]["status"] = "STALE"
+    mismatch = dataset()
+    mismatch["sector_rotation"]["as_of"] = "2026-08-07"
+    for payload, freshness in (
+        (missing, "CURRENT"),
+        (stale, "CURRENT"),
+        (mismatch, "CURRENT"),
+        (dataset(), "NOT_GENERATED_TODAY"),
+        (dataset(), "UNVERIFIED"),
+    ):
+        rendered = module.render_sector_heatmap(payload, dataset_freshness=freshness)
+        assert not _cells(rendered)
+        assert module.SECTOR_COLD_EXPLANATION not in rendered
+        assert "TOPIX比" not in rendered
+
+
+def test_heatmap_shows_canonical_topix_relative_returns_verbatim():
+    payload = dataset()
+    sectors = payload["sector_rotation"]["sectors"]
+    sectors[0]["evidence"] = [
+        "relative_return_5d=-3.53%",
+        "relative_return_20d=6.63%",
+        "relative_return_60d=7.45%",
+        "flow_score=55.0",
+    ]
+    sectors[1]["evidence"] = ["relative_return_5d=0.00%", "activity_ratio=0.4"]
+    sectors[2]["evidence"] = ["relative_return_5d=abc%", "relative_return_20d=1.2"]
+    before = deepcopy(payload)
+
+    cells = _cells(module.render_sector_heatmap(payload))
+    assert len(cells) == 3
+    assert "TOPIX比 5日 -3.53% / 20日 +6.63%" in cells[0]
+    assert "60日" not in cells[0]
+    assert "TOPIX比 5日 0.00% / 20日 不明" in cells[1]
+    assert "TOPIX比 不明" in cells[2]
+    assert payload == before
+
+
+def test_heatmap_relative_return_missing_or_conflicting_is_unknown_not_zero():
+    payload = dataset()
+    sectors = payload["sector_rotation"]["sectors"]
+    sectors[0].pop("evidence", None)
+    sectors[1]["evidence"] = "relative_return_5d=1.00%"
+    sectors[2]["evidence"] = ["relative_return_5d=1.00%", "relative_return_5d=-1.00%"]
+    cells = _cells(module.render_sector_heatmap(payload))
+    for cell in cells:
+        assert "TOPIX比 不明" in cell
+        assert "0.00%" not in cell
+
+
+def test_heatmap_relative_return_sign_and_digits_match_production_dataset():
+    path = ROOT / "data" / "generated" / "public" / "morning-dataset.json"
+    if not path.exists():
+        pytest.skip("production morning dataset not present")
+    import json
+
+    sectors = json.loads(path.read_text(encoding="utf-8"))["sector_rotation"]["sectors"]
+    for row in sectors:
+        values = module._sector_relative_returns(row)
+        for horizon in ("5d", "20d"):
+            raw = next(
+                (e.split("=", 1)[1] for e in row.get("evidence", []) if e.startswith(f"relative_return_{horizon}=")),
+                None,
+            )
+            if raw is None:
+                assert horizon not in values
+                continue
+            shown = values[horizon]
+            assert shown.lstrip("+") == raw
+            assert (shown.startswith("-")) == raw.startswith("-")
+
+
+def test_heatmap_all_topix17_ids_show_japanese_names_and_unknown_keeps_payload_name():
+    config = ROOT / "data" / "config" / "money-flow-sector-v1.json"
+    import json
+
+    config_ids = [item["id"] for item in json.loads(config.read_text(encoding="utf-8"))["sectors"]]
+    assert sorted(config_ids) == sorted(module.SECTOR_NAME_JA)
+    assert len(module.SECTOR_NAME_JA) == 17
+
+    payload = dataset()
+    payload["sector_rotation"]["sectors"] = [
+        {"id": sector_id, "name": f"EN {sector_id}", "previous_state": "COLD", "state": "COLD"}
+        for sector_id in config_ids
+    ] + [{"id": "sector:unknown-x", "name": "Unknown Sector X", "previous_state": "COLD", "state": "COLD"}]
+    before = deepcopy(payload)
+    cells = _cells(module.render_sector_heatmap(payload))
+    assert len(cells) == 18
+    for sector_id, cell in zip(config_ids, cells):
+        assert f"<h3>{html.escape(module.SECTOR_NAME_JA[sector_id])}</h3>" in cell
+        assert "EN sector:" not in cell
+    assert "<h3>Unknown Sector X</h3>" in cells[-1]
+    assert all('data-sector-state="cold"' in cell for cell in cells)
+    assert payload == before
+
+
 def test_heatmap_mobile_does_not_depend_on_horizontal_scroll():
     css = CSS_PATH.read_text(encoding="utf-8")
     assert ".home-heatmap-grid" in css

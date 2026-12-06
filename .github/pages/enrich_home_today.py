@@ -44,6 +44,73 @@ SECTOR_STATE_LABELS = {
     "OVERHEATED": "過熱",
 }
 
+# Display-only Japanese names for the TOPIX-17 ids in
+# data/config/money-flow-sector-v1.json (#1349). Unknown ids keep the payload name.
+SECTOR_NAME_JA = {
+    "sector:foods": "食品",
+    "sector:energy-resources": "エネルギー資源",
+    "sector:construction-materials": "建設・資材",
+    "sector:raw-materials-chemicals": "素材・化学",
+    "sector:pharmaceutical": "医薬品",
+    "sector:automobiles-transportation-equipment": "自動車・輸送機",
+    "sector:steel-nonferrous": "鉄鋼・非鉄",
+    "sector:machinery": "機械",
+    "sector:electric-appliances-precision": "電機・精密",
+    "sector:it-services": "情報通信・サービスその他",
+    "sector:electric-power-gas": "電力・ガス",
+    "sector:transportation-logistics": "運輸・物流",
+    "sector:commercial-wholesale": "商社・卸売",
+    "sector:retail": "小売",
+    "sector:banks": "銀行",
+    "sector:financial-ex-banks": "金融（除く銀行）",
+    "sector:real-estate": "不動産",
+}
+
+SECTOR_COLD_EXPLANATION = (
+    "静穏（COLD）は「資金流入のサインがまだ無い」状態で、TOPIXと同じくらいの動き（中立）も含みます。"
+    "下落や資金流出を意味しません。"
+)
+
+_RELATIVE_RETURN_RE = re.compile(r"^relative_return_(5d|20d)=([+-]?\d+(?:\.\d+)?)%$")
+
+
+def _sector_display_name(row: Mapping[str, Any]) -> str:
+    sector_id = row.get("id")
+    if isinstance(sector_id, str) and sector_id in SECTOR_NAME_JA:
+        return SECTOR_NAME_JA[sector_id]
+    return str(row.get("name") or row.get("id") or "名称不明")
+
+
+def _sector_relative_returns(row: Mapping[str, Any]) -> dict[str, str]:
+    """Read canonical relative_return_* evidence verbatim; never compute or guess."""
+    evidence = row.get("evidence")
+    if not isinstance(evidence, list):
+        return {}
+    found: dict[str, set[str]] = {}
+    for item in evidence:
+        if not isinstance(item, str):
+            continue
+        match = _RELATIVE_RETURN_RE.match(item.strip())
+        if match:
+            found.setdefault(match.group(1), set()).add(match.group(2))
+    values: dict[str, str] = {}
+    for horizon, raw_values in found.items():
+        if len(raw_values) != 1:  # conflicting duplicates are unknown, not picked
+            continue
+        raw = next(iter(raw_values))
+        if not raw.startswith(("+", "-")) and float(raw) != 0:
+            raw = "+" + raw
+        values[horizon] = f"{raw}%"
+    return values
+
+
+def _sector_relative_text(row: Mapping[str, Any]) -> str:
+    values = _sector_relative_returns(row)
+    if not values:
+        return "TOPIX比 不明"
+    parts = [f"{label} {values.get(horizon, '不明')}" for horizon, label in (("5d", "5日"), ("20d", "20日"))]
+    return "TOPIX比 " + " / ".join(parts)
+
 
 # #1051 Stage A: upstream source_status shown as a state, never rephrased.
 # The raw upstream code is always printed next to the label.
@@ -922,7 +989,8 @@ def render_sector_heatmap(
         state = str(row.get("state") or "UNKNOWN")
         transition, change = _transition_text(row)
         state_label = SECTOR_STATE_LABELS.get(state, "状態不明")
-        name = row.get("name") or row.get("id") or "名称不明"
+        name = _sector_display_name(row)
+        relative = _sector_relative_text(row)
         cells.append(
             '<article class="home-heatmap-cell" '
             f'data-sector-state="{_e(state.lower())}">'
@@ -930,6 +998,7 @@ def render_sector_heatmap(
             f'<h3>{_e(name)}</h3>'
             f'<p class="home-heatmap-cell__transition">{_e(transition)}</p>'
             f'<p class="home-heatmap-cell__change">{_e(change)}</p>'
+            f'<p class="home-heatmap-cell__relative">{_e(relative)}</p>'
             '</article>'
         )
 
@@ -938,6 +1007,7 @@ def render_sector_heatmap(
     <p class="eyebrow">MARKET HEATMAP</p>
     <h2 id="heatmap-title">市場・テーマの動き</h2>
     <p>TOPIX-17 Sector RotationはMorning Dataset基準日の前の日本市場営業日に確定したデータです。当日リアルタイムではありません。Homeで独自score・ranking・BUY/SELLは生成しません。</p>
+    <p class="home-heatmap-note">{_e(SECTOR_COLD_EXPLANATION)}各業種の「TOPIX比」は、TOPIXに対する騰落の差（canonicalの値をそのまま表示）です。</p>
     <div class="codex-alert" data-state="{token}">
       <strong>Sector Rotation: {_e(label)} / {_e(status)}</strong>
       <p>as of: {_date_html(as_of)} / source: canonical sector-history.jsonl</p>
