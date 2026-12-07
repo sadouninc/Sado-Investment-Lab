@@ -182,5 +182,44 @@ class SonyInvestorSectionsJapaneseTest(unittest.TestCase):
             self.assertNotIn(word, self.investor, word)
 
 
+class SonyPageHeadJapaneseTest(unittest.TestCase):
+    """#1351（#1336 S1b）: ページ先頭の H1 と「レビューの状態」節を日本語で読めるようにする。値・権限は変えない。"""
+
+    FORBIDDEN_ENGLISH_HEAD_LABELS = (
+        "Investment Decision Board Handoff",
+        "## Review State",
+        "- Security:",
+        "- Review state:",
+        "- Final authority:",
+        "- Position state:",
+    )
+
+    def setUp(self):
+        self.text = SONY_COMPANY_LINK.read_text(encoding="utf-8")
+        self.head = self.text.split("## Owner 30秒サマリー", 1)[0]
+
+    def test_h1_is_japanese_and_keeps_security_code(self):
+        h1 = self.text.splitlines()[0]
+        self.assertTrue(h1.startswith("# ソニーグループ（6758）"), h1)
+        self.assertNotRegex(h1, r"[A-Za-z]")
+
+    def test_review_state_section_is_japanese(self):
+        self.assertIn("\n## レビューの状態\n", self.head)
+        for label in ("- 銘柄: ", "- レビュー状態: ", "- 最終判断者: ", "- 保有状況: "):
+            self.assertIn("\n" + label, self.head, label)
+        for label in self.FORBIDDEN_ENGLISH_HEAD_LABELS:
+            self.assertNotIn(label, self.text, label)
+
+    def test_review_state_values_and_authority_are_kept(self):
+        self.assertIn("- レビュー状態: `STRONG WATCH / ENTRY REVIEW`", self.head)
+        self.assertIn("- 最終判断者: 👑サド / Decision layer", self.head)
+        self.assertIn("Research側では推測しない", self.head)
+        for word in ("BUY", "SELL", "HOLD", "買い", "売り"):
+            self.assertNotIn(word, self.head, word)
+
+    def test_handoff_copy_stays_byte_identical(self):
+        self.assertEqual(SONY_COMPANY_LINK.read_bytes(), SONY_HANDOFF.read_bytes())
+
+
 if __name__ == "__main__":
     unittest.main()
