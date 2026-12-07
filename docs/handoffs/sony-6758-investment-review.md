@@ -1,16 +1,16 @@
-# Sony Group (6758) — Investment Decision Board Handoff
+# ソニーグループ（6758）— 投資判断ボード用の研究まとめ
 
 担当: ❤️レイ  
 関連Issue: #403  
 状態: `BOARD_RECORD_READY_FOR_IMPLEMENTATION`  
 用途: Investment Decision Board / Entry Review の canonical handoff
 
-## Review State
+## レビューの状態
 
-- Security: Sony Group (6758)
-- Review state: `STRONG WATCH / ENTRY REVIEW`
-- Final authority: 👑サド / Decision layer
-- Position state: Canonical Portfolio Stateから取得し、Research側では推測しない
+- 銘柄: ソニーグループ（6758）
+- レビュー状態: `STRONG WATCH / ENTRY REVIEW`（強い監視・エントリー検討）
+- 最終判断者: 👑サド / Decision layer
+- 保有状況: Canonical Portfolio Stateから取得し、Research側では推測しない
 
 ## Owner 30秒サマリー
 
