@@ -99,6 +99,9 @@ def render_library(rows: list[Mapping[str, Any]]) -> str:
         page += "> まだ企業研究に紐づく一次資料はありません。\n"
         return page
 
+    # スマートフォン幅で日付・保存状態・リンク・列名を途中で折らないための、このページ専用の入れ物（#1367）。
+    # 表は狭い幅では book.css の既存規則で枠内スクロールになる。
+    page += '<div class="source-library" markdown="1">\n\n'
     page += "| 企業 | 研究の基準日 | 保存状態 | 公式資料 | 保存した写し | 改ざん確認（SHA-256） |\n"
     page += "|---|---|---|---|---|---|\n"
     for row in rows:
@@ -111,6 +114,7 @@ def render_library(rows: list[Mapping[str, Any]]) -> str:
             f"| {row['security_code']} {row['company_name']} | {row.get('research_as_of') or '—'} "
             f"| {access_status_label(row.get('access_status'))} | {source} | {archive} | {digest} |\n"
         )
+    page += "\n</div>\n"
     return page
 
 
