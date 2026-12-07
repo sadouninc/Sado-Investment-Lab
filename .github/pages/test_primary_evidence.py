@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib.util
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -105,6 +106,52 @@ class PrimaryEvidencePagesTests(unittest.TestCase):
         page = MODULE.render_library([])
         self.assertIn("まだ企業研究に紐づく一次資料はありません。", page)
         self.assertNotIn("Company Research", page)
+        # 一次資料がない時は表も専用の入れ物も出さない（従来どおり）。
+        self.assertNotIn("source-library", page)
+
+    def test_table_is_wrapped_in_page_specific_container(self) -> None:
+        rows = MODULE.source_rows(
+            [],
+            {
+                "6622": {
+                    "security_code": "6622",
+                    "company_name": "株式会社ダイヘン",
+                    "research_as_of": "2026-08-09",
+                    "source_refs": ["https://example.test/results.pdf"],
+                }
+            },
+        )
+        page = MODULE.render_library(rows)
+        opener = '<div class="source-library" markdown="1">\n\n'
+        header = "| 企業 | 研究の基準日 | 保存状態 | 公式資料 | 保存した写し | 改ざん確認（SHA-256） |"
+        self.assertEqual(1, page.count(opener))
+        start = page.index(opener)
+        table = page.index(header)
+        end = page.index("\n</div>")
+        self.assertLess(start, table)
+        self.assertLess(page.index("| 6622 株式会社ダイヘン |"), end)
+        # kramdown が表として読むよう、入れ物の開始・終了と表の間に空行を置く。
+        self.assertTrue(page.endswith("|\n\n</div>\n"))
+        self.assertEqual(page[start + len(opener):table], "")
+
+    def test_css_keeps_date_status_links_and_headings_on_one_line(self) -> None:
+        css = MODULE_PATH.with_name("book.css").read_text(encoding="utf-8")
+        rule = re.search(
+            r"^(\.source-library th,\n(?:\.source-library td:nth-child\(\d\),?\n?)+\s*)\{([^}]*)\}",
+            css,
+            re.MULTILINE,
+        )
+        assert rule
+        selectors = rule.group(1)
+        for column in (2, 3, 4, 5):
+            self.assertIn(f".source-library td:nth-child({column})", selectors)
+        # 企業名（1列目）と SHA-256（6列目）は折り返しを許したまま。
+        self.assertNotIn("td:nth-child(1)", selectors)
+        self.assertNotIn("td:nth-child(6)", selectors)
+        self.assertIn("white-space: nowrap", rule.group(2))
+        # 共通の table 規則は変えない（他ページの表に影響させない）。
+        self.assertIn("table { width: 100%; border-collapse: collapse; margin: 2rem 0; font-size: .92rem; }", css)
+        self.assertIn("  table { display: block; max-width: 100%; overflow-x: auto; }", css)
 
     def test_company_index_gets_sources_navigation(self) -> None:
         original_site = MODULE.SITE
