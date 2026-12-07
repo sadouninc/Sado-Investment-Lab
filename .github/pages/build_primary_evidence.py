@@ -71,33 +71,45 @@ def source_rows(records: list[Mapping[str, Any]], companies: Mapping[str, Mappin
     return sorted(rows, key=lambda row: (row["security_code"], row["source_ref"]))
 
 
+ACCESS_STATUS_LABELS = {
+    "ARCHIVED": "保存済み",
+    "URL_ONLY": "公式URLのみ",
+}
+
+
+def access_status_label(status: Any) -> str:
+    """Display label for a registry access_status; unknown values are shown as-is."""
+    value = str(status or "URL_ONLY")
+    return ACCESS_STATUS_LABELS.get(value, value)
+
+
 def render_library(rows: list[Mapping[str, Any]]) -> str:
     page = front_matter(
-        "Primary Evidence Library",
-        "決算・IR一次資料の保存状態とResearchからの参照関係を確認する",
+        "一次資料ライブラリ",
+        "決算・IRの一次資料の保存状態と、企業研究からの参照関係を確認する",
         "/sources/",
     )
-    page += "# Primary Evidence Library\n\n"
+    page += "# 一次資料ライブラリ\n\n"
     page += (
-        "Company Researchで参照している一次資料を一覧化します。"
-        "`ARCHIVED` はLabから再取得可能、`URL_ONLY` は公式URLのみ確認済みです。\n\n"
-        '<p class="breadcrumb"><a href="{{ \'/companies/\' | relative_url }}">Companies</a> / Sources</p>\n\n'
+        "企業研究で参照している決算・IR の一次資料の一覧です。"
+        "『保存済み』は Lab に保存した写しを開けるもの、『公式URLのみ』は公式サイトの URL だけ確認済みのものです。\n\n"
+        '<p class="breadcrumb"><a href="{{ \'/companies/\' | relative_url }}">企業研究</a> / 一次資料</p>\n\n'
     )
     if not rows:
-        page += "> まだCompany Researchに紐づく一次資料はありません。\n"
+        page += "> まだ企業研究に紐づく一次資料はありません。\n"
         return page
 
-    page += "| Company | Research as of | Status | Source | Archived copy | Integrity |\n"
+    page += "| 企業 | 研究の基準日 | 保存状態 | 公式資料 | 保存した写し | 改ざん確認（SHA-256） |\n"
     page += "|---|---|---|---|---|---|\n"
     for row in rows:
-        source = f"[official]({row['source_ref']})"
-        archive = f"[open]({row['archive_ref']})" if row.get("archive_ref") else "—"
+        source = f"[公式サイト]({row['source_ref']})"
+        archive = f"[開く]({row['archive_ref']})" if row.get("archive_ref") else "—"
         digest = str(row.get("sha256") or "—")
         if digest != "—":
             digest = f"`{digest[:12]}…`"
         page += (
             f"| {row['security_code']} {row['company_name']} | {row.get('research_as_of') or '—'} "
-            f"| `{row.get('access_status') or 'URL_ONLY'}` | {source} | {archive} | {digest} |\n"
+            f"| {access_status_label(row.get('access_status'))} | {source} | {archive} | {digest} |\n"
         )
     return page
 
@@ -113,7 +125,7 @@ def append_company_source_link() -> None:
     text = text.rstrip() + (
         "\n\n## 一次資料\n\n"
         '<a class="content-card" href="{{ \'/sources/\' | relative_url }}">'
-        "<strong>決算・IR一次資料</strong><span>保存状態・公式URL・Archived copyを確認</span></a>\n"
+        "<strong>決算・IR一次資料</strong><span>保存状態・公式URL・保存した写しを確認</span></a>\n"
     )
     path.write_text(text + "\n", encoding="utf-8")
 
