@@ -39,7 +39,8 @@ class CompanyCardIntegrationTests(unittest.TestCase):
 
         self.assertIn("company-decision-surface", page)
         self.assertIn("Freshness: 2026-08-08", page)
-        self.assertIn("Company Research 詳細", page)
+        self.assertIn("<summary>企業研究の詳細</summary>", page)
+        self.assertNotIn("Company Research 詳細", page)
         self.assertIn("Research Status / Missing Data", page)
         self.assertIn("未接続値はUNAVAILABLE", page)
         self.assertNotIn("<p class=\"breadcrumb\"", page)

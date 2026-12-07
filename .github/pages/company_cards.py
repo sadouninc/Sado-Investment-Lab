@@ -261,7 +261,7 @@ def render_company_detail(content: str) -> str:
     return (
         '<section class="codex-page-shell">\n'
         '<details class="codex-disclosure" id="company-detail">\n'
-        '<summary>Company Research 詳細</summary>\n'
+        '<summary>企業研究の詳細</summary>\n'
         '<div class="codex-disclosure__body" markdown="1">\n\n'
         + canonical_detail_body(content).strip()
         + '\n\n</div>\n</details>\n</section>\n'
