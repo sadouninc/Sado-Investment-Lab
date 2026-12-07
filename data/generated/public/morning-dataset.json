@@ -3,32 +3,32 @@
     "phase": null,
     "indices": {
       "nikkei_225": {
-        "value": 59944.73046875,
-        "previous_close": 61609.8984375,
-        "change": -1665.16796875,
-        "change_pct": -2.7027604508051986,
-        "as_of": "2026-12-04T00:00:00+00:00",
-        "value_source": "chart.close",
+        "value": 59623.36,
+        "previous_close": 59944.73046875,
+        "change": -321.3704687499994,
+        "change_pct": -0.536111291579723,
+        "as_of": "2026-12-07T00:00:00+00:00",
+        "value_source": "meta.regularMarketPrice",
         "latest_bar": {
-          "session_date": "2026-12-04",
-          "close_missing": false,
-          "meta_session_date": "2026-12-04"
+          "session_date": "2026-12-07",
+          "close_missing": true,
+          "meta_session_date": "2026-12-07"
         },
         "symbol": "^N225",
         "kind": "index",
         "source": "Yahoo Finance chart endpoint"
       },
       "topix": {
-        "value": 411.20001220703125,
-        "previous_close": 418.79998779296875,
-        "change": -7.5999755859375,
-        "change_pct": -1.8147029148660103,
-        "as_of": "2026-12-04T00:00:00+00:00",
+        "value": 409.20001220703125,
+        "previous_close": 411.20001220703125,
+        "change": -2.0,
+        "change_pct": -0.48638130851830785,
+        "as_of": "2026-12-07T00:00:00+00:00",
         "value_source": "chart.close",
         "latest_bar": {
-          "session_date": "2026-12-04",
+          "session_date": "2026-12-07",
           "close_missing": false,
-          "meta_session_date": "2026-12-04"
+          "meta_session_date": "2026-12-07"
         },
         "symbol": "1306.T",
         "kind": "etf_proxy",
@@ -36,16 +36,16 @@
         "source": "Yahoo Finance chart endpoint"
       },
       "growth_250_proxy": {
-        "value": 548.9000244140625,
-        "previous_close": 570.9000244140625,
-        "change": -22.0,
-        "change_pct": -3.853564382411698,
-        "as_of": "2026-12-04T00:00:00+00:00",
+        "value": 543.5,
+        "previous_close": 548.9000244140625,
+        "change": -5.4000244140625,
+        "change_pct": -0.9837901573837413,
+        "as_of": "2026-12-07T00:00:00+00:00",
         "value_source": "chart.close",
         "latest_bar": {
-          "session_date": "2026-12-04",
+          "session_date": "2026-12-07",
           "close_missing": false,
-          "meta_session_date": "2026-12-04"
+          "meta_session_date": "2026-12-07"
         },
         "symbol": "2516.T",
         "kind": "etf_proxy",
@@ -53,80 +53,80 @@
         "source": "Yahoo Finance chart endpoint"
       },
       "sp500": {
-        "value": 7297.06982421875,
-        "previous_close": 7405.97998046875,
-        "change": -108.91015625,
-        "change_pct": -1.470570492186325,
-        "as_of": "2026-12-04T14:30:00+00:00",
+        "value": 7222.5400390625,
+        "previous_close": 7297.06982421875,
+        "change": -74.52978515625,
+        "change_pct": -1.021365931142497,
+        "as_of": "2026-12-07T14:30:00+00:00",
         "value_source": "chart.close",
         "latest_bar": {
-          "session_date": "2026-12-04",
+          "session_date": "2026-12-07",
           "close_missing": false,
-          "meta_session_date": "2026-12-04"
+          "meta_session_date": "2026-12-07"
         },
         "symbol": "^GSPC",
         "kind": "index",
         "source": "Yahoo Finance chart endpoint"
       },
       "nasdaq": {
-        "value": 24186.779296875,
-        "previous_close": 24773.01953125,
-        "change": -586.240234375,
-        "change_pct": -2.366446422227559,
-        "as_of": "2026-12-04T14:30:00+00:00",
+        "value": 23826.03515625,
+        "previous_close": 24186.779296875,
+        "change": -360.744140625,
+        "change_pct": -1.491493084701894,
+        "as_of": "2026-12-07T14:30:00+00:00",
         "value_source": "chart.close",
         "latest_bar": {
-          "session_date": "2026-12-04",
+          "session_date": "2026-12-07",
           "close_missing": false,
-          "meta_session_date": "2026-12-04"
+          "meta_session_date": "2026-12-07"
         },
         "symbol": "^IXIC",
         "kind": "index",
         "source": "Yahoo Finance chart endpoint"
       },
       "dow": {
-        "value": 50760.7890625,
-        "previous_close": 51156.87109375,
-        "change": -396.08203125,
-        "change_pct": -0.7742499155668467,
-        "as_of": "2026-12-04T14:30:00+00:00",
+        "value": 50420.609375,
+        "previous_close": 50760.7890625,
+        "change": -340.1796875,
+        "change_pct": -0.6701623315609782,
+        "as_of": "2026-12-07T14:30:00+00:00",
         "value_source": "chart.close",
         "latest_bar": {
-          "session_date": "2026-12-04",
+          "session_date": "2026-12-07",
           "close_missing": false,
-          "meta_session_date": "2026-12-04"
+          "meta_session_date": "2026-12-07"
         },
         "symbol": "^DJI",
         "kind": "index",
         "source": "Yahoo Finance chart endpoint"
       },
       "sox": {
-        "value": 9362.48046875,
-        "previous_close": 10002.2900390625,
-        "change": -639.8095703125,
-        "change_pct": -6.396630849673586,
-        "as_of": "2026-12-04T14:30:00+00:00",
+        "value": 8991.845703125,
+        "previous_close": 9362.48046875,
+        "change": -370.634765625,
+        "change_pct": -3.9587240460698556,
+        "as_of": "2026-12-07T14:30:00+00:00",
         "value_source": "chart.close",
         "latest_bar": {
-          "session_date": "2026-12-04",
+          "session_date": "2026-12-07",
           "close_missing": false,
-          "meta_session_date": "2026-12-04"
+          "meta_session_date": "2026-12-07"
         },
         "symbol": "^SOX",
         "kind": "index",
         "source": "Yahoo Finance chart endpoint"
       },
       "vix": {
-        "value": 21.670000076293945,
-        "previous_close": 18.459999084472656,
-        "change": 3.210000991821289,
-        "change_pct": 17.388955314311648,
-        "as_of": "2026-12-04T08:00:00+00:00",
+        "value": 23.260000228881836,
+        "previous_close": 21.670000076293945,
+        "change": 1.5900001525878906,
+        "change_pct": 7.3373333963541745,
+        "as_of": "2026-12-07T08:00:00+00:00",
         "value_source": "chart.close",
         "latest_bar": {
-          "session_date": "2026-12-04",
+          "session_date": "2026-12-07",
           "close_missing": false,
-          "meta_session_date": "2026-12-04"
+          "meta_session_date": "2026-12-07"
         },
         "symbol": "^VIX",
         "kind": "index",
@@ -135,48 +135,48 @@
     },
     "macro": {
       "usdjpy": {
-        "value": 160.70700073242188,
+        "value": 160.32400512695312,
         "previous_close": 160.93499755859375,
-        "change": -0.227996826171875,
-        "change_pct": -0.14167013367547054,
-        "as_of": "2026-12-06T23:47:16+00:00",
+        "change": -0.610992431640625,
+        "change_pct": -0.37965168602818844,
+        "as_of": "2026-12-07T23:47:04+00:00",
         "value_source": "chart.close",
         "latest_bar": {
-          "session_date": "2026-12-06",
+          "session_date": "2026-12-07",
           "close_missing": false,
-          "meta_session_date": "2026-12-06"
+          "meta_session_date": "2026-12-07"
         },
         "symbol": "JPY=X",
         "kind": "fx",
         "source": "Yahoo Finance chart endpoint"
       },
       "us_10y": {
-        "value": 0.5021999835968017,
-        "previous_close": 0.5076000213623048,
-        "change": -0.00540003776550293,
-        "change_pct": -1.0638371824749386,
-        "as_of": "2026-12-04T13:20:00+00:00",
+        "value": 0.5004000186920167,
+        "previous_close": 0.5021999835968017,
+        "change": -0.0017999649047851563,
+        "change_pct": -0.35841596248045343,
+        "as_of": "2026-12-07T13:20:00+00:00",
         "value_source": "chart.close",
         "latest_bar": {
-          "session_date": "2026-12-04",
+          "session_date": "2026-12-07",
           "close_missing": false,
-          "meta_session_date": "2026-12-04"
+          "meta_session_date": "2026-12-07"
         },
         "symbol": "^TNX",
         "kind": "yield",
         "source": "Yahoo Finance chart endpoint"
       },
       "wti": {
-        "value": 82.95999908447266,
+        "value": 81.18000030517578,
         "previous_close": 83.1500015258789,
-        "change": -0.19000244140625,
-        "change_pct": -0.22850563790683184,
-        "as_of": "2026-12-06T23:37:07+00:00",
+        "change": -1.970001220703125,
+        "change_pct": -2.369213691583636,
+        "as_of": "2026-12-07T05:00:00+00:00",
         "value_source": "chart.close",
         "latest_bar": {
-          "session_date": "2026-12-06",
+          "session_date": "2026-12-07",
           "close_missing": false,
-          "meta_session_date": "2026-12-06"
+          "meta_session_date": "2026-12-07"
         },
         "symbol": "CL=F",
         "kind": "commodity",
@@ -459,36 +459,9 @@
       ]
     },
     {
-      "security_code": "4204",
-      "company_name": "積水化学工業",
-      "rank": 4,
-      "status": "NOT_STARTED",
-      "total_priority": 60.0,
-      "owner_pick": false,
-      "candidate_sources": [
-        "NEWS_THEME"
-      ],
-      "selection_reason": "investment_relevance 50 — 国の GX 政策（ペロブスカイト太陽電池の社会実装）と会社の量産投資が接続している保有銘柄。ただし 2027年4月の量産開始までは現有設備での生産で、収益への寄与は先。支援額は確認した資料に記載がなく不明。; theme_relevance 80 — 積水ソーラーフィルム（積水化学 86%・日本政策投資銀行 14%）が堺工場で 100MW の製造ラインを 2027年稼働予定、2030年までに GW 級を目指すと GX 専門家WG 資料に記載。NEDO の GI 基金事業でロール・ツー・ロール製造の実用化開発（2022-03〜2026-03）を実施し、2027年4月の量産開始を目指すと NEDO 成果報告会 2026 の資料に記載。",
-      "last_researched_at": null,
-      "evidence_as_of": "2026-12-04",
-      "evidence_has_undated": false,
-      "evidence_sources": [
-        {
-          "source": "NEWS_THEME",
-          "reference": "data/candidates/news-theme.json#candidates[2]",
-          "observed_at": "2026-12-04",
-          "date_state": "DATED",
-          "dates": {
-            "disclosed_at": "2026-02-05",
-            "updated_at": "2026-12-04"
-          }
-        }
-      ]
-    },
-    {
       "security_code": "6504",
       "company_name": "富士電機",
-      "rank": 5,
+      "rank": 4,
       "status": "NOT_STARTED",
       "total_priority": 60.0,
       "owner_pick": false,
@@ -497,17 +470,17 @@
       ],
       "selection_reason": "investment_relevance 55 — データセンター・電力向けの需要が会社の開示に明記された保有銘柄で、テーマ（AI・データセンター・電力）との接続を検証する価値がある。ただし同短信の本文には受注高・受注残の記載がなく、施設・電源システム分野は前年同期の国内データセンター向け大口案件の反動で減収と記載。データセンター需要がどこまで受注・売上に結び付いているかは一次資料で未確認。政府の予算・調達との直接の結び付きも未確認（政策起点ではなく民間設備投資起点のテーマ関連）。; theme_relevance 70 — 第1四半期決算短信（2026-07-30 開示）の概況に「海外のデータセンター需要の拡大に対応した生産体制強化」、変圧器・開閉装置、電機盤・電源盤の生産能力増強、SiC パワー半導体の設備投資計画の推進を記載。",
       "last_researched_at": null,
-      "evidence_as_of": "2026-12-04",
+      "evidence_as_of": "2026-12-07",
       "evidence_has_undated": false,
       "evidence_sources": [
         {
           "source": "NEWS_THEME",
           "reference": "data/candidates/news-theme.json#candidates[3]",
-          "observed_at": "2026-12-04",
+          "observed_at": "2026-12-07",
           "date_state": "DATED",
           "dates": {
             "disclosed_at": "2026-07-30",
-            "updated_at": "2026-12-04"
+            "updated_at": "2026-12-07"
           }
         }
       ]
@@ -515,7 +488,7 @@
     {
       "security_code": "6622",
       "company_name": "ダイヘン",
-      "rank": 6,
+      "rank": 5,
       "status": "STALE",
       "total_priority": 55.0,
       "owner_pick": false,
@@ -560,7 +533,7 @@
     {
       "security_code": "7806",
       "company_name": "MTG",
-      "rank": 7,
+      "rank": 6,
       "status": "NOT_STARTED",
       "total_priority": 52.27,
       "owner_pick": false,
@@ -580,6 +553,33 @@
           "dates": {
             "disclosed_at": "2026-11-11",
             "updated_at": "2026-12-01"
+          }
+        }
+      ]
+    },
+    {
+      "security_code": "4204",
+      "company_name": "積水化学工業",
+      "rank": 7,
+      "status": "NOT_STARTED",
+      "total_priority": 51.07,
+      "owner_pick": false,
+      "candidate_sources": [
+        "NEWS_THEME"
+      ],
+      "selection_reason": "investment_relevance 50 — 国の GX 政策（ペロブスカイト太陽電池の社会実装）と会社の量産投資が接続している保有銘柄。ただし 2027年4月の量産開始までは現有設備での生産で、収益への寄与は先。支援額は確認した資料に記載がなく不明。; theme_relevance 80 — 積水ソーラーフィルム（積水化学 86%・日本政策投資銀行 14%）が堺工場で 100MW の製造ラインを 2027年稼働予定、2030年までに GW 級を目指すと GX 専門家WG 資料に記載。NEDO の GI 基金事業でロール・ツー・ロール製造の実用化開発（2022-03〜2026-03）を実施し、2027年4月の量産開始を目指すと NEDO 成果報告会 2026 の資料に記載。; change_signal 35 — 東京電力ホールディングス 2026-12-01 発表「フィルム型ペロブスカイト太陽電池の普及に向けたパートナーシップ協定を締結」: 積水ソーラーフィルム（積水化学工業の連結子会社）・東京電力HD・テプコカスタマーサービスの3社が協定を締結（期間 2029年3月31日まで）。当面は自治体・法人向けに建築物の金属屋根への設置を中心に、需要創出・導入支援と施工方法の標準化・施工事業者の育成に取り組むと記載。積水ソーラーフィルムは「2027年度から大阪府堺市の工場で量産開始を予定」、GXサプライチェーン構築支援事業や GI 基金を活用して量産体制を構築中と記載。販売・導入の経路づくりが一次資料で確認できた変化だが、協定に数量・金額・導入目標の記載はなく、受注・売上への寄与は未確認（量産開始前）。",
+      "last_researched_at": null,
+      "evidence_as_of": "2026-12-07",
+      "evidence_has_undated": false,
+      "evidence_sources": [
+        {
+          "source": "NEWS_THEME",
+          "reference": "data/candidates/news-theme.json#candidates[2]",
+          "observed_at": "2026-12-07",
+          "date_state": "DATED",
+          "dates": {
+            "disclosed_at": "2026-12-01",
+            "updated_at": "2026-12-07"
           }
         }
       ]
@@ -675,7 +675,7 @@
   "investor_dna": {
     "schema_version": 2,
     "model_version": "investor-dna-v0.2",
-    "generated_at": "2026-12-06T23:47:16+00:00",
+    "generated_at": "2026-12-07T23:47:03+00:00",
     "source_updated_date": "2026-08-06",
     "principle": "Compatibility is an unresolved pattern to explain, not a permanent label.",
     "investor_profile": {
@@ -8781,7 +8781,7 @@
         "country": "JP",
         "status": "CONFIRMED",
         "source_url": "https://terra-drone.net/ir/ir-calendar/",
-        "source_checked_at": "2026-12-01T13:50:00Z",
+        "source_checked_at": "2026-12-07T08:45:00Z",
         "source_note": "会社IRカレンダーに「2026年12月15日（火） 2027年１月期 第3四半期決算発表」と掲載。時刻の記載なし。会社注記: 都合により予告なく変更する場合がある。",
         "category": "earnings",
         "source": "repository-reviewed-earnings"
@@ -8811,6 +8811,19 @@
         "source_checked_at": "2026-12-05T01:41:00Z",
         "status": "SCHEDULED",
         "reference_period": "2026年7〜9月期",
+        "category": "economic",
+        "source": "repository-reviewed-economic"
+      },
+      {
+        "title": "日本銀行 マネーストック（2026年11月）",
+        "date": "2026-12-09",
+        "scheduled_at": "2026-12-09T08:50:00+09:00",
+        "timezone": "Asia/Tokyo",
+        "country": "JP",
+        "source_url": "https://www.boj.or.jp/about/calendar/index.htm",
+        "source_checked_at": "2026-12-07T08:45:00Z",
+        "status": "SCHEDULED",
+        "reference_period": "2026年11月",
         "category": "economic",
         "source": "repository-reviewed-economic"
       },
@@ -8906,6 +8919,19 @@
         "source": "repository-reviewed-economic"
       },
       {
+        "title": "米求人・労働異動調査（JOLTS、2026年11月分）",
+        "date": "2027-01-05",
+        "scheduled_at": "2027-01-05T10:00:00-05:00",
+        "timezone": "America/New_York",
+        "country": "US",
+        "source_url": "https://www.bls.gov/schedule/news_release/jolts.htm",
+        "source_checked_at": "2026-12-07T08:45:00Z",
+        "status": "SCHEDULED",
+        "reference_period": "2026年11月",
+        "category": "economic",
+        "source": "repository-reviewed-economic"
+      },
+      {
         "title": "米雇用統計（Employment Situation、2026年12月分）",
         "date": "2027-01-08",
         "scheduled_at": "2027-01-08T08:30:00-05:00",
@@ -8939,6 +8965,45 @@
         "country": "US",
         "source_url": "https://www.bls.gov/schedule/news_release/ppi.htm",
         "source_checked_at": "2026-12-04T08:40:00Z",
+        "status": "SCHEDULED",
+        "reference_period": "2026年12月",
+        "category": "economic",
+        "source": "repository-reviewed-economic"
+      },
+      {
+        "title": "米輸入・輸出物価指数（Import/Export Price Indexes、2026年12月分）",
+        "date": "2027-01-15",
+        "scheduled_at": "2027-01-15T08:30:00-05:00",
+        "timezone": "America/New_York",
+        "country": "US",
+        "source_url": "https://www.bls.gov/schedule/news_release/ximpim.htm",
+        "source_checked_at": "2026-12-07T08:45:00Z",
+        "status": "SCHEDULED",
+        "reference_period": "2026年12月",
+        "category": "economic",
+        "source": "repository-reviewed-economic"
+      },
+      {
+        "title": "米雇用コスト指数（Employment Cost Index、2026年第4四半期）",
+        "date": "2027-01-29",
+        "scheduled_at": "2027-01-29T08:30:00-05:00",
+        "timezone": "America/New_York",
+        "country": "US",
+        "source_url": "https://www.bls.gov/schedule/2027/01_sched.htm",
+        "source_checked_at": "2026-12-07T08:45:00Z",
+        "status": "SCHEDULED",
+        "reference_period": "2026年10〜12月期",
+        "category": "economic",
+        "source": "repository-reviewed-economic"
+      },
+      {
+        "title": "米求人・労働異動調査（JOLTS、2026年12月分）",
+        "date": "2027-02-02",
+        "scheduled_at": "2027-02-02T10:00:00-05:00",
+        "timezone": "America/New_York",
+        "country": "US",
+        "source_url": "https://www.bls.gov/schedule/news_release/jolts.htm",
+        "source_checked_at": "2026-12-07T08:45:00Z",
         "status": "SCHEDULED",
         "reference_period": "2026年12月",
         "category": "economic",
@@ -8984,6 +9049,19 @@
         "source": "repository-reviewed-economic"
       },
       {
+        "title": "米輸入・輸出物価指数（Import/Export Price Indexes、2027年1月分）",
+        "date": "2027-02-17",
+        "scheduled_at": "2027-02-17T08:30:00-05:00",
+        "timezone": "America/New_York",
+        "country": "US",
+        "source_url": "https://www.bls.gov/schedule/news_release/ximpim.htm",
+        "source_checked_at": "2026-12-07T08:45:00Z",
+        "status": "SCHEDULED",
+        "reference_period": "2027年1月",
+        "category": "economic",
+        "source": "repository-reviewed-economic"
+      },
+      {
         "title": "米雇用統計（Employment Situation、2027年2月分）",
         "date": "2027-03-05",
         "scheduled_at": "2027-03-05T08:30:00-05:00",
@@ -8993,6 +9071,19 @@
         "source_checked_at": "2026-12-01T14:40:00Z",
         "status": "SCHEDULED",
         "reference_period": "2027年2月",
+        "category": "economic",
+        "source": "repository-reviewed-economic"
+      },
+      {
+        "title": "米求人・労働異動調査（JOLTS、2027年1月分）",
+        "date": "2027-03-09",
+        "scheduled_at": "2027-03-09T10:00:00-05:00",
+        "timezone": "America/New_York",
+        "country": "US",
+        "source_url": "https://www.bls.gov/schedule/news_release/jolts.htm",
+        "source_checked_at": "2026-12-07T08:45:00Z",
+        "status": "SCHEDULED",
+        "reference_period": "2027年1月",
         "category": "economic",
         "source": "repository-reviewed-economic"
       },
@@ -9017,6 +9108,19 @@
         "country": "US",
         "source_url": "https://www.bls.gov/schedule/news_release/ppi.htm",
         "source_checked_at": "2026-12-04T08:40:00Z",
+        "status": "SCHEDULED",
+        "reference_period": "2027年2月",
+        "category": "economic",
+        "source": "repository-reviewed-economic"
+      },
+      {
+        "title": "米輸入・輸出物価指数（Import/Export Price Indexes、2027年2月分）",
+        "date": "2027-03-17",
+        "scheduled_at": "2027-03-17T08:30:00-04:00",
+        "timezone": "America/New_York",
+        "country": "US",
+        "source_url": "https://www.bls.gov/schedule/news_release/ximpim.htm",
+        "source_checked_at": "2026-12-07T08:45:00Z",
         "status": "SCHEDULED",
         "reference_period": "2027年2月",
         "category": "economic",
@@ -9249,7 +9353,7 @@
           "OWNER_PICK"
         ],
         "as_of": {
-          "OWNER_PICK": "2026-12-07"
+          "OWNER_PICK": "2026-12-08"
         },
         "holding_quantity": null,
         "margin": [],
@@ -9264,7 +9368,7 @@
           "MARGIN"
         ],
         "as_of": {
-          "CANDIDATE": "2026-12-07",
+          "CANDIDATE": "2026-12-08",
           "MARGIN": "2026-12-01"
         },
         "holding_quantity": null,
@@ -9285,7 +9389,7 @@
           "MARGIN"
         ],
         "as_of": {
-          "CANDIDATE": "2026-12-07",
+          "CANDIDATE": "2026-12-08",
           "MARGIN": "2026-12-01"
         },
         "holding_quantity": null,
@@ -9299,27 +9403,6 @@
         "reason": "注目候補・信用建玉（買）"
       },
       {
-        "security_code": "4204",
-        "name": "積水化学工業",
-        "reasons": [
-          "CANDIDATE",
-          "MARGIN"
-        ],
-        "as_of": {
-          "CANDIDATE": "2026-12-07",
-          "MARGIN": "2026-12-01"
-        },
-        "holding_quantity": null,
-        "margin": [
-          {
-            "side": "BUY",
-            "quantity": "100"
-          }
-        ],
-        "text": "4204 積水化学工業",
-        "reason": "注目候補・信用建玉（買）"
-      },
-      {
         "security_code": "6504",
         "name": "富士電機",
         "reasons": [
@@ -9327,7 +9410,7 @@
           "MARGIN"
         ],
         "as_of": {
-          "CANDIDATE": "2026-12-07",
+          "CANDIDATE": "2026-12-08",
           "MARGIN": "2026-12-01"
         },
         "holding_quantity": null,
@@ -9348,7 +9431,7 @@
           "MARGIN"
         ],
         "as_of": {
-          "CANDIDATE": "2026-12-07",
+          "CANDIDATE": "2026-12-08",
           "MARGIN": "2026-12-01"
         },
         "holding_quantity": null,
@@ -9373,7 +9456,7 @@
           "MARGIN"
         ],
         "as_of": {
-          "CANDIDATE": "2026-12-07",
+          "CANDIDATE": "2026-12-08",
           "MARGIN": "2026-12-01"
         },
         "holding_quantity": null,
@@ -9387,6 +9470,27 @@
         "reason": "注目候補・信用建玉（買）"
       },
       {
+        "security_code": "4204",
+        "name": "積水化学工業",
+        "reasons": [
+          "CANDIDATE",
+          "MARGIN"
+        ],
+        "as_of": {
+          "CANDIDATE": "2026-12-08",
+          "MARGIN": "2026-12-01"
+        },
+        "holding_quantity": null,
+        "margin": [
+          {
+            "side": "BUY",
+            "quantity": "100"
+          }
+        ],
+        "text": "4204 積水化学工業",
+        "reason": "注目候補・信用建玉（買）"
+      },
+      {
         "security_code": "6376",
         "name": "日機装",
         "reasons": [
@@ -9394,7 +9498,7 @@
           "MARGIN"
         ],
         "as_of": {
-          "CANDIDATE": "2026-12-07",
+          "CANDIDATE": "2026-12-08",
           "MARGIN": "2026-12-01"
         },
         "holding_quantity": null,
@@ -9414,7 +9518,7 @@
           "CANDIDATE"
         ],
         "as_of": {
-          "CANDIDATE": "2026-12-07"
+          "CANDIDATE": "2026-12-08"
         },
         "holding_quantity": null,
         "margin": [],
@@ -9429,7 +9533,7 @@
           "MARGIN"
         ],
         "as_of": {
-          "CANDIDATE": "2026-12-07",
+          "CANDIDATE": "2026-12-08",
           "MARGIN": "2026-12-01"
         },
         "holding_quantity": null,
@@ -9444,16 +9548,16 @@
       },
       {
         "security_code": "6758",
-        "name": "Sony Group",
+        "name": "ソニーグループ",
         "reasons": [
           "CANDIDATE"
         ],
         "as_of": {
-          "CANDIDATE": "2026-12-07"
+          "CANDIDATE": "2026-12-08"
         },
         "holding_quantity": null,
         "margin": [],
-        "text": "6758 Sony Group",
+        "text": "6758 ソニーグループ",
         "reason": "注目候補"
       },
       {
@@ -9576,7 +9680,7 @@
     ],
     "inputs": {
       "candidates": {
-        "as_of": "2026-12-07"
+        "as_of": "2026-12-08"
       },
       "margin_positions": {
         "as_of": "2026-12-01"
@@ -9588,7 +9692,7 @@
     "derivation": "holdings ∪ margin_positions ∪ candidates (#1244)"
   },
   "sector_rotation": {
-    "as_of": "2026-12-04",
+    "as_of": "2026-12-07",
     "taxonomy": "TOPIX-17",
     "sectors": [
       {
@@ -9597,27 +9701,27 @@
         "state": "COLD",
         "previous_state": "COLD",
         "state_since": "2026-11-27",
-        "flow_score": 43.92,
+        "flow_score": 47.4,
         "scores": {
-          "relative_strength": 57.52,
-          "activity": 40.63,
+          "relative_strength": 64.14,
+          "activity": 46.53,
           "breadth": null,
-          "heat": 41.56,
-          "acceleration": 30.23
+          "heat": 58.59,
+          "acceleration": 28.01
         },
         "data_completeness": "OK",
         "evidence": [
-          "relative_return_5d=-1.25%",
-          "relative_return_20d=-1.76%",
-          "relative_return_60d=8.64%",
-          "activity_ratio=0.766",
-          "market_data_as_of=2026-12-04; common_trading_dates=124",
+          "relative_return_5d=1.02%",
+          "relative_return_20d=-2.44%",
+          "relative_return_60d=12.02%",
+          "activity_ratio=0.913",
+          "market_data_as_of=2026-12-07; common_trading_dates=123",
           "breadth unavailable from single sector ETF proxy; preserved as null",
-          "flow_score=43.92",
-          "relative_strength=57.5",
-          "activity=40.6",
-          "heat=41.6",
-          "acceleration=30.2",
+          "flow_score=47.40",
+          "relative_strength=64.1",
+          "activity=46.5",
+          "heat=58.6",
+          "acceleration=28.0",
           "1 score axis missing",
           "target_state=COLD"
         ]
@@ -9628,27 +9732,27 @@
         "state": "COLD",
         "previous_state": "COLD",
         "state_since": "2026-11-16",
-        "flow_score": 45.08,
+        "flow_score": 44.25,
         "scores": {
-          "relative_strength": 33.27,
-          "activity": 36.11,
+          "relative_strength": 29.9,
+          "activity": 40.51,
           "breadth": null,
-          "heat": 38.47,
-          "acceleration": 66.42
+          "heat": 55.07,
+          "acceleration": 64.47
         },
         "data_completeness": "OK",
         "evidence": [
-          "relative_return_5d=-0.78%",
-          "relative_return_20d=-2.78%",
-          "relative_return_60d=-8.99%",
-          "activity_ratio=0.653",
-          "market_data_as_of=2026-12-04; common_trading_dates=124",
+          "relative_return_5d=-2.11%",
+          "relative_return_20d=-3.61%",
+          "relative_return_60d=-9.35%",
+          "activity_ratio=0.763",
+          "market_data_as_of=2026-12-07; common_trading_dates=123",
           "breadth unavailable from single sector ETF proxy; preserved as null",
-          "flow_score=45.08",
-          "relative_strength=33.3",
-          "activity=36.1",
-          "heat=38.5",
-          "acceleration=66.4",
+          "flow_score=44.25",
+          "relative_strength=29.9",
+          "activity=40.5",
+          "heat=55.1",
+          "acceleration=64.5",
           "1 score axis missing",
           "target_state=COLD"
         ]
@@ -9659,27 +9763,27 @@
         "state": "COLD",
         "previous_state": "COLD",
         "state_since": "2026-11-13",
-        "flow_score": 43.33,
+        "flow_score": 42.9,
         "scores": {
-          "relative_strength": 48.95,
-          "activity": 31.86,
+          "relative_strength": 53.33,
+          "activity": 28.78,
           "breadth": null,
-          "heat": 40.31,
-          "acceleration": 45.76
+          "heat": 60.84,
+          "acceleration": 41.68
         },
         "data_completeness": "OK",
         "evidence": [
-          "relative_return_5d=-0.37%",
-          "relative_return_20d=-2.17%",
-          "relative_return_60d=1.75%",
-          "activity_ratio=0.547",
-          "market_data_as_of=2026-12-04; common_trading_dates=124",
+          "relative_return_5d=0.01%",
+          "relative_return_20d=-1.69%",
+          "relative_return_60d=4.17%",
+          "activity_ratio=0.469",
+          "market_data_as_of=2026-12-07; common_trading_dates=123",
           "breadth unavailable from single sector ETF proxy; preserved as null",
-          "flow_score=43.33",
-          "relative_strength=49.0",
-          "activity=31.9",
-          "heat=40.3",
-          "acceleration=45.8",
+          "flow_score=42.90",
+          "relative_strength=53.3",
+          "activity=28.8",
+          "heat=60.8",
+          "acceleration=41.7",
           "1 score axis missing",
           "target_state=COLD"
         ]
@@ -9690,27 +9794,27 @@
         "state": "COLD",
         "previous_state": "COLD",
         "state_since": "2026-11-16",
-        "flow_score": 41.66,
+        "flow_score": 43.37,
         "scores": {
-          "relative_strength": 50.42,
-          "activity": 18.65,
+          "relative_strength": 52.19,
+          "activity": 23.05,
           "breadth": null,
-          "heat": 51.2,
-          "acceleration": 49.57
+          "heat": 71.71,
+          "acceleration": 49.03
         },
         "data_completeness": "OK",
         "evidence": [
-          "relative_return_5d=-0.68%",
-          "relative_return_20d=1.46%",
-          "relative_return_60d=-0.46%",
-          "activity_ratio=0.216",
-          "market_data_as_of=2026-12-04; common_trading_dates=124",
+          "relative_return_5d=-0.39%",
+          "relative_return_20d=1.93%",
+          "relative_return_60d=0.10%",
+          "activity_ratio=0.326",
+          "market_data_as_of=2026-12-07; common_trading_dates=123",
           "breadth unavailable from single sector ETF proxy; preserved as null",
-          "flow_score=41.66",
-          "relative_strength=50.4",
-          "activity=18.6",
-          "heat=51.2",
-          "acceleration=49.6",
+          "flow_score=43.37",
+          "relative_strength=52.2",
+          "activity=23.1",
+          "heat=71.7",
+          "acceleration=49.0",
           "1 score axis missing",
           "target_state=COLD"
         ]
@@ -9721,29 +9825,29 @@
         "state": "WARMING",
         "previous_state": "WARMING",
         "state_since": "2026-12-03",
-        "flow_score": 61.55,
+        "flow_score": 57.3,
         "scores": {
-          "relative_strength": 55.62,
-          "activity": 68.07,
+          "relative_strength": 46.3,
+          "activity": 78.52,
           "breadth": null,
-          "heat": 61.55,
-          "acceleration": 63.44
+          "heat": 77.79,
+          "acceleration": 53.53
         },
         "data_completeness": "OK",
         "evidence": [
-          "relative_return_5d=3.01%",
-          "relative_return_20d=4.91%",
-          "relative_return_60d=-3.71%",
-          "activity_ratio=1.452",
-          "market_data_as_of=2026-12-04; common_trading_dates=124",
+          "relative_return_5d=-2.49%",
+          "relative_return_20d=3.96%",
+          "relative_return_60d=-4.25%",
+          "activity_ratio=1.713",
+          "market_data_as_of=2026-12-07; common_trading_dates=123",
           "breadth unavailable from single sector ETF proxy; preserved as null",
-          "flow_score=61.55",
-          "relative_strength=55.6",
-          "activity=68.1",
-          "heat=61.5",
-          "acceleration=63.4",
+          "flow_score=57.30",
+          "relative_strength=46.3",
+          "activity=78.5",
+          "heat=77.8",
+          "acceleration=53.5",
           "1 score axis missing",
-          "target_state=WARMING"
+          "target_state=COLD"
         ]
       },
       {
@@ -9752,27 +9856,27 @@
         "state": "COLD",
         "previous_state": "COLD",
         "state_since": "2026-11-16",
-        "flow_score": 49.55,
+        "flow_score": 48.24,
         "scores": {
-          "relative_strength": 56.67,
-          "activity": 35.04,
+          "relative_strength": 54.97,
+          "activity": 42.49,
           "breadth": null,
-          "heat": 55.88,
-          "acceleration": 52.62
+          "heat": 71.63,
+          "acceleration": 44.77
         },
         "data_completeness": "OK",
         "evidence": [
-          "relative_return_5d=1.65%",
-          "relative_return_20d=3.02%",
-          "relative_return_60d=0.34%",
-          "activity_ratio=0.626",
-          "market_data_as_of=2026-12-04; common_trading_dates=124",
+          "relative_return_5d=-0.40%",
+          "relative_return_20d=1.91%",
+          "relative_return_60d=2.22%",
+          "activity_ratio=0.812",
+          "market_data_as_of=2026-12-07; common_trading_dates=123",
           "breadth unavailable from single sector ETF proxy; preserved as null",
-          "flow_score=49.55",
-          "relative_strength=56.7",
-          "activity=35.0",
-          "heat=55.9",
-          "acceleration=52.6",
+          "flow_score=48.24",
+          "relative_strength=55.0",
+          "activity=42.5",
+          "heat=71.6",
+          "acceleration=44.8",
           "1 score axis missing",
           "target_state=COLD"
         ]
@@ -9783,27 +9887,27 @@
         "state": "COLD",
         "previous_state": "COLD",
         "state_since": "2026-11-04",
-        "flow_score": 42.99,
+        "flow_score": 46.9,
         "scores": {
-          "relative_strength": 32.3,
-          "activity": 30.0,
+          "relative_strength": 44.07,
+          "activity": 30.95,
           "breadth": null,
-          "heat": 35.55,
-          "acceleration": 66.22
+          "heat": 59.94,
+          "acceleration": 63.07
         },
         "data_completeness": "OK",
         "evidence": [
-          "relative_return_5d=-0.70%",
-          "relative_return_20d=-3.76%",
-          "relative_return_60d=-8.81%",
-          "activity_ratio=0.500",
-          "market_data_as_of=2026-12-04; common_trading_dates=124",
+          "relative_return_5d=2.04%",
+          "relative_return_20d=-1.99%",
+          "relative_return_60d=-4.50%",
+          "activity_ratio=0.524",
+          "market_data_as_of=2026-12-07; common_trading_dates=123",
           "breadth unavailable from single sector ETF proxy; preserved as null",
-          "flow_score=42.99",
-          "relative_strength=32.3",
-          "activity=30.0",
-          "heat=35.5",
-          "acceleration=66.2",
+          "flow_score=46.90",
+          "relative_strength=44.1",
+          "activity=30.9",
+          "heat=59.9",
+          "acceleration=63.1",
           "1 score axis missing",
           "target_state=COLD"
         ]
@@ -9814,27 +9918,27 @@
         "state": "COLD",
         "previous_state": "COLD",
         "state_since": "2026-11-16",
-        "flow_score": 43.03,
+        "flow_score": 42.3,
         "scores": {
-          "relative_strength": 54.41,
-          "activity": 34.1,
+          "relative_strength": 50.82,
+          "activity": 37.97,
           "breadth": null,
-          "heat": 46.38,
-          "acceleration": 36.52
+          "heat": 60.7,
+          "acceleration": 35.55
         },
         "data_completeness": "OK",
         "evidence": [
-          "relative_return_5d=-1.64%",
-          "relative_return_20d=-0.15%",
-          "relative_return_60d=5.10%",
-          "activity_ratio=0.602",
-          "market_data_as_of=2026-12-04; common_trading_dates=124",
+          "relative_return_5d=-2.44%",
+          "relative_return_20d=-1.73%",
+          "relative_return_60d=4.79%",
+          "activity_ratio=0.699",
+          "market_data_as_of=2026-12-07; common_trading_dates=123",
           "breadth unavailable from single sector ETF proxy; preserved as null",
-          "flow_score=43.03",
-          "relative_strength=54.4",
-          "activity=34.1",
-          "heat=46.4",
-          "acceleration=36.5",
+          "flow_score=42.30",
+          "relative_strength=50.8",
+          "activity=38.0",
+          "heat=60.7",
+          "acceleration=35.5",
           "1 score axis missing",
           "target_state=COLD"
         ]
@@ -9845,27 +9949,27 @@
         "state": "COLD",
         "previous_state": "COLD",
         "state_since": "2026-11-12",
-        "flow_score": 41.7,
+        "flow_score": 46.72,
         "scores": {
-          "relative_strength": 45.49,
-          "activity": 29.33,
+          "relative_strength": 56.86,
+          "activity": 30.64,
           "breadth": null,
-          "heat": 27.59,
-          "acceleration": 47.06
+          "heat": 60.68,
+          "acceleration": 47.41
         },
         "data_completeness": "OK",
         "evidence": [
-          "relative_return_5d=0.78%",
-          "relative_return_20d=-6.41%",
-          "relative_return_60d=2.25%",
-          "activity_ratio=0.483",
-          "market_data_as_of=2026-12-04; common_trading_dates=124",
+          "relative_return_5d=2.80%",
+          "relative_return_20d=-1.74%",
+          "relative_return_60d=4.09%",
+          "activity_ratio=0.516",
+          "market_data_as_of=2026-12-07; common_trading_dates=123",
           "breadth unavailable from single sector ETF proxy; preserved as null",
-          "flow_score=41.70",
-          "relative_strength=45.5",
-          "activity=29.3",
-          "heat=27.6",
-          "acceleration=47.1",
+          "flow_score=46.72",
+          "relative_strength=56.9",
+          "activity=30.6",
+          "heat=60.7",
+          "acceleration=47.4",
           "1 score axis missing",
           "target_state=COLD"
         ]
@@ -9876,27 +9980,27 @@
         "state": "COLD",
         "previous_state": "COLD",
         "state_since": "2026-11-16",
-        "flow_score": 38.91,
+        "flow_score": 43.17,
         "scores": {
-          "relative_strength": 50.76,
-          "activity": 19.68,
+          "relative_strength": 49.78,
+          "activity": 28.47,
           "breadth": null,
-          "heat": 40.32,
-          "acceleration": 40.07
+          "heat": 57.72,
+          "acceleration": 46.99
         },
         "data_completeness": "OK",
         "evidence": [
-          "relative_return_5d=-1.12%",
-          "relative_return_20d=-2.17%",
-          "relative_return_60d=3.85%",
-          "activity_ratio=0.242",
-          "market_data_as_of=2026-12-04; common_trading_dates=124",
+          "relative_return_5d=0.53%",
+          "relative_return_20d=-2.73%",
+          "relative_return_60d=2.03%",
+          "activity_ratio=0.462",
+          "market_data_as_of=2026-12-07; common_trading_dates=123",
           "breadth unavailable from single sector ETF proxy; preserved as null",
-          "flow_score=38.91",
-          "relative_strength=50.8",
-          "activity=19.7",
-          "heat=40.3",
-          "acceleration=40.1",
+          "flow_score=43.17",
+          "relative_strength=49.8",
+          "activity=28.5",
+          "heat=57.7",
+          "acceleration=47.0",
           "1 score axis missing",
           "target_state=COLD"
         ]
@@ -9907,27 +10011,27 @@
         "state": "COLD",
         "previous_state": "COLD",
         "state_since": "2026-11-12",
-        "flow_score": 50.86,
+        "flow_score": 53.02,
         "scores": {
-          "relative_strength": 42.8,
-          "activity": 39.38,
+          "relative_strength": 47.76,
+          "activity": 39.76,
           "breadth": null,
-          "heat": 52.89,
-          "acceleration": 69.72
+          "heat": 72.19,
+          "acceleration": 69.93
         },
         "data_completeness": "OK",
         "evidence": [
-          "relative_return_5d=1.22%",
-          "relative_return_20d=2.02%",
-          "relative_return_60d=-8.64%",
-          "activity_ratio=0.734",
-          "market_data_as_of=2026-12-04; common_trading_dates=124",
+          "relative_return_5d=3.09%",
+          "relative_return_20d=2.10%",
+          "relative_return_60d=-6.87%",
+          "activity_ratio=0.744",
+          "market_data_as_of=2026-12-07; common_trading_dates=123",
           "breadth unavailable from single sector ETF proxy; preserved as null",
-          "flow_score=50.86",
-          "relative_strength=42.8",
-          "activity=39.4",
-          "heat=52.9",
-          "acceleration=69.7",
+          "flow_score=53.02",
+          "relative_strength=47.8",
+          "activity=39.8",
+          "heat=72.2",
+          "acceleration=69.9",
           "1 score axis missing",
           "target_state=COLD"
         ]
@@ -9938,29 +10042,29 @@
         "state": "COLD",
         "previous_state": "COLD",
         "state_since": "2026-11-25",
-        "flow_score": 48.48,
+        "flow_score": 54.75,
         "scores": {
-          "relative_strength": 77.39,
-          "activity": 52.77,
+          "relative_strength": 92.73,
+          "activity": 54.55,
           "breadth": null,
-          "heat": 61.96,
-          "acceleration": 10.37
+          "heat": 88.43,
+          "acceleration": 9.34
         },
         "data_completeness": "OK",
         "evidence": [
-          "relative_return_5d=-2.16%",
-          "relative_return_20d=5.05%",
-          "relative_return_60d=17.65%",
-          "activity_ratio=1.069",
-          "market_data_as_of=2026-12-04; common_trading_dates=124",
+          "relative_return_5d=2.10%",
+          "relative_return_20d=7.51%",
+          "relative_return_60d=22.43%",
+          "activity_ratio=1.114",
+          "market_data_as_of=2026-12-07; common_trading_dates=123",
           "breadth unavailable from single sector ETF proxy; preserved as null",
-          "flow_score=48.48",
-          "relative_strength=77.4",
-          "activity=52.8",
-          "heat=62.0",
-          "acceleration=10.4",
+          "flow_score=54.75",
+          "relative_strength=92.7",
+          "activity=54.5",
+          "heat=88.4",
+          "acceleration=9.3",
           "1 score axis missing",
-          "target_state=COLD"
+          "target_state=OVERHEATED"
         ]
       },
       {
@@ -9969,27 +10073,27 @@
         "state": "COLD",
         "previous_state": "COLD",
         "state_since": "2026-12-01",
-        "flow_score": 46.1,
+        "flow_score": 45.45,
         "scores": {
-          "relative_strength": 71.1,
-          "activity": 18.4,
+          "relative_strength": 66.25,
+          "activity": 19.76,
           "breadth": null,
-          "heat": 64.34,
-          "acceleration": 38.25
+          "heat": 75.47,
+          "acceleration": 41.03
         },
         "data_completeness": "OK",
         "evidence": [
-          "relative_return_5d=2.05%",
-          "relative_return_20d=5.84%",
-          "relative_return_60d=7.93%",
-          "activity_ratio=0.210",
-          "market_data_as_of=2026-12-04; common_trading_dates=124",
+          "relative_return_5d=2.26%",
+          "relative_return_20d=3.19%",
+          "relative_return_60d=6.74%",
+          "activity_ratio=0.244",
+          "market_data_as_of=2026-12-07; common_trading_dates=123",
           "breadth unavailable from single sector ETF proxy; preserved as null",
-          "flow_score=46.10",
-          "relative_strength=71.1",
-          "activity=18.4",
-          "heat=64.3",
-          "acceleration=38.2",
+          "flow_score=45.45",
+          "relative_strength=66.2",
+          "activity=19.8",
+          "heat=75.5",
+          "acceleration=41.0",
           "1 score axis missing",
           "target_state=COLD"
         ]
@@ -10000,27 +10104,27 @@
         "state": "COLD",
         "previous_state": "COLD",
         "state_since": "2026-11-24",
-        "flow_score": 33.81,
+        "flow_score": 40.21,
         "scores": {
-          "relative_strength": 42.97,
-          "activity": 25.47,
+          "relative_strength": 52.16,
+          "activity": 27.83,
           "breadth": null,
-          "heat": 25.24,
-          "acceleration": 29.5
+          "heat": 49.05,
+          "acceleration": 35.76
         },
         "data_completeness": "OK",
         "evidence": [
-          "relative_return_5d=-4.16%",
-          "relative_return_20d=-7.20%",
-          "relative_return_60d=6.09%",
-          "activity_ratio=0.387",
-          "market_data_as_of=2026-12-04; common_trading_dates=124",
+          "relative_return_5d=0.06%",
+          "relative_return_20d=-5.62%",
+          "relative_return_60d=7.18%",
+          "activity_ratio=0.446",
+          "market_data_as_of=2026-12-07; common_trading_dates=123",
           "breadth unavailable from single sector ETF proxy; preserved as null",
-          "flow_score=33.81",
-          "relative_strength=43.0",
-          "activity=25.5",
-          "heat=25.2",
-          "acceleration=29.5",
+          "flow_score=40.21",
+          "relative_strength=52.2",
+          "activity=27.8",
+          "heat=49.0",
+          "acceleration=35.8",
           "1 score axis missing",
           "target_state=COLD"
         ]
@@ -10031,27 +10135,27 @@
         "state": "COLD",
         "previous_state": "COLD",
         "state_since": "2026-11-13",
-        "flow_score": 36.73,
+        "flow_score": 40.94,
         "scores": {
-          "relative_strength": 56.18,
-          "activity": 33.31,
+          "relative_strength": 57.17,
+          "activity": 38.51,
           "breadth": null,
-          "heat": 41.29,
-          "acceleration": 16.14
+          "heat": 59.47,
+          "acceleration": 23.42
         },
         "data_completeness": "OK",
         "evidence": [
-          "relative_return_5d=-5.23%",
-          "relative_return_20d=-1.84%",
-          "relative_return_60d=11.70%",
-          "activity_ratio=0.583",
-          "market_data_as_of=2026-12-04; common_trading_dates=124",
+          "relative_return_5d=-2.89%",
+          "relative_return_20d=-2.14%",
+          "relative_return_60d=10.41%",
+          "activity_ratio=0.713",
+          "market_data_as_of=2026-12-07; common_trading_dates=123",
           "breadth unavailable from single sector ETF proxy; preserved as null",
-          "flow_score=36.73",
-          "relative_strength=56.2",
-          "activity=33.3",
-          "heat=41.3",
-          "acceleration=16.1",
+          "flow_score=40.94",
+          "relative_strength=57.2",
+          "activity=38.5",
+          "heat=59.5",
+          "acceleration=23.4",
           "1 score axis missing",
           "target_state=COLD"
         ]
@@ -10062,26 +10166,26 @@
         "state": "COLD",
         "previous_state": "COLD",
         "state_since": "2026-09-03",
-        "flow_score": 51.35,
+        "flow_score": 46.71,
         "scores": {
-          "relative_strength": 13.18,
-          "activity": 47.8,
+          "relative_strength": 0.0,
+          "activity": 50.17,
           "breadth": null,
-          "heat": 28.61,
+          "heat": 37.36,
           "acceleration": 100.0
         },
         "data_completeness": "OK",
         "evidence": [
-          "relative_return_5d=3.87%",
-          "relative_return_20d=-6.07%",
-          "relative_return_60d=-25.41%",
-          "activity_ratio=0.945",
-          "market_data_as_of=2026-12-04; common_trading_dates=124",
+          "relative_return_5d=-2.39%",
+          "relative_return_20d=-9.51%",
+          "relative_return_60d=-27.44%",
+          "activity_ratio=1.004",
+          "market_data_as_of=2026-12-07; common_trading_dates=123",
           "breadth unavailable from single sector ETF proxy; preserved as null",
-          "flow_score=51.35",
-          "relative_strength=13.2",
-          "activity=47.8",
-          "heat=28.6",
+          "flow_score=46.71",
+          "relative_strength=0.0",
+          "activity=50.2",
+          "heat=37.4",
           "acceleration=100.0",
           "1 score axis missing",
           "target_state=COLD"
@@ -10093,27 +10197,27 @@
         "state": "COLD",
         "previous_state": "COLD",
         "state_since": "2026-11-25",
-        "flow_score": 38.3,
+        "flow_score": 40.84,
         "scores": {
-          "relative_strength": 58.7,
-          "activity": 17.93,
+          "relative_strength": 60.39,
+          "activity": 21.05,
           "breadth": null,
-          "heat": 45.34,
-          "acceleration": 30.13
+          "heat": 57.95,
+          "acceleration": 33.22
         },
         "data_completeness": "OK",
         "evidence": [
-          "relative_return_5d=-1.46%",
-          "relative_return_20d=-0.49%",
-          "relative_return_60d=8.48%",
-          "activity_ratio=0.198",
-          "market_data_as_of=2026-12-04; common_trading_dates=124",
+          "relative_return_5d=1.02%",
+          "relative_return_20d=-2.65%",
+          "relative_return_60d=9.42%",
+          "activity_ratio=0.276",
+          "market_data_as_of=2026-12-07; common_trading_dates=123",
           "breadth unavailable from single sector ETF proxy; preserved as null",
-          "flow_score=38.30",
-          "relative_strength=58.7",
-          "activity=17.9",
-          "heat=45.3",
-          "acceleration=30.1",
+          "flow_score=40.84",
+          "relative_strength=60.4",
+          "activity=21.1",
+          "heat=58.0",
+          "acceleration=33.2",
           "1 score axis missing",
           "target_state=COLD"
         ]
@@ -10121,18 +10225,18 @@
     ]
   },
   "warnings": [
-    "portfolio source is stale: portfolio snapshot is 121 days old (freshness limit 3)",
+    "portfolio source is stale: portfolio snapshot is 122 days old (freshness limit 3)",
     "capital source is missing: capital_snapshots table not found in canonical history database",
-    "investor_dna source is stale: investor_dna source is 123 days old (freshness limit 7)",
+    "investor_dna source is stale: investor_dna source is 124 days old (freshness limit 7)",
     "events source is partial: coverage is not explicitly complete",
-    "watchlist source is stale: watchlist input is 121 days old (freshness limit 3); old input(s): margin_positions 2026-12-01 (6 days), holdings 2026-08-08 (121 days)"
+    "watchlist source is stale: watchlist input is 122 days old (freshness limit 3); old input(s): margin_positions 2026-12-01 (7 days), holdings 2026-08-08 (122 days)"
   ],
   "source_status": [
     {
       "name": "market",
       "source": "https://query1.finance.yahoo.com/v8/finance/chart/",
       "source_reference": "https://query1.finance.yahoo.com/v8/finance/chart/",
-      "as_of": "2026-12-06T23:47:16+00:00",
+      "as_of": "2026-12-07T23:47:04+00:00",
       "status": "OK",
       "reason": null,
       "age_days": null,
@@ -10145,8 +10249,8 @@
       "source_reference": "data/portfolio/current.json",
       "as_of": "2026-08-08",
       "status": "STALE",
-      "reason": "portfolio snapshot is 121 days old (freshness limit 3)",
-      "age_days": 121,
+      "reason": "portfolio snapshot is 122 days old (freshness limit 3)",
+      "age_days": 122,
       "freshness_limit_days": 3,
       "reason_code": "age_exceeds_limit"
     },
@@ -10165,7 +10269,7 @@
       "name": "candidates",
       "source": "data/generated/public/candidate-selector.json",
       "source_reference": "data/generated/public/candidate-selector.json",
-      "as_of": "2026-12-07",
+      "as_of": "2026-12-08",
       "status": "OK",
       "reason": null,
       "age_days": null,
@@ -10178,8 +10282,8 @@
       "source_reference": "data/generated/public/investor-dna.json",
       "as_of": "2026-08-06",
       "status": "STALE",
-      "reason": "investor_dna source is 123 days old (freshness limit 7)",
-      "age_days": 123,
+      "reason": "investor_dna source is 124 days old (freshness limit 7)",
+      "age_days": 124,
       "freshness_limit_days": 7,
       "reason_code": "age_exceeds_limit"
     },
@@ -10187,7 +10291,7 @@
       "name": "events",
       "source": "data/events/calendar.json",
       "source_reference": "data/events/calendar.json",
-      "as_of": "2026-12-07",
+      "as_of": "2026-12-08",
       "status": "PARTIAL",
       "reason": "coverage is not explicitly complete",
       "age_days": null,
@@ -10200,8 +10304,8 @@
       "source_reference": "data/generated/public/candidate-selector.json, data/portfolio/margin-positions.json, data/portfolio/current.json",
       "as_of": "2026-08-08",
       "status": "STALE",
-      "reason": "watchlist input is 121 days old (freshness limit 3); old input(s): margin_positions 2026-12-01 (6 days), holdings 2026-08-08 (121 days)",
-      "age_days": 121,
+      "reason": "watchlist input is 122 days old (freshness limit 3); old input(s): margin_positions 2026-12-01 (7 days), holdings 2026-08-08 (122 days)",
+      "age_days": 122,
       "freshness_limit_days": 3,
       "reason_code": "age_exceeds_limit"
     },
@@ -10209,7 +10313,7 @@
       "name": "sector_rotation",
       "source": "data/generated/public/money-flow/sector-history.jsonl",
       "source_reference": "data/generated/public/money-flow/sector-history.jsonl",
-      "as_of": "2026-12-04",
+      "as_of": "2026-12-07",
       "status": "OK",
       "reason": null,
       "age_days": null,
@@ -10218,8 +10322,8 @@
     }
   ],
   "schema_version": "1.0",
-  "generated_at": "2026-12-06T23:47:17+00:00",
-  "as_of": "2026-12-07",
+  "generated_at": "2026-12-07T23:47:05+00:00",
+  "as_of": "2026-12-08",
   "data_quality": {
     "status": "PARTIAL",
     "completeness": 0.375,
@@ -10238,19 +10342,14 @@
   "coverage_by_source": {
     "sector_rotation": {
       "schema": "market_session_coverage_v1",
-      "as_of": "2026-12-07",
+      "as_of": "2026-12-08",
       "status": "INCOMPLETE",
       "unknown_reason": null,
       "range": {
-        "start": "2026-11-06",
-        "end": "2026-12-04"
+        "start": "2026-11-09",
+        "end": "2026-12-07"
       },
       "sessions": [
-        {
-          "session": "2026-11-06",
-          "state": "OBSERVED",
-          "observation_count": 1
-        },
         {
           "session": "2026-11-09",
           "state": "OBSERVED",
@@ -10343,6 +10442,11 @@
         },
         {
           "session": "2026-12-04",
+          "state": "OBSERVED",
+          "observation_count": 1
+        },
+        {
+          "session": "2026-12-07",
           "state": "OBSERVED",
           "observation_count": 1
         }
@@ -10367,19 +10471,14 @@
   "theme_coverage_by_id": {
     "theme:ai-data-center-power-infrastructure": {
       "schema": "market_session_coverage_v1",
-      "as_of": "2026-12-07",
+      "as_of": "2026-12-08",
       "status": "INCOMPLETE",
       "unknown_reason": null,
       "range": {
-        "start": "2026-11-06",
-        "end": "2026-12-04"
+        "start": "2026-11-09",
+        "end": "2026-12-07"
       },
       "sessions": [
-        {
-          "session": "2026-11-06",
-          "state": "OBSERVED",
-          "observation_count": 1
-        },
         {
           "session": "2026-11-09",
           "state": "OBSERVED",
@@ -10472,6 +10571,11 @@
         },
         {
           "session": "2026-12-04",
+          "state": "OBSERVED",
+          "observation_count": 1
+        },
+        {
+          "session": "2026-12-07",
           "state": "OBSERVED",
           "observation_count": 1
         }
@@ -10494,19 +10598,14 @@
     },
     "theme:defense-drone-small-mass-domestic": {
       "schema": "market_session_coverage_v1",
-      "as_of": "2026-12-07",
+      "as_of": "2026-12-08",
       "status": "INCOMPLETE",
       "unknown_reason": null,
       "range": {
-        "start": "2026-11-06",
-        "end": "2026-12-04"
+        "start": "2026-11-09",
+        "end": "2026-12-07"
       },
       "sessions": [
-        {
-          "session": "2026-11-06",
-          "state": "MISSING",
-          "observation_count": 0
-        },
         {
           "session": "2026-11-09",
           "state": "MISSING",
@@ -10601,12 +10700,17 @@
           "session": "2026-12-04",
           "state": "OBSERVED",
           "observation_count": 1
+        },
+        {
+          "session": "2026-12-07",
+          "state": "OBSERVED",
+          "observation_count": 1
         }
       ],
       "extra_observations": [],
       "counts": {
-        "OBSERVED": 3,
-        "MISSING": 17,
+        "OBSERVED": 4,
+        "MISSING": 16,
         "DUPLICATE": 0,
         "CONFLICT": 0,
         "NOT_YET_DUE": 0,
@@ -10621,19 +10725,14 @@
     },
     "theme:physical-ai-robotics-core": {
       "schema": "market_session_coverage_v1",
-      "as_of": "2026-12-07",
+      "as_of": "2026-12-08",
       "status": "INCOMPLETE",
       "unknown_reason": null,
       "range": {
-        "start": "2026-11-06",
-        "end": "2026-12-04"
+        "start": "2026-11-09",
+        "end": "2026-12-07"
       },
       "sessions": [
-        {
-          "session": "2026-11-06",
-          "state": "MISSING",
-          "observation_count": 0
-        },
         {
           "session": "2026-11-09",
           "state": "MISSING",
@@ -10728,12 +10827,17 @@
           "session": "2026-12-04",
           "state": "OBSERVED",
           "observation_count": 1
+        },
+        {
+          "session": "2026-12-07",
+          "state": "OBSERVED",
+          "observation_count": 1
         }
       ],
       "extra_observations": [],
       "counts": {
-        "OBSERVED": 3,
-        "MISSING": 17,
+        "OBSERVED": 4,
+        "MISSING": 16,
         "DUPLICATE": 0,
         "CONFLICT": 0,
         "NOT_YET_DUE": 0,
@@ -10748,13 +10852,13 @@
     }
   },
   "previous_snapshot": {
-    "as_of": "2026-12-04",
-    "generated_at": "2026-12-03T23:48:03+00:00",
+    "as_of": "2026-12-07",
+    "generated_at": "2026-12-06T23:47:17+00:00",
     "source_status": [
       {
         "name": "candidates",
         "status": "OK",
-        "as_of": "2026-12-04",
+        "as_of": "2026-12-07",
         "reason": null
       }
     ],
@@ -10792,10 +10896,18 @@
         "last_researched_at": null
       },
       {
+        "security_code": "6504",
+        "company_name": "富士電機",
+        "status": "NOT_STARTED",
+        "rank": 5,
+        "total_priority": 60.0,
+        "last_researched_at": null
+      },
+      {
         "security_code": "6622",
         "company_name": "ダイヘン",
         "status": "STALE",
-        "rank": 5,
+        "rank": 6,
         "total_priority": 55.0,
         "last_researched_at": "2026-08-08"
       },
@@ -10803,7 +10915,7 @@
         "security_code": "7806",
         "company_name": "MTG",
         "status": "NOT_STARTED",
-        "rank": 6,
+        "rank": 7,
         "total_priority": 52.27,
         "last_researched_at": null
       },
@@ -10811,7 +10923,7 @@
         "security_code": "6376",
         "company_name": "日機装",
         "status": "NOT_STARTED",
-        "rank": 7,
+        "rank": 8,
         "total_priority": 40.45,
         "last_researched_at": null
       },
@@ -10830,14 +10942,6 @@
         "rank": null,
         "total_priority": null,
         "last_researched_at": "2026-08-02"
-      },
-      {
-        "security_code": "6758",
-        "company_name": "Sony Group",
-        "status": "STALE",
-        "rank": null,
-        "total_priority": null,
-        "last_researched_at": null
       }
     ]
   },
