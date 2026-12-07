@@ -10,8 +10,7 @@ on:
         type: boolean
   issues:
     types: [edited]
-  schedule:
-    - cron: "0 18 * * *" # 03:00 JST
+  # #1353: Jules 終了（#685 STOP）のため定期起動を外した
 
 # Official Jules action invokes the Jules API; this workflow itself only needs
 # repository read plus Issue #685 write access to claim/terminalize the run lease.
