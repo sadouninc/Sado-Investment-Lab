@@ -107,6 +107,21 @@ class CompanyCardContractTests(unittest.TestCase):
         self.assertIn('href="#company-detail"', rendered)
         self.assertIn("href=\"{{ '/companies/' | relative_url }}\"", rendered)
 
+    def test_detail_button_matches_disclosure_heading_and_opens_it(self) -> None:
+        # #1358 (#1336 S1e): button wording matches the disclosure summary and
+        # clicking it opens #company-detail before jumping; href stays for no-JS.
+        rendered = company_cards.render_company_page_summary(self.summary)
+        self.assertIn(">企業研究の詳細を見る</a>", rendered)
+        self.assertNotIn("詳細研究を見る", rendered)
+        self.assertIn('href="#company-detail"', rendered)
+        self.assertIn(
+            "onclick=\"var d=document.getElementById('company-detail');if(d){d.open=true;}\"",
+            rendered,
+        )
+        detail = company_cards.render_company_detail(self.content)
+        self.assertIn('<details class="codex-disclosure" id="company-detail">', detail)
+        self.assertIn("<summary>企業研究の詳細</summary>", detail)
+
     def test_strong_watch_empty_comparison_card_is_japanese_and_unknown(self) -> None:
         content = "# データセンター電源・通信インフラ関連3社 比較レビュー\n\nUpdated: 2026-08-12\n"
         summary = company_cards.summarize_company(
