@@ -254,5 +254,45 @@ class MetaRowSpacingCssTest(unittest.TestCase):
                 self.assertEqual(sel, ".codex-page-header__meta > .codex-data-date", sel)
 
 
+class CategoryDisplayNameIndexTest(unittest.TestCase):
+    """#1362 (#1336 S1f): 一覧の分類見出しと企業ページの分類チップは日本語の表示名、URLは不変。"""
+
+    NOTES = {
+        "AI/6758_Sony.md": "# Sony\n\n## Review State\n\n本文\n",
+        "Infrastructure/6622_Daihen.md": "# ダイヘン（6622）\n\n> Updated: 2026-08-08\n\n## AIサマリー\n\n本文\n",
+        "Mobility/7203_Toyota.md": "# トヨタ\n\n## AIサマリー\n\n本文\n",
+        "Semiconductor/3110_Nittobo.md": "# 日東紡\n\n## AIサマリー\n\n本文\n",
+        "Space/9999_Example.md": "# Example\n\n## AIサマリー\n\n本文\n",
+    }
+
+    @classmethod
+    def setUpClass(cls):
+        cls.pages = _publish(GENERATED_ON, notes=cls.NOTES)
+
+    def test_index_headings_use_display_names(self):
+        index = self.pages["index.md"]
+        for heading in ("AI", "インフラ", "モビリティ", "半導体", "Space"):
+            self.assertIn(f"<h2>{heading}</h2>", index, heading)
+        for english in ("Infrastructure", "Mobility", "Semiconductor"):
+            self.assertNotIn(f"<h2>{english}</h2>", index, english)
+            self.assertNotIn(f">{english}</span>", index, english)
+
+    def test_index_cards_have_no_category_tag_and_show_source_note(self):
+        index = self.pages["index.md"]
+        self.assertNotIn("codex-card-question", index)
+        self.assertIn("<span>元ノート: 6622_Daihen.md</span>", index)
+
+    def test_urls_and_paths_are_unchanged(self):
+        self.assertIn("infrastructure/6622-daihen/index.md", self.pages)
+        self.assertIn("'/companies/infrastructure/6622-daihen/'", self.pages["index.md"])
+        self.assertIn("space/9999-example/index.md", self.pages)
+
+    def test_company_page_chip_uses_display_name(self):
+        daihen = self.pages["infrastructure/6622-daihen/index.md"]
+        self.assertIn('<span class="codex-status-chip" data-state="normal">インフラ</span>', daihen)
+        space = self.pages["space/9999-example/index.md"]
+        self.assertIn('<span class="codex-status-chip" data-state="normal">Space</span>', space)
+
+
 if __name__ == "__main__":
     unittest.main()

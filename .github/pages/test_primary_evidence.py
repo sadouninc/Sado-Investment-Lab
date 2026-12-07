@@ -65,10 +65,13 @@ class PrimaryEvidencePagesTests(unittest.TestCase):
                 company.write_text("# Companies\n", encoding="utf-8")
                 MODULE.append_company_source_link()
                 content = company.read_text(encoding="utf-8")
-                self.assertIn("## Primary Evidence", content)
+                self.assertIn("## 一次資料", content)
+                self.assertNotIn("## Primary Evidence", content)
                 self.assertIn("/sources/", content)
                 MODULE.append_company_source_link()
-                self.assertEqual(content, company.read_text(encoding="utf-8"))
+                again = company.read_text(encoding="utf-8")
+                self.assertEqual(content, again)
+                self.assertEqual(again.count("## 一次資料"), 1)
         finally:
             MODULE.SITE = original_site
 

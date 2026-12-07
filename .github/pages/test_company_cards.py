@@ -88,8 +88,11 @@ class CompanyCardContractTests(unittest.TestCase):
             "6622_Daihen.md",
         )
         self.assertIn("codex-summary-card", rendered)
-        self.assertIn("Infrastructure", rendered)
-        self.assertIn("6622_Daihen.md", rendered)
+        # #1362: the category heading sits right above the cards, so no duplicate tag.
+        self.assertNotIn("Infrastructure", rendered)
+        self.assertNotIn("インフラ", rendered)
+        self.assertNotIn("codex-card-question", rendered)
+        self.assertIn("<span>元ノート: 6622_Daihen.md</span>", rendered)
 
     def test_shared_labels_are_japanese_without_changing_states_or_links(self) -> None:
         # #1354 (#1336 S1c): shared generated labels read in Japanese.
@@ -103,7 +106,8 @@ class CompanyCardContractTests(unittest.TestCase):
         # State values, category value, link targets and anchors are unchanged.
         self.assertIn("未接続値はUNAVAILABLE", rendered)
         self.assertIn('data-state="unavailable"', rendered)
-        self.assertIn(">Infrastructure</span>", rendered)
+        self.assertIn(">インフラ</span>", rendered)  # #1362: display name; summary.category value unchanged
+        self.assertEqual(self.summary.category, "Infrastructure")
         self.assertIn('href="#company-detail"', rendered)
         self.assertIn("href=\"{{ '/companies/' | relative_url }}\"", rendered)
 
@@ -121,6 +125,23 @@ class CompanyCardContractTests(unittest.TestCase):
         detail = company_cards.render_company_detail(self.content)
         self.assertIn('<details class="codex-disclosure" id="company-detail">', detail)
         self.assertIn("<summary>企業研究の詳細</summary>", detail)
+
+    def test_category_display_names_follow_mina_table(self) -> None:
+        # #1362 (#1336 S1f): Japanese-only display names; unknown keys stay as-is.
+        for key, expected in (
+            ("AI", "AI"),
+            ("Infrastructure", "インフラ"),
+            ("Mobility", "モビリティ"),
+            ("Semiconductor", "半導体"),
+            ("Space", "Space"),
+            ("Energy", "Energy"),
+        ):
+            self.assertEqual(company_cards.category_display_name(key), expected, key)
+
+    def test_company_page_category_chip_uses_display_name(self) -> None:
+        rendered = company_cards.render_company_page_summary(self.summary)
+        self.assertIn('<span class="codex-status-chip" data-state="normal">インフラ</span>', rendered)
+        self.assertNotIn(">Infrastructure<", rendered)
 
     def test_strong_watch_empty_comparison_card_is_japanese_and_unknown(self) -> None:
         content = "# データセンター電源・通信インフラ関連3社 比較レビュー\n\nUpdated: 2026-08-12\n"

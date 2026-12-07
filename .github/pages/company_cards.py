@@ -50,6 +50,21 @@ class CompanyCardSummary:
     content: str = ""
 
 
+# #1362 (#1336 S1f): 分類キー（フォルダ名）の日本語表示名。⭐️ミナ確定（#1336 comment 7475349972）。
+# URL・フォルダ名・slug・summary.category の値は変えず、表示するときだけ変換する。
+# 対応表にないキーはキーのまま出す（空欄・「その他」にしない）。
+CATEGORY_DISPLAY_NAMES: dict[str, str] = {
+    "AI": "AI",
+    "Infrastructure": "インフラ",
+    "Mobility": "モビリティ",
+    "Semiconductor": "半導体",
+}
+
+
+def category_display_name(key: str) -> str:
+    return CATEGORY_DISPLAY_NAMES.get(key, key)
+
+
 def summarize_company(title: str, category: str, source: Path, content: str) -> CompanyCardSummary:
     sections = tuple(dict.fromkeys(match.group(1).strip() for match in HEADING.finditer(content)))
     return CompanyCardSummary(
@@ -189,7 +204,7 @@ def render_company_page_summary(summary: CompanyCardSummary, generated_on: date 
     return (
         '<section class="codex-page-shell company-decision-surface">\n'
         '<header class="codex-page-header">\n'
-        f'<span class="codex-status-chip" data-state="normal">{html.escape(summary.category)}</span>\n'
+        f'<span class="codex-status-chip" data-state="normal">{html.escape(category_display_name(summary.category))}</span>\n'
         f'<h1>{html.escape(summary.title)}</h1>\n'
         '<div class="codex-page-header__meta">'
         + _render_note_date(summary, generated_on)
@@ -271,10 +286,12 @@ def render_company_detail(content: str) -> str:
 
 
 def render_company_index_card(title: str, category: str, url: str, source_name: str) -> str:
+    # #1362: 一覧では分類見出しの直下に並ぶため、カード内の分類タグは出さない（同じ語の重複を避ける）。
+    # ``category`` は呼び出し側との互換のため引数に残す。ファイル名は企業ページと同じ「元ノート: …」。
+    del category
     return (
         f'<a class="codex-summary-card" href="{{{{ \'{url}\' | relative_url }}}}">'
-        f'<span class="codex-card-question">{html.escape(category)}</span>'
         f'<h3>{html.escape(title)}</h3>'
-        f'<span>{html.escape(source_name)}</span>'
+        f'<span>元ノート: {html.escape(source_name)}</span>'
         '</a>'
     )
