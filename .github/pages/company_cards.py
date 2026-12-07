@@ -148,7 +148,7 @@ def _render_strong_watch_summary(summary: CompanyCardSummary, generated_on: date
     if not cards:
         cards.append(
             '<article class="codex-summary-card">'
-            '<span class="codex-card-question">Comparison</span>'
+            '<span class="codex-card-question">3社比較</span>'
             '<span class="codex-status-chip" data-state="unavailable">比較データを取得できません</span>'
             '<h2>UNKNOWN</h2><p>Research projectionを推測で補完しません。</p>'
             '</article>'
@@ -171,7 +171,7 @@ def _render_strong_watch_summary(summary: CompanyCardSummary, generated_on: date
         + '\n</div>\n'
         '<div class="codex-action-row">'
         '<a class="codex-action codex-action--primary" href="#watch-details">各社のTrigger / Risk / Checkpointを見る</a>'
-        '<a class="codex-action codex-action--secondary" href="{{ \'/companies/\' | relative_url }}">Companies一覧へ</a>'
+        '<a class="codex-action codex-action--secondary" href="{{ \'/companies/\' | relative_url }}">企業研究の一覧へ</a>'
         '</div>\n'
         '</section>\n'
     )
@@ -199,11 +199,11 @@ def render_company_page_summary(summary: CompanyCardSummary, generated_on: date 
         '<div class="codex-summary-grid">\n'
         '<article class="codex-summary-card">'
         '<span class="codex-card-question">30秒で何を確認できる？</span>'
-        f'<h2>{section_count} sections</h2>'
+        f'<h2>{section_count}節</h2>'
         f'<p>{section_preview}</p>'
         '</article>\n'
         '<article class="codex-summary-card">'
-        '<span class="codex-card-question">Canonical metrics</span>'
+        '<span class="codex-card-question">正本の指標</span>'
         '<span class="codex-status-chip" data-state="unavailable">未接続値はUNAVAILABLE</span>'
         '<h2>推測しない</h2>'
         '<p>AI Score / KPI / PER / 需給はCanonical sourceに存在する値だけを利用します。</p>'
@@ -211,7 +211,7 @@ def render_company_page_summary(summary: CompanyCardSummary, generated_on: date 
         '</div>\n'
         '<div class="codex-action-row">'
         '<a class="codex-action codex-action--primary" href="#company-detail">詳細研究を見る</a>'
-        '<a class="codex-action codex-action--secondary" href="{{ \'/companies/\' | relative_url }}">Companies一覧へ</a>'
+        '<a class="codex-action codex-action--secondary" href="{{ \'/companies/\' | relative_url }}">企業研究の一覧へ</a>'
         '</div>\n'
         '</section>\n'
     )

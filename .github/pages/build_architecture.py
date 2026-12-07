@@ -215,9 +215,9 @@ def publish_company_cards(generated_on: date | None = None) -> None:
         page += render_company_detail(content)
         write(COMPANY_SITE / category_slug / page_slug / "index.md", page)
 
-    index = front_matter("Companies", "企業品質と投資機会を30秒で把握するCompany Cards", "/companies/")
+    index = front_matter("企業研究", "企業品質と投資機会を30秒で把握するCompany Cards", "/companies/")
     index += '<section class="codex-page-shell">\n'
-    index += '<header class="codex-page-header"><h1>Companies</h1><p>企業ごとのCanonical Researchを、推測せずSummary-firstで確認します。</p></header>\n'
+    index += '<header class="codex-page-header"><h1>企業研究</h1><p>企業ごとの研究ノートを、推測で補わずに要点から確認します。</p></header>\n'
     for category, cards in groups.items():
         index += f"<h2>{category}</h2>\n"
         index += '<div class="codex-summary-grid">\n' + "\n".join(cards) + "\n</div>\n"

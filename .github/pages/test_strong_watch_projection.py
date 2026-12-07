@@ -64,6 +64,9 @@ class StrongWatchProjectionPublicationContractTest(unittest.TestCase):
             self.assertIn(code, rendered)
         self.assertIn("Trigger / Risk / Checkpoint", rendered)
         self.assertNotIn("7 sections", rendered)
+        self.assertNotIn("7節", rendered)
+        self.assertIn("企業研究の一覧へ", rendered)
+        self.assertNotIn("Companies一覧へ", rendered)
         self.assertNotIn('href="#company-detail"', rendered)
 
         self.assertNotIn('<details class="codex-disclosure"', detail)
