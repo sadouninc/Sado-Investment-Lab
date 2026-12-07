@@ -66,9 +66,12 @@ SECTOR_NAME_JA = {
     "sector:real-estate": "不動産",
 }
 
+# ❤️レイ PR #1350 review 6214235276 B1: the detector has no outflow state, so COLD
+# holds both neutral and clearly weaker sectors. Do not claim COLD excludes decline.
 SECTOR_COLD_EXPLANATION = (
-    "静穏（COLD）は「資金流入のサインがまだ無い」状態で、TOPIXと同じくらいの動き（中立）も含みます。"
-    "下落や資金流出を意味しません。"
+    "静穏（COLD）は「資金流入のサインがまだ無い」状態です。"
+    "TOPIXと同じくらいの動き（中立）の業種も、TOPIXより弱い業種も、同じ静穏に入ります。"
+    "どちらかは各業種の「TOPIX比」で確認してください。"
 )
 
 _RELATIVE_RETURN_RE = re.compile(r"^relative_return_(5d|20d)=([+-]?\d+(?:\.\d+)?)%$")

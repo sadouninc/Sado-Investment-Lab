@@ -274,7 +274,9 @@ def test_heatmap_explains_cold_only_when_cells_are_shown():
     rendered = module.render_sector_heatmap(dataset())
     assert _cells(rendered)
     assert module.SECTOR_COLD_EXPLANATION in rendered
-    assert "下落や資金流出を意味しません" in rendered
+    assert "TOPIXより弱い業種も、同じ静穏に入ります" in rendered
+    # ❤️レイ review 6214235276 B1: COLD also holds weaker sectors, so never deny decline.
+    assert "意味しません" not in rendered
 
     missing = dataset()
     missing["source_status"][1] = {"name": "sector_rotation", "status": "MISSING"}
