@@ -107,11 +107,11 @@ def append_company_source_link() -> None:
     if not path.is_file():
         return
     text = path.read_text(encoding="utf-8")
-    marker = "## Primary Evidence\n"
+    marker = "## 一次資料\n"
     if marker in text:
         return
     text = text.rstrip() + (
-        "\n\n## Primary Evidence\n\n"
+        "\n\n## 一次資料\n\n"
         '<a class="content-card" href="{{ \'/sources/\' | relative_url }}">'
         "<strong>決算・IR一次資料</strong><span>保存状態・公式URL・Archived copyを確認</span></a>\n"
     )

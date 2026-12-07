@@ -7,6 +7,7 @@ from pathlib import Path
 
 from build_primary_evidence import main as publish_primary_evidence_library
 from company_cards import (
+    category_display_name,
     render_company_detail,
     render_company_index_card,
     render_company_page_summary,
@@ -219,7 +220,7 @@ def publish_company_cards(generated_on: date | None = None) -> None:
     index += '<section class="codex-page-shell">\n'
     index += '<header class="codex-page-header"><h1>企業研究</h1><p>企業ごとの研究ノートを、推測で補わずに要点から確認します。</p></header>\n'
     for category, cards in groups.items():
-        index += f"<h2>{category}</h2>\n"
+        index += f"<h2>{category_display_name(category)}</h2>\n"
         index += '<div class="codex-summary-grid">\n' + "\n".join(cards) + "\n</div>\n"
     if not groups:
         index += '<div class="codex-alert" data-state="unavailable"><strong>公開中の企業分析はありません。</strong></div>\n'
