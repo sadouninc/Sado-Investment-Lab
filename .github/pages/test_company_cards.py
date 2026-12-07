@@ -90,6 +90,37 @@ class CompanyCardContractTests(unittest.TestCase):
         self.assertIn("Infrastructure", rendered)
         self.assertIn("6622_Daihen.md", rendered)
 
+    def test_shared_labels_are_japanese_without_changing_states_or_links(self) -> None:
+        # #1354 (#1336 S1c): shared generated labels read in Japanese.
+        rendered = company_cards.render_company_page_summary(self.summary)
+        self.assertIn("<h2>3節</h2>", rendered)
+        self.assertNotIn("sections</h2>", rendered)
+        self.assertIn("正本の指標", rendered)
+        self.assertNotIn("Canonical metrics", rendered)
+        self.assertIn(">企業研究の一覧へ</a>", rendered)
+        self.assertNotIn("Companies一覧へ", rendered)
+        # State values, category value, link targets and anchors are unchanged.
+        self.assertIn("未接続値はUNAVAILABLE", rendered)
+        self.assertIn('data-state="unavailable"', rendered)
+        self.assertIn(">Infrastructure</span>", rendered)
+        self.assertIn('href="#company-detail"', rendered)
+        self.assertIn("href=\"{{ '/companies/' | relative_url }}\"", rendered)
+
+    def test_strong_watch_empty_comparison_card_is_japanese_and_unknown(self) -> None:
+        content = "# データセンター電源・通信インフラ関連3社 比較レビュー\n\nUpdated: 2026-08-12\n"
+        summary = company_cards.summarize_company(
+            "データセンター電源・通信インフラ関連3社 比較レビュー",
+            "Infrastructure",
+            Path("AI_DC_Strong_Watch.md"),
+            content,
+        )
+        rendered = company_cards.render_company_page_summary(summary)
+        self.assertIn(">3社比較</span>", rendered)
+        self.assertNotIn(">Comparison</span>", rendered)
+        self.assertIn("<h2>UNKNOWN</h2>", rendered)
+        self.assertIn("STRONG WATCH / ENTRY REVIEW", rendered)
+        self.assertIn(">企業研究の一覧へ</a>", rendered)
+
 
 if __name__ == "__main__":
     unittest.main()
