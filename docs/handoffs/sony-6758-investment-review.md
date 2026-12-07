@@ -24,53 +24,55 @@
 - **主要リスク**: スマートフォン需要変動、熊本地震サプライチェーン影響、Physical AIの実績伴わない先行期待
 - **非生成境界**: 本ページはBUY/SELL/HOLD判断、Entry Zone（買付目標価格）、ポジションサイズを自動生成しない。
 
-## Why Now
+## いま注目する理由
 
-SonyはEntertainment/IPとImaging & Sensing Solutions (I&SS)という複数の利益エンジンを持つ。FY2026 Q1ではI&SSの増益寄与が大きく、Image Sensorを単なるスマートフォン部材ではなく、将来のAI Vision / robotics / Physical AIへのoptionalityとして追跡する価値が高まっている。
+ソニーは、エンタテインメント／IPと、イメージング＆センシング・ソリューション（I&SS）という複数の利益の柱を持つ。FY2026 第1四半期は I&SS の増益寄与が大きく、イメージセンサーを単なるスマートフォン部材としてではなく、将来の AI Vision（画像認識AI）／ロボティクス／Physical AI（現実世界で動くAI）への選択肢（オプション価値）として追跡する価値が高まっている。
 
-## Canonical Earnings Snapshot — FY2026 Q1
+## 決算の要点（FY2026 第1四半期）
 
-Authority: Sony FY2026 Q1 official IR materials (2026-07-31)
+出典: ソニーグループ FY2026 第1四半期 公式IR資料（2026-07-31）
 
-- Consolidated sales: 2.84 trillion JPY
-- Operating income: 476.5 billion JPY, +40% YoY
-- Diluted EPS (Q1 actual): 57.82 JPY
-- I&SS sales: 512.7 billion JPY
-- I&SS operating income: 122.2 billion JPY, +125% YoY
-- I&SS operating-income YoY contribution: approximately +68.0 billion JPY
-- G&NS operating-income YoY contribution: approximately +54.1 billion JPY
+- 連結売上高: 2.84兆円
+- 営業利益: 4,765億円（前年同期比 +40%）
+- 希薄化後EPS（第1四半期の実績）: 57.82円
+- I&SS 売上高: 5,127億円
+- I&SS 営業利益: 1,222億円（前年同期比 +125%）
+- 営業利益の前年同期比の増加への I&SS の寄与: 約 +680億円
+- 営業利益の前年同期比の増加へのゲーム＆ネットワークサービス（G&NS）の寄与: 約 +541億円
 
-## FY2026 Company Outlook
+## 会社の通期見通し（FY2026）
 
-- Consolidated operating-income outlook: 1.72 trillion JPY after upward revision
-- Net-income outlook: 1.21 trillion JPY after upward revision
-- I&SS operating-income outlook: 420 billion JPY, revised from 400 billion JPY
+- 連結営業利益の通期見通し: 1.72兆円（上方修正後）
+- 純利益の通期見通し: 1.21兆円（上方修正後）
+- I&SS 営業利益の通期見通し: 4,200億円（4,000億円から修正）
 
-Risk flag: Kumamoto earthquake impact is not treated as fully reflected unless the company explicitly incorporates it into guidance.
+リスク注記: 熊本地震の影響は、会社が業績予想に明示的に織り込まない限り、十分に反映済みとは扱わない。
 
-## Earnings Engine
+## 利益の柱
 
-1. Game & Network Services — installed base / engagement / software & network economics
-2. Music / Pictures / IP — recurring and portfolio-driven entertainment earnings
-3. Imaging & Sensing Solutions — image-sensor volume, mix, yield, advanced process and capacity
-4. AI / Physical AI optionality — AI Vision, industrial sensing, robotics and automotive sensing; not current realized earnings unless evidenced
+1. ゲーム＆ネットワークサービス（G&NS）— 普及台数／利用度（エンゲージメント）／ソフトウェアとネットワークサービスの収益性
+2. 音楽／映画／IP — 継続的で、作品ポートフォリオに支えられるエンタテインメント収益
+3. イメージング＆センシング・ソリューション（I&SS）— イメージセンサーの数量・製品構成（ミックス）・歩留まり・先端プロセス・生産能力
+4. AI／Physical AI の将来オプション — AI Vision、産業用センシング、ロボティクス、車載センシング。根拠が示されない限り、現在実現している利益ではない
 
-## Observation vs Inference
+## 事実と推論の区別
 
-### Observation
+### 事実（決算資料で確認できること）
 
-- FY2026 Q1 consolidated operating profit increased strongly.
-- I&SS was a major contributor to YoY operating-profit growth.
-- Sony raised consolidated and I&SS full-year operating-profit outlooks.
-- Sony continues to invest in image-sensor competitiveness.
+- FY2026 第1四半期の連結営業利益は大きく増加した。
+- I&SS は営業利益の前年同期比の増加の主要な寄与源だった。
+- ソニーは連結と I&SS の通期営業利益見通しを引き上げた。
+- ソニーはイメージセンサーの競争力への投資を続けている。
 
-### Inference / Hypothesis
+### 推論・仮説
 
-- Image Sensor may gain a second structural demand leg from AI Vision / robotics / Physical AI in addition to smartphone imaging.
-- Multiple earnings engines may reduce dependence on any single product cycle and support valuation resilience.
-- Physical AI is an option value only; it must not be presented as current earnings realization.
+- イメージセンサーは、スマートフォン向けの撮像に加えて、AI Vision／ロボティクス／Physical AI という第2の構造的な需要の柱を得る可能性がある。
+- 複数の利益の柱は、特定の製品サイクルへの依存を下げ、バリュエーション（株価評価）の下支えになる可能性がある。
+- Physical AI はオプション価値にすぎず、現在の利益として実現しているかのように示してはならない。
 
 ## Valuation Contract
+
+> この節の目的（日本語）: 予想PER（Forward PER）は、下に挙げる基準項目がすべてそろうまで表示しない（そろわない間は安全側に止める＝fail closed）という実装上の取り決め。第1四半期のEPSを4倍して通期を推定することも禁じている。以下の本文は実装契約のため英語のまま残す。
 
 Fail closed until all basis fields align.
 
@@ -93,6 +95,8 @@ These values are not equivalent to FY2026 diluted weighted-average shares and th
 
 ### Canonical Current Valuation Consumer — #633 PR2
 
+> この節の目的（日本語）: 現在の株価にもとづく評価（現在のPER・適正価値との差）は、検証済みの正式な株価データが下の条件をすべて満たすときだけ表示し、満たさないときは古い株価などで代用せず `UNKNOWN` のままにするという実装上の取り決め。
+
 Current-price valuation must consume `scripts/sony_canonical_valuation.py`, which in turn accepts only the Canonical Market Data record and the shared Price Identity Gate from #633 PR1. The Decision Board (#403) and Fair PER consumer (#626) receive the same immutable valuation result from one calculation run; neither consumer may fetch or substitute a Web/legacy price independently.
 
 Current price / current PER / fair-value gap are available only when all of the following are true:
@@ -110,6 +114,8 @@ If the canonical gate fails or is UNKNOWN, current price / current PER / fair-va
 
 ## Scenario Contract
 
+> この節の目的（日本語）: 弱気／基本／強気（Bear / Base / Bull）のEPSシナリオと予想PERは、正式な予想EPSモデルが承認されるまで `UNKNOWN` とする取り決め。
+
 Until a canonical forward-EPS model is approved:
 
 - Bear EPS: `UNKNOWN`
@@ -119,33 +125,35 @@ Until a canonical forward-EPS model is approved:
 
 Scenario construction should explicitly state assumptions for G&NS, I&SS, Entertainment/IP, FX, tax and share basis.
 
-## Catalysts
+## 株価を動かしうる材料（カタリスト）
 
-- Additional earnings-guidance upgrades
-- I&SS margin / mix improvement
-- Image-sensor demand or capacity evidence stronger than current assumptions
-- Concrete AI Vision / robotics design wins or orders
-- Evidence that new sensor investment advances from investment/capacity to revenue and profit
+- 業績予想のさらなる上方修正
+- I&SS の利益率・製品構成（ミックス）の改善
+- 現在の前提を上回るイメージセンサーの需要または生産能力の証拠
+- AI Vision／ロボティクスでの具体的な採用決定（デザインウィン）や受注
+- 新しいセンサー投資が、投資・生産能力の段階から売上・利益の段階へ進んだ証拠
 
-## Invalidation / Risks
+## 仮説が崩れる条件・リスク
 
-- Smartphone sensor demand deterioration or pricing pressure
-- I&SS capex failing to translate into adequate returns
-- Game engagement / monetization deterioration
-- Entertainment hit-cycle weakness
-- Earthquake / supply-chain impact larger than guidance
-- Physical AI narrative advancing without orders, revenue or profit evidence
+- スマートフォン向けセンサー需要の悪化、または価格下落の圧力
+- I&SS の設備投資が十分なリターンにつながらない
+- ゲームの利用度・収益化の悪化
+- エンタテインメントのヒット作の周期による不振
+- 地震・サプライチェーンの影響が業績予想の想定より大きい
+- Physical AI の話題が、受注・売上・利益の証拠を伴わずに先行する
 
-## Next Checkpoints
+## 次に確認すること
 
-1. Canonical forward EPS / diluted-share basis
-2. Fresh market price with `price_as_of`
-3. Bear / Base / Bull scenario approval
-4. Next earnings revision and I&SS guidance
-5. AI Vision / robotics: `announcement → design win → order → revenue → profit`
-6. Image Sensor investment: `capex → capacity → shipment → revenue → profit`
+1. 正本として使う予想EPS（forward EPS）と、希薄化後の株式数の基準
+2. `price_as_of`（株価の基準日時）付きの新しい株価
+3. 弱気／基本／強気（Bear / Base / Bull）シナリオの承認
+4. 次回の業績予想の修正と I&SS の見通し
+5. AI Vision／ロボティクス: `発表 → 採用決定 → 受注 → 売上 → 利益`
+6. イメージセンサー投資: `設備投資 → 生産能力 → 出荷 → 売上 → 利益`
 
 ## Board Presentation Contract
+
+> この節の目的（日本語）: 投資判断ボード（Investment Decision Board）でソニーをどう表示するかの取り決め。ソニー専用の別の正本を作らず、売買判断（BUY/SELL）や買付目標価格を画面側で独自に生成しない。以下の本文は実装契約のため英語のまま残す。
 
 The Board should display Sony as one existing Investment Review record, not create a Sony-specific parallel truth.
 
