@@ -64,7 +64,8 @@ class CompanyCardContractTests(unittest.TestCase):
     def test_long_research_is_progressively_disclosed_without_duplicate_h1(self) -> None:
         rendered = company_cards.render_company_detail(self.content)
         self.assertIn('<details class="codex-disclosure"', rendered)
-        self.assertIn("Company Research 詳細", rendered)
+        self.assertIn("<summary>企業研究の詳細</summary>", rendered)
+        self.assertNotIn("Company Research 詳細", rendered)
         self.assertIn("## AIサマリー", rendered)
         self.assertNotIn("# ダイヘン（6622）", rendered)
 
