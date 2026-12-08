@@ -171,6 +171,8 @@
   const nameCell = (row) => `<span class="money-flow-name" style="${NAME_STYLE}">${esc(entityName(row)).replaceAll('・', '・<wbr>')}</span>`;
   const nowrapTh = (label) => `<th style="${NOWRAP_STYLE}">${label}</th>`;
   const nowrapTd = (html) => `<td style="${NOWRAP_STYLE}">${html}</td>`;
+  // #1392 N1: 表の直下に「—」の意味を出す（表を描いたときだけ）。新しい色・トークンは使わない。
+  const MISSING_NOTE = '<p>「—」は欠損・未評価を表し、0 ではありません。</p>';
 
   const renderLimitation = (value) => limitationJa[value]
     ? `${limitationJa[value]} (${value})`
@@ -248,7 +250,7 @@
       + latest.map((row) => {
         const s = row.scores || {};
         return `<tr>${nowrapTd(esc(kindLabel(row.kind)))}<td>${nameCell(row)}</td>${nowrapTd(`<strong>${esc(stateLabel(row.state))}</strong>`)}<td>${num(row.flow_score)}</td><td>${num(s.relative_strength)}</td><td>${num(s.activity)}</td><td>${num(s.breadth)}</td><td>${num(s.heat)}</td><td>${num(s.acceleration)}</td><td>${renderDateWithAge(row.as_of)}</td></tr>`;
-      }).join('') + '</tbody></table>';
+      }).join('') + '</tbody></table>' + MISSING_NOTE;
 
     const metrics = computeStability(rows);
     stability.innerHTML = '<strong>履歴の安定性</strong><dl>'
@@ -265,12 +267,12 @@
       forward.innerHTML = '<p>その後の値動き（Forward performance）は、まだ評価できる履歴がありません。</p>';
       return;
     }
-    forward.innerHTML = '<table><thead><tr><th>基準日</th><th>業種・テーマ</th>' + nowrapTh('状態')
+    forward.innerHTML = '<table><thead><tr>' + nowrapTh('基準日') + '<th>業種・テーマ</th>' + nowrapTh('状態')
       + nowrapTh('5営業日後') + nowrapTh('20営業日後') + nowrapTh('60営業日後') + '</tr></thead><tbody>'
       + rows.map((row) => {
         const r = row.forward_returns_pct || {};
-        return `<tr><td>${esc(row.as_of)}</td><td>${nameCell(row)}</td>${nowrapTd(esc(stateLabel(row.state)))}<td>${pct(r.return_5d)}</td><td>${pct(r.return_20d)}</td><td>${pct(r.return_60d)}</td></tr>`;
-      }).join('') + '</tbody></table>';
+        return `<tr>${nowrapTd(esc(row.as_of))}<td>${nameCell(row)}</td>${nowrapTd(esc(stateLabel(row.state)))}<td>${pct(r.return_5d)}</td><td>${pct(r.return_20d)}</td><td>${pct(r.return_60d)}</td></tr>`;
+      }).join('') + '</tbody></table>' + MISSING_NOTE;
   }
 
   function renderPolicyLeadTime(payloads) {

@@ -231,5 +231,77 @@ class MoneyFlowMissingValueFormatTests(unittest.TestCase):
         self.assertEqual(json.loads(result.stdout), cases)
 
 
+class MoneyFlowMissingLegendAndDateWrapTests(unittest.TestCase):
+    """#1392（⭐️ミナ Design Gate N1・N2、PR #1390 review 6241805057）。"""
+
+    NOTE = "「—」は欠損・未評価を表し、0 ではありません。"
+
+    def setUp(self) -> None:
+        text = PAGE.read_text(encoding="utf-8")
+        self.script = text[text.index("<script>"):]
+        history = self.script.index("  function renderHistory(rows) {")
+        evaluation = self.script.index("  function renderEvaluation(payload) {")
+        policy = self.script.index("  function renderPolicyLeadTime(payloads) {")
+        self.history = self.script[history:evaluation]
+        self.evaluation = self.script[evaluation:policy]
+
+    def test_note_is_defined_once_without_new_color_or_token(self) -> None:
+        self.assertIn(f"const MISSING_NOTE = '<p>{self.NOTE}</p>';", self.script)
+        self.assertEqual(self.script.count(self.NOTE), 1)
+        note_line = next(line for line in self.script.splitlines() if "const MISSING_NOTE" in line)
+        for forbidden in ("style=", "class=", "color", "var(--"):
+            self.assertNotIn(forbidden, note_line)
+
+    def test_note_follows_each_table_only_when_the_table_is_drawn(self) -> None:
+        # N1: 最新の状態表・その後の値動き表を描いた直後にだけ出す。
+        self.assertEqual(self.history.count("'</tbody></table>' + MISSING_NOTE;"), 1)
+        self.assertEqual(self.evaluation.count("'</tbody></table>' + MISSING_NOTE;"), 1)
+        self.assertEqual(self.script.count("MISSING_NOTE"), 3)  # 定義1 + 2表
+        # 表を描かない分岐（履歴なし・評価できる履歴なし）では出さない。
+        self.assertIn("stateTable.innerHTML = '';", self.history)
+        empty_branch = self.evaluation[:self.evaluation.index("forward.innerHTML = '<table>")]
+        self.assertNotIn("MISSING_NOTE", empty_branch)
+        # 政策の先後判定の表には付けない（範囲外）。
+        policy = self.script[self.script.index("  function renderPolicyLeadTime(payloads) {"):]
+        self.assertNotIn("MISSING_NOTE", policy)
+
+    def test_forward_table_date_does_not_wrap(self) -> None:
+        # N2: 「その後の値動き」表の基準日の見出しとセルを nowrap にする。
+        self.assertIn("forward.innerHTML = '<table><thead><tr>' + nowrapTh('基準日') + '<th>業種・テーマ</th>'", self.evaluation)
+        self.assertIn("return `<tr>${nowrapTd(esc(row.as_of))}<td>${nameCell(row)}</td>", self.evaluation)
+        self.assertNotIn("<th>基準日</th>", self.evaluation)
+        self.assertNotIn("<td>${esc(row.as_of)}</td>", self.evaluation)
+
+    def test_values_and_columns_are_unchanged(self) -> None:
+        # 計算・並び順・ラベル・num / pct は変えない（最新の状態表の基準日列も既存のまま）。
+        self.assertIn("<th>基準日</th></tr></thead><tbody>'", self.history)
+        self.assertIn("<td>${renderDateWithAge(row.as_of)}</td></tr>`;", self.history)
+        for key in ("return_5d", "return_20d", "return_60d"):
+            self.assertIn(f"<td>${{pct(r.{key})}}</td>", self.evaluation)
+        self.assertIn("nowrapTh('5営業日後') + nowrapTh('20営業日後') + nowrapTh('60営業日後')", self.evaluation)
+
+    @unittest.skipUnless(shutil.which("node"), "node が無い環境では実行確認を省略")
+    def test_render_evaluation_in_node(self) -> None:
+        start = self.script.index("  const esc = (value) =>")
+        end = self.script.index("  const renderLimitation")
+        helpers = self.script[start:end]
+        program = (
+            "const THEME_NAMES_JA = {}; const KIND_LABELS = {}; const STATE_LABELS = {};\n"
+            "const PAGES_GENERATED_ON = '2026-12-08'; const UNKNOWN_DATE = '—';\n"
+            "const forward = { innerHTML: '' };\n"
+            + helpers + self.evaluation
+            + "\nrenderEvaluation([]); const empty = forward.innerHTML;"
+            + "\nrenderEvaluation([{ as_of: '2026-10-01', id: 'x', name: 'X', state: 'COLD', forward_returns_pct: { return_5d: null, return_20d: 1.5 } }]);"
+            + "\nprocess.stdout.write(JSON.stringify({ empty, table: forward.innerHTML }));\n"
+        )
+        result = subprocess.run(["node", "-e", program], capture_output=True, text=True, check=True, timeout=30)
+        out = json.loads(result.stdout)
+        self.assertNotIn(self.NOTE, out["empty"])
+        self.assertTrue(out["table"].endswith(f"</tbody></table><p>{self.NOTE}</p>"))
+        self.assertIn('<td style="white-space:nowrap">2026-10-01</td>', out["table"])
+        self.assertIn('<th style="white-space:nowrap">基準日</th>', out["table"])
+        self.assertIn("<td>—</td>", out["table"])
+
+
 if __name__ == "__main__":
     unittest.main()
