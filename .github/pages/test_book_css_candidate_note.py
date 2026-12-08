@@ -43,7 +43,10 @@ class CandidateNoteContrastTests(unittest.TestCase):
         cls.css = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
         cls.themes = {}
         for name, selector in (("light", r":root"), ("dark", r':root\[data-theme="dark"\]')):
-            block = re.search(r"(?:^|\})\s*" + selector + r"\s*\{([^}]*)\}", cls.css).group(1)
+            match = re.search(r"(?:^|\})\s*" + selector + r"\s*\{([^}]*)\}", cls.css)
+            if match is None:
+                raise AssertionError(f"テーマのトークン定義が見つからない: {selector!r}")
+            block = match.group(1)
             cls.themes[name] = dict(re.findall(r"--([\w-]+)\s*:\s*([^;]+);", block))
 
     def _rule(self):
@@ -69,7 +72,9 @@ class CandidateNoteContrastTests(unittest.TestCase):
         # 下地が --paper / --paper-deep のどちらでも 4.5:1 以上であることを確かめる。
         for name, tokens in self.themes.items():
             fg = _hex_to_rgb(tokens["muted"].strip())
-            card = re.match(r"rgba\(([^)]*)\)", tokens["card"].strip()).group(1)
+            card_match = re.match(r"rgba\(([^)]*)\)", tokens["card"].strip())
+            self.assertIsNotNone(card_match, f"{name} の --card が rgba() ではない")
+            card = card_match.group(1)
             r, g, b, a = (float(x) for x in card.split(","))
             for under in ("paper", "paper-deep"):
                 bg = _over((r, g, b, a), _hex_to_rgb(tokens[under].strip()))
@@ -77,7 +82,9 @@ class CandidateNoteContrastTests(unittest.TestCase):
                     self.assertGreaterEqual(_contrast(fg, bg), 4.5)
 
     def test_framework_candidate_card_background_is_card_token(self):
-        rule = re.search(r"\.insight-panel,\s*\.framework-candidate\s*\{([^}]*)\}", self.css).group(1)
+        match = re.search(r"\.insight-panel,\s*\.framework-candidate\s*\{([^}]*)\}", self.css)
+        self.assertIsNotNone(match, ".insight-panel, .framework-candidate の規則が見つからない")
+        rule = match.group(1)
         self.assertIn("background: var(--card)", rule)
 
 
