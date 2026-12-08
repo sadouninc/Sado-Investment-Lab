@@ -27,7 +27,7 @@
 <body>
 <div id="sado-pr-preview-banner" role="status" aria-label="Pull request preview">
   <strong>PR PREVIEW · #1385 · NOT PRODUCTION</strong>
-  <span>Head 70fb4162f367 · Built 2026-12-08T09:16:17Z</span>
+  <span>Head a019dfb072e7 · Built 2026-12-08T09:49:34Z</span>
 </div>
 <style>
   #sado-pr-preview-banner {
@@ -171,34 +171,34 @@
     <tr>
       <th>状態</th>
       <th>意味</th>
-      <th>初動候補</th>
+      <th><span style="white-space:nowrap">初動候補</span></th>
     </tr>
   </thead>
   <tbody>
     <tr>
       <td>静穏（COLD）</td>
       <td>相対的に弱い／資金流入の兆候が乏しい</td>
-      <td>対象外</td>
+      <td><span style="white-space:nowrap">対象外</span></td>
     </tr>
     <tr>
       <td>温まり始め（WARMING）</td>
       <td>水準（level）はまだ極端でないが改善が複数軸で始まった</td>
-      <td><strong>対象</strong></td>
+      <td><strong><span style="white-space:nowrap">対象</span></strong></td>
     </tr>
     <tr>
       <td>資金流入（INFLOW）</td>
       <td>改善が継続し、資金流入の確度が上がった</td>
-      <td><strong>対象</strong></td>
+      <td><strong><span style="white-space:nowrap">対象</span></strong></td>
     </tr>
     <tr>
       <td>高温（HOT）</td>
       <td>すでに市場の注目・上昇が高水準</td>
-      <td>対象外</td>
+      <td><span style="white-space:nowrap">対象外</span></td>
     </tr>
     <tr>
       <td>過熱（OVERHEATED）</td>
       <td>初動発見としては遅い可能性が高い</td>
-      <td>対象外</td>
+      <td><span style="white-space:nowrap">対象外</span></td>
     </tr>
   </tbody>
 </table>
@@ -213,7 +213,7 @@
 
 <h2 id="政策と市場どちらが先に動いたかpolicy-lead-time">政策と市場、どちらが先に動いたか（Policy Lead-Time）</h2>
 
-<p>Policy Intelligenceのcheckpointと、独立して計算されたMarket Money Flowを時系列で比較します。<strong>Policy EvidenceはMoney Flow scoreへ混ぜず</strong>、すでに生成済みのcanonical判定をread-only表示します。</p>
+<p>政策の節目（Policy Intelligence のチェックポイント）と、それとは別に計算した資金の動き（Market Money Flow）を、時系列で比べます。<strong>政策の根拠（Policy Evidence）は資金流入スコア（Money Flow score）に混ぜず</strong>、生成済みの正式な判定（canonical）をそのまま表示します（ここで再判定はしません）。</p>
 
 <ul>
   <li><strong>POLICY_LEADS</strong> — 政策の後に意味あるMarket Flowが成立</li>
