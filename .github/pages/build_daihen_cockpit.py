@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import html
 import json
+import re
 import sys
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -373,6 +374,18 @@ PRIMARY_SOURCE_NAMES = (
 NEXT_CHECK_DATE_KEYS = ("next_checkpoint_at", "next_checkpoint_date")
 
 
+SITE_PATH_RE = re.compile(r"^/[A-Za-z0-9._~/-]*$")
+
+
+def _is_linkable_href(href: str | None) -> bool:
+    # サイト内パスは Liquid の文字列リテラルに埋め込むため、引用符や波括弧を含むものはリンクにしない（fail-closed）。
+    if not href:
+        return False
+    if href.startswith("/"):
+        return bool(SITE_PATH_RE.match(href))
+    return href.startswith("https://")
+
+
 def _ref_links(refs: Any) -> str:
     values = [str(ref) for ref in list(refs or []) if str(ref).strip()]
     if not values:
@@ -382,7 +395,7 @@ def _ref_links(refs: Any) -> str:
     has_unrouted = False
     for ref in values:
         resolved = resolve_cockpit_ref(ref)
-        if not resolved.href:
+        if not _is_linkable_href(resolved.href):
             has_unrouted = True
             continue
         if resolved.href in seen:

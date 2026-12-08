@@ -280,6 +280,18 @@ class DaihenCockpitDataDateTests(unittest.TestCase):
         for url in primary:
             self.assertIn(f'href="{html.escape(url, quote=True)}"', body)
 
+    def test_section7_unsafe_site_path_is_not_linked(self):
+        from scripts.cockpit_ref_resolver import ResolvedRef
+
+        unsafe = ResolvedRef(ref="company-research:6622:x", href="/companies/it's/{{ x }}/", kind="COMPANY_RESEARCH", label="企業研究")
+        with mock.patch.object(MODULE, "resolve_cockpit_ref", return_value=unsafe):
+            html_out = MODULE._ref_links(["company-research:6622:x"])
+        self.assertNotIn("<a ", html_out)
+        self.assertNotIn("it's", html_out)
+        self.assertIn("専用ページはまだありません", html_out)
+        self.assertTrue(MODULE._is_linkable_href("/companies/infrastructure/6622-daihen/"))
+        self.assertFalse(MODULE._is_linkable_href("javascript:alert(1)"))
+
     def test_section7_does_not_invent_a_checkpoint_date(self):
         body, _ = self._section7()
         line = next(line for line in body.splitlines() if "**次の決算で確かめること**" in line)
