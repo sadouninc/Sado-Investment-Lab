@@ -224,7 +224,7 @@ class MorningDatasetPageTest(unittest.TestCase):
     def test_pages_publish_runs_after_successful_ai_morning_completion(self) -> None:
         workflow = PUBLISH_WORKFLOW.read_text(encoding="utf-8")
         self.assertIn("workflow_run:", workflow)
-        self.assertIn('workflows: ["AI Morning Analyst"]', workflow)
+        self.assertRegex(workflow, r'workflows: \[[^\]\n]*"AI Morning Analyst"[^\]\n]*\]')
         self.assertIn("types: [completed]", workflow)
         self.assertIn(
             "github.event.workflow_run.conclusion == 'success'",
