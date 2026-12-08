@@ -13,6 +13,7 @@ HOME_ENRICH = ROOT / ".github" / "pages" / "enrich_home_today.py"
 
 def _load_home_enrich():
     spec = importlib.util.spec_from_file_location("enrich_home_today_for_sector_page", HOME_ENRICH)
+    assert spec is not None, f"Cannot locate {HOME_ENRICH}"
     module = importlib.util.module_from_spec(spec)
     assert spec.loader is not None
     spec.loader.exec_module(module)
@@ -70,7 +71,13 @@ class SectorRotationPagesContractTests(unittest.TestCase):
     def test_cold_meaning_is_explained_like_home(self) -> None:
         home = _load_home_enrich()
         self.assertIn('id="sector-rotation-cold-explanation"', self.text)
-        self.assertIn(home.SECTOR_COLD_EXPLANATION, self.text)
+        # Same meaning as Home; only the last sentence points back to Home's TOPIX比
+        # because this page has no TOPIX比 column (⭐️ミナ Design Gate 6236231272 B2).
+        first_two, sep, _last = home.SECTOR_COLD_EXPLANATION.rpartition("どちらかは")
+        self.assertTrue(sep)
+        self.assertIn(first_two, self.text)
+        self.assertIn("どちらかは、Home の「市場・テーマの動き」にある各業種の「TOPIX比」で確認してください。", self.text)
+        self.assertNotIn("どちらかは各業種の「TOPIX比」で確認してください", self.text)
         self.assertIn("静穏を弱気・売り推奨とは解釈しません", self.text)
 
     def test_no_english_only_labels_remain(self) -> None:
@@ -92,6 +99,15 @@ class SectorRotationPagesContractTests(unittest.TestCase):
         for japanese in ("<th>業種</th>", "流入スコア（Flow）", "相対強度（RS）", "出来高（Activity）",
                          "過熱度（Heat）", "加速（Acceleration）", "<th>基準日</th>"):
             self.assertIn(japanese, self.text)
+
+    def test_sector_name_and_meaning_columns_do_not_wrap_per_character(self) -> None:
+        # ⭐️ミナ Design Gate 6236231272 B1.
+        self.assertIn("word-break:keep-all", self.text)
+        self.assertIn("min-width:7em", self.text)
+        self.assertIn("replaceAll('・', '・<wbr>')", self.text)
+        self.assertIn("<td>${sectorNameCell(row)}</td>", self.text)
+        self.assertIn('<td style="${NOWRAP_STYLE}">${esc(transitionClass(row))}</td>', self.text)
+        self.assertIn("const NOWRAP_STYLE = 'white-space:nowrap';", self.text)
 
     def test_sort_order_and_transition_rules_unchanged(self) -> None:
         self.assertIn("const stateOrder = ['WARMING', 'INFLOW', 'COLD', 'HOT', 'OVERHEATED'];", self.text)

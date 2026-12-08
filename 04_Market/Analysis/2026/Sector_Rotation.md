@@ -8,7 +8,7 @@
   <strong>最新確定営業日の業種の状態を確認中...</strong>
 </div>
 
-<p id="sector-rotation-cold-explanation" class="muted">静穏（COLD）は「資金流入のサインがまだ無い」状態です。TOPIXと同じくらいの動き（中立）の業種も、TOPIXより弱い業種も、同じ静穏に入ります。どちらかは各業種の「TOPIX比」で確認してください。静穏を弱気・売り推奨とは解釈しません。</p>
+<p id="sector-rotation-cold-explanation" class="muted">静穏（COLD）は「資金流入のサインがまだ無い」状態です。TOPIXと同じくらいの動き（中立）の業種も、TOPIXより弱い業種も、同じ静穏に入ります。どちらかは、Home の「市場・テーマの動き」にある各業種の「TOPIX比」で確認してください。静穏を弱気・売り推奨とは解釈しません。</p>
 
 <div id="sector-rotation-focus" class="content-grid" aria-live="polite"></div>
 
@@ -98,6 +98,16 @@ TOPIX-17業種の資金の動き（Sector Money Flow）の**最新確定営業�
     return SECTOR_NAME_JA[row.id] || row.name || row.id;
   }
 
+  // ⭐️ミナ Design Gate 6236231272 B1: 日本語の業種名が1文字ずつ縦に折れないよう、
+  // 語の途中では折らず「・」の後だけで折る。「意味」列は1行。
+  const SECTOR_NAME_STYLE = 'display:inline-block;min-width:7em;word-break:keep-all;overflow-wrap:normal';
+  const NOWRAP_STYLE = 'white-space:nowrap';
+
+  function sectorNameCell(row) {
+    const html = esc(sectorName(row)).replaceAll('・', '・<wbr>');
+    return `<span class="sector-rotation-name" style="${SECTOR_NAME_STYLE}">${html}</span>`;
+  }
+
   function transition(row) {
     const previous = stateLabel(row.previous_state);
     const current = row.state ? stateLabel(row.state) : '状態不明（UNKNOWN）';
@@ -170,13 +180,13 @@ TOPIX-17業種の資金の動き（Sector Money Flow）の**最新確定営業�
     renderFocus(latest, newest);
 
     table.innerHTML = '<table><thead><tr>'
-      + '<th>業種</th><th>前回 → 現在</th><th>意味</th><th>流入スコア（Flow）</th><th>相対強度（RS）</th><th>出来高（Activity）</th><th>騰落の広がり（Breadth）</th><th>過熱度（Heat）</th><th>加速（Acceleration）</th><th>基準日</th>'
+      + '<th>業種</th><th>前回 → 現在</th><th style="' + NOWRAP_STYLE + '">意味</th><th>流入スコア（Flow）</th><th>相対強度（RS）</th><th>出来高（Activity）</th><th>騰落の広がり（Breadth）</th><th>過熱度（Heat）</th><th>加速（Acceleration）</th><th>基準日</th>'
       + '</tr></thead><tbody>'
       + latest.map((row) => {
         const scores = row.scores || {};
-        return `<tr><td>${esc(sectorName(row))}</td>`
+        return `<tr><td>${sectorNameCell(row)}</td>`
           + `<td><strong>${esc(transition(row))}</strong></td>`
-          + `<td>${esc(transitionClass(row))}</td>`
+          + `<td style="${NOWRAP_STYLE}">${esc(transitionClass(row))}</td>`
           + `<td>${num(row.flow_score)}</td>`
           + `<td>${num(scores.relative_strength)}</td>`
           + `<td>${num(scores.activity)}</td>`
