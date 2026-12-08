@@ -236,3 +236,94 @@ def test_blank_fetched_at_is_invalid_in_loader_and_schema(fetched_at: str) -> No
     schema = json.loads(SCHEMA.read_text(encoding="utf-8"))
     row_validator = jsonschema.Draft202012Validator({**schema["$defs"]["relation"], "$defs": schema["$defs"]})
     assert not row_validator.is_valid(row)
+
+
+def _probe_root(tmp_path: Path, relations: list[dict], signals: list[dict] | None = None) -> Path:
+    root = tmp_path / "probe"
+    shutil.copytree(FIXTURE, root)
+    path = root / "data" / "research" / "security-relations.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["relations"] = relations
+    path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    if signals is not None:
+        lines = "\n".join(json.dumps(row, ensure_ascii=False) for row in signals) + "\n"
+        (root / "data" / "signals" / "developing-signals.jsonl").write_text(lines, encoding="utf-8")
+    return root
+
+
+def _relation(**overrides) -> dict:
+    base = json.loads((FIXTURE / "data" / "research" / "security-relations.json").read_text(encoding="utf-8"))
+    return {**base["relations"][1], **overrides}  # 1003 -> THEME THEME_X
+
+
+def test_relation_type_must_match_signal_entity_type(tmp_path: Path) -> None:
+    # ❤️レイ P3-1: a PERSON relation must not pick up a THEME signal with the same id.
+    wrong = _relation(to={"type": "PERSON", "id": "THEME_X", "name": "型違い"})
+    result = risk.build_index(_probe_root(tmp_path, [wrong]), AS_OF)
+    assert result["relations"]["loaded"] == 1
+    assert result["securities"]["1003"]["indirect"] == []
+
+
+def test_company_and_macro_targets_reach_signals_of_same_type(tmp_path: Path) -> None:
+    # ❤️レイ P3-2: overseas companies (no TSE code) and macro factors can be targets.
+    signals = [
+        {"signal_id": "s:company", "title": "海外企業の輸出管理", "summary": "合成。",
+         "related_entities": [{"id": "NVIDIA", "type": "COMPANY"}],
+         "source_refs": ["https://example.com/nvda"], "last_observed_at": "2026-12-07T00:00:00+00:00"},
+        {"signal_id": "s:macro", "title": "海峡の通航", "summary": "合成。",
+         "related_entities": [{"id": "HORMUZ", "type": "MACRO"}],
+         "source_refs": ["github:issue:9999#comment-2"], "last_observed_at": "2026-12-07T00:00:00+00:00"},
+    ]
+    rows = [
+        _relation(**{"from": "1001", "relation": "PARTNER",
+                     "to": {"type": "COMPANY", "id": "NVIDIA", "name": "NVIDIA"}}),
+        _relation(**{"from": "1001", "relation": "SAME_THEME",
+                     "to": {"type": "MACRO", "id": "HORMUZ", "name": "ホルムズ海峡"}}),
+        # A TSE code written as COMPANY is a typing error.
+        _relation(**{"from": "1001", "to": {"type": "COMPANY", "id": "1002", "name": "型違い"}}),
+    ]
+    result = risk.build_index(_probe_root(tmp_path, rows, signals), AS_OF)
+    assert result["relations"] == {"loaded": 2, "excluded": {"missing_source_url": 0, "invalid": 1}}
+    origins = sorted((row["origin"]["type"], row["origin"]["id"]) for row in result["securities"]["1001"]["indirect"])
+    assert origins == [("COMPANY", "NVIDIA"), ("MACRO", "HORMUZ")]
+    assert "NVIDIA" not in result["securities"]
+
+
+def test_from_affects_to_requires_security_target(tmp_path: Path) -> None:
+    # ❤️レイ P3-3: a row that makes no edge is not counted as loaded.
+    row = _relation(direction="FROM_AFFECTS_TO")
+    assert risk._validate_relation(row) == "invalid"
+    result = risk.build_index(_probe_root(tmp_path, [row]), AS_OF)
+    assert result["relations"] == {"loaded": 0, "excluded": {"missing_source_url": 0, "invalid": 1}}
+
+
+def test_signal_url_refs_are_not_duplicated(tmp_path: Path) -> None:
+    # ❤️レイ nit: a URL in source_refs goes to source_urls only.
+    signals = [{"signal_id": "s:mixed", "title": "参照の混在", "summary": "合成。",
+                "related_entities": [{"id": "1001", "type": "COMPANY"}],
+                "source_refs": ["https://example.com/x", "github:issue:9999#comment-3"],
+                "last_observed_at": "2026-12-07T00:00:00+00:00"}]
+    result = risk.build_index(_probe_root(tmp_path, [], signals), AS_OF)
+    item = next(row for row in result["securities"]["1001"]["direct"] if row["kind"] == "DEVELOPING_SIGNAL")
+    assert item["source_urls"] == ["https://example.com/x"]
+    assert item["source_ref"] == ["github:issue:9999#comment-3"]
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"direction": "FROM_AFFECTS_TO"},
+        {"to": {"type": "COMPANY", "id": "1002", "name": "型違い"}},
+        {"to": {"type": "COMPANY", "id": "NVIDIA", "name": "NVIDIA"}},
+        {"to": {"type": "MACRO", "id": "HORMUZ", "name": "ホルムズ海峡"}},
+        {"to": {"type": "SECURITY", "id": "1002", "name": "合成B"}, "direction": "FROM_AFFECTS_TO"},
+    ],
+)
+def test_schema_and_loader_agree_on_new_rules(overrides: dict) -> None:
+    schema = json.loads(SCHEMA.read_text(encoding="utf-8"))
+    row_validator = jsonschema.Draft202012Validator(
+        {**schema["$defs"]["relation"], "$defs": schema["$defs"]},
+        format_checker=jsonschema.FormatChecker(),
+    )
+    row = _relation(**overrides)
+    assert row_validator.is_valid(row) == (risk._validate_relation(row) is None)

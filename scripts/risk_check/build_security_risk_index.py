@@ -75,7 +75,10 @@ RELATION_TYPES = {
     "EXECUTIVE", "REGULATED_BY", "PARTNER", "SHAREHOLDER",
 }
 DIRECTIONS = {"TO_AFFECTS_FROM", "FROM_AFFECTS_TO", "BOTH"}
-TARGET_TYPES = {"SECURITY", "PERSON", "POLICY", "THEME"}
+# SECURITY = a TSE-listed code. The other types are matched against
+# developing-signals ``related_entities`` by (type, id): COMPANY is a company
+# without a TSE code (overseas / unlisted, e.g. NVIDIA), MACRO a macro factor.
+TARGET_TYPES = {"SECURITY", "COMPANY", "PERSON", "POLICY", "THEME", "MACRO"}
 CONFIDENCES = {"CONFIRMED", "SUPPORTING", "UNVERIFIED"}
 
 NOTICE = (
@@ -187,6 +190,10 @@ def _item(
     return row
 
 
+def _entity_key(entity_type: str, entity_id: str) -> str:
+    return f"{entity_type}:{entity_id}"
+
+
 def _has_evidence(row: dict[str, Any]) -> bool:
     return bool(row.get("source_urls")) or bool(row.get("source_ref"))
 
@@ -196,6 +203,7 @@ class _Collector:
         self.as_of = as_of
         self.direct: dict[str, list[dict[str, Any]]] = {}
         self.upcoming: dict[str, list[dict[str, Any]]] = {}
+        # Keyed by _entity_key(type, id): a relation only reaches signals of the same type.
         self.entity_items: dict[str, list[dict[str, Any]]] = {}
         self.names: dict[str, str] = {}
         self.dropped: dict[str, int] = {}
@@ -340,7 +348,10 @@ def _load_signals(root: Path, col: _Collector) -> None:
         title = raw.get("title") if isinstance(raw.get("title"), str) else ""
         summary = raw.get("summary") if isinstance(raw.get("summary"), str) else ""
         text = " — ".join(part.strip() for part in (title, summary) if part and part.strip())
-        refs = [r for r in raw.get("source_refs") or [] if isinstance(r, str) and r.strip()]
+        refs = [r.strip() for r in raw.get("source_refs") or [] if isinstance(r, str) and r.strip()]
+        urls = _http_urls(refs)
+        # A URL goes to source_urls only; source_ref keeps the non-URL references.
+        non_url_refs = [r for r in refs if r not in urls]
         entities = raw.get("related_entities") if isinstance(raw.get("related_entities"), list) else []
         if not text:
             col.drop(DEVELOPING_SIGNALS)
@@ -353,16 +364,18 @@ def _load_signals(root: Path, col: _Collector) -> None:
                 source=DEVELOPING_SIGNALS,
                 summary=text,
                 as_of=col.as_of,
-                source_urls=_http_urls(refs),
-                source_ref=refs,
+                source_urls=urls,
+                source_ref=non_url_refs,
                 occurred_at=observed,
                 fetched_at=None,
                 signal_id=raw.get("signal_id") if isinstance(raw.get("signal_id"), str) else None,
             )
-            if entity.get("type") == "COMPANY" and SECURITY_CODE_RE.match(entity["id"]):
+            entity_type = entity.get("type")
+            if entity_type == "COMPANY" and SECURITY_CODE_RE.match(entity["id"]):
                 col.add(col.direct, entity["id"], row)
-            else:
-                col.add(col.entity_items, entity["id"], row)
+            elif isinstance(entity_type, str) and entity_type in TARGET_TYPES - {"SECURITY"}:
+                col.add(col.entity_items, _entity_key(entity_type, entity["id"]), row)
+            # Other entity types cannot be the target of a relation row.
     status, note = _source_status(last, col.as_of)
     col.coverage[DEVELOPING_SIGNALS] = _coverage(status, rel, last, note)
 
@@ -421,6 +434,10 @@ def _validate_relation(raw: Any) -> str | None:
         and isinstance(target.get("id"), str) and target["id"].strip()
         and isinstance(target.get("name"), str) and target["name"].strip()
         and (target["type"] != "SECURITY" or SECURITY_CODE_RE.match(target["id"]))
+        # A TSE code must be written as SECURITY, not COMPANY.
+        and (target["type"] != "COMPANY" or not SECURITY_CODE_RE.match(target["id"]))
+        # FROM_AFFECTS_TO only makes an edge when the target is a security.
+        and (raw.get("direction") != "FROM_AFFECTS_TO" or target["type"] == "SECURITY")
         and raw.get("relation") in RELATION_TYPES
         and raw.get("direction") in DIRECTIONS
         and raw.get("confidence") in CONFIDENCES
@@ -521,7 +538,7 @@ def build_index(root: Path, as_of: date) -> dict[str, Any]:
                         {**row, "via": via, "origin": {"type": origin_type, "id": origin_id}}
                     )
             else:
-                origin_items = col.entity_items.get(origin_id, [])
+                origin_items = col.entity_items.get(_entity_key(origin_type, origin_id), [])
             for row in origin_items:
                 indirect.setdefault(affected, []).append(
                     {**row, "via": via, "origin": {"type": origin_type, "id": origin_id}}

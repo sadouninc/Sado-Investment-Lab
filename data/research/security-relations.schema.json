@@ -27,6 +27,12 @@
     },
     "relation": {
       "type": "object",
+      "allOf": [
+        {
+          "if": {"properties": {"direction": {"const": "FROM_AFFECTS_TO"}}},
+          "then": {"properties": {"to": {"properties": {"type": {"const": "SECURITY"}}}}}
+        }
+      ],
       "required": [
         "from",
         "to",
@@ -46,12 +52,25 @@
           "type": "object",
           "required": ["type", "id", "name"],
           "additionalProperties": false,
+          "allOf": [
+            {
+              "if": {"properties": {"type": {"const": "SECURITY"}}},
+              "then": {"properties": {"id": {"pattern": "^[0-9][0-9A-Z]{3}$"}}}
+            },
+            {
+              "if": {"properties": {"type": {"const": "COMPANY"}}},
+              "then": {"properties": {"id": {"not": {"pattern": "^[0-9][0-9A-Z]{3}$"}}}}
+            }
+          ],
           "properties": {
-            "type": {"enum": ["SECURITY", "PERSON", "POLICY", "THEME"]},
+            "type": {
+              "enum": ["SECURITY", "COMPANY", "PERSON", "POLICY", "THEME", "MACRO"],
+              "description": "SECURITY=東証の銘柄コードを持つ会社。COMPANY=東証コードのない会社（海外・非上場、例 NVIDIA）。COMPANY・PERSON・POLICY・THEME・MACRO（マクロ要因、例 HORMUZ）は developing-signals の related_entities と type・id の両方が一致したときだけつながる。"
+            },
             "id": {
               "type": "string",
               "minLength": 1,
-              "description": "type が SECURITY なら銘柄コード。それ以外は developing-signals の related_entities[].id と同じ表記の ID（例 DEFENSE_DRONES）。"
+              "description": "type が SECURITY なら銘柄コード。COMPANY は銘柄コード以外の ID。それ以外は developing-signals の related_entities[].id と同じ表記の ID（例 DEFENSE_DRONES）。"
             },
             "name": {"type": "string", "minLength": 1}
           }
@@ -71,7 +90,7 @@
         },
         "direction": {
           "enum": ["TO_AFFECTS_FROM", "FROM_AFFECTS_TO", "BOTH"],
-          "description": "どちら向きに効くか。TO_AFFECTS_FROM=to 側の出来事が from に効く。FROM_AFFECTS_TO=from 側の出来事が to に効く。BOTH=両方向。"
+          "description": "どちら向きに効くか。TO_AFFECTS_FROM=to 側の出来事が from に効く。FROM_AFFECTS_TO=from 側の出来事が to に効く（to が SECURITY のときだけ使える。それ以外では辺ができない）。BOTH=両方向。"
         },
         "path_note": {
           "type": "string",
