@@ -8,9 +8,8 @@ on:
         required: true
         default: false
         type: boolean
-  issues:
-    types: [edited]
   # #1353: Jules 終了（#685 STOP）のため定期起動を外した
+  # #1373: #685 の編集（issues: edited）でも起動しない。手動起動だけ
 
 # Official Jules action invokes the Jules API; this workflow itself only needs
 # repository read plus Issue #685 write access to claim/terminalize the run lease.
@@ -25,9 +24,6 @@ concurrency:
 
 jobs:
   dispatch:
-    if: >-
-      github.event_name != 'issues' ||
-      (github.event.issue.number == 685 && github.actor == github.repository_owner)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -148,9 +144,7 @@ jobs:
         id: claim
         if: >-
           steps.guard.outputs.result == 'DISPATCH_ALLOWED' &&
-          ((github.event_name == 'workflow_dispatch' && inputs.execute) ||
-           github.event_name == 'issues' ||
-           (github.event_name == 'schedule' && vars.JULES_PRODUCTION_ENABLED == 'true'))
+          github.event_name == 'workflow_dispatch' && inputs.execute
         shell: bash
         env:
           EXPECTED_TOKEN: ${{ steps.guard.outputs.run_token }}
@@ -244,8 +238,6 @@ jobs:
       - name: Dry-run summary
         if: >-
           steps.guard.outputs.result == 'DISPATCH_ALLOWED' &&
-          !((github.event_name == 'workflow_dispatch' && inputs.execute) ||
-            github.event_name == 'issues' ||
-            (github.event_name == 'schedule' && vars.JULES_PRODUCTION_ENABLED == 'true'))
+          !(github.event_name == 'workflow_dispatch' && inputs.execute)
         run: |
           echo "Guard PASS. Jules invocation intentionally skipped (dry run / production flag off)."

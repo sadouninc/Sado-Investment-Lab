@@ -43,3 +43,48 @@ def test_jules_dispatch_permissions_unchanged():
         "issues": "write",
         "pull-requests": "read",
     }
+
+
+# #1373: 自動起動を一切なくす（`issues: edited` と到達しない分岐を外す）。
+
+
+def _all_if_conditions(workflow: dict) -> list:
+    conditions = []
+    for job in workflow["jobs"].values():
+        if "if" in job:
+            conditions.append(str(job["if"]))
+        for step in job.get("steps", []):
+            if "if" in step:
+                conditions.append(str(step["if"]))
+    return conditions
+
+
+def test_jules_dispatch_triggers_are_manual_only():
+    triggers = _triggers(_load())
+    assert set(triggers) == {"workflow_dispatch"}
+
+
+def test_jules_dispatch_conditions_have_no_schedule_or_issues_branch():
+    conditions = _all_if_conditions(_load())
+    assert conditions, "if: 条件が見つからない"
+    for condition in conditions:
+        assert "schedule" not in condition, condition
+        assert "issues" not in condition, condition
+        assert "JULES_PRODUCTION_ENABLED" not in condition, condition
+
+
+def test_jules_dispatch_invokes_only_on_manual_execute():
+    steps = {s.get("id"): s for s in _load()["jobs"]["dispatch"]["steps"] if s.get("id")}
+    claim_if = " ".join(str(steps["claim"]["if"]).split())
+    assert claim_if == (
+        "steps.guard.outputs.result == 'DISPATCH_ALLOWED' && "
+        "github.event_name == 'workflow_dispatch' && inputs.execute"
+    )
+    dry_run = next(
+        s for s in _load()["jobs"]["dispatch"]["steps"] if s.get("name") == "Dry-run summary"
+    )
+    dry_if = " ".join(str(dry_run["if"]).split())
+    assert dry_if == (
+        "steps.guard.outputs.result == 'DISPATCH_ALLOWED' && "
+        "!(github.event_name == 'workflow_dispatch' && inputs.execute)"
+    )
