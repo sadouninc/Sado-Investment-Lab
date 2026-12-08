@@ -2,11 +2,14 @@ from __future__ import annotations
 
 import html
 import json
+import re
 import sys
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Mapping
+from urllib.parse import urlparse
 
+from scripts.cockpit_ref_resolver import resolve_cockpit_ref
 from scripts.daihen_operational_read_model import build_daihen_operational_read_model
 
 PAGES_DIR = Path(__file__).resolve().parent
@@ -359,6 +362,111 @@ def _attention_summary(model: Mapping[str, Any]) -> str:
 """
 
 
+# 第7節「次に確認する場所」（#1375 / #1336 D4）。
+# 本文は「何を・なぜ」とリンクだけを出し、内部参照と URL の全件は閉じた <details> に残す。
+# リンクは resolve_cockpit_ref() が href を返したものと https:// の一次資料だけ。日付は推測しない。
+PRIMARY_SOURCE_NAMES = (
+    # (ドメイン, パスの末尾が .pdf のときの名前, それ以外の名前)
+    ("www.daihen.co.jp", "会社開示 PDF", "会社サイト"),
+    ("finance.yahoo.co.jp", "株価履歴（Yahoo!ファイナンス）", "株価履歴（Yahoo!ファイナンス）"),
+    ("twelvedata.com", "Twelve Data", "Twelve Data"),
+)
+NEXT_CHECK_DATE_KEYS = ("next_checkpoint_at", "next_checkpoint_date")
+
+
+SITE_PATH_RE = re.compile(r"^/[A-Za-z0-9._~/-]*$")
+
+
+def _is_linkable_href(href: str | None) -> bool:
+    # サイト内パスは Liquid の文字列リテラルに埋め込むため、引用符や波括弧を含むものはリンクにしない（fail-closed）。
+    if not href:
+        return False
+    if href.startswith("/"):
+        return bool(SITE_PATH_RE.match(href))
+    return href.startswith("https://")
+
+
+def _ref_links(refs: Any) -> str:
+    values = [str(ref) for ref in list(refs or []) if str(ref).strip()]
+    if not values:
+        return '<span class="muted">参照なし</span>'
+    links: list[str] = []
+    seen: set[str] = set()
+    has_unrouted = False
+    for ref in values:
+        resolved = resolve_cockpit_ref(ref)
+        if not _is_linkable_href(resolved.href):
+            has_unrouted = True
+            continue
+        if resolved.href in seen:
+            continue
+        seen.add(resolved.href)
+        href = f"{{{{ '{resolved.href}' | relative_url }}}}" if resolved.href.startswith("/") else _e(resolved.href)
+        links.append(f'<a href="{href}">{_e(resolved.label)}を開く</a>')
+    if has_unrouted:
+        links.append('<span class="muted">専用ページはまだありません</span>')
+    return " / ".join(links)
+
+
+def _primary_source_name(url: str, index: int) -> str:
+    parsed = urlparse(url)
+    for domain, pdf_name, other_name in PRIMARY_SOURCE_NAMES:
+        if parsed.netloc == domain:
+            return pdf_name if parsed.path.lower().endswith(".pdf") else other_name
+    return f"外部資料 {index}"
+
+
+def _primary_source_links(refs: Any) -> str:
+    urls = [str(ref) for ref in list(refs or []) if str(ref).startswith("https://")]
+    if not urls:
+        return '<span class="muted">一次資料の URL はありません</span>'
+    names = [_primary_source_name(url, number) for number, url in enumerate(urls, start=1)]
+    links: list[str] = []
+    seen: dict[str, int] = {}
+    for url, name in zip(urls, names):
+        seen[name] = seen.get(name, 0) + 1
+        label = f"{name} {seen[name]}" if names.count(name) > 1 else name
+        links.append(f'<a href="{_e(url)}">{_e(label)}</a>')
+    return " / ".join(links)
+
+
+def _next_check_date(review: Mapping[str, Any]) -> str:
+    for key in NEXT_CHECK_DATE_KEYS:
+        value = review.get(key)
+        if value:
+            return f"予定日 {_e(value)}"
+    return '<span class="muted">予定日はデータにありません</span>'
+
+
+def _raw_ref_items(label: str, refs: Any) -> str:
+    values = [str(ref) for ref in list(refs or [])]
+    body = " / ".join(f"<code>{_e(ref)}</code>" for ref in values) if values else '<span class="muted">参照なし</span>'
+    return f"<li>{_e(label)}（{len(values)}件）: {body}</li>"
+
+
+def _next_check_places(model: Mapping[str, Any]) -> str:
+    review = model["review_context"]
+    earnings = model["earnings_driver"]
+    hypothesis = model["hypothesis"]
+    return f"""
+- **利益予想の根拠** — 何を: Base 純利益・EPS の前提にした利益ドライバー。なぜ: 第1節の数字がどの前提から来ているかを確かめるため。 {_ref_links(earnings.get('driver_refs'))}
+- **次の決算で確かめること** — 何を: 次の決算で予想と実績を比べる項目。なぜ: 利益予想と投資仮説を見直す必要があるかを判断するため。 {_next_check_date(review)} / {_ref_links(review.get('next_checkpoint_refs'))}
+- **投資仮説** — 何を: 第4節の Must happen と反証条件の出所。なぜ: 仮説が何に基づくかを確かめ、崩れていないかを判断するため。 {_ref_links(hypothesis.get('source_refs'))}
+- **一次資料** — 会社開示や株価など、元になった外部の資料。 {_primary_source_links(model.get('source_refs'))}
+
+<details class="cockpit-next-check-refs">
+  <summary>出典・監査用の参照（内部ID）</summary>
+  <p>調査・保守用の識別子と URL の全件です。投資判断の結論ではありません。</p>
+  <ul>
+    {_raw_ref_items("利益予想の根拠", earnings.get('driver_refs'))}
+    {_raw_ref_items("次の決算", review.get('next_checkpoint_refs'))}
+    {_raw_ref_items("投資仮説", hypothesis.get('source_refs'))}
+    {_raw_ref_items("全 source refs", model.get('source_refs'))}
+  </ul>
+</details>
+""".strip()
+
+
 def _today_jst() -> date:
     return datetime.now(timezone(timedelta(hours=9))).date()
 
@@ -489,10 +597,7 @@ Challenging evidence: {_refs(hypothesis.get('challenging_evidence_refs'))}
 {decision_history_html}
 
 ## 7. 次に確認する場所
-- 利益予想の根拠: {_refs(earnings.get('driver_refs'))}
-- 次checkpoint: {_refs(review.get('next_checkpoint_refs'))}
-- 仮説source: {_refs(hypothesis.get('source_refs'))}
-- 全source refs: {_refs(model.get('source_refs'))}
+{_next_check_places(model)}
 
 ---
 ## 30秒チェック
