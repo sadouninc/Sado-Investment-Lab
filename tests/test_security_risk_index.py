@@ -1,0 +1,228 @@
+"""#1395 S1: security risk evidence read model (synthetic fixture only).
+
+担当: 🪐ソラ（SORA_SCHEDULED）
+
+Fixture codes (all synthetic):
+  1001 direct only / 1002 indirect only (customer 1001) / 1003 both
+  (direct + THEME_X signal via relation) / 1004 & 1009 neither /
+  1005 stale direct evidence / 1006 relation to 1002, which has only
+  indirect evidence -> must stay empty (no second hop) / 1007 item without
+  URL -> dropped / 1008 relation rows without URL or with a bad enum ->
+  excluded.
+"""
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+import sys
+from datetime import date
+from pathlib import Path
+
+import jsonschema
+import pytest
+
+from scripts.risk_check import build_security_risk_index as risk
+
+REPO = Path(__file__).resolve().parents[1]
+FIXTURE = REPO / "tests" / "fixtures" / "security_risk_index"
+SCHEMA = REPO / "data" / "research" / "security-relations.schema.json"
+RELATIONS = REPO / "data" / "research" / "security-relations.json"
+AS_OF = date(2026, 12, 9)
+
+
+@pytest.fixture(scope="module")
+def index() -> dict:
+    return risk.build_index(FIXTURE, AS_OF)
+
+
+def _summaries(rows: list[dict]) -> list[str]:
+    return [row["summary"] for row in rows]
+
+
+def test_direct_only(index: dict) -> None:
+    row = index["securities"]["1001"]
+    assert row["name"] == "合成A"
+    assert sorted(item["kind"] for item in row["direct"]) == ["EARNINGS_CHANGE", "THEME_EVIDENCE"]
+    assert row["indirect"] == []
+    assert _summaries(row["upcoming"]) == ["合成A 第3四半期決算発表"]
+    assert row["upcoming"][0]["event_date"] == "2026-12-15"
+    assert "via" not in row["upcoming"][0]
+
+
+def test_indirect_only_through_one_relation(index: dict) -> None:
+    row = index["securities"]["1002"]
+    assert row["direct"] == []
+    assert sorted(item["kind"] for item in row["indirect"]) == ["EARNINGS_CHANGE", "THEME_EVIDENCE"]
+    for item in row["indirect"]:
+        assert item["origin"] == {"type": "SECURITY", "id": "1001"}
+        assert item["via"]["relation"] == "CUSTOMER"
+        assert item["via"]["path_note"].startswith("主要顧客")
+        assert item["via"]["source_url"] == "https://example.com/b-customer"
+        assert item["via"]["confidence"] == "CONFIRMED"
+    # The origin's dated event is reachable too, and says which relation it came through.
+    assert len(row["upcoming"]) == 1
+    assert row["upcoming"][0]["via"]["from"] == "1002"
+
+
+def test_both_direct_and_indirect(index: dict) -> None:
+    row = index["securities"]["1003"]
+    assert sorted(item["kind"] for item in row["direct"]) == ["RESEARCH_NOTE", "THEME_EVIDENCE"]
+    note = next(item for item in row["direct"] if item["kind"] == "RESEARCH_NOTE")
+    assert note["source_ref"] == ["03_Companies/Themes/synthetic_theme_comparison.md"]
+    assert note["source_url"] is None
+    assert len(row["indirect"]) == 1
+    signal = row["indirect"][0]
+    assert signal["kind"] == "DEVELOPING_SIGNAL"
+    assert signal["origin"] == {"type": "THEME", "id": "THEME_X"}
+    assert signal["source_ref"] == ["github:issue:9999#comment-1"]
+    # The relation itself is old (2026-05-01): its own freshness is shown.
+    assert signal["via"]["freshness"] == "STALE"
+    assert signal["via"]["age_days"] == 222
+
+
+@pytest.mark.parametrize("code", ["1004", "1009"])
+def test_neither_still_has_coverage(index: dict, code: str) -> None:
+    row = index["securities"][code]
+    assert row["direct"] == [] and row["indirect"] == [] and row["upcoming"] == []
+    assert set(row["coverage"]) == set(index["source_coverage"])
+    assert row["coverage"]["news_theme"]["status"] == "OK"
+
+
+def test_no_second_hop(index: dict) -> None:
+    # 1006 -> 1002 is valid, but 1002 only has indirect evidence (via 1001).
+    row = index["securities"]["1006"]
+    assert row["indirect"] == []
+    assert row["direct"] == []
+    assert index["freshness_rules"]["max_relation_hops"] == 1
+
+
+def test_relation_rows_without_url_or_invalid_are_excluded(index: dict) -> None:
+    assert index["relations"] == {
+        "loaded": 4,
+        "excluded": {"missing_source_url": 1, "invalid": 1},
+    }
+    assert "1008" not in index["securities"]
+
+
+def test_items_without_evidence_are_dropped(index: dict) -> None:
+    assert "1007" not in index["securities"]
+    assert index["dropped_without_evidence"] == {"developing_signals": 1, "news_theme": 1}
+    for row in index["securities"].values():
+        for bucket in ("direct", "indirect", "upcoming"):
+            for item in row[bucket]:
+                assert item["source_urls"] or item["source_ref"]
+                assert item["summary"]
+
+
+def test_stale_evidence_is_marked(index: dict) -> None:
+    item = index["securities"]["1005"]["direct"][0]
+    assert item["freshness"] == "STALE"
+    assert item["age_days"] == 191
+    assert item["occurred_at"] == "2026-06-01"
+    fresh = index["securities"]["1001"]["direct"]
+    assert {row["freshness"] for row in fresh} == {"FRESH"}
+
+
+def test_past_events_and_market_wide_events_are_not_attached(index: dict) -> None:
+    titles = [
+        item["summary"]
+        for row in index["securities"].values()
+        for item in row["upcoming"]
+    ]
+    assert not any("過去" in title for title in titles)
+    assert not any("中央銀行" in title for title in titles)
+    assert index["source_coverage"]["events:policy"]["status"] == "NOT_APPLICABLE"
+    assert index["source_coverage"]["events:earnings"]["status"] == "OK"
+    assert index["source_coverage"]["events:earnings"]["coverage_confirmed"] is False
+
+
+def test_unknown_values_are_not_filled(index: dict) -> None:
+    for row in index["securities"].values():
+        for item in row["direct"] + row["indirect"]:
+            assert item["confidence"] == "UNKNOWN"
+    signal = index["securities"]["1003"]["indirect"][0]
+    assert signal["fetched_at"] is None
+
+
+def test_no_scores_labels_or_private_holdings(index: dict) -> None:
+    text = json.dumps(index, ensure_ascii=False)
+    assert "PRIVATE-HOLDING-MARKER" not in text
+    for word in ("保有", "建玉", "1,234,567", "300株"):
+        assert word not in text
+    for key in ("signals", "signal_reasons", "investment_relevance", "score", "verdict", "recommendation"):
+        assert f'"{key}"' not in text
+    for word in ("買い", "売り", "BUY", "SELL", "HOLD"):
+        assert word not in text
+
+
+def test_read_model_never_reads_portfolio_inputs() -> None:
+    source = Path(risk.__file__).read_text(encoding="utf-8").lower()
+    for word in ("portfolio", "margin-positions", "holdings", "trades"):
+        assert word not in source
+
+
+def test_missing_source_is_missing_not_safe(tmp_path: Path) -> None:
+    root = tmp_path / "root"
+    shutil.copytree(FIXTURE, root)
+    (root / "data" / "candidates" / "earnings-change.json").unlink()
+    (root / "data" / "signals" / "developing-signals.jsonl").write_text("{broken\n", encoding="utf-8")
+    result = risk.build_index(root, AS_OF)
+    assert result["source_coverage"]["earnings_change"]["status"] == "MISSING"
+    assert result["securities"]["1001"]["coverage"]["earnings_change"]["status"] == "MISSING"
+    # Other sources still produce evidence.
+    assert [item["kind"] for item in result["securities"]["1001"]["direct"]] == ["THEME_EVIDENCE"]
+    # A source with no usable line has no date, so freshness is not confirmed.
+    assert result["source_coverage"]["developing_signals"]["status"] == "STALE"
+    assert result["dropped_without_evidence"]["developing_signals"] == 1
+
+
+def test_stale_source_is_stale(tmp_path: Path) -> None:
+    result = risk.build_index(FIXTURE, date(2026, 12, 20))
+    assert result["source_coverage"]["news_theme"]["status"] == "STALE"
+    assert result["source_coverage"]["news_theme"]["last_updated"] == "2026-12-08"
+
+
+def test_shipped_relations_file_is_empty_and_valid() -> None:
+    schema = json.loads(SCHEMA.read_text(encoding="utf-8"))
+    jsonschema.Draft202012Validator.check_schema(schema)
+    data = json.loads(RELATIONS.read_text(encoding="utf-8"))
+    jsonschema.Draft202012Validator(schema, format_checker=jsonschema.FormatChecker()).validate(data)
+    assert data["schema_version"] == 1
+    assert data["relations"] == []
+
+
+def test_schema_and_loader_agree_on_fixture_rows() -> None:
+    schema = json.loads(SCHEMA.read_text(encoding="utf-8"))
+    row_validator = jsonschema.Draft202012Validator(
+        {**schema["$defs"]["relation"], "$defs": schema["$defs"]},
+        format_checker=jsonschema.FormatChecker(),
+    )
+    data = json.loads((FIXTURE / "data" / "research" / "security-relations.json").read_text(encoding="utf-8"))
+    for row in data["relations"]:
+        assert row_validator.is_valid(row) == (risk._validate_relation(row) is None), row
+
+
+def test_cli_writes_one_file(tmp_path: Path) -> None:
+    output = tmp_path / "out" / "security-risk-index.json"
+    subprocess.run(
+        [
+            sys.executable, "-m", "scripts.risk_check.build_security_risk_index",
+            "--output", str(output), "--as-of", "2026-12-09", "--root", str(FIXTURE),
+        ],
+        cwd=REPO, check=True, capture_output=True, text=True,
+    )
+    written = json.loads(output.read_text(encoding="utf-8"))
+    assert written == risk.build_index(FIXTURE, AS_OF)
+    assert written["as_of"] == "2026-12-09"
+
+
+def test_real_repository_inputs_build() -> None:
+    result = risk.build_index(REPO, AS_OF)
+    assert result["schema_version"] == 1
+    assert set(result["source_coverage"]) >= {
+        "news_theme", "earnings_change", "developing_signals", "research_notes", "relations",
+    }
+    # The shipped relations ledger is empty, so no indirect evidence exists yet.
+    assert result["relations"]["loaded"] == 0
+    assert all(row["indirect"] == [] for row in result["securities"].values())

@@ -1,0 +1,27 @@
+{
+  "as_of": "2026-12-08",
+  "coverage_confirmed": false,
+  "coverage_note": "PRIVATE-HOLDING-MARKER 合成 fixture。保有の建玉を確認した。",
+  "events": [
+    {
+      "title": "合成A 第3四半期決算発表",
+      "security_code": "1001",
+      "company": "合成A",
+      "date": "2026-12-15",
+      "timezone": "Asia/Tokyo",
+      "status": "CONFIRMED",
+      "source_url": "https://example.com/a-ir-calendar",
+      "source_checked_at": "2026-12-08T03:00:00Z"
+    },
+    {
+      "title": "合成A 過去の決算発表（出してはいけない）",
+      "security_code": "1001",
+      "company": "合成A",
+      "date": "2026-11-01",
+      "timezone": "Asia/Tokyo",
+      "status": "CONFIRMED",
+      "source_url": "https://example.com/a-ir-calendar",
+      "source_checked_at": "2026-12-08T03:00:00Z"
+    }
+  ]
+}

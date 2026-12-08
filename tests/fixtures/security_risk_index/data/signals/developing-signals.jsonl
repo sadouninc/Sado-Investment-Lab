@@ -1,0 +1,2 @@
+{"signal_id":"signal:synthetic-theme-x:2026-12-07","title":"合成テーマX の調達が前進","summary":"テーマX の政府調達が次の段階へ（合成）。","related_entities":[{"id":"THEME_X","type":"THEME"}],"source_refs":["github:issue:9999#comment-1"],"last_observed_at":"2026-12-07T03:00:00+00:00","status":"STRENGTHENING","direction":"MIXED"}
+{"signal_id":"signal:synthetic-no-ref:2026-12-07","title":"根拠のない兆候（出してはいけない）","summary":"合成。","related_entities":[{"id":"1001","type":"COMPANY"}],"source_refs":[],"last_observed_at":"2026-12-07T03:00:00+00:00"}

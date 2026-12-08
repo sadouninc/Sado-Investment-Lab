@@ -1,0 +1,14 @@
+{
+  "as_of": "2026-12-08",
+  "coverage_confirmed": false,
+  "events": [
+    {
+      "title": "合成の中央銀行会合",
+      "date": "2026-12-18",
+      "timezone": "Asia/Tokyo",
+      "source_url": "https://example.com/central-bank",
+      "source_checked_at": "2026-12-08T03:00:00Z",
+      "status": "SCHEDULED"
+    }
+  ]
+}

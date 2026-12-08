@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "updated_at": "2026-12-08",
+  "scope_note": "合成 fixture（#1395 S1 テスト用）。実在の銘柄・資料ではない。",
+  "candidates": [
+    {
+      "security_code": "1001",
+      "company_name": "合成A",
+      "reason": "合成A の政策テーマ根拠（直接）。",
+      "signals": {"investment_relevance": 90, "change_signal": 80, "theme_relevance": 100},
+      "signal_reasons": {"investment_relevance": "合成の点数理由。"},
+      "source_url": "https://example.com/a-primary",
+      "source_urls": ["https://example.com/a-primary", "https://example.com/a-second"],
+      "source_checked_at": "2026-12-08T01:00:00Z",
+      "disclosed_at": "2026-12-05",
+      "updated_at": "2026-12-08"
+    },
+    {
+      "security_code": "1003",
+      "company_name": "合成C",
+      "reason": "合成C の政策テーマ根拠（直接）。",
+      "source_url": "https://example.com/c-primary",
+      "source_checked_at": "2026-12-08T01:00:00Z",
+      "disclosed_at": "2026-12-01",
+      "updated_at": "2026-12-08"
+    },
+    {
+      "security_code": "1005",
+      "company_name": "合成E",
+      "reason": "合成E の古い根拠（2026-06 の開示）。",
+      "source_url": "https://example.com/e-old",
+      "source_checked_at": "2026-12-08T01:00:00Z",
+      "disclosed_at": "2026-06-01",
+      "updated_at": "2026-12-08"
+    },
+    {
+      "security_code": "1007",
+      "company_name": "合成G",
+      "reason": "根拠URLのない項目（出してはいけない）。",
+      "source_url": null,
+      "disclosed_at": "2026-12-01"
+    }
+  ]
+}
