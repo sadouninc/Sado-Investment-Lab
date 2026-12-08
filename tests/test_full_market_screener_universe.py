@@ -33,8 +33,8 @@ def _master() -> list[dict]:
 
 def test_universe_splits_members_and_reasons_and_reconciles():
     u = build_universe(_master())
-    assert u["universe_count"] == 10
-    assert [m["code"] for m in u["members"]] == ["Z0010", "Z0020", "Z0030", "Z0040", "Z0050"]
+    assert u["universe_count"] == 11
+    assert [m["code"] for m in u["members"]] == ["Z0010", "Z0020", "Z0030", "Z0040", "Z0050", "Z0110"]
     assert u["excluded"][REASON_NOT_COMMON_STOCK] == ["Z0060", "Z0070", "Z0085"]
     assert u["excluded"][REASON_MALFORMED] == ["Z00", "Z0090"]
     assert u["target_count"] + sum(len(v) for v in u["excluded"].values()) == u["universe_count"]
@@ -48,12 +48,13 @@ def test_universe_member_fields_and_v1_names():
                              "sector33_name": None, "sector17": "10"}]
 
 
-def test_universe_duplicate_code_and_non_object_rows_are_malformed():
-    rows = [{"Code": "Z0010", "Mkt": "0111", "S33": "3200"}, {"Code": "Z0010", "Mkt": "0111", "S33": "3200"}, "x"]
+def test_universe_duplicate_code_excludes_every_row_and_non_object_rows_are_malformed():
+    rows = [{"Code": "Z0010", "Mkt": "0111", "S33": "3200"}, {"Code": "Z0010", "Mkt": "0111", "S33": "3300"},
+            {"Code": "Z0020", "Mkt": "0111", "S33": "3200"}, "x"]
     u = build_universe(rows)
-    assert u["target_count"] == 1
-    assert u["excluded"][REASON_MALFORMED] == ["Z0010", "row#2"]
-    assert u["universe_count"] == 3
+    assert [m["code"] for m in u["members"]] == ["Z0020"]
+    assert u["excluded"][REASON_MALFORMED] == ["Z0010", "Z0010", "row#3"]
+    assert u["universe_count"] == 4
 
 
 def test_normalize_prefers_adjusted_and_keeps_missing_close_as_none():
@@ -61,8 +62,16 @@ def test_normalize_prefers_adjusted_and_keeps_missing_close_as_none():
            "AdjO": 5, "AdjH": 5.5, "AdjL": 4.5, "AdjC": 5, "AdjVo": 200, "Va": 1000}
     n = normalize_bar_row(row)
     assert (n["close"], n["volume"], n["turnover"], n["adjustment_basis"]) == (5.0, 200.0, 1000.0, BASIS_SPLIT_ADJUSTED)
-    raw = normalize_bar_row({"Code": "Z0010", "Date": "2026-12-08", "C": None, "Vo": 0})
-    assert raw["close"] is None and raw["adjustment_basis"] == BASIS_RAW
+    only_raw = normalize_bar_row({"Code": "Z0010", "Date": "2026-12-08", "C": 10, "Vo": 0})
+    assert only_raw["close"] == 10.0 and only_raw["adjustment_basis"] == BASIS_RAW
+
+
+def test_normalize_no_trade_day_keeps_adjusted_basis_and_none_close():
+    # 売買不成立: J-Quants returns null for both raw and adjusted prices (review P2-1)
+    row = {"Code": "Z0010", "Date": "2026-12-08", "O": None, "H": None, "L": None, "C": None, "Vo": 0,
+           "AdjFactor": 1.0, "AdjO": None, "AdjH": None, "AdjL": None, "AdjC": None, "AdjVo": 0, "Va": 0}
+    n = normalize_bar_row(row)
+    assert n["close"] is None and n["adjustment_basis"] == BASIS_SPLIT_ADJUSTED
 
 
 class FakeClient:

@@ -86,6 +86,7 @@ def _bar_rows() -> list[dict]:
     return (bars("Z0010", falling_then_rebound(), last_open=141.0, last_volume=3000.0)
             + bars("Z0020", falling_still())
             + bars("Z0030", rising())
+            + bars("Z0110", rising(0.2))
             + bars("Z0040", rising())          # sector Y has only 2 peers -> METRIC_UNKNOWN
             + bars("Z0050", rising()[:120]))   # short history
 
@@ -105,12 +106,13 @@ def _pipeline(watch=None, expected="2026-12-08"):
 def test_counts_reconcile_and_every_exclusion_has_a_reason():
     _, _, _, rec = _pipeline()
     c = rec["counts"]
-    assert (c["universe_count"], c["target_count"], c["fetched_count"], c["computed_count"]) == (10, 5, 5, 3)
+    assert (c["universe_count"], c["target_count"], c["fetched_count"], c["computed_count"]) == (11, 6, 6, 4)
     assert sum(v["count"] for v in rec["excluded"].values()) == c["universe_count"] - c["computed_count"]
     assert rec["excluded"]["NOT_COMMON_STOCK"]["codes"] == ["Z0060", "Z0070", "Z0085"]
     assert rec["excluded"]["METRIC_UNKNOWN"]["codes"] == ["Z0040"]
     assert rec["excluded"]["INSUFFICIENT_HISTORY"]["codes"] == ["Z0050"]
-    assert rec["by_sector33"]["3200"] == {"target": 3, "computed": 3, "candidates": 2}
+    assert rec["by_sector33"]["3200"] == {"target": 4, "computed": 4, "candidates": 2}
+    assert rec["metric_unknown_fields"] == {"vs_sector_20d_pct": 1, "vs_sector_60d_pct": 1}
     assert rec["by_sector33"]["3600"] == {"target": 2, "computed": 0, "candidates": 0}
     assert rec["sector_relative_basis"] == ["UNIVERSE_SECTOR33_MEDIAN"]
 
@@ -182,9 +184,9 @@ def test_write_outputs_to_private_dir(tmp_path):
     _, records, cands, rec = _pipeline()
     paths = write_outputs(tmp_path, repo_root=REPO_ROOT, run_record=rec, records=records, candidates=cands)
     lines = Path(paths["metrics"]).read_text(encoding="utf-8").splitlines()
-    assert len(lines) == len(records) == 5
+    assert len(lines) == len(records) == 6
     doc = json.loads(Path(paths["candidates"]).read_text(encoding="utf-8"))
-    assert doc["run"]["counts"]["computed_count"] == 3 and len(doc["candidates"]) == 2
+    assert doc["run"]["counts"]["computed_count"] == 4 and len(doc["candidates"]) == 2
     assert Path(paths["candidates"]).parent == tmp_path / "full-market-screener" / "2026-12-08"
 
 

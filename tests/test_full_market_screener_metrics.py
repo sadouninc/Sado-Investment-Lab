@@ -9,6 +9,7 @@ from statistics import median
 
 import pytest
 
+from scripts.full_market_screener.fetch_jquants import normalize_bar_row
 from scripts.full_market_screener.metrics import (
     REASON_ADJUSTMENT_MISMATCH,
     REASON_FUTURE_DATED,
@@ -114,22 +115,26 @@ def _members(*codes_sectors):
     return [{"code": c, "sector33": s} for c, s in codes_sectors]
 
 
-def test_sector_median_relative_and_basis_label():
-    members = _members(("Z0010", "X"), ("Z0020", "X"), ("Z0030", "X"))
-    series = {"Z0010": rising(N, 100, 0.1), "Z0020": rising(N, 100, 0.3), "Z0030": rising(N, 100, 0.5)}
+def test_sector_median_excludes_self_and_basis_label():
+    members = _members(("Z0010", "X"), ("Z0020", "X"), ("Z0030", "X"), ("Z0110", "X"))
+    series = {"Z0010": rising(N, 100, 0.1), "Z0020": rising(N, 100, 0.3), "Z0030": rising(N, 100, 0.5),
+              "Z0110": rising(N, 100, 0.7)}
     bars = [b for code, c in series.items() for b in make_bars(code, c)]
     records, outside = compute_all(members, bars, as_of=AS_OF, topix_closes=topix())
     assert outside == 0
     by = {r["code"]: r for r in records}
     assert all(r["status"] == STATUS_COMPUTED for r in records)
     rets = [by[c]["groups"]["drawdown"]["return_20d_pct"] for c in series]
-    assert by["Z0010"]["groups"]["relative"]["vs_sector_20d_pct"] == pytest.approx(rets[0] - median(rets))
+    assert by["Z0010"]["groups"]["relative"]["vs_sector_20d_pct"] == pytest.approx(rets[0] - median(rets[1:]))
+    assert by["Z0110"]["groups"]["relative"]["vs_sector_20d_pct"] == pytest.approx(rets[3] - median(rets[:3]))
     assert {r["groups"]["relative"]["sector_basis"] for r in records} == {SECTOR_BASIS_MEDIAN}
 
 
 def test_too_few_sector_peers_is_unknown_not_zero():
-    members = _members(("Z0040", "Y"), ("Z0050", "Y"))
-    bars = make_bars("Z0040", rising()) + make_bars("Z0050", rising(step=0.2)) + make_bars("Z9990", rising())
+    # three securities = two others each, below the default of three other peers
+    members = _members(("Z0040", "Y"), ("Z0050", "Y"), ("Z0060", "Y"))
+    bars = (make_bars("Z0040", rising()) + make_bars("Z0050", rising(step=0.2))
+            + make_bars("Z0060", rising(step=0.3)) + make_bars("Z9990", rising()))
     records, outside = compute_all(members, bars, as_of=AS_OF, topix_closes=topix())
     assert outside == N
     for rec in records:
@@ -166,10 +171,46 @@ def test_mid_series_no_trade_day_is_dropped_not_zeroed():
 
 
 def test_low_liquidity_is_excluded_after_metrics():
-    members = _members(("Z0010", "X"), ("Z0020", "X"), ("Z0030", "X"))
+    members = _members(("Z0010", "X"), ("Z0020", "X"), ("Z0030", "X"), ("Z0110", "X"))
     bars = (make_bars("Z0010", rising(), turnover=1.0) + make_bars("Z0020", rising())
-            + make_bars("Z0030", rising()))
+            + make_bars("Z0030", rising()) + make_bars("Z0110", rising()))
     records, _ = compute_all(members, bars, as_of=AS_OF, topix_closes=topix(), params=ScreenerParams())
     by = {r["code"]: r for r in records}
     assert by["Z0010"]["exclusion_reason"] == REASON_LOW_LIQUIDITY
     assert by["Z0020"]["status"] == STATUS_COMPUTED
+
+
+def jquants_rows(code: str, closes: list[float], no_trade_dates: set[str]) -> list[dict]:
+    """J-Quants-shaped synthetic rows; a no-trade day has null raw and adjusted prices."""
+    rows = []
+    for d, c in zip(weekdays(len(closes)), closes):
+        if d in no_trade_dates:
+            rows.append({"Code": code, "Date": d, "O": None, "H": None, "L": None, "C": None, "Vo": 0,
+                         "AdjFactor": 1.0, "AdjO": None, "AdjH": None, "AdjL": None, "AdjC": None,
+                         "AdjVo": 0, "Va": 0})
+        else:
+            rows.append({"Code": code, "Date": d, "O": c, "H": c, "L": c, "C": c, "Vo": 1000, "AdjFactor": 1.0,
+                         "AdjO": c, "AdjH": c, "AdjL": c, "AdjC": c, "AdjVo": 1000, "Va": 1e9})
+    return [normalize_bar_row(r) for r in rows]
+
+
+def test_no_trade_day_mid_series_via_normalization_is_dropped_not_mismatch():
+    mid = weekdays(300)[150]
+    bars = jquants_rows("Z0010", rising(300), {mid})
+    rec = compute_security_metrics("Z0010", bars, as_of=AS_OF, topix_closes=topix(300))
+    assert rec["exclusion_reason"] != REASON_ADJUSTMENT_MISMATCH
+    assert rec["status"] == "PENDING" and rec["groups"]["drawdown"]["return_1d_pct"] is not None
+
+
+def test_no_trade_on_as_of_via_normalization_is_no_trade():
+    bars = jquants_rows("Z0010", rising(300), {AS_OF.isoformat()})
+    rec = compute_security_metrics("Z0010", bars, as_of=AS_OF, topix_closes=topix(300))
+    assert rec["status"] == STATUS_EXCLUDED and rec["exclusion_reason"] == REASON_NO_TRADE
+
+
+def test_raw_close_without_adjusted_close_is_still_a_mismatch():
+    bars = jquants_rows("Z0010", rising(300), set())
+    bars[-2] = normalize_bar_row({"Code": "Z0010", "Date": bars[-2]["date"], "O": 1, "H": 1, "L": 1, "C": 1,
+                                  "Vo": 1, "Va": 1e9})
+    rec = compute_security_metrics("Z0010", bars, as_of=AS_OF, topix_closes=topix(300))
+    assert rec["exclusion_reason"] == REASON_ADJUSTMENT_MISMATCH

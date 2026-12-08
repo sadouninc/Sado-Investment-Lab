@@ -13,6 +13,7 @@ private real-data run (after 👑Owner O-1 / O-4 / O-5) confirms them.
 """
 from __future__ import annotations
 
+from collections import Counter
 import re
 from typing import Any, Iterable, Mapping
 
@@ -80,15 +81,21 @@ def classify_row(row: Any) -> tuple[dict[str, Any] | None, str | None, str | Non
 
 
 def build_universe(master_rows: Iterable[Any]) -> dict[str, Any]:
-    """Split master rows into target members and per-reason exclusions."""
+    """Split master rows into target members and per-reason exclusions.
+
+    A code that appears more than once is excluded on every row (which row is right is
+    unknown), each counted as ``MALFORMED``.
+    """
+    rows = list(master_rows)
+    classified = [classify_row(row) for row in rows]
+    seen = Counter(code for _, code, _, _ in classified if code is not None)
     members: dict[str, dict[str, Any]] = {}
     excluded: dict[str, list[str]] = {}
     details: list[dict[str, Any]] = []
     total = 0
-    for index, row in enumerate(master_rows):
+    for index, (member, code, reason, detail) in enumerate(classified):
         total += 1
-        member, code, reason, detail = classify_row(row)
-        if member is not None and member["code"] in members:
+        if code is not None and seen[code] > 1:
             member, reason, detail = None, REASON_MALFORMED, "duplicate code in master"
         if member is not None:
             members[member["code"]] = member

@@ -68,12 +68,21 @@ def _number(value: Any) -> float | None:
 def normalize_bar_row(row: Mapping[str, Any]) -> dict[str, Any]:
     """Map one J-Quants daily bar to the screener's neutral bar shape.
 
-    Adjusted values are used when the adjusted close is present; otherwise raw values are
-    labelled ``raw`` so that the metrics step rejects a mix (``ADJUSTMENT_MISMATCH``).
-    A missing close (売買不成立) stays ``None``; it is never replaced by 0.
+    Adjusted values are used when the adjusted close is present. A row with neither an
+    adjusted nor a raw close is a no-trade day (売買不成立): its close stays ``None`` (never 0)
+    and it keeps the adjusted basis when the row carries adjusted fields, so it is dropped
+    by the metrics step instead of being counted as an adjustment mismatch (review P2-1).
+    Only a row with a raw close but no adjusted close is labelled ``raw``, so that a real
+    mix is rejected (``ADJUSTMENT_MISMATCH``).
     """
-    keys = _ADJUSTED_KEYS if row.get("AdjC") is not None else _RAW_KEYS
-    basis = BASIS_SPLIT_ADJUSTED if keys is _ADJUSTED_KEYS else BASIS_RAW
+    has_adjusted_fields = any(str(key).startswith("Adj") for key in row)
+    if row.get("AdjC") is not None:
+        keys, basis = _ADJUSTED_KEYS, BASIS_SPLIT_ADJUSTED
+    elif row.get("C") is None:
+        keys = _ADJUSTED_KEYS if has_adjusted_fields else _RAW_KEYS
+        basis = BASIS_SPLIT_ADJUSTED if has_adjusted_fields else BASIS_RAW
+    else:
+        keys, basis = _RAW_KEYS, BASIS_RAW
     try:
         day = JQuantsV2MarketDataProvider._row_date(dict(row)).isoformat()
     except (TypeError, ValueError):

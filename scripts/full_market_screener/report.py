@@ -184,6 +184,9 @@ def build_run_record(
             "bar_rows_outside_universe": bar_rows_outside_universe,
         },
         "excluded": {k: {"count": len(v), "codes": sorted(v)} for k, v in sorted(excluded.items())},
+        "metric_unknown_fields": dict(sorted(Counter(
+            field for r in records if r.get("exclusion_reason") == "METRIC_UNKNOWN"
+            for field in r["unknown_fields"]).items())),
         "by_sector33": by_sector,
         "watch_split": watch_split,
         "candidate_categories": {cat: sum(1 for c in candidates if c["category"] == cat)

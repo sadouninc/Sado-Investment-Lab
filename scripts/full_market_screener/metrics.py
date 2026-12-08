@@ -66,7 +66,8 @@ class ScreenerParams:
     sector_min_peers: int = 3
 
     def describe(self) -> dict[str, Any]:
-        return {**asdict(self), "status": "HYPOTHESIS_UNVALIDATED", "high_low_basis": "close"}
+        return {**asdict(self), "status": "HYPOTHESIS_UNVALIDATED", "high_low_basis": "close",
+                "sector_median_peers": "same sector33, excluding the security itself"}
 
 
 def _round(value: float | None, digits: int = 4) -> float | None:
@@ -135,8 +136,9 @@ def _validate(code: str, bars: Sequence[Mapping[str, Any]], as_of: date) -> tupl
         if day in by_date and by_date[day] != dict(row):
             return None, _excluded(code, REASON_MALFORMED, f"conflicting bars on {day.isoformat()}", as_of)
         by_date[day] = dict(row)
-    bases = {row.get("adjustment_basis") for row in by_date.values()}
-    if bases != {BASIS_SPLIT_ADJUSTED}:
+    # basis is judged on traded rows only; a no-trade row carries no price to compare
+    bases = {row.get("adjustment_basis") for row in by_date.values() if row.get("close") is not None}
+    if bases - {BASIS_SPLIT_ADJUSTED}:
         return None, _excluded(code, REASON_ADJUSTMENT_MISMATCH,
                                "adjustment basis: " + ",".join(sorted(str(b) for b in bases)), as_of)
     last = by_date.get(as_of)
@@ -297,23 +299,24 @@ def apply_sector_median_relative(records: list[dict[str, Any]], sector_of: Mappi
                                  params: ScreenerParams = ScreenerParams()) -> None:
     """Fill vs-sector columns from the median return of same-sector33 peers (Light-plan stand-in).
 
-    Peers are records that reached the metric step with that period's return known; the
-    security itself is included in the median. Fewer than ``sector_min_peers`` -> UNKNOWN.
+    Peers are other records of the same sector33 that reached the metric step with that
+    period's return known; the security itself is **excluded** from the median (review
+    P3-1). Fewer than ``sector_min_peers`` other securities -> UNKNOWN.
     """
     for period in RELATIVE_PERIODS:
         ret_key, out_key = f"return_{period}d_pct", f"vs_sector_{period}d_pct"
-        peers: dict[str, list[float]] = {}
+        peers: dict[str, dict[str, float]] = {}
         for rec in records:
             value = rec["groups"]["drawdown"][ret_key]
             sector = sector_of.get(rec["code"])
             if rec["status"] == STATUS_PENDING and value is not None and sector:
-                peers.setdefault(sector, []).append(value)
+                peers.setdefault(sector, {})[rec["code"]] = value
         for rec in records:
             if rec["status"] != STATUS_PENDING or rec.get("unknown_reasons", {}).get(out_key) != "SECTOR_MEDIAN_PENDING":
                 continue
             reasons = rec["unknown_reasons"]
             value = rec["groups"]["drawdown"][ret_key]
-            group = peers.get(sector_of.get(rec["code"]) or "", [])
+            group = [v for code, v in peers.get(sector_of.get(rec["code"]) or "", {}).items() if code != rec["code"]]
             rec["groups"]["relative"]["sector_basis"] = SECTOR_BASIS_MEDIAN
             if value is None:
                 reasons[out_key] = "OWN_RETURN_UNKNOWN"
