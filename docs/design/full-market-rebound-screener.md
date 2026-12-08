@@ -118,7 +118,7 @@
 | D. 価格を含まない研究文 | M3 の下落理由・反証の文章（出典は IR・ニュース） | 既存の研究ノートと同じ扱い（J-Quants データを含めない前提） |
 
 - #1319 の「Pages表示案」にある株価・100株購入額・日足チャートは区分 B に当たる。J-Quants 個人向けのデータからは出さない。出すなら別のデータ源か Pro が必要 → O-2・O-3。
-- **public repo の Actions artifact は非公開ではない** [推測：GitHub の public repo の artifact は GitHub にログインした利用者がダウンロードできる。M2 着手前に❤️レイの確認を求める]。そのため M2 の出力を artifact に置く設計は取らない。
+- **public repo の Actions artifact は公開物として扱う**。public repo の workflow run の artifact は、GitHub アカウントを持つ誰でも画面または REST API（`GET /repos/{owner}/{repo}/actions/artifacts/{artifact_id}/zip`）で取得できる [推測：GitHub の仕様の公式確認は未了。❤️レイの確認を求める。確認の結果にかかわらず、この設計では非公開とみなさない]。そのため M2 の出力を artifact に置く設計は取らず、3.2 の区分 A・B と同じく artifact にも置かない。
 - 既存の確認事項（本 slice では変更しない）: `boj-live-market-replay.yml` は J-Quants 由来の結果を public repo の artifact に置いている。また `update-market-phase.yml` は yfinance の価格 CSV を public repo に commit している。これらが規約上問題ないかは本 slice の範囲外で、判断していない → O-5 として列挙のみ。
 
 ### 3.3 非公開側の置き場所
@@ -226,13 +226,13 @@ M2 handoff（7417109057）の決定事項に従う: 出力は非公開側から�
 | O-2 | スクリーニング結果（区分 C：順位・区分・理由）を Pages に毎日出してよいか | 出さない（非公開のみ）／出す（規約の確認後）／週1など頻度を下げる | 「継続反復的」な公開は私的利用外と公式が書いている |
 | O-3 | 株価・100株購入額・チャート（区分 B）を Pages に出すために別のデータ源か J-Quants Pro を使うか | 使わない／Pro の見積もりを取る／別の許諾済みデータ源 | 費用と規約。Pro の価格は未確認 |
 | O-4 | 非公開側の置き場所 | 既存の非公開 repo／手元の `data/private/` のみ | M2 の実行場所と出力パスが決まる |
-| O-5 | 既存の公開物（`boj-live-market-replay.yml` の artifact、`data/market/prices/*.csv` の yfinance 価格）の扱いを見直すか | 現状維持／別 Issue で確認 | 本 slice では変更しない |
+| O-5 | 既存の公開物（`boj-live-market-replay.yml` の artifact、`data/market/prices/*.csv` の yfinance 価格）の扱いを見直すか | 現状維持／別 Issue で確認 | 本 slice では変更しない。M2 の実データ実行の前提（7 章） |
 
 ---
 
 ## 7. 次の slice への引き継ぎ
 
-- M2（7417109057、🤖カイ予定）: 4.1〜4.5 を設計として使う。allowed paths は 4.5 を🎐リンが確定。O-1・O-4 が決まるまでは**合成データでのテストまで**（実データの実行は O-1・O-4 の後）。
+- M2（7417109057、🤖カイ予定）: 4.1〜4.5 を設計として使う。allowed paths は 4.5 を🎐リンが確定。O-1・O-4・O-5 が決まるまでは**合成データでのテストまで**（実データの実行は O-1・O-4・O-5 の後）。O-5 を前提に入れるのは、M2 が再利用する `scripts/boj_jquants_adapter.py` を使う既存の `boj-live-market-replay.yml` が J-Quants 由来の結果を public repo の artifact に置いており、これを実データ実行の前例として扱わないため。
 - M4a（7417109446）: 上場廃止銘柄の取得可否（2.2）を最初に確認する。
 - M5: 公開の形は O-2・O-3 の結果に従う。
 
