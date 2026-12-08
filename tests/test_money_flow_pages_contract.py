@@ -47,7 +47,9 @@ class MoneyFlowPagesContractTests(unittest.TestCase):
         self.assertIn("classification", text)
         self.assertIn("data_quality", text)
         self.assertIn("limitations", text)
-        self.assertIn("Policy EvidenceはMoney Flow scoreへ混ぜず", text)
+        # ⭐️ミナ Design Gate 6237910352 B2: 文言は日本語化。「スコアに混ぜない」の明記は残す。
+        self.assertIn("**政策の根拠（Policy Evidence）は資金流入スコア（Money Flow score）に混ぜず**", text)
+        self.assertIn("ここで再判定はしません", text)
         self.assertIn("REACCELERATION_AFTER_POLICY", text)
         self.assertIn("MARKET_LEADS", text)
         self.assertNotIn("calculatePolicyClassification", text)
@@ -161,6 +163,20 @@ class MoneyFlowJapaneseLabelsTests(unittest.TestCase):
             "Market state around policy", "Latest: ", "candidate ${signals.length}",
         ):
             self.assertNotIn(english, self.text)
+
+    def test_state_guide_candidate_column_stays_on_one_line(self) -> None:
+        """⭐️ミナ Design Gate 6237910352 B1: 「初動候補」列の見出しと値は1行。表の内容は不変。"""
+        guide = self.text[self.text.index("## 状態の見方（State Guide）"):self.text.index("## 最新の状態（Latest Snapshot）")]
+        rows = [line for line in guide.splitlines() if line.startswith("| ") and "---" not in line]
+        self.assertEqual(len(rows), 6)
+        nowrap = '<span style="white-space:nowrap">{}</span>'
+        self.assertTrue(rows[0].endswith("| " + nowrap.format("初動候補") + " |"))
+        expected = {"静穏（COLD）": False, "温まり始め（WARMING）": True, "資金流入（INFLOW）": True, "高温（HOT）": False, "過熱（OVERHEATED）": False}
+        for row in rows[1:]:
+            state = row.split("|")[1].strip()
+            value = "**" + nowrap.format("対象") + "**" if expected.pop(state) else nowrap.format("対象外")
+            self.assertTrue(row.endswith("| " + value + " |"), row)
+        self.assertEqual(expected, {})
 
     def test_name_column_does_not_break_per_character(self) -> None:
         """PR #1382 ⭐️ミナ B1 と同じ型。"""

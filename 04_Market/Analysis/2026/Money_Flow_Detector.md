@@ -6,13 +6,13 @@
 
 ## 状態の見方（State Guide）
 
-| 状態 | 意味 | 初動候補 |
+| 状態 | 意味 | <span style="white-space:nowrap">初動候補</span> |
 | --- | --- | --- |
-| 静穏（COLD） | 相対的に弱い／資金流入の兆候が乏しい | 対象外 |
-| 温まり始め（WARMING） | 水準（level）はまだ極端でないが改善が複数軸で始まった | **対象** |
-| 資金流入（INFLOW） | 改善が継続し、資金流入の確度が上がった | **対象** |
-| 高温（HOT） | すでに市場の注目・上昇が高水準 | 対象外 |
-| 過熱（OVERHEATED） | 初動発見としては遅い可能性が高い | 対象外 |
+| 静穏（COLD） | 相対的に弱い／資金流入の兆候が乏しい | <span style="white-space:nowrap">対象外</span> |
+| 温まり始め（WARMING） | 水準（level）はまだ極端でないが改善が複数軸で始まった | **<span style="white-space:nowrap">対象</span>** |
+| 資金流入（INFLOW） | 改善が継続し、資金流入の確度が上がった | **<span style="white-space:nowrap">対象</span>** |
+| 高温（HOT） | すでに市場の注目・上昇が高水準 | <span style="white-space:nowrap">対象外</span> |
+| 過熱（OVERHEATED） | 初動発見としては遅い可能性が高い | <span style="white-space:nowrap">対象外</span> |
 
 ## 最新の状態（Latest Snapshot）
 
@@ -24,7 +24,7 @@
 
 ## 政策と市場、どちらが先に動いたか（Policy Lead-Time）
 
-Policy Intelligenceのcheckpointと、独立して計算されたMarket Money Flowを時系列で比較します。**Policy EvidenceはMoney Flow scoreへ混ぜず**、すでに生成済みのcanonical判定をread-only表示します。
+政策の節目（Policy Intelligence のチェックポイント）と、それとは別に計算した資金の動き（Market Money Flow）を、時系列で比べます。**政策の根拠（Policy Evidence）は資金流入スコア（Money Flow score）に混ぜず**、生成済みの正式な判定（canonical）をそのまま表示します（ここで再判定はしません）。
 
 - **POLICY_LEADS** — 政策の後に意味あるMarket Flowが成立
 - **MARKET_LEADS** — 市場が政策より先に動き、政策後の新しい持続・再加速は未確認
