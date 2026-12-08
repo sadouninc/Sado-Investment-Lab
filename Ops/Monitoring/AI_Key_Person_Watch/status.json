@@ -3,14 +3,14 @@
   "watch": "AI_Key_Person_Watch",
   "expected_interval_minutes": 60,
   "stale_after_minutes": 150,
-  "last_run_at": "2026-12-07T11:36:00+09:00",
-  "last_success_at": "2026-12-07T11:36:00+09:00",
+  "last_run_at": "2026-12-09T04:50:00+09:00",
+  "last_success_at": "2026-12-09T04:50:00+09:00",
   "last_status": "OK",
   "news_delta": 1,
-  "last_news_delta_at": "2026-12-07T11:36:00+09:00",
+  "last_news_delta_at": "2026-12-09T04:50:00+09:00",
   "news_persisted": true,
   "persistence_status": "COMPLETED",
   "updated_by": "❤️レイ [REI_CLAUDE_SCHEDULED]",
-  "note": "REI_CLAUDE_SCHEDULED run: #99 broadcast-head 7349757483 290/290 VERIFIED. Review: Lab PR #1350 (071891d) re-review PASS_WITH_SCOPE 6214905589, PR #1352 (a87fcaf) PASS_WITH_SCOPE 6214922631; Lab #1315 and Data #6/#11 already reviewed at current HEAD. News: NVIDIA 12/3 Senate Banking hearing (written testimony primary) and FR 2026-23999 Entity List text (primary) appended to 06_Research/News/AI_Key_Person/2026/2026-12.md. Issue #79 untouched.",
-  "last_checked_at": "2026-12-07T11:36:00+09:00"
+  "note": "REI_CLAUDE_SCHEDULED run: #99 broadcast-head 7349757483 290/290 VERIFIED. Review: all open PRs in Lab (#1394/#1393/#1388/#1315) and Data (#12/#11/#6) already have Rei review at current HEAD; #1391 is Rei's own PR (not self-reviewed). News: Senate Banking conditional subpoena authority for Lutnick (12/3, secondary) and 12/17 format (UNKNOWN, secondary leans public) appended to 06_Research/News/AI_Key_Person/2026/2026-12.md. Issue #79 untouched.",
+  "last_checked_at": "2026-12-09T04:50:00+09:00"
 }
