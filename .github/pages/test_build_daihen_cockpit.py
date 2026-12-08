@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import copy
+import html
 import importlib.util
+import re
 import sys
 import tempfile
 import unittest
@@ -16,6 +18,8 @@ assert SPEC is not None and SPEC.loader is not None
 MODULE = importlib.util.module_from_spec(SPEC)
 sys.modules[SPEC.name] = MODULE
 SPEC.loader.exec_module(MODULE)
+
+from scripts.cockpit_ref_resolver import resolve_cockpit_ref  # noqa: E402
 
 
 class DaihenCockpitPageTests(unittest.TestCase):
@@ -224,6 +228,86 @@ class DaihenCockpitDataDateTests(unittest.TestCase):
         today.assert_called_once_with()
         self.assertIn("生成日 2026-11-30 時点", page)
         self.assertIn("31日前", page)
+
+    # --- #1375 / #1336 D4: 第7節「次に確認する場所」 ---
+
+    def _section7(self, model=None):
+        model = model if model is not None else MODULE.load_model()
+        page = MODULE.page_content(model, GENERATED_ON)
+        section = page.split("## 7. 次に確認する場所", 1)[1].split("\n---\n", 1)[0]
+        self.assertEqual(section.count("<details"), 1)
+        body, rest = section.split("<details", 1)
+        details = rest.split("</details>", 1)[0]
+        return body, details
+
+    def test_section7_body_has_no_internal_refs_or_raw_urls(self):
+        body, _ = self._section7()
+        text = re.sub(r'href="[^"]*"', "", body)
+        for raw in ("company-research:", "hypothesis:", "decision-snapshot:", "decision:", "forward-per:",
+                    "expectation:", "issue:", "https://", "<code>"):
+            self.assertNotIn(raw, text)
+
+    def test_section7_items_say_what_and_why(self):
+        body, _ = self._section7()
+        for label in ("利益予想の根拠", "次の決算で確かめること", "投資仮説", "一次資料"):
+            self.assertIn(f"**{label}**", body)
+        self.assertGreaterEqual(body.count("何を:"), 3)
+        self.assertGreaterEqual(body.count("なぜ:"), 3)
+        # hypothesis: は専用ページが無いのでリンクを作らず、その旨を書く
+        hypothesis_line = next(line for line in body.splitlines() if "**投資仮説**" in line)
+        self.assertNotIn("<a ", hypothesis_line)
+        self.assertIn("専用ページはまだありません", hypothesis_line)
+
+    def test_section7_links_are_resolver_hrefs_or_primary_sources_only(self):
+        model = MODULE.load_model()
+        body, _ = self._section7(model)
+        hrefs = re.findall(r'href="([^"]*)"', body)
+        self.assertTrue(hrefs)
+        resolver_hrefs = {
+            resolve_cockpit_ref(ref).href
+            for ref in (
+                list(model["earnings_driver"].get("driver_refs") or [])
+                + list(model["review_context"].get("next_checkpoint_refs") or [])
+                + list(model["hypothesis"].get("source_refs") or [])
+            )
+        } - {None}
+        primary = {ref for ref in model["source_refs"] if str(ref).startswith("https://")}
+        allowed = {f"{{{{ '{href}' | relative_url }}}}" if href.startswith("/") else href for href in resolver_hrefs}
+        allowed |= {html.escape(url, quote=True) for url in primary}
+        for href in hrefs:
+            self.assertIn(href, allowed)
+        # 一次資料はすべてリンクとして出る
+        for url in primary:
+            self.assertIn(f'href="{html.escape(url, quote=True)}"', body)
+
+    def test_section7_does_not_invent_a_checkpoint_date(self):
+        body, _ = self._section7()
+        line = next(line for line in body.splitlines() if "**次の決算で確かめること**" in line)
+        self.assertIn("予定日はデータにありません", line)
+        self.assertNotIn("FY2027-Q2", line)
+        self.assertIsNone(re.search(r"\d{4}-\d{2}-\d{2}", line))
+        # read model に日付がある場合だけ出す
+        model = copy.deepcopy(MODULE.load_model())
+        model["review_context"]["next_checkpoint_at"] = "2027-02-01"
+        body, _ = self._section7(model)
+        line = next(line for line in body.splitlines() if "**次の決算で確かめること**" in line)
+        self.assertIn("予定日 2027-02-01", line)
+
+    def test_section7_details_keep_all_refs(self):
+        model = MODULE.load_model()
+        _, details = self._section7(model)
+        self.assertIn("<summary>出典・監査用の参照（内部ID）</summary>", details)
+        self.assertNotIn(" open", details.split(">", 1)[0])
+        codes = re.findall(r"<code>([^<]*)</code>", details)
+        groups = (
+            model["earnings_driver"].get("driver_refs"),
+            model["review_context"].get("next_checkpoint_refs"),
+            model["hypothesis"].get("source_refs"),
+            model["source_refs"],
+        )
+        expected = [html.escape(str(ref), quote=True) for group in groups for ref in list(group or [])]
+        self.assertEqual(codes, expected)
+        self.assertIn(f"全 source refs（{len(model['source_refs'])}件）", details)
 
     def test_today_jst_is_the_jst_calendar_date(self):
         from datetime import datetime, timezone
