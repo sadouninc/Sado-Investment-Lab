@@ -29,7 +29,7 @@
 | Yahoo chart API | `scripts/morning_dataset/providers/market.py`、`scripts/money_flow_sector_adapter.py`、`scripts/intraday_holdings_compare.py` | 指数・TOPIX-17 業種 ETF（1617〜1633.T）・1306.T | 朝のデータセット、`data/generated/public/money-flow/*` | `ai-morning-analyst.yml`、`money-flow-canonical.yml` `30 8 * * 1-5` |
 
 - 依存の固定: `requirements-jquants.txt`（`jquants-api-client==2.1.0`）、`requirements-market-phase.txt`（`yfinance==0.2.65`）。[確認済]
-- 全上場銘柄の一覧（銘柄マスタ）・33業種の対応表・TOPIX 指数のデータファイルは**存在しない**。`data/masters/stocks.json` は 6 銘柄、`data/masters/security-subsector-mapping-v1.json` は 40 件。[確認済]
+- 全上場銘柄の一覧（銘柄マスタ）・33業種の対応表・TOPIX 指数のデータファイルは**存在しない**。`data/masters/stocks.json` は 6 銘柄、`data/masters/security-subsector-mapping-v1.json` は `records` が空（0 件）。[確認済]
 
 ### 1.2 計算部品（M2 で再利用できる）
 
@@ -91,7 +91,7 @@
 ### 2.3 代替経路（推奨しない）
 
 - **yfinance で全銘柄**: 約 4,000 回の取得が必要で、非公式 API の利用条件・取得制限・欠損の扱いが不確か。既存の 40 銘柄の取得（`update-market-phase.yml`）とは規模が違う。推奨しない。[推測：取得回数は母集団規模からの見積もり]
-- **J-Quants Pro（法人向け）**: 外部配信を含む利用は Pro の範囲と公式に書かれている（[利用目的・ライセンス](https://jpx-jquants.com/ja/help/usage)、[JPX お知らせ 2026-11-17](https://www.jpx.co.jp/corporate/news/news-releases/6020/20261117-01.html)）。価格は未確認。→ [👑Owner 判断] O-3。
+- **J-Quants Pro（法人向け）**: 外部配信を含む利用は Pro の範囲と公式に書かれている（[利用目的・ライセンス](https://jpx-jquants.com/ja/help/usage)、[利用規約](https://jpx-jquants.com/termsofservice) 第8条2項、[JPX お知らせ 2026-11-17](https://www.jpx.co.jp/corporate/news/news-releases/6020/20261117-01.html)）。価格は未確認。→ [👑Owner 判断] O-3。
 
 ---
 
@@ -105,7 +105,11 @@
   - 「データの第三者配信やデータを利用したアプリの提供などは、営利・非営利を問わず利用は禁止」
   - Web サイト・ブログ: 分析結果の公開はできるが「J-Quants APIで取得したデータそのものを閲覧できる形で配布・シェアすることは禁止」。また結果を「継続反復的に」公開することは私的利用に当たらない、とされている。
   - 解約・プラン変更後は取得済みデータを削除する。
-- 利用規約本文（[termsofservice](https://jpx-jquants.com/ja/termsofservice)）は今回取得できなかった。上の整理は「利用目的・ライセンス」ページに基づく。**規約本文の該当条項の確認は ❤️レイのレビューまたは 👑Owner に委ねる**。
+- 利用規約本文（[termsofservice](https://jpx-jquants.com/termsofservice)、2026年1月19日改定版）は❤️レイが確認した（PR #1393 review 6243857897）[確認済：レイの確認による]:
+  - 第8条1項: 利用目的は「登録ユーザーのみによる私的使用の目的に限ります。」
+  - 第8条2項: 「本サービス及び本データ(本データを編集又は加工したものを含みます。)を、第三者が使用できる状態にすること(インターネット上での配信を含みます。)」は私的使用の目的に該当しない。
+  - 第7条・第15条: キャンセル・退会後は本データと複製物を廃棄・消去する。
+- 第8条2項は「編集又は加工したもの」も対象にしている。一方、利用目的ページは自分の分析結果や分析手法の公開は構わないとも書いている。区分 C（加工物）の公開がどちらに当たるかは解釈が分かれるため、この文書では決めない（O-2）。法的な最終解釈ではない。
 - repo の既存方針: J-Quants の資料は「元データと派生値の保存・閲覧・共有条件をそれぞれ確認し、許諾を確認できた分だけを登録」「未確認資料は既存のOwner限定環境に留める」（`docs/process/agent-profiles/liang.md` 25行）。外部価格データは「出典・調整価格・規約が固まるまで実装しない」（`docs/Trade_Analysis_All_Period.md` 116行）。公開リポジトリに出すのは公開済み範囲の値だけ（`docs/process/dev-metrics.md` 100行）。
 
 ### 3.2 この設計での扱い
@@ -118,7 +122,7 @@
 | D. 価格を含まない研究文 | M3 の下落理由・反証の文章（出典は IR・ニュース） | 既存の研究ノートと同じ扱い（J-Quants データを含めない前提） |
 
 - #1319 の「Pages表示案」にある株価・100株購入額・日足チャートは区分 B に当たる。J-Quants 個人向けのデータからは出さない。出すなら別のデータ源か Pro が必要 → O-2・O-3。
-- **public repo の Actions artifact は公開物として扱う**。public repo の workflow run の artifact は、GitHub アカウントを持つ誰でも画面または REST API（`GET /repos/{owner}/{repo}/actions/artifacts/{artifact_id}/zip`）で取得できる [推測：GitHub の仕様の公式確認は未了。❤️レイの確認を求める。確認の結果にかかわらず、この設計では非公開とみなさない]。そのため M2 の出力を artifact に置く設計は取らず、3.2 の区分 A・B と同じく artifact にも置かない。
+- **public repo の Actions artifact は公開物として扱う**。GitHub Docs「Download workflow artifacts」は「People who are signed into GitHub and have read access to a repository can download workflow artifacts.」と書いており、public repo では GitHub にログインした誰でも read access を持つ [確認済：❤️レイが公式文書で確認（review 6243857897）]。REST API（`GET /repos/{owner}/{repo}/actions/artifacts/{artifact_id}/zip`）での取得経路の個別記述は未照合 [推測]。そのため M2 の出力を artifact に置く設計は取らず、3.2 の区分 A・B と同じく artifact にも置かない。
 - 既存の確認事項（本 slice では変更しない）: `boj-live-market-replay.yml` は J-Quants 由来の結果を public repo の artifact に置いている。また `update-market-phase.yml` は yfinance の価格 CSV を public repo に commit している。これらが規約上問題ないかは本 slice の範囲外で、判断していない → O-5 として列挙のみ。
 
 ### 3.3 非公開側の置き場所
@@ -223,7 +227,7 @@ M2 handoff（7417109057）の決定事項に従う: 出力は非公開側から�
 | ID | 論点 | 選択肢の例 | 影響 |
 | --- | --- | --- | --- |
 | O-1 | J-Quants の契約プラン（今の契約がどれか、変更するか） | Free のまま／Light／Standard／Premium | Free では毎日のスクリーニング不可。業種指数は Standard 以上 |
-| O-2 | スクリーニング結果（区分 C：順位・区分・理由）を Pages に毎日出してよいか | 出さない（非公開のみ）／出す（規約の確認後）／週1など頻度を下げる | 「継続反復的」な公開は私的利用外と公式が書いている |
+| O-2 | スクリーニング結果（区分 C：順位・区分・理由）を Pages に毎日出してよいか | 出さない（非公開のみ）／出す（規約の確認後）／週1など頻度を下げる | 根拠は2つ。利用規約第8条2項（編集・加工したものを第三者が使える状態にすることは私的使用に当たらない）と、利用目的ページ（「継続反復的」な公開は私的利用外。一方で自分の分析結果・手法の公開は可）。両者の関係は解釈が分かれる |
 | O-3 | 株価・100株購入額・チャート（区分 B）を Pages に出すために別のデータ源か J-Quants Pro を使うか | 使わない／Pro の見積もりを取る／別の許諾済みデータ源 | 費用と規約。Pro の価格は未確認 |
 | O-4 | 非公開側の置き場所 | 既存の非公開 repo／手元の `data/private/` のみ | M2 の実行場所と出力パスが決まる |
 | O-5 | 既存の公開物（`boj-live-market-replay.yml` の artifact、`data/market/prices/*.csv` の yfinance 価格）の扱いを見直すか | 現状維持／別 Issue で確認 | 本 slice では変更しない。M2 の実データ実行の前提（7 章） |
@@ -244,6 +248,7 @@ M2 handoff（7417109057）の決定事項に従う: 出力は非公開側から�
 - [J-Quants レートリミット](https://jpx-jquants.com/spec/rate-limits)
 - [J-Quants データ更新時刻](https://jpx-jquants.com/ja/spec/data-update)
 - [J-Quants 利用目的・ライセンス](https://jpx-jquants.com/ja/help/usage)
-- [J-Quants API サービス利用規約](https://jpx-jquants.com/ja/termsofservice)（今回は本文を取得できず。条項の確認は未了）
+- [J-Quants API サービス利用規約](https://jpx-jquants.com/termsofservice)（2026年1月19日改定版。第7・8・15条は❤️レイが review 6243857897 で確認。`/ja/termsofservice` は取得失敗）
+- [GitHub Docs: Download workflow artifacts](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts)（❤️レイが確認）
 - [JPX お知らせ 2026-11-17（J-Quants Pro）](https://www.jpx.co.jp/corporate/news/news-releases/6020/20261117-01.html)
 - 公式ページは 2026-12-08 に閲覧。プランの月額料金は今回取得できなかった（[プラン・変更・キャンセルと退会](https://jpx-jquants.com/ja/help/plan) は取得失敗）。
