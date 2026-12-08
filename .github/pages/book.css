@@ -148,12 +148,12 @@ a { color: var(--accent); text-underline-offset: .2em; }
 }
 .insight-panel h2, .framework-candidate h2 { margin-top: 0; }
 .teacher-panel { border-left-color: #557a68; }
+/* #1379: --paper-deep の背景だとライトで 4.15:1（AA 未満）。背景を持たず親カードの上に置き、区切りは罫線で付ける。 */
 .candidate-note {
   margin-top: 1.5rem;
-  padding: .75rem 1rem;
+  padding: .75rem 0 0;
   color: var(--muted);
-  background: var(--paper-deep);
-  border-radius: .35rem;
+  border-top: 1px solid var(--line);
   font-size: .85rem;
 }
 .analysis-chart {

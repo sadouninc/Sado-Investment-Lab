@@ -16,8 +16,18 @@ class BookCssMutedRuleTests(unittest.TestCase):
         cls.css = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
 
     def _muted_rules(self):
-        # セレクタがちょうど ".muted" の規則（他のセレクタとの組み合わせは含めない）。
-        return re.findall(r"(?:^|[}\s])\.muted\s*\{([^}]*)\}", self.css)
+        # セレクタがちょうど ".muted" の規則（他のセレクタとの組み合わせ・子孫セレクタは含めない）。
+        # 規則の先頭（ファイル先頭か直前の "}" の後）から ".muted {" までの間に別のセレクタが無いものだけ。
+        return re.findall(r"(?:^|\})\s*\.muted\s*\{([^}]*)\}", self.css)
+
+    def test_muted_rule_pattern_ignores_descendant_selectors(self):
+        # ❤️レイ P3-1（PR #1378）: ".panel .muted {" のような子孫セレクタを単独規則として数えない。
+        sample = ".a { color: red; }\n.panel .muted { color: red; }\n.muted { color: blue; }"
+        original, self.css = self.css, sample
+        try:
+            self.assertEqual(self._muted_rules(), [" color: blue; "])
+        finally:
+            self.css = original
 
     def test_exactly_one_muted_rule(self):
         self.assertEqual(len(self._muted_rules()), 1)
