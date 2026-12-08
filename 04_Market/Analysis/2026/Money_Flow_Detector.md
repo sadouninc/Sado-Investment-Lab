@@ -105,7 +105,13 @@
   const esc = (value) => String(value ?? '')
     .replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;').replaceAll("'", '&#039;');
-  const num = (value, digits = 1) => Number.isFinite(Number(value)) ? Number(value).toFixed(digits) : '—';
+  // #1389: Number(null) === 0 のため、null / undefined / 空文字を 0.0 と表示しない（欠損は —）。
+  const num = (value, digits = 1) => {
+    if (typeof value !== 'number' && !(typeof value === 'string' && value.trim() !== '')) return '—';
+    const n = Number(value);
+    return Number.isFinite(n) ? n.toFixed(digits) : '—';
+  };
+  const pct = (value, digits = 2) => { const text = num(value, digits); return text === '—' ? text : `${text}%`; };
   const classificationJa = {
     POLICY_LEADS: '政策が先行',
     MARKET_LEADS: '市場が先行',
@@ -263,7 +269,7 @@
       + nowrapTh('5営業日後') + nowrapTh('20営業日後') + nowrapTh('60営業日後') + '</tr></thead><tbody>'
       + rows.map((row) => {
         const r = row.forward_returns_pct || {};
-        return `<tr><td>${esc(row.as_of)}</td><td>${nameCell(row)}</td>${nowrapTd(esc(stateLabel(row.state)))}<td>${num(r.return_5d, 2)}%</td><td>${num(r.return_20d, 2)}%</td><td>${num(r.return_60d, 2)}%</td></tr>`;
+        return `<tr><td>${esc(row.as_of)}</td><td>${nameCell(row)}</td>${nowrapTd(esc(stateLabel(row.state)))}<td>${pct(r.return_5d)}</td><td>${pct(r.return_20d)}</td><td>${pct(r.return_60d)}</td></tr>`;
       }).join('') + '</tbody></table>';
   }
 
