@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import re
+import shutil
+import subprocess
 import unittest
 from pathlib import Path
 
@@ -190,7 +193,42 @@ class MoneyFlowJapaneseLabelsTests(unittest.TestCase):
         self.assertIn("if (items[i - 1].state !== items[i].state) transitions++;", self.script)
         self.assertIn("if (len <= 2 && j < items.length && items[j].state === 'COLD') shortReversals++;", self.script)
         self.assertIn("const signals = latest.filter((row) => row.selection_signal === true);", self.script)
-        self.assertIn("${num(r.return_5d, 2)}%", self.script)
+        self.assertIn("${pct(r.return_5d)}", self.script)
+
+
+class MoneyFlowMissingValueFormatTests(unittest.TestCase):
+    """#1389（#1385 レビュー N3）: 欠損（null 等）を 0.0 / 0.00% と表示しない。"""
+
+    def setUp(self) -> None:
+        text = PAGE.read_text(encoding="utf-8")
+        self.script = text[text.index("<script>"):]
+        start = self.script.index("  const num = (value, digits = 1) => {")
+        end = self.script.index("\n", self.script.index("  const pct = (value, digits = 2) =>", start))
+        self.helpers = self.script[start:end]
+
+    def test_forward_table_uses_pct_without_trailing_percent_on_missing(self) -> None:
+        forward = self.script[self.script.index("const r = row.forward_returns_pct || {};"):]
+        forward = forward[:forward.index("</tr>`;")]
+        for key in ("return_5d", "return_20d", "return_60d"):
+            self.assertIn(f"<td>${{pct(r.{key})}}</td>", forward)
+        self.assertNotIn(")}%</td>", forward)
+        self.assertIn("return text === '—' ? text : `${text}%`;", self.helpers)
+        # 旧実装（Number(null) === 0 で 0.0 になる）に戻っていない。
+        self.assertNotIn("Number.isFinite(Number(value)) ? Number(value).toFixed(digits)", self.script)
+
+    @unittest.skipUnless(shutil.which("node"), "node が無い環境では実行確認を省略")
+    def test_num_and_pct_behaviour_in_node(self) -> None:
+        cases = {
+            "num(null)": "—", "num(undefined)": "—", "num('')": "—", "num('  ')": "—",
+            "num(NaN)": "—", "num(Infinity)": "—", "num('abc')": "—", "num(true)": "—", "num([])": "—",
+            "num(0)": "0.0", "num(1.234, 2)": "1.23", "num('2.5')": "2.5", "num(-0.04, 2)": "-0.04",
+            "pct(null)": "—", "pct(undefined)": "—", "pct('')": "—",
+            "pct(0)": "0.00%", "pct(1.234)": "1.23%", "pct(-3.456)": "-3.46%",
+        }
+        exprs = ", ".join(f"{json.dumps(k)}: {k}" for k in cases)
+        program = self.helpers + f"\nprocess.stdout.write(JSON.stringify({{{exprs}}}));\n"
+        result = subprocess.run(["node", "-e", program], capture_output=True, text=True, check=True, timeout=30)
+        self.assertEqual(json.loads(result.stdout), cases)
 
 
 if __name__ == "__main__":
