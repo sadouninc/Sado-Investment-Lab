@@ -153,6 +153,28 @@ class PrimaryEvidencePagesTests(unittest.TestCase):
         self.assertIn("table { width: 100%; border-collapse: collapse; margin: 2rem 0; font-size: .92rem; }", css)
         self.assertIn("  table { display: block; max-width: 100%; overflow-x: auto; }", css)
 
+    def test_css_gives_company_column_min_width_without_nowrap(self) -> None:
+        css = MODULE_PATH.with_name("book.css").read_text(encoding="utf-8")
+        rule = re.search(r"^\.source-library td:first-child\s*\{([^}]*)\}", css, re.MULTILINE)
+        assert rule
+        # 企業名（1列目）はスマートフォン幅で細く折れないよう最小幅を持つ（#1370）。
+        self.assertRegex(rule.group(1), r"min-width:\s*\d+(?:\.\d+)?em\s*;")
+        # 長い社名は折れてよいので nowrap にはしない。
+        self.assertNotIn("nowrap", rule.group(1))
+        # #1369 の 2〜5列目・th の nowrap 規則と共通 table 規則は残る。
+        self.assertIn(".source-library td:nth-child(5) { white-space: nowrap; }", css)
+        self.assertIn(".source-library th,\n", css)
+        self.assertIn("table { width: 100%; border-collapse: collapse; margin: 2rem 0; font-size: .92rem; }", css)
+        self.assertIn("  table { display: block; max-width: 100%; overflow-x: auto; }", css)
+
+    def test_css_scrolls_library_container_on_all_widths(self) -> None:
+        css = MODULE_PATH.with_name("book.css").read_text(encoding="utf-8")
+        # 共通 table の枠内スクロールは 640px 以下だけなので、641px 以上でも表がページからはみ出さないよう
+        # 入れ物の div を枠内スクロールにする（#1370、ミナ B1）。メディアクエリの外に置く。
+        rule = re.search(r"^\.source-library\s*\{([^}]*)\}", css, re.MULTILINE)
+        assert rule
+        self.assertRegex(rule.group(1), r"overflow-x:\s*auto\s*;")
+
     def test_company_index_gets_sources_navigation(self) -> None:
         original_site = MODULE.SITE
         try:
