@@ -1,30 +1,30 @@
-# 💸 Money Flow Detector
+# 💸 テーマ別の資金の動き（Money Flow Detector）
 
-Sector / Themeへの資金流入を、**COLD → WARMING → INFLOW → HOT → OVERHEATED** の状態遷移として追跡する研究ダッシュボードです。
+業種・テーマへの資金流入を、**静穏（COLD）→ 温まり始め（WARMING）→ 資金流入（INFLOW）→ 高温（HOT）→ 過熱（OVERHEATED）** の状態の移り変わりとして追跡する研究ダッシュボードです。
 
-このページは買い／売りシグナルではありません。狙いは、まだ市場の主役ではない領域で温度が上がり始めた変化を見つけ、Company Research / Candidate Selectorへ研究材料として渡すことです。
+このページは買い／売りシグナルではありません。狙いは、まだ市場の主役ではない領域で温度が上がり始めた変化を見つけ、企業調査（Company Research）・候補選定（Candidate Selector）へ研究材料として渡すことです。
 
-## State Guide
+## 状態の見方（State Guide）
 
-| State | 意味 | Candidate source |
+| 状態 | 意味 | <span style="white-space:nowrap">初動候補</span> |
 | --- | --- | --- |
-| COLD | 相対的に弱い／資金流入の兆候が乏しい | No |
-| WARMING | levelはまだ極端でないが改善が複数軸で始まった | **Yes** |
-| INFLOW | 改善が継続し、資金流入の確度が上がった | **Yes** |
-| HOT | すでに市場の注目・上昇が高水準 | No |
-| OVERHEATED | 初動発見としては遅い可能性が高い | No |
+| 静穏（COLD） | 相対的に弱い／資金流入の兆候が乏しい | <span style="white-space:nowrap">対象外</span> |
+| 温まり始め（WARMING） | 水準（level）はまだ極端でないが改善が複数軸で始まった | **<span style="white-space:nowrap">対象</span>** |
+| 資金流入（INFLOW） | 改善が継続し、資金流入の確度が上がった | **<span style="white-space:nowrap">対象</span>** |
+| 高温（HOT） | すでに市場の注目・上昇が高水準 | <span style="white-space:nowrap">対象外</span> |
+| 過熱（OVERHEATED） | 初動発見としては遅い可能性が高い | <span style="white-space:nowrap">対象外</span> |
 
-## Latest Snapshot
+## 最新の状態（Latest Snapshot）
 
 <div id="money-flow-summary" class="notice-card" aria-live="polite">
-  <strong>Money Flow historyを確認中...</strong>
+  <strong>資金の動きの履歴を確認中...</strong>
 </div>
 
 <div id="money-flow-state-table" class="table-scroll"></div>
 
-## Policy Lead-Time — 政策と市場、どちらが先に動いたか
+## 政策と市場、どちらが先に動いたか（Policy Lead-Time）
 
-Policy Intelligenceのcheckpointと、独立して計算されたMarket Money Flowを時系列で比較します。**Policy EvidenceはMoney Flow scoreへ混ぜず**、すでに生成済みのcanonical判定をread-only表示します。
+政策の節目（Policy Intelligence のチェックポイント）と、それとは別に計算した資金の動き（Market Money Flow）を、時系列で比べます。**政策の根拠（Policy Evidence）は資金流入スコア（Money Flow score）に混ぜず**、生成済みの正式な判定（canonical）をそのまま表示します（ここで再判定はしません）。
 
 - **POLICY_LEADS** — 政策の後に意味あるMarket Flowが成立
 - **MARKET_LEADS** — 市場が政策より先に動き、政策後の新しい持続・再加速は未確認
@@ -35,34 +35,34 @@ Policy Intelligenceのcheckpointと、独立して計算されたMarket Money Fl
 > `REACCELERATION_AFTER_POLICY` は「政策後に再加速が観測された」という時系列判定です。**政策が原因とまでは判定していません。**
 
 <div id="policy-lead-time-summary" class="notice-card" aria-live="polite">
-  <strong>Policy Lead-Timeを確認中...</strong>
+  <strong>政策と市場の先後判定を確認中...</strong>
 </div>
 
 <div id="policy-lead-time-table" class="table-scroll"></div>
 
-## Stability / Evaluation
+## 状態の安定性とその後の値動き（Stability / Evaluation）
 
 <div id="money-flow-stability" class="notice-card">
-  <strong>履歴が蓄積されると、state change率・WARMING継続期間・short reversal・selection turnoverを確認できます。</strong>
+  <strong>履歴が蓄積されると、状態の変化率・温まり始め（WARMING）の継続期間・短期の反落・候補の入れ替わりを確認できます。</strong>
 </div>
 
 <div id="money-flow-forward" class="table-scroll"></div>
 
-## Data Contract
+## データの契約（Data Contract）
 
-- History: `data/generated/public/money-flow/history.jsonl`
-- Evaluation: `data/generated/public/money-flow/evaluation.json`
-- Policy Lead-Time AI/DC: `data/generated/public/money-flow/policy-lead-time-ai-dc-v2.json`
-- Policy Lead-Time Defense Drone: `data/generated/public/money-flow/policy-lead-time-defense-drone-v2.json`
-- Policy Lead-Time Physical AI: `data/generated/public/money-flow/policy-lead-time-physical-ai-v2.json`
-- Policy Lead-Time Fusion: `data/generated/public/money-flow/policy-lead-time-fusion-v2.json`
+- 履歴（History）: `data/generated/public/money-flow/history.jsonl`
+- 評価（Evaluation）: `data/generated/public/money-flow/evaluation.json`
+- 政策と市場の先後判定 AIデータセンター・電力インフラ（Policy Lead-Time AI/DC）: `data/generated/public/money-flow/policy-lead-time-ai-dc-v2.json`
+- 政策と市場の先後判定 防衛ドローン（Policy Lead-Time Defense Drone）: `data/generated/public/money-flow/policy-lead-time-defense-drone-v2.json`
+- 政策と市場の先後判定 フィジカルAI（Policy Lead-Time Physical AI）: `data/generated/public/money-flow/policy-lead-time-physical-ai-v2.json`
+- 政策と市場の先後判定 核融合（Policy Lead-Time Fusion）: `data/generated/public/money-flow/policy-lead-time-fusion-v2.json`
 - 同一 `(kind, id, as_of)` の再保存はidempotentに扱います。
 - 同一identityでpayloadが異なる場合はsilent overwriteせずfail closedです。
 - 将来価格が不足する場合、forward returnは `0%` にせず `null` / 未評価として扱います。
 - 欠損scoreも0点へ変換しません。
 - Policy Lead-Timeの `classification / data_quality / limitations` はcanonical artifactをそのまま表示し、ブラウザ側で再判定しません。
 
-> 履歴・評価・Policy Lead-Timeデータがまだ生成されていない場合、このページは `NO DATA` を表示します。存在しない市場データや政策判定を推測・補完して表示しません。
+> 履歴・評価・Policy Lead-Timeデータがまだ生成されていない場合、このページは「データなし（`NO DATA`）」を表示します。存在しない市場データや政策判定を推測・補完して表示しません。
 
 <script>
 (() => {
@@ -86,6 +86,21 @@ Policy Intelligenceのcheckpointと、独立して計算されたMarket Money Fl
   // ページ側で今日の日付は取らない。置換されていなければ読めないので「不明」と出す。
   const PAGES_GENERATED_ON = '__PAGES_GENERATED_ON__';
   const UNKNOWN_DATE = '不明（新しいとは限りません）';
+  // 表示名だけ。Home（.github/pages/enrich_home_today.py の SECTOR_STATE_LABELS・
+  // THEME_NAMES_JA）と同じ対応。Python 側と二重になる。共通化は別 slice（#1384 Non-goals）。
+  const STATE_LABELS = {
+    COLD: '静穏',
+    WARMING: '温まり始め',
+    INFLOW: '資金流入',
+    HOT: '高温',
+    OVERHEATED: '過熱',
+  };
+  const THEME_NAMES_JA = {
+    'theme:ai-data-center-power-infrastructure': 'AIデータセンター・電力インフラ',
+    'theme:defense-drone-small-mass-domestic': '防衛ドローン・小型量産の国内調達',
+    'theme:physical-ai-robotics-core': 'フィジカルAI・ロボット中核',
+  };
+  const KIND_LABELS = { THEME: 'テーマ', SECTOR: '業種' };
 
   const esc = (value) => String(value ?? '')
     .replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
@@ -132,6 +147,24 @@ Policy Intelligenceのcheckpointと、独立して計算されたMarket Money Fl
     return `<span class="codex-data-date__fact">${labelHtml}<time datetime="${parsed.iso}">${parsed.iso}</time>（<span class="codex-data-date__age">${age}</span>）</span>`;
   }
   const renderDateWithAge = (value) => `<span class="codex-data-date">${renderDateFact(value)}</span>`;
+
+  // 既知の状態は「日本語名（元の値）」、未知の値はそのまま出す。
+  function stateLabel(value) {
+    if (value == null || value === '') return '—';
+    const label = STATE_LABELS[value];
+    return label ? `${label}（${value}）` : String(value);
+  }
+  const kindLabel = (value) => KIND_LABELS[value] || String(value ?? '—');
+  // テーマ名は id から日本語名を引く。未知の id は payload の name、それも無ければ id（空欄にしない）。
+  const entityName = (row) => THEME_NAMES_JA[row?.id] || row?.name || row?.id || '—';
+
+  // ⭐️ミナ Design Gate（PR #1382 B1）と同じ型: 名前の列は語の途中で折らず「・」の後だけで折る。
+  // 短いラベル列（種別・状態・判定など）は1行。新しい色・トークンは使わない。
+  const NAME_STYLE = 'display:inline-block;min-width:7em;word-break:keep-all;overflow-wrap:normal';
+  const NOWRAP_STYLE = 'white-space:nowrap';
+  const nameCell = (row) => `<span class="money-flow-name" style="${NAME_STYLE}">${esc(entityName(row)).replaceAll('・', '・<wbr>')}</span>`;
+  const nowrapTh = (label) => `<th style="${NOWRAP_STYLE}">${label}</th>`;
+  const nowrapTd = (html) => `<td style="${NOWRAP_STYLE}">${html}</td>`;
 
   const renderLimitation = (value) => limitationJa[value]
     ? `${limitationJa[value]} (${value})`
@@ -189,7 +222,7 @@ Policy Intelligenceのcheckpointと、独立して計算されたMarket Money Fl
 
   function renderHistory(rows) {
     if (!rows.length) {
-      summary.innerHTML = '<strong>NO DATA</strong><p>Money Flowの日次snapshotはまだ公開されていません。</p>';
+      summary.innerHTML = '<strong>データなし（NO DATA）</strong><p>資金の動きの日次の記録（snapshot）はまだ公開されていません。</p>';
       stateTable.innerHTML = '';
       return;
     }
@@ -202,40 +235,42 @@ Policy Intelligenceのcheckpointと、独立して計算されたMarket Money Fl
     // newest は生の as_of 文字列なので、比較は parseDataDate で正規化した日付同士で行う（Amazon Q 6164617665）。
     const newestParsed = parseDataDate(newest);
     const oldestNote = oldest && newestParsed && oldest.iso !== newestParsed.iso ? renderDateFact(oldest.iso, '最も古い行: ') : '';
-    summary.innerHTML = `<strong>Latest: ${esc(newest)}</strong><p>${latest.length} Sector / Theme、WARMING・INFLOW candidate ${signals.length}件。</p>`
+    summary.innerHTML = `<strong>最新の基準日: ${esc(newest)}</strong><p>業種・テーマ ${latest.length}件、温まり始め・資金流入の候補 ${signals.length}件。</p>`
       + `<p class="codex-data-date">${oldestNote}${basis}</p>`;
-    stateTable.innerHTML = '<table><thead><tr><th>Kind</th><th>Sector / Theme</th><th>State</th><th>Flow</th><th>RS</th><th>Activity</th><th>Breadth</th><th>Heat</th><th>Acceleration</th><th>As of</th></tr></thead><tbody>'
+    stateTable.innerHTML = '<table><thead><tr>' + nowrapTh('種別') + '<th>業種・テーマ</th>' + nowrapTh('状態')
+      + '<th>流入スコア（Flow）</th><th>相対強度（RS）</th><th>出来高（Activity）</th><th>騰落の広がり（Breadth）</th><th>過熱度（Heat）</th><th>加速（Acceleration）</th><th>基準日</th></tr></thead><tbody>'
       + latest.map((row) => {
         const s = row.scores || {};
-        return `<tr><td>${esc(row.kind)}</td><td>${esc(row.name || row.id)}</td><td><strong>${esc(row.state)}</strong></td><td>${num(row.flow_score)}</td><td>${num(s.relative_strength)}</td><td>${num(s.activity)}</td><td>${num(s.breadth)}</td><td>${num(s.heat)}</td><td>${num(s.acceleration)}</td><td>${renderDateWithAge(row.as_of)}</td></tr>`;
+        return `<tr>${nowrapTd(esc(kindLabel(row.kind)))}<td>${nameCell(row)}</td>${nowrapTd(`<strong>${esc(stateLabel(row.state))}</strong>`)}<td>${num(row.flow_score)}</td><td>${num(s.relative_strength)}</td><td>${num(s.activity)}</td><td>${num(s.breadth)}</td><td>${num(s.heat)}</td><td>${num(s.acceleration)}</td><td>${renderDateWithAge(row.as_of)}</td></tr>`;
       }).join('') + '</tbody></table>';
 
     const metrics = computeStability(rows);
-    stability.innerHTML = '<strong>History stability</strong><dl>'
-      + `<dt>Snapshot</dt><dd>${rows.length}</dd>`
-      + `<dt>State change rate</dt><dd>${metrics.stateChangeRate == null ? '—' : (metrics.stateChangeRate * 100).toFixed(1) + '%'}</dd>`
-      + `<dt>WARMING average duration</dt><dd>${metrics.warmingAverage == null ? '—' : metrics.warmingAverage.toFixed(1) + ' sessions'}</dd>`
-      + `<dt>WARMING short reversal</dt><dd>${metrics.shortReversalRate == null ? '—' : (metrics.shortReversalRate * 100).toFixed(1) + '%'}</dd>`
+    stability.innerHTML = '<strong>履歴の安定性</strong><dl>'
+      + `<dt>記録の件数（snapshot）</dt><dd>${rows.length}件</dd>`
+      + `<dt>状態が前回から変わった割合</dt><dd>${metrics.stateChangeRate == null ? '—' : (metrics.stateChangeRate * 100).toFixed(1) + '%'}</dd>`
+      + `<dt>温まり始め（WARMING）の平均継続</dt><dd>${metrics.warmingAverage == null ? '—' : metrics.warmingAverage.toFixed(1) + '営業日'}</dd>`
+      + `<dt>温まり始めが2営業日以内に静穏へ戻った割合</dt><dd>${metrics.shortReversalRate == null ? '—' : (metrics.shortReversalRate * 100).toFixed(1) + '%'}</dd>`
       + '</dl>';
   }
 
   function renderEvaluation(payload) {
     const rows = Array.isArray(payload) ? payload : (payload?.evaluations || payload?.results || []);
     if (!rows.length) {
-      forward.innerHTML = '<p>Forward performanceはまだ評価可能な履歴がありません。</p>';
+      forward.innerHTML = '<p>その後の値動き（Forward performance）は、まだ評価できる履歴がありません。</p>';
       return;
     }
-    forward.innerHTML = '<table><thead><tr><th>As of</th><th>Sector / Theme</th><th>State</th><th>5 sessions</th><th>20 sessions</th><th>60 sessions</th></tr></thead><tbody>'
+    forward.innerHTML = '<table><thead><tr><th>基準日</th><th>業種・テーマ</th>' + nowrapTh('状態')
+      + nowrapTh('5営業日後') + nowrapTh('20営業日後') + nowrapTh('60営業日後') + '</tr></thead><tbody>'
       + rows.map((row) => {
         const r = row.forward_returns_pct || {};
-        return `<tr><td>${esc(row.as_of)}</td><td>${esc(row.name || row.id)}</td><td>${esc(row.state)}</td><td>${num(r.return_5d, 2)}%</td><td>${num(r.return_20d, 2)}%</td><td>${num(r.return_60d, 2)}%</td></tr>`;
+        return `<tr><td>${esc(row.as_of)}</td><td>${nameCell(row)}</td>${nowrapTd(esc(stateLabel(row.state)))}<td>${num(r.return_5d, 2)}%</td><td>${num(r.return_20d, 2)}%</td><td>${num(r.return_60d, 2)}%</td></tr>`;
       }).join('') + '</tbody></table>';
   }
 
   function renderPolicyLeadTime(payloads) {
     const available = payloads.filter(Boolean);
     if (!available.length) {
-      policySummary.innerHTML = '<strong>NO DATA</strong><p>Policy Lead-Time v2はまだ公開されていません。</p>';
+      policySummary.innerHTML = '<strong>データなし（NO DATA）</strong><p>政策と市場の先後判定（Policy Lead-Time v2）はまだ公開されていません。</p>';
       policyTable.innerHTML = '';
       return;
     }
@@ -245,11 +280,11 @@ Policy Intelligenceのcheckpointと、独立して計算されたMarket Money Fl
       if (checkpoints.length) {
         checkpoints.forEach((checkpoint) => rows.push({ payload, checkpoint, evaluation: checkpoint.evaluation || checkpoint }));
       } else if (payload.evaluation || payload.classification) {
-        rows.push({ payload, checkpoint: { date: payload.policy_t0, label: payload.policy_label || 'Policy checkpoint' }, evaluation: payload.evaluation || payload });
+        rows.push({ payload, checkpoint: { date: payload.policy_t0, label: payload.policy_label || '政策の節目' }, evaluation: payload.evaluation || payload });
       }
     });
     if (!rows.length) {
-      policySummary.innerHTML = '<strong>NO DATA</strong><p>Policy checkpointの判定結果がありません。</p>';
+      policySummary.innerHTML = '<strong>データなし（NO DATA）</strong><p>政策の節目（checkpoint）の判定結果がありません。</p>';
       policyTable.innerHTML = '';
       return;
     }
@@ -258,16 +293,17 @@ Policy Intelligenceのcheckpointと、独立して計算されたMarket Money Fl
       const key = evaluation.classification || 'INCONCLUSIVE';
       counts[key] = (counts[key] || 0) + 1;
     });
-    policySummary.innerHTML = `<strong>${available.length}テーマ / ${rows.length} checkpoint</strong><p>${Object.entries(counts).map(([key, value]) => `${esc(classificationJa[key] || key)} ${value}`).join('・')}</p>`;
-    policyTable.innerHTML = '<table><thead><tr><th>Theme</th><th>Policy date</th><th>Stage / checkpoint</th><th>判定</th><th>Data quality</th><th>Market state around policy</th><th>Limitations</th></tr></thead><tbody>'
+    policySummary.innerHTML = `<strong>${available.length}テーマ / 政策の節目 ${rows.length}件</strong><p>${Object.entries(counts).map(([key, value]) => `${esc(classificationJa[key] || key)} ${value}`).join('・')}</p>`;
+    policyTable.innerHTML = '<table><thead><tr><th>テーマ</th>' + nowrapTh('政策の日付') + '<th>段階・節目</th>' + nowrapTh('判定')
+      + '<th>データ品質（Data quality）</th><th>政策の前 → 政策時点 → 政策の後の状態</th><th>制約（Limitations）</th></tr></thead><tbody>'
       + rows.sort((a, b) => String(a.checkpoint.date || '').localeCompare(String(b.checkpoint.date || ''))).map(({ payload, checkpoint, evaluation }) => {
         const sequence = checkpoint.sequence_summary || {};
-        const before = sequence.pre_policy_state?.state || '—';
-        const at = sequence.state_at_or_before_policy?.state || '—';
-        const after = sequence.reliable_strongest_post_policy_state || '—';
+        const before = stateLabel(sequence.pre_policy_state?.state);
+        const at = stateLabel(sequence.state_at_or_before_policy?.state);
+        const after = stateLabel(sequence.reliable_strongest_post_policy_state);
         const limitations = evaluation.limitations || payload.limitations || [];
         const classification = evaluation.classification || 'INCONCLUSIVE';
-        return `<tr><td>${esc(payload.theme_name || payload.theme_id || '—')}</td><td>${esc(checkpoint.date || evaluation.policy_t0 || '—')}</td><td>${esc(checkpoint.policy_stage || checkpoint.label || '—')}<br><small>${esc(checkpoint.label || '')}</small></td><td><strong>${esc(classificationJa[classification] || classification)}</strong><br><small>${esc(classification)}</small></td><td>${esc(evaluation.data_quality || '—')}</td><td>${esc(before)} → ${esc(at)} → ${esc(after)}</td><td>${limitations.length ? limitations.map((item) => esc(renderLimitation(item))).join('<br>') : '—'}</td></tr>`;
+        return `<tr><td>${nameCell({ id: payload.theme_id, name: payload.theme_name })}</td>${nowrapTd(esc(checkpoint.date || evaluation.policy_t0 || '—'))}<td>${esc(checkpoint.policy_stage || checkpoint.label || '—')}<br><small>${esc(checkpoint.label || '')}</small></td>${nowrapTd(`<strong>${esc(classificationJa[classification] || classification)}</strong><br><small>${esc(classification)}</small>`)}<td>${esc(evaluation.data_quality || '—')}</td><td>${esc(before)} → ${esc(at)} → ${esc(after)}</td><td>${limitations.length ? limitations.map((item) => esc(renderLimitation(item))).join('<br>') : '—'}</td></tr>`;
       }).join('') + '</tbody></table>';
   }
 
@@ -282,7 +318,7 @@ Policy Intelligenceのcheckpointと、独立して計算されたMarket Money Fl
       renderHistory(rows);
     })
     .catch((error) => {
-      summary.innerHTML = `<strong>DATA UNAVAILABLE</strong><p>History取得失敗: ${esc(error.message)}</p>`;
+      summary.innerHTML = `<strong>取得できません（DATA UNAVAILABLE）</strong><p>履歴の取得に失敗しました: ${esc(error.message)}</p>`;
     });
 
   fetch(`${EVALUATION_URL}?t=${Date.now()}`, { cache: 'no-store' })
@@ -293,7 +329,7 @@ Policy Intelligenceのcheckpointと、独立して計算されたMarket Money Fl
     })
     .then((payload) => renderEvaluation(payload))
     .catch((error) => {
-      forward.innerHTML = `<p>Evaluation取得失敗: ${esc(error.message)}</p>`;
+      forward.innerHTML = `<p>評価の取得に失敗しました: ${esc(error.message)}</p>`;
     });
 
   Promise.all(POLICY_URLS.map((url) => fetch(`${url}?t=${Date.now()}`, { cache: 'no-store' })
@@ -305,7 +341,7 @@ Policy Intelligenceのcheckpointと、独立して計算されたMarket Money Fl
     .catch(() => null)))
     .then((payloads) => renderPolicyLeadTime(payloads))
     .catch((error) => {
-      policySummary.innerHTML = `<strong>DATA UNAVAILABLE</strong><p>Policy Lead-Time取得失敗: ${esc(error.message)}</p>`;
+      policySummary.innerHTML = `<strong>取得できません（DATA UNAVAILABLE）</strong><p>政策と市場の先後判定の取得に失敗しました: ${esc(error.message)}</p>`;
     });
 })();
 </script>

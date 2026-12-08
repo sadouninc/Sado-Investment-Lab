@@ -1,18 +1,22 @@
 from __future__ import annotations
 
+import importlib.util
+import re
 import unittest
 from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
 PAGE = ROOT / "04_Market" / "Analysis" / "2026" / "Money_Flow_Detector.md"
+ENRICH = ROOT / ".github" / "pages" / "enrich_home_today.py"
 
 
 class MoneyFlowPagesContractTests(unittest.TestCase):
     def test_page_is_published_by_existing_market_analysis_builder(self) -> None:
         self.assertTrue(PAGE.is_file())
         text = PAGE.read_text(encoding="utf-8")
-        self.assertIn("# 💸 Money Flow Detector", text)
+        # #1384: H1 は日本語名＋元の名前の括弧併記（build_site の生成日テストは H1 に依存しない）。
+        self.assertIn("# 💸 テーマ別の資金の動き（Money Flow Detector）", text)
         self.assertIn("data/generated/public/money-flow/history.jsonl", text)
         self.assertIn("data/generated/public/money-flow/evaluation.json", text)
 
@@ -43,7 +47,9 @@ class MoneyFlowPagesContractTests(unittest.TestCase):
         self.assertIn("classification", text)
         self.assertIn("data_quality", text)
         self.assertIn("limitations", text)
-        self.assertIn("Policy EvidenceはMoney Flow scoreへ混ぜず", text)
+        # ⭐️ミナ Design Gate 6237910352 B2: 文言は日本語化。「スコアに混ぜない」の明記は残す。
+        self.assertIn("**政策の根拠（Policy Evidence）は資金流入スコア（Money Flow score）に混ぜず**", text)
+        self.assertIn("ここで再判定はしません", text)
         self.assertIn("REACCELERATION_AFTER_POLICY", text)
         self.assertIn("MARKET_LEADS", text)
         self.assertNotIn("calculatePolicyClassification", text)
@@ -66,8 +72,9 @@ class MoneyFlowPagesContractTests(unittest.TestCase):
 
     def test_page_fail_closes_when_policy_artifact_is_missing(self) -> None:
         text = PAGE.read_text(encoding="utf-8")
-        self.assertIn("Policy Lead-Time v2はまだ公開されていません", text)
-        self.assertIn("DATA UNAVAILABLE", text)
+        self.assertIn("政策と市場の先後判定（Policy Lead-Time v2）はまだ公開されていません", text)
+        self.assertIn("取得できません（DATA UNAVAILABLE）", text)
+        self.assertIn("データなし（NO DATA）", text)
         self.assertIn("response.status === 404", text)
 
     def test_as_of_age_uses_pages_generated_on_not_browser_today(self) -> None:
@@ -90,8 +97,8 @@ class MoneyFlowPagesContractTests(unittest.TestCase):
 
     def test_summary_card_keeps_latest_and_adds_generated_on_and_oldest_row(self) -> None:
         text = PAGE.read_text(encoding="utf-8")
-        self.assertIn("<strong>Latest: ${esc(newest)}</strong>", text)
-        self.assertIn("WARMING・INFLOW candidate ${signals.length}件。", text)
+        self.assertIn("<strong>最新の基準日: ${esc(newest)}</strong>", text)
+        self.assertIn("温まり始め・資金流入の候補 ${signals.length}件。", text)
         self.assertIn("生成日 ${generatedOn.iso} 時点", text)
         self.assertIn("最も古い行: ", text)
         # 最新との比較は正規化した日付同士（生の as_of 文字列と比べない）。
@@ -108,6 +115,82 @@ class MoneyFlowPagesContractTests(unittest.TestCase):
         self.assertIn('<p class="codex-data-date">${oldestNote}${basis}</p>', text)
         self.assertIn('<span class="codex-data-date__basis">', text)
         self.assertIn("renderDateFact(oldest.iso, '最も古い行: ')", text)
+
+
+class MoneyFlowJapaneseLabelsTests(unittest.TestCase):
+    """#1384（#1336 M1①c）: 表示の言葉を Home と同じ日本語にそろえる。データ・判定は変えない。"""
+
+    def setUp(self) -> None:
+        self.text = PAGE.read_text(encoding="utf-8")
+        self.script = self.text[self.text.index("<script>"):]
+
+    def _js_object(self, name: str) -> dict[str, str]:
+        start = self.script.index(f"const {name} = {{")
+        body = self.script[start:self.script.index("};", start)]
+        return dict(re.findall(r"'?([\w:-]+)'?: '([^']*)'", body.split("{", 1)[1]))
+
+    def test_state_and_theme_labels_match_home(self) -> None:
+        spec = importlib.util.spec_from_file_location("enrich_home_today", ENRICH)
+        assert spec is not None and spec.loader is not None
+        home = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(home)
+        self.assertEqual(self._js_object("STATE_LABELS"), home.SECTOR_STATE_LABELS)
+        self.assertEqual(self._js_object("THEME_NAMES_JA"), home.THEME_NAMES_JA)
+
+    def test_known_state_shows_japanese_with_original_and_unknown_passes_through(self) -> None:
+        self.assertIn("return label ? `${label}（${value}）` : String(value);", self.script)
+        self.assertIn("const entityName = (row) => THEME_NAMES_JA[row?.id] || row?.name || row?.id || '—';", self.script)
+        for label in ("静穏（COLD）", "温まり始め（WARMING）", "資金流入（INFLOW）", "高温（HOT）", "過熱（OVERHEATED）"):
+            self.assertIn(label, self.text)
+
+    def test_headings_and_columns_are_japanese(self) -> None:
+        for heading in (
+            "## 状態の見方（State Guide）",
+            "## 最新の状態（Latest Snapshot）",
+            "## 政策と市場、どちらが先に動いたか（Policy Lead-Time）",
+            "## 状態の安定性とその後の値動き（Stability / Evaluation）",
+            "## データの契約（Data Contract）",
+        ):
+            self.assertIn(heading, self.text)
+        for column in (
+            "流入スコア（Flow）", "相対強度（RS）", "出来高（Activity）", "騰落の広がり（Breadth）",
+            "過熱度（Heat）", "加速（Acceleration）", "<th>基準日</th>", "nowrapTh('種別')", "nowrapTh('5営業日後')",
+        ):
+            self.assertIn(column, self.script)
+        for english in (
+            "<th>Kind</th>", "<th>Sector / Theme</th>", "<th>State</th>", "<th>As of</th>", "5 sessions",
+            "History stability", "State change rate", "<th>Theme</th>", "<th>Policy date</th>",
+            "Market state around policy", "Latest: ", "candidate ${signals.length}",
+        ):
+            self.assertNotIn(english, self.text)
+
+    def test_state_guide_candidate_column_stays_on_one_line(self) -> None:
+        """⭐️ミナ Design Gate 6237910352 B1: 「初動候補」列の見出しと値は1行。表の内容は不変。"""
+        guide = self.text[self.text.index("## 状態の見方（State Guide）"):self.text.index("## 最新の状態（Latest Snapshot）")]
+        rows = [line for line in guide.splitlines() if line.startswith("| ") and "---" not in line]
+        self.assertEqual(len(rows), 6)
+        nowrap = '<span style="white-space:nowrap">{}</span>'
+        self.assertTrue(rows[0].endswith("| " + nowrap.format("初動候補") + " |"))
+        expected = {"静穏（COLD）": False, "温まり始め（WARMING）": True, "資金流入（INFLOW）": True, "高温（HOT）": False, "過熱（OVERHEATED）": False}
+        for row in rows[1:]:
+            state = row.split("|")[1].strip()
+            value = "**" + nowrap.format("対象") + "**" if expected.pop(state) else nowrap.format("対象外")
+            self.assertTrue(row.endswith("| " + value + " |"), row)
+        self.assertEqual(expected, {})
+
+    def test_name_column_does_not_break_per_character(self) -> None:
+        """PR #1382 ⭐️ミナ B1 と同じ型。"""
+        self.assertIn("word-break:keep-all;overflow-wrap:normal", self.script)
+        self.assertIn(".replaceAll('・', '・<wbr>')", self.script)
+        self.assertIn("const NOWRAP_STYLE = 'white-space:nowrap';", self.script)
+        self.assertEqual(self.script.count("esc(row.name || row.id)"), 0)
+
+    def test_calculations_and_sort_order_are_unchanged(self) -> None:
+        self.assertIn("(states.indexOf(a.state) - states.indexOf(b.state)) || String(a.name || a.id).localeCompare(String(b.name || b.id), 'ja')", self.script)
+        self.assertIn("if (items[i - 1].state !== items[i].state) transitions++;", self.script)
+        self.assertIn("if (len <= 2 && j < items.length && items[j].state === 'COLD') shortReversals++;", self.script)
+        self.assertIn("const signals = latest.filter((row) => row.selection_signal === true);", self.script)
+        self.assertIn("${num(r.return_5d, 2)}%", self.script)
 
 
 if __name__ == "__main__":
