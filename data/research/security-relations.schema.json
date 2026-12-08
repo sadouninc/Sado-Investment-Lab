@@ -90,6 +90,7 @@
         },
         "fetched_at": {
           "type": "string",
+          "pattern": "\\S",
           "description": "根拠を取得・確認した日時（ISO 8601、日付だけでも可）。"
         },
         "confidence": {"enum": ["CONFIRMED", "SUPPORTING", "UNVERIFIED"]},

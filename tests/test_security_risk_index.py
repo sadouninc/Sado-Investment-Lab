@@ -226,3 +226,13 @@ def test_real_repository_inputs_build() -> None:
     # The shipped relations ledger is empty, so no indirect evidence exists yet.
     assert result["relations"]["loaded"] == 0
     assert all(row["indirect"] == [] for row in result["securities"].values())
+
+
+@pytest.mark.parametrize("fetched_at", ["", "   "])
+def test_blank_fetched_at_is_invalid_in_loader_and_schema(fetched_at: str) -> None:
+    data = json.loads((FIXTURE / "data" / "research" / "security-relations.json").read_text(encoding="utf-8"))
+    row = {**data["relations"][0], "fetched_at": fetched_at}
+    assert risk._validate_relation(row) == "invalid"
+    schema = json.loads(SCHEMA.read_text(encoding="utf-8"))
+    row_validator = jsonschema.Draft202012Validator({**schema["$defs"]["relation"], "$defs": schema["$defs"]})
+    assert not row_validator.is_valid(row)

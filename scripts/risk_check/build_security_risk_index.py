@@ -38,6 +38,10 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+# The research-note reading rules are reused on purpose (#1395 handoff: "reuse
+# candidate_selector_sources"), including two underscore helpers, so that the
+# research date / title rules stay identical. tests/test_security_risk_index.py
+# imports this module, so a rename there fails CI instead of passing silently.
 from scripts.candidate_selector_sources import _research_date, _title_from_markdown, explicit_subject_securities
 
 SCHEMA_VERSION = 1
@@ -422,7 +426,7 @@ def _validate_relation(raw: Any) -> str | None:
         and raw.get("confidence") in CONFIDENCES
         and isinstance(raw.get("path_note"), str) and raw["path_note"].strip()
         and _parse_day(raw.get("observed_at")) is not None
-        and isinstance(raw.get("fetched_at"), str)
+        and isinstance(raw.get("fetched_at"), str) and raw["fetched_at"].strip()
         and isinstance(raw.get("added_by"), str) and raw["added_by"].strip()
     ):
         return "invalid"
@@ -442,7 +446,7 @@ def _load_relations(root: Path, col: _Collector) -> tuple[list[dict[str, Any]], 
     for raw in data["relations"]:
         reason = _validate_relation(raw)
         if reason:
-            summary["excluded"][reason] += 1
+            summary["excluded"][reason] = summary["excluded"].get(reason, 0) + 1
             continue
         valid.append(raw)
     summary["loaded"] = len(valid)
