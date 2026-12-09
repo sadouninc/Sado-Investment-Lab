@@ -385,13 +385,19 @@ def symlink_target_paths(repo: Path, source: str = SYMLINK_SOURCE) -> list[str]:
     return sorted(targets)
 
 
-def input_commits(repo: Path, paths: Iterable[str] = INPUT_PATHS) -> list[dict[str, str]]:
+def input_commits(
+    repo: Path, paths: Iterable[str] = INPUT_PATHS, link_targets: Iterable[str] | None = None
+) -> list[dict[str, str]]:
     """Commits that changed a candidate input, oldest first, one per JST day (the last of the day).
 
     Commits that changed only the target of a ``03_Companies`` symlink count as
-    input changes as well (see ``symlink_target_paths``).
+    input changes as well (see ``symlink_target_paths``). ``link_targets`` lets
+    the caller pass the targets it already collected, so the recorded pathspec
+    and the one used here are the same.
     """
-    pathspec = [*paths, *symlink_target_paths(repo)]
+    if link_targets is None:
+        link_targets = symlink_target_paths(repo)
+    pathspec = [*paths, *link_targets]
     log = _git(repo, "--literal-pathspecs", "log", "--first-parent", "--format=%H %cI", "HEAD", "--", *pathspec)
     by_day: dict[str, dict[str, str]] = {}
     for line in reversed([line for line in log.splitlines() if line.strip()]):
@@ -466,7 +472,8 @@ def run(repo: Path, config_path: Path) -> dict[str, Any]:
     config = load_config(config_path)
     weights = {key: float(config["weights"][key]) for key in SIGNAL_KEYS}
     points: list[dict[str, Any]] = []
-    for commit in input_commits(repo):
+    link_targets = symlink_target_paths(repo)
+    for commit in input_commits(repo, link_targets=link_targets):
         point: dict[str, Any] = dict(commit)
         with tempfile.TemporaryDirectory() as tmp:
             try:
@@ -499,7 +506,7 @@ def run(repo: Path, config_path: Path) -> dict[str, Any]:
             "null_fill_value": NULL_FILL_VALUE,
             "top_n": TOP_N,
             "timepoint_rule": "候補の入力（03_Companies のシンボリックリンクのリンク先を含む）を変えた commit を JST の日ごとにまとめ、その日の最後の commit の内容だけで作り直す。as_of はその日付。",
-            "symlink_targets_in_pathspec": symlink_target_paths(repo),
+            "symlink_targets_in_pathspec": link_targets,
             "uses_future_returns": False,
             "research_priority_used_for_order": False,
         },

@@ -292,6 +292,12 @@ class HistoryTest(unittest.TestCase):
         result = run(self.repo, self.repo / "data/config/candidate-selector-v1.json")
         self.assertEqual(result["conditions"]["symlink_targets_in_pathspec"], ["docs/note.md"])
         self.assertEqual([point["status"] for point in result["timepoints"]], ["OK", "OK"])
+        # run() collects the targets once and uses the same list for selection and output.
+        with mock.patch(
+            "scripts.candidate_priority_comparison.symlink_target_paths", return_value=["docs/note.md"]
+        ) as collect:
+            run(self.repo, self.repo / "data/config/candidate-selector-v1.json")
+        self.assertEqual(collect.call_count, 1)
 
     def test_link_targets_outside_the_repository_are_ignored(self) -> None:
         (self.repo / "03_Companies/AI").mkdir(parents=True)
