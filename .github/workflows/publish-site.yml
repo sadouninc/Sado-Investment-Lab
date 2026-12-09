@@ -114,6 +114,12 @@ jobs:
       - name: Publish risk preflight confirmation
         run: python3 .github/pages/build_risk_preflight.py
 
+      - name: Generate security risk index
+        run: python3 -m scripts.risk_check.build_security_risk_index --output data/generated/public/security-risk-index.json
+
+      - name: Publish risk check
+        run: python3 .github/pages/build_risk_check.py
+
       - name: Publish architecture docs
         run: python3 .github/pages/build_architecture.py
 
