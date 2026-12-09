@@ -27,7 +27,7 @@
 <body>
 <div id="sado-pr-preview-banner" role="status" aria-label="Pull request preview">
   <strong>PR PREVIEW · #1404 · NOT PRODUCTION</strong>
-  <span>Head 37436dcb2330 · Built 2026-12-09T05:16:06Z</span>
+  <span>Head c064f3ab459a · Built 2026-12-09T05:35:00Z</span>
 </div>
 <style>
   #sado-pr-preview-banner {
@@ -229,15 +229,22 @@ function riskCheckCore(config) {
     var text = String(value).trim();
     if (DATE_RE.test(text)) { return text; }
     var m = DATETIME_RE.exec(text);
-    if (!m || +m[2] < 1 || +m[2] > 12 || +m[3] < 1 || +m[3] > 31 || +m[4] > 23 || +m[5] > 59) { return text; }
+    if (!m || +m[4] > 23 || +m[5] > 59 || (m[6] && +m[6] > 59)) { return text; }
     var offsetMinutes = 0;
     if (m[7].toUpperCase() !== 'Z') {
       var tz = m[7].replace(':', '');
       var sign = tz.charAt(0) === '-' ? -1 : 1;
-      offsetMinutes = sign * (parseInt(tz.slice(1, 3), 10) * 60 + parseInt(tz.slice(3, 5), 10));
+      var tzHours = parseInt(tz.slice(1, 3), 10);
+      var tzMinutes = parseInt(tz.slice(3, 5), 10);
+      // 実在する時差は ±14:00 まで。外れたら推測せずそのまま。
+      if (tzHours > 14 || tzMinutes > 59 || (tzHours === 14 && tzMinutes > 0)) { return text; }
+      offsetMinutes = sign * (tzHours * 60 + tzMinutes);
     }
-    var utc = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], m[6] ? +m[6] : 0) - offsetMinutes * 60000;
-    if (isNaN(utc)) { return text; }
+    // 2/30 などの繰り上がりを防ぐため、年月日が往復で一致するか確かめる。
+    var local = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], m[6] ? +m[6] : 0));
+    if (isNaN(local.getTime()) || local.getUTCFullYear() !== +m[1] || local.getUTCMonth() !== +m[2] - 1 ||
+        local.getUTCDate() !== +m[3]) { return text; }
+    var utc = local.getTime() - offsetMinutes * 60000;
     var jst = new Date(utc + 9 * 3600000);
     return jst.getUTCFullYear() + '-' + pad2(jst.getUTCMonth() + 1) + '-' + pad2(jst.getUTCDate()) +
       ' ' + pad2(jst.getUTCHours()) + ':' + pad2(jst.getUTCMinutes()) + ' JST';
