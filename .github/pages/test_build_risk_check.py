@@ -333,6 +333,7 @@ class CoreLogicTest(unittest.TestCase):
                 "research_notes": {"count": 0, "source_status": "STALE"},
                 "developing_signals": {"count": 0, "source_status": "OK"},
                 "events:policy": {"count": 0, "source_status": "NOT_APPLICABLE"},
+                "events:earnings": {"count": 0, "source_status": "OK"},
             },
         }
         return index
@@ -380,6 +381,12 @@ class CoreLogicTest(unittest.TestCase):
         # read model に調査範囲が無い（古い index）・形が違うときも推測せず UNKNOWN。
         legacy = self.run_core(INDEX, "9999")["scope"]
         self.assertEqual("UNKNOWN", legacy["relationStatus"])
+        # ❤️レイ 6261196423 P2-1: 情報源ごとの件数も 0 で埋めず件数不明にする。
+        self.assertTrue(legacy["sources"])
+        for row in legacy["sources"]:
+            self.assertIsNone(row["count"], row)
+            self.assertNotIn("見つかっていません", row["text"], row)
+        self.assertEqual(0, legacy["zeroSources"])
         self.assertEqual("関係データを確認できませんでした（根拠データに調査範囲がありません）。", legacy["relationMessage"])
         odd = self.run_core(self._scoped({"status": "CURATED", "count": "4"}), "9999")["scope"]
         self.assertEqual("UNKNOWN", odd["relationStatus"])
@@ -400,7 +407,9 @@ class CoreLogicTest(unittest.TestCase):
             by_key["research_notes"]["text"],
         )
         self.assertEqual("この情報源は銘柄に結び付く項目を持ちません", by_key["events:policy"]["text"])
-        self.assertEqual(3, scope["zeroSources"])
+        # ❤️レイ 6261196423 P3: イベント系は今後の予定だけを数えるので、そう書く。
+        self.assertEqual("この情報源では、この銘柄の今後の予定は見つかっていません", by_key["events:earnings"]["text"])
+        self.assertEqual(4, scope["zeroSources"])
         for row in scope["sources"]:
             for word in ("問題なし", "該当なし", "リスクなし", "安全"):
                 self.assertNotIn(word, row["text"])

@@ -168,6 +168,7 @@ TEXT = {
     "scope_details": "情報源ごとの直接の根拠（この銘柄）",
     "scope_found": "{count}件",
     "scope_zero": "この情報源では、この銘柄の根拠は見つかっていません",
+    "scope_zero_event": "この情報源では、この銘柄の今後の予定は見つかっていません",
     "scope_not_applicable": "この情報源は銘柄に結び付く項目を持ちません",
     "scope_source_status": "情報源の状態: {status}",
     "priced_in": "UNKNOWN — 市場がこの根拠をどこまで株価に織り込んだかの観測根拠はまだありません。",
@@ -360,7 +361,10 @@ function riskCheckCore(config) {
     var sources = [];
     var keys = Object.keys(bySource || coverage || {}).filter(function (key) { return key !== 'relations'; }).sort();
     keys.forEach(function (key) {
-      var row = bySource ? (bySource[key] || {}) : { count: 0, source_status: ((coverage || {})[key] || {}).status };
+      // 0 件と言えるのは、根拠データに無い銘柄（not_found）だけ。found で read model に
+      // direct_by_source が無い（古い index）ときは推測せず件数不明（❤️レイ 6261196423 P2-1）。
+      var row = bySource ? (bySource[key] || {}) :
+        { count: notFound ? 0 : null, source_status: ((coverage || {})[key] || {}).status };
       var srcStatus = typeof row.source_status === 'string' ? row.source_status : 'UNKNOWN';
       var st = statusText(srcStatus);
       var n = typeof row.count === 'number' ? row.count : null;
@@ -370,7 +374,8 @@ function riskCheckCore(config) {
       } else if (n === null) {
         text = t.scope_unknown_reason;
       } else if (n === 0) {
-        text = t.scope_zero;
+        // イベント系は「今後の予定」だけを数えている（❤️レイ 6261196423 P3）。
+        text = key.indexOf('events:') === 0 ? t.scope_zero_event : t.scope_zero;
       } else {
         text = fill(t.scope_found, { count: n });
       }
