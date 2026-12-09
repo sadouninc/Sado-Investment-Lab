@@ -18,6 +18,17 @@ S1 の read model（``scripts/risk_check/build_security_risk_index.py`` が作�
 * 情報源の MISSING / STALE、根拠が 0 件であることを「問題なし」に見せない。
 * 売買推奨・判定ラベル・合成点数を出さない。
 * 既存の Design System（``design-system.css`` の ``codex-*`` 部品とトークン）だけを使う。
+
+#1403（#1395 S3b）読みやすさの改善:
+
+* ① の充足状況は 1 行の要約（「欠けている情報源があります（古い n / 対象外 n /
+  確認できた n）」）にし、情報源ごとの明細は ``codex-disclosure`` で折りたたむ。
+  STALE / MISSING / 状態不明があるときの警告文は折りたたみの外に常に出す。
+* 時刻は ``YYYY-MM-DD HH:MM JST``（#1051 slice E）。日付だけの値は日付のまま。
+  タイムゾーンの無い時刻は推測で変換せず、そのまま出す。
+* 結果領域のフォーカス枠を見えるようにし、根拠なし・入力エラーでも結果へ移す。
+* 間接の行に関係そのものの鮮度（``via.freshness`` / ``age_days``。無ければ
+  「未評価（UNKNOWN）」）と、根拠の発生元（``origin``）を出す。
 """
 
 from __future__ import annotations
@@ -79,7 +90,28 @@ COVERAGE_STATES = {
     "OK": {"label": "確認できた", "state": "normal"},
     "STALE": {"label": "古い（STALE）", "state": "stale"},
     "MISSING": {"label": "見られなかった（MISSING）", "state": "unavailable"},
-    "NOT_APPLICABLE": {"label": "対象外（銘柄に結び付く項目を持たない源）", "state": "unknown"},
+    # 理由は行の本文（read model の note）に任せ、チップは短くする（意味は変えない）。
+    "NOT_APPLICABLE": {"label": "対象外", "state": "unknown"},
+}
+
+# ① の 1 行要約に出す順番と呼び方（欠けている側を先に出す）。
+COVERAGE_SUMMARY_ORDER = (
+    ("MISSING", "見られなかった"),
+    ("STALE", "古い"),
+    ("UNKNOWN", "状態不明"),
+    ("NOT_APPLICABLE", "対象外"),
+    ("OK", "確認できた"),
+)
+
+# 関係そのものの鮮度が read model に無いとき（推測しない）。
+VIA_FRESHNESS_UNKNOWN = "未評価（UNKNOWN）"
+
+ORIGIN_TYPE_LABELS = {
+    "SECURITY": "銘柄",
+    "POLICY": "政策",
+    "PERSON": "人物",
+    "THEME": "テーマ",
+    "COMPANY": "企業",
 }
 
 FRESHNESS_STATES = {
@@ -104,6 +136,9 @@ TEXT = {
     "no_upcoming": "日付つきの予定は見つかっていません（予定がないという意味ではありません）。",
     "coverage_gap": "情報源の一部が古いか、見られていません。下に項目がないことは「リスクなし」を意味しません。",
     "coverage_note": "確認できた情報源の範囲だけを表示しています。項目がないことは「リスクなし」を意味しません。",
+    "coverage_gap_title": "欠けている情報源があります",
+    "coverage_ok_title": "確認できた情報源",
+    "coverage_details": "情報源ごとの明細",
     "priced_in": "UNKNOWN — 市場がこの根拠をどこまで株価に織り込んだかの観測根拠はまだありません。",
 }
 
@@ -147,6 +182,9 @@ def _config_json() -> str:
         "coverageStates": COVERAGE_STATES,
         "freshnessStates": FRESHNESS_STATES,
         "confidenceLabels": CONFIDENCE_LABELS,
+        "coverageSummaryOrder": [list(pair) for pair in COVERAGE_SUMMARY_ORDER],
+        "viaFreshnessUnknown": VIA_FRESHNESS_UNKNOWN,
+        "originTypeLabels": ORIGIN_TYPE_LABELS,
         "text": TEXT,
     }
     # "</" を含めない（<script> を途中で閉じさせない）。
@@ -171,26 +209,60 @@ function riskCheckCore(config) {
     return Object.prototype.hasOwnProperty.call(map, key) ? map[key] : String(key);
   }
 
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+
+  // 時刻を JST で出す（#1051 slice E）。日付だけの値は日付のまま。タイムゾーンの
+  // 無い時刻・読めない値は推測で変換せず、そのまま返す。
+  var DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+  var DATETIME_RE = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/i;
+  function formatJst(value) {
+    if (value == null || value === '') { return null; }
+    var text = String(value).trim();
+    if (DATE_RE.test(text)) { return text; }
+    var m = DATETIME_RE.exec(text);
+    if (!m || +m[2] < 1 || +m[2] > 12 || +m[3] < 1 || +m[3] > 31 || +m[4] > 23 || +m[5] > 59) { return text; }
+    var offsetMinutes = 0;
+    if (m[7].toUpperCase() !== 'Z') {
+      var tz = m[7].replace(':', '');
+      var sign = tz.charAt(0) === '-' ? -1 : 1;
+      offsetMinutes = sign * (parseInt(tz.slice(1, 3), 10) * 60 + parseInt(tz.slice(3, 5), 10));
+    }
+    var utc = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], m[6] ? +m[6] : 0) - offsetMinutes * 60000;
+    if (isNaN(utc)) { return text; }
+    var jst = new Date(utc + 9 * 3600000);
+    return jst.getUTCFullYear() + '-' + pad2(jst.getUTCMonth() + 1) + '-' + pad2(jst.getUTCDate()) +
+      ' ' + pad2(jst.getUTCHours()) + ':' + pad2(jst.getUTCMinutes()) + ' JST';
+  }
+
   function coverageRows(coverage) {
     var rows = [];
     var gap = false;
+    var counts = {};
     Object.keys(coverage || {}).sort().forEach(function (key) {
       var row = coverage[key] || {};
       var status = typeof row.status === 'string' ? row.status : 'UNKNOWN';
-      var known = config.coverageStates[status];
+      var known = Object.prototype.hasOwnProperty.call(config.coverageStates, status) ? config.coverageStates[status] : null;
       if (status === 'STALE' || status === 'MISSING' || !known) { gap = true; }
+      var bucket = known ? status : 'UNKNOWN';
+      counts[bucket] = (counts[bucket] || 0) + 1;
       rows.push({
         key: key,
         label: label(config.sourceLabels, key),
         status: status,
         statusLabel: known ? known.label : '状態不明（' + status + '）',
         state: known ? known.state : 'unknown',
-        lastUpdated: row.last_updated || null,
+        lastUpdated: formatJst(row.last_updated),
         note: row.note || null
       });
     });
     if (!rows.length) { gap = true; }
-    return { rows: rows, gap: gap };
+    var parts = [];
+    config.coverageSummaryOrder.forEach(function (pair) {
+      if (counts[pair[0]]) { parts.push(pair[1] + ' ' + counts[pair[0]]); }
+    });
+    var title = gap ? config.text.coverage_gap_title : config.text.coverage_ok_title;
+    var summary = title + '（' + (parts.length ? parts.join(' / ') : '情報源 0') + '）';
+    return { rows: rows, gap: gap, summary: summary };
   }
 
   function linkList(item) {
@@ -217,15 +289,43 @@ function riskCheckCore(config) {
       (via.path_note ? '（' + via.path_note + '）' : '');
   }
 
-  function itemView(item) {
+  // 関係そのものの鮮度。read model に無い・読めないときは推測せず UNKNOWN。
+  function viaFreshness(via) {
+    if (!via) { return null; }
+    var known = typeof via.freshness === 'string' && via.freshness !== 'UNKNOWN' &&
+      Object.prototype.hasOwnProperty.call(config.freshnessStates, via.freshness);
+    if (!known) { return { label: config.viaFreshnessUnknown, state: 'unknown', ageDays: null }; }
+    var fresh = config.freshnessStates[via.freshness];
+    return { label: fresh.label, state: fresh.state, ageDays: typeof via.age_days === 'number' ? via.age_days : null };
+  }
+
+  // 根拠の発生元。FROM_AFFECTS_TO（経路の向きと影響の向きが逆）の行と、
+  // 発生元が経路の終点でない行では、どちらが発生元かを文面で示す。
+  function originText(item, securities) {
+    var via = item.via;
+    var origin = item.origin;
+    if (!via || !origin || !origin.id) { return null; }
+    var reversed = via.direction === 'FROM_AFFECTS_TO' || !(via.to && origin.id === via.to.id && origin.type === via.to.type);
+    if (!reversed) { return null; }
+    var name = null;
+    if (origin.type === 'SECURITY' && securities && Object.prototype.hasOwnProperty.call(securities, origin.id)) {
+      name = (securities[origin.id] || {}).name || null;
+    } else if (via.to && origin.id === via.to.id) {
+      name = via.to.name || null;
+    }
+    return String(origin.id) + (name ? ' ' + name : '') + '（' + label(config.originTypeLabels, origin.type) + '）';
+  }
+
+  function itemView(item, securities) {
     var fresh = config.freshnessStates[item.freshness] || config.freshnessStates.UNKNOWN;
     var via = item.via || null;
+    var viaFresh = viaFreshness(via);
     return {
       summary: String(item.summary || ''),
       kind: label(config.kindLabels, item.kind),
-      occurredAt: item.occurred_at || null,
-      fetchedAt: item.fetched_at || null,
-      eventDate: item.event_date || null,
+      occurredAt: formatJst(item.occurred_at),
+      fetchedAt: formatJst(item.fetched_at),
+      eventDate: formatJst(item.event_date),
       eventStatus: item.event_status || null,
       freshness: fresh.label,
       freshnessState: fresh.state,
@@ -233,9 +333,13 @@ function riskCheckCore(config) {
       confidence: label(config.confidenceLabels, item.confidence || 'UNKNOWN'),
       links: linkList(item),
       path: viaText(via),
+      origin: originText(item, securities),
       viaLink: via && typeof via.source_url === 'string' && /^https?:\/\//.test(via.source_url) ? via.source_url : null,
       viaConfidence: via ? label(config.confidenceLabels, via.confidence || 'UNKNOWN') : null,
-      viaObservedAt: via ? (via.observed_at || null) : null
+      viaObservedAt: via ? formatJst(via.observed_at) : null,
+      viaFreshness: viaFresh ? viaFresh.label : null,
+      viaFreshnessState: viaFresh ? viaFresh.state : null,
+      viaAgeDays: viaFresh ? viaFresh.ageDays : null
     };
   }
 
@@ -245,16 +349,18 @@ function riskCheckCore(config) {
       return { status: 'invalid', code: code, message: config.text.invalid_code };
     }
     var securities = (index && index.securities) || {};
-    var asOf = index && index.as_of ? index.as_of : null;
+    var asOf = index && index.as_of ? formatJst(index.as_of) : null;
     if (!Object.prototype.hasOwnProperty.call(securities, code)) {
       var global = coverageRows(index && index.source_coverage);
       return {
         status: 'not_found', code: code, asOf: asOf, message: config.text.not_found,
-        coverage: global.rows, coverageGap: true, coverageMessage: config.text.coverage_gap
+        coverage: global.rows, coverageGap: true, coverageMessage: config.text.coverage_gap,
+        coverageSummary: global.summary.replace(config.text.coverage_ok_title, config.text.coverage_gap_title)
       };
     }
     var sec = securities[code] || {};
     var cov = coverageRows(sec.coverage);
+    var toView = function (item) { return itemView(item, securities); };
     return {
       status: 'found',
       code: code,
@@ -263,9 +369,10 @@ function riskCheckCore(config) {
       coverage: cov.rows,
       coverageGap: cov.gap,
       coverageMessage: cov.gap ? config.text.coverage_gap : config.text.coverage_note,
-      direct: (sec.direct || []).map(itemView),
-      indirect: (sec.indirect || []).map(itemView),
-      upcoming: (sec.upcoming || []).map(itemView),
+      coverageSummary: cov.summary,
+      direct: (sec.direct || []).map(toView),
+      indirect: (sec.indirect || []).map(toView),
+      upcoming: (sec.upcoming || []).map(toView),
       emptyDirect: config.text.no_direct,
       emptyIndirect: config.text.no_indirect,
       emptyUpcoming: config.text.no_upcoming,
@@ -280,7 +387,7 @@ function riskCheckCore(config) {
     });
   }
 
-  return { normalizeCode: normalizeCode, view: view, knownSecurities: knownSecurities };
+  return { normalizeCode: normalizeCode, formatJst: formatJst, view: view, knownSecurities: knownSecurities };
 }
 
 if (typeof document !== 'undefined') {
@@ -327,14 +434,15 @@ if (typeof document !== 'undefined') {
       if (item.path) {
         var path = el('p', { 'class': 'codex-evidence__meta' }, '経路: ' + item.path);
         card.appendChild(path);
+        if (item.origin) { card.appendChild(el('p', { 'class': 'codex-evidence__meta' }, '発生元: ' + item.origin)); }
         var viaMeta = [];
         if (item.viaConfidence) { viaMeta.push('関係の確度: ' + item.viaConfidence); }
         if (item.viaObservedAt) { viaMeta.push('関係の観測日: ' + item.viaObservedAt); }
-        if (viaMeta.length || item.viaLink) {
-          var vm = el('p', { 'class': 'codex-evidence__meta' }, viaMeta.join(' · '));
-          if (item.viaLink) { vm.appendChild(document.createTextNode(viaMeta.length ? ' · 関係の根拠: ' : '関係の根拠: ')); vm.appendChild(link(item.viaLink, item.viaLink)); }
-          card.appendChild(vm);
-        }
+        viaMeta.push('関係の鮮度: ');
+        var vm = el('p', { 'class': 'codex-evidence__meta' }, viaMeta.join(' · '));
+        vm.appendChild(chip(item.viaFreshnessState || 'unknown', item.viaFreshness + (item.viaAgeDays != null ? '・' + item.viaAgeDays + '日前' : '')));
+        if (item.viaLink) { vm.appendChild(document.createTextNode(' · 関係の根拠: ')); vm.appendChild(link(item.viaLink, item.viaLink)); }
+        card.appendChild(vm);
       }
       var meta = [item.kind];
       if (item.eventDate) { meta.push('予定日: ' + item.eventDate + (item.eventStatus ? '（' + item.eventStatus + '）' : '')); }
@@ -371,7 +479,11 @@ if (typeof document !== 'undefined') {
     function coverageNode(v) {
       var sec = el('section', { 'class': 'risk-check-section' });
       sec.appendChild(el('h3', null, '情報の充足状況'));
-      sec.appendChild(alertBox(v.coverageGap ? 'stale' : 'normal', v.coverageGap ? '欠けている情報源があります' : '確認できた情報源', v.coverageMessage));
+      // 1 行要約と警告文は折りたたみの外に常に出す（欠けを隠さない）。
+      sec.appendChild(alertBox(v.coverageGap ? 'stale' : 'normal', v.coverageSummary, v.coverageMessage));
+      var details = el('details', { 'class': 'codex-disclosure risk-check-coverage-details' });
+      details.appendChild(el('summary', null, config.text.coverage_details + '（' + v.coverage.length + '件）'));
+      var body = el('div', { 'class': 'codex-disclosure__body' });
       var list = el('ul', { 'class': 'risk-check-list' });
       v.coverage.forEach(function (row) {
         var li = el('li', { 'class': 'risk-check-coverage' });
@@ -379,7 +491,9 @@ if (typeof document !== 'undefined') {
         li.appendChild(document.createTextNode(' ' + row.label + ' — 最終更新: ' + (row.lastUpdated || '不明') + (row.note ? '（' + row.note + '）' : '')));
         list.appendChild(li);
       });
-      sec.appendChild(list);
+      body.appendChild(list);
+      details.appendChild(body);
+      sec.appendChild(details);
       return sec;
     }
 
@@ -387,11 +501,13 @@ if (typeof document !== 'undefined') {
       result.textContent = '';
       if (loadError || !index) {
         result.appendChild(alertBox('unavailable', '読み込めません', config.text.load_failed));
+        result.focus();
         return;
       }
       var v = core.view(index, raw);
       if (v.status === 'invalid') {
         result.appendChild(alertBox('unknown', '入力を確認してください', v.message));
+        result.focus();
         return;
       }
       var head = el('div', { 'class': 'codex-summary-card' });
@@ -401,6 +517,8 @@ if (typeof document !== 'undefined') {
       if (v.status === 'not_found') {
         result.appendChild(alertBox('unknown', '根拠なし', v.message));
         result.appendChild(coverageNode(v));
+        // 根拠なしでも結果へフォーカスを移す（根拠ありと同じ読み上げにする）。
+        result.focus();
         return;
       }
       result.appendChild(coverageNode(v));
@@ -448,6 +566,9 @@ STYLE = """
 .risk-check-coverage { overflow-wrap: anywhere; }
 #risk-check .codex-evidence__meta { margin: .15rem 0; overflow-wrap: anywhere; }
 #risk-check-known .codex-action { min-height: 2.4rem; font-size: .85rem; }
+#risk-check-result { padding: var(--codex-space-1); border-radius: var(--codex-radius-sm); }
+#risk-check-result:focus { outline: 3px solid var(--codex-accent-brass); outline-offset: 3px; }
+.risk-check-coverage-details { margin: var(--codex-space-2) 0 0 0; }
 """
 
 
