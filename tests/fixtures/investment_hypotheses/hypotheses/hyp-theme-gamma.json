@@ -1,0 +1,24 @@
+{
+  "schema": "investment-hypothesis-v1",
+  "hypothesis_id": "hyp-theme-gamma",
+  "version": 1,
+  "discovery": {
+    "by": "SYNTHETIC_FIXTURE",
+    "at": "2026-12-01",
+    "origin_ref": null,
+    "why_now": null
+  },
+  "statement": "合成: 銘柄に紐づかないテーマ仮説",
+  "leading_indicators": [
+    "synthetic indicator"
+  ],
+  "must_happen": [
+    "synthetic condition"
+  ],
+  "invalidation_conditions": [
+    "synthetic invalidation"
+  ],
+  "time_horizon": null,
+  "status": "ACTIVE",
+  "security_codes": []
+}

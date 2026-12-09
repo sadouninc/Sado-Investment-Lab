@@ -1,0 +1,46 @@
+{
+  "schema": "investment-hypothesis-v1",
+  "hypothesis_id": "hyp-6622-multi-driver-profit",
+  "version": 1,
+  "discovery": {
+    "by": "OWNER",
+    "at": "2026-08-09",
+    "origin_ref": "issue:172#issuecomment-5229957439",
+    "why_now": null
+  },
+  "statement": "AI/DC向けMaterial Processingの成長に加え、Energy Managementの蓄電池・電力インフラ受注とFA回復が異なる時間軸で利益成長を重ねる可能性。",
+  "leading_indicators": [
+    "segment orders",
+    "Material Processing operating profit",
+    "Energy Management order-to-revenue conversion",
+    "company operating profit guidance"
+  ],
+  "must_happen": [
+    "Material Processingの高水準受注が売上・利益へ継続転換する",
+    "Energy Managementの受注増が後続四半期の売上・利益へ転換する"
+  ],
+  "invalidation_conditions": [
+    "Material Processing受注が急減しAI/DC投資の失速が確認される",
+    "Energy Management受注が長期間売上・利益へ転換しない",
+    "全社営業利益が会社計画を継続的に下回る"
+  ],
+  "time_horizon": "FY2027-FY2028",
+  "status": "ACTIVE",
+  "security_codes": ["6622"],
+  "checkpoints": [
+    "FY2027 Q2 earnings",
+    "Energy Management backlog conversion"
+  ],
+  "source_refs": [
+    "https://www.daihen.co.jp/ir/summary_pdf/2026_0804_kessan.pdf"
+  ],
+  "derived_from": "data/research/company/6622/company-research-v1.json#/hypothesis (as_of 2026-08-09)",
+  "revision_log": [
+    {
+      "version": 1,
+      "at": "2026-12-09",
+      "by": "SORA_SCHEDULED",
+      "note": "#130 H-A: 既存の company-research-v1.json の hypothesis 節を移した。why_now は元資料に記載がないため null（UNKNOWN）。"
+    }
+  ]
+}

@@ -1,0 +1,48 @@
+{
+  "schema_version": 1,
+  "sources": [
+    {
+      "source_id": "source:4f2c497884b63a8c0e8ffe7c",
+      "source_type": "NEWS",
+      "publisher": "Synthetic Wire",
+      "published_at": "2026-12-02T09:00:00+00:00",
+      "observed_at": "2026-12-02T10:00:00+00:00",
+      "canonical_ref": "https://example.com/synthetic/alpha-good",
+      "content_hash": null,
+      "authority": "SECONDARY",
+      "status": "CURRENT"
+    },
+    {
+      "source_id": "source:590e06406d8fce0b82ee6441",
+      "source_type": "NEWS",
+      "publisher": "Synthetic Wire",
+      "published_at": "2026-12-02T09:00:00+00:00",
+      "observed_at": "2026-12-02T10:00:00+00:00",
+      "canonical_ref": "https://example.com/synthetic/beta-bad",
+      "content_hash": null,
+      "authority": "SECONDARY",
+      "status": "CURRENT"
+    }
+  ],
+  "facts": [],
+  "edges": [
+    {
+      "edge_id": "edge:2552cd525afdd4b512663845",
+      "relation": "CHALLENGES",
+      "created_at": "2026-12-02T11:00:00+00:00",
+      "actor": "RESEARCH",
+      "note": "synthetic fixture",
+      "from": "source:590e06406d8fce0b82ee6441",
+      "to": "hyp-9999-beta"
+    },
+    {
+      "edge_id": "edge:ceeb05e31a88a85aa288d412",
+      "relation": "SUPPORTS",
+      "created_at": "2026-12-02T11:00:00+00:00",
+      "actor": "RESEARCH",
+      "note": "synthetic fixture",
+      "from": "source:4f2c497884b63a8c0e8ffe7c",
+      "to": "hyp-9999-alpha"
+    }
+  ]
+}
