@@ -134,6 +134,125 @@ class CoreLogicTest(unittest.TestCase):
             out = subprocess.run([NODE, str(path)], capture_output=True, text=True, check=True, timeout=30)
         return json.loads(out.stdout)
 
+    def run_js(self, expression: str) -> object:
+        config = json.loads(brc._config_json().replace("<\\/", "</"))
+        harness = (
+            brc.SCRIPT
+            + "\nconst core = riskCheckCore(" + json.dumps(config, ensure_ascii=False) + ");\n"
+            + "process.stdout.write(JSON.stringify(" + expression + "));\n"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "harness.js"
+            path.write_text(harness, encoding="utf-8")
+            out = subprocess.run([NODE, str(path)], capture_output=True, text=True, check=True, timeout=30)
+        return json.loads(out.stdout)
+
+    def test_coverage_is_one_line_summary_with_counts(self):
+        # #1403 仕様1: 欠けがあるときは要約の見出しが警告文になり、内訳の数が出る。
+        view = self.run_core(INDEX, "9999")
+        self.assertEqual("欠けている情報源があります（見られなかった 1 / 古い 1 / 確認できた 1）", view["coverageSummary"])
+        not_applicable = copy.deepcopy(INDEX)
+        not_applicable["securities"]["9999"]["coverage"]["events:policy"] = {
+            "status": "NOT_APPLICABLE", "last_updated": None, "note": "銘柄に結び付くイベントを持たない情報源",
+        }
+        not_applicable["securities"]["9999"]["coverage"]["mystery"] = {"status": "WEIRD"}
+        view = self.run_core(not_applicable, "9999")
+        self.assertEqual(
+            "欠けている情報源があります（見られなかった 1 / 古い 1 / 状態不明 1 / 対象外 1 / 確認できた 1）",
+            view["coverageSummary"],
+        )
+        by_key = {row["key"]: row for row in view["coverage"]}
+        # チップは短く「対象外」、理由は行の本文（note）に残る。
+        self.assertEqual("対象外", by_key["events:policy"]["statusLabel"])
+        self.assertEqual("銘柄に結び付くイベントを持たない情報源", by_key["events:policy"]["note"])
+        # 欠けがないときは「確認できた情報源」だが「リスクなし」とは言わない。
+        ok = self.run_core(INDEX, "285A")
+        self.assertEqual("確認できた情報源（確認できた 1）", ok["coverageSummary"])
+        self.assertIn("「リスクなし」を意味しません", ok["coverageMessage"])
+        # 根拠なし（index に無い銘柄）は常に欠けている側の要約。
+        missing = self.run_core(INDEX, "1234")
+        self.assertTrue(missing["coverageSummary"].startswith("欠けている情報源があります（"))
+        empty = copy.deepcopy(INDEX)
+        empty["securities"]["285A"]["coverage"] = {}
+        self.assertEqual("欠けている情報源があります（情報源 0）", self.run_core(empty, "285A")["coverageSummary"])
+
+    def test_times_are_jst_and_dates_stay_dates(self):
+        # #1403 仕様2: YYYY-MM-DD HH:MM JST。日付だけは日付のまま。TZ 無しは推測しない。
+        cases = {
+            "2026-12-03T11:30:00Z": "2026-12-03 20:30 JST",
+            "2026-12-03T20:30:00+09:00": "2026-12-03 20:30 JST",
+            "2026-12-31T15:05:59.123Z": "2027-01-01 00:05 JST",
+            "2026-12-03T10:00:00-05:00": "2026-12-04 00:00 JST",
+            "2026-12-03T11:30Z": "2026-12-03 20:30 JST",
+            "2026-12-03": "2026-12-03",
+            "2026-12-03T11:30:00": "2026-12-03T11:30:00",
+            "2026-13-03T11:30:00Z": "2026-13-03T11:30:00Z",
+            # ❤️レイ 6254667928 P3-1: 繰り上がり・実在しない時差は換算しない。
+            "2026-02-30T00:00:00Z": "2026-02-30T00:00:00Z",
+            "2026-02-29T00:00:00Z": "2026-02-29T00:00:00Z",
+            "2028-02-29T00:00:00Z": "2028-02-29 09:00 JST",
+            "2026-12-03T11:30:00+99:00": "2026-12-03T11:30:00+99:00",
+            "2026-12-03T11:30:00+14:30": "2026-12-03T11:30:00+14:30",
+            "2026-12-03T11:30:00+09:75": "2026-12-03T11:30:00+09:75",
+            "2026-12-03T11:30:00+14:00": "2026-12-03 06:30 JST",
+            "2026-12-03T24:00:00Z": "2026-12-03T24:00:00Z",
+            "2026-12-03T11:30:60Z": "2026-12-03T11:30:60Z",
+            "不明な値": "不明な値",
+        }
+        got = self.run_js("[" + ",".join("core.formatJst(" + json.dumps(k, ensure_ascii=False) + ")" for k in cases) + "]")
+        self.assertEqual(list(cases.values()), got)
+        self.assertIsNone(self.run_js("core.formatJst(null)"))
+        view = self.run_core(INDEX, "9999")
+        self.assertEqual("2026-12-02 09:00 JST", view["direct"][0]["fetchedAt"])
+        self.assertEqual("2026-12-01", view["direct"][0]["occurredAt"])
+        self.assertEqual("2026-12-07 17:45 JST", view["upcoming"][0]["fetchedAt"])
+        self.assertEqual("2026-12-15", view["upcoming"][0]["eventDate"])
+        self.assertEqual("2026-12-08", {r["key"]: r for r in view["coverage"]}["news_theme"]["lastUpdated"])
+
+    def test_indirect_shows_relation_freshness_and_unknown_when_missing(self):
+        # #1403 仕様4: 関係そのものの鮮度。read model に無ければ「未評価（UNKNOWN）」。
+        item = self.run_core(INDEX, "9999")["indirect"][0]
+        self.assertEqual("新しい", item["viaFreshness"])
+        self.assertEqual("normal", item["viaFreshnessState"])
+        self.assertEqual(8, item["viaAgeDays"])
+        # TO_AFFECTS_FROM で発生元が経路の終点なら、経路の文面だけで足りる。
+        self.assertIsNone(item["origin"])
+        no_fresh = copy.deepcopy(INDEX)
+        via = no_fresh["securities"]["9999"]["indirect"][0]["via"]
+        del via["freshness"]
+        del via["age_days"]
+        item = self.run_core(no_fresh, "9999")["indirect"][0]
+        self.assertEqual("未評価（UNKNOWN）", item["viaFreshness"])
+        self.assertEqual("unknown", item["viaFreshnessState"])
+        self.assertIsNone(item["viaAgeDays"])
+        stale = copy.deepcopy(INDEX)
+        stale["securities"]["9999"]["indirect"][0]["via"].update({"freshness": "STALE", "age_days": 90})
+        item = self.run_core(stale, "9999")["indirect"][0]
+        self.assertEqual(("stale", 90), (item["viaFreshnessState"], item["viaAgeDays"]))
+        odd = copy.deepcopy(INDEX)
+        odd["securities"]["9999"]["indirect"][0]["via"]["freshness"] = "UNKNOWN"
+        self.assertEqual("未評価（UNKNOWN）", self.run_core(odd, "9999")["indirect"][0]["viaFreshness"])
+
+    def test_from_affects_to_row_names_its_origin(self):
+        # #1403 仕様4: FROM_AFFECTS_TO の行では、どちらが根拠の発生元かを明示する。
+        index = copy.deepcopy(INDEX)
+        index["securities"]["8888"] = {
+            "security_code": "8888", "name": "合成部品", "direct": [], "indirect": [], "upcoming": [], "coverage": {},
+        }
+        row = copy.deepcopy(INDEX["securities"]["9999"]["direct"][0])
+        row["via"] = {
+            "from": "8888", "to": {"type": "SECURITY", "id": "9999", "name": "合成テスト工業"},
+            "relation": "SUPPLIER", "direction": "FROM_AFFECTS_TO", "path_note": "主要部品を供給",
+            "source_url": "https://example.com/rel2", "observed_at": "2026-12-05", "fetched_at": "2026-12-05T00:00:00Z",
+            "freshness": "FRESH", "age_days": 4, "confidence": "CONFIRMED", "added_by": "❤️レイ",
+        }
+        row["origin"] = {"type": "SECURITY", "id": "8888"}
+        index["securities"]["9999"]["indirect"].append(row)
+        item = self.run_core(index, "9999")["indirect"][1]
+        self.assertEqual("8888 → 仕入先 → 合成テスト工業（主要部品を供給）", item["path"])
+        self.assertEqual("8888 合成部品（銘柄）", item["origin"])
+        self.assertEqual("2026-12-05", item["viaObservedAt"])
+
     def test_found_in_30_second_order_with_coverage_gap(self):
         view = self.run_core(INDEX, "９９９９ ")  # 全角・空白も正規化する
         self.assertEqual("found", view["status"])
@@ -282,6 +401,31 @@ class WordingAndDesignContractTest(unittest.TestCase):
         self.assertNotRegex(brc.STYLE, r"rgb|hsl")
         for state in re.findall(r'"state":\s*"([a-z]+)"', brc._config_json()):
             self.assertIn(f'[data-state="{state}"]', css, state)
+
+    def test_coverage_details_fold_but_warning_stays_outside(self):
+        # #1403 仕様1: 明細は codex-disclosure の中、要約の警告文（alertBox）は外。
+        script = brc.SCRIPT
+        start = script.index("function coverageNode(v)")
+        body = script[start:script.index("function render(raw)")]
+        alert_at = body.index("alertBox(v.coverageGap ? 'stale' : 'normal', v.coverageSummary, v.coverageMessage)")
+        details_at = body.index("el('details', { 'class': 'codex-disclosure")
+        self.assertLess(alert_at, details_at)
+        self.assertIn("sec.appendChild(alertBox(", body[:details_at])
+        self.assertIn("body.appendChild(list)", body)
+        self.assertNotIn("open", re.findall(r"el\('details', \{[^}]*\}", body)[0])
+
+    def test_result_focus_is_visible_and_moves_for_every_outcome(self):
+        # #1403 仕様3: 結果領域のフォーカス枠（トークン色・余白）と、根拠なし・入力エラーでも移す。
+        self.assertIn("#risk-check-result:focus { outline: 3px solid var(--codex-accent-brass); outline-offset: 3px; }", brc.STYLE)
+        self.assertIn("#risk-check-result { padding: var(--codex-space-1);", brc.STYLE)
+        render = brc.SCRIPT[brc.SCRIPT.index("function render(raw)"):brc.SCRIPT.index("function renderKnown()")]
+        # 読み込み失敗・入力エラー・根拠なし・根拠ありの 4 つの出口すべてで focus する。
+        self.assertEqual(render.count("return;") + 1, render.count("result.focus();"))
+        self.assertEqual(4, render.count("result.focus();"))
+
+    def test_not_applicable_chip_is_short(self):
+        self.assertEqual("対象外", brc.COVERAGE_STATES["NOT_APPLICABLE"]["label"])
+        self.assertEqual("unknown", brc.COVERAGE_STATES["NOT_APPLICABLE"]["state"])
 
     def test_no_liquid_or_script_break_inside_script(self):
         script = brc.SCRIPT + brc._config_json()
