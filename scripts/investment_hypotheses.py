@@ -260,14 +260,14 @@ def summarize_by_security(
     ledger: Any, hypotheses: Mapping[str, Mapping[str, Any]], *, as_of: Any = None
 ) -> dict[str, Any]:
     """Per security, list each hypothesis with its own evidence state. Never sums across hypotheses."""
-    check_ledger(ledger, hypotheses)
+    counts = check_ledger(ledger, hypotheses)
     if not hypotheses:
-        return {"schema": "investment_hypothesis_summary_v1", "status": "OK", "securities": {},
-                "unlinked": [], "disclaimer": DISCLAIMER}
+        return {"schema": "investment_hypothesis_summary_v1", "status": "OK", "as_of": None, "ledger": counts,
+                "securities": {}, "unlinked": [], "disclaimer": DISCLAIMER}
     delta = build_thesis_evidence_delta(ledger, hypothesis_ids=sorted(hypotheses), as_of=as_of)
     if delta["status"] != "OK":
         return {"schema": "investment_hypothesis_summary_v1", "status": "UNKNOWN", "reason": delta["reason"],
-                "securities": {}, "unlinked": [], "disclaimer": DISCLAIMER}
+                "ledger": counts, "securities": {}, "unlinked": [], "disclaimer": DISCLAIMER}
     by_id = {row["hypothesis_id"]: row for row in delta["hypotheses"]}
     securities: dict[str, list[dict[str, Any]]] = {}
     unlinked: list[dict[str, Any]] = []
@@ -291,6 +291,7 @@ def summarize_by_security(
         "schema": "investment_hypothesis_summary_v1",
         "status": "OK",
         "as_of": delta["as_of"],
+        "ledger": counts,
         "securities": {code: securities[code] for code in sorted(securities)},
         "unlinked": unlinked,
         "disclaimer": DISCLAIMER,
@@ -305,12 +306,11 @@ def main(argv: list[str] | None = None) -> int:
     try:
         hypotheses = load_hypotheses(args.hypotheses_dir)
         ledger = json.loads(Path(args.ledger).read_text(encoding="utf-8"))
-        summary = summarize_by_security(ledger, hypotheses)
-        counts = check_ledger(ledger, hypotheses)
+        summary = summarize_by_security(ledger, hypotheses)  # validates the ledger once
     except (HypothesisValidationError, OSError, json.JSONDecodeError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1
-    print(json.dumps({"hypotheses": len(hypotheses), "ledger": counts, "summary": summary},
+    print(json.dumps({"hypotheses": len(hypotheses), "ledger": summary["ledger"], "summary": summary},
                      ensure_ascii=False, indent=2))
     return 0
 

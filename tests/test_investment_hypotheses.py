@@ -92,7 +92,7 @@ def test_repo_sample_is_migrated_from_existing_6622_research_without_guessing():
     assert hyp["discovery"]["why_now"] is None
 
 
-@pytest.mark.parametrize("field", ["hypothesis_id", "version", "discovery", "statement", "leading_indicators",
+@pytest.mark.parametrize("field", ["schema", "hypothesis_id", "version", "discovery", "statement", "leading_indicators",
                                    "must_happen", "invalidation_conditions", "time_horizon", "status",
                                    "security_codes"])
 def test_every_required_field_is_enforced_by_schema_and_loader(field):
@@ -268,6 +268,7 @@ def test_cli_checks_repo_files(capsys):
     out = json.loads(capsys.readouterr().out)
     assert out["hypotheses"] >= 1
     assert "6622" in out["summary"]["securities"]
+    assert out["ledger"] == out["summary"]["ledger"] == {"sources": 0, "facts": 0, "edges": 0, "observations": 0}
 
 
 def test_cli_fails_closed_on_bad_ledger(tmp_path, capsys):
