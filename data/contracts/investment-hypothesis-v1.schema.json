@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "investment-hypothesis-v1.schema.json",
+  "title": "Sado Investment Lab Investment Hypothesis v1 (#130 H-A)",
+  "description": "One hypothesis per file at data/research/hypotheses/<hypothesis_id>.json. Observations live in the Evidence Provenance ledger (evidence-provenance-v1, data/research/evidence/ledger-v1.json) as SUPPORTS / CHALLENGES / INVALIDATES edges whose `to` is the hypothesis_id. Values that cannot be recovered from the original material stay null (UNKNOWN) and are never guessed. Holds no personal holdings, trades or investment decisions.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "hypothesis_id",
+    "version",
+    "discovery",
+    "statement",
+    "leading_indicators",
+    "must_happen",
+    "invalidation_conditions",
+    "time_horizon",
+    "status",
+    "security_codes"
+  ],
+  "properties": {
+    "schema": {"const": "investment-hypothesis-v1"},
+    "hypothesis_id": {
+      "type": "string",
+      "pattern": "^hyp-[a-z0-9]+(-[a-z0-9]+)*$",
+      "maxLength": 96,
+      "description": "Filename-safe stable id; the file name must be <hypothesis_id>.json."
+    },
+    "version": {"type": "integer", "minimum": 1},
+    "discovery": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["by", "at", "origin_ref", "why_now"],
+      "properties": {
+        "by": {"type": ["string", "null"], "minLength": 1},
+        "at": {"type": ["string", "null"], "format": "date"},
+        "origin_ref": {"type": ["string", "null"], "minLength": 1},
+        "why_now": {"type": ["string", "null"], "minLength": 1}
+      }
+    },
+    "statement": {"type": "string", "minLength": 1},
+    "leading_indicators": {
+      "type": "array",
+      "items": {"type": "string", "minLength": 1},
+      "description": "An empty list means not set yet (UNKNOWN), not \"nothing to watch\"; the status read model lists it in incomplete_fields."
+    },
+    "must_happen": {
+      "type": "array",
+      "items": {"type": "string", "minLength": 1},
+      "description": "An empty list means not set yet (UNKNOWN), not \"nothing required\"; the status read model lists it in incomplete_fields."
+    },
+    "invalidation_conditions": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"type": "string", "minLength": 1},
+      "description": "At least one condition that would show the hypothesis wrong. A hypothesis without one does not enter the ledger."
+    },
+    "time_horizon": {"type": ["string", "null"], "minLength": 1},
+    "status": {
+      "enum": ["ACTIVE", "PAUSED", "INVALIDATED", "RETIRED", "UNKNOWN"],
+      "description": "Tracking lifecycle only. Not a verdict on whether the hypothesis is right and not an investment decision."
+    },
+    "security_codes": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {"type": "string", "pattern": "^[0-9][0-9A-Z]{3}$"},
+      "description": "Zero or more securities. A hypothesis without a security (theme-level) uses an empty list."
+    },
+    "checkpoints": {"type": "array", "items": {"type": "string", "minLength": 1}},
+    "source_refs": {"type": "array", "items": {"type": "string", "minLength": 1}},
+    "derived_from": {"type": ["string", "null"], "minLength": 1},
+    "revision_log": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["version", "at", "by", "note"],
+        "properties": {
+          "version": {"type": "integer", "minimum": 1},
+          "at": {"type": "string", "format": "date"},
+          "by": {"type": "string", "minLength": 1},
+          "note": {"type": "string", "minLength": 1}
+        }
+      }
+    }
+  }
+}
