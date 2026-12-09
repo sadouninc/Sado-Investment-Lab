@@ -12,7 +12,11 @@ handoff 7559007772):
 Each time point is rebuilt only from the candidate inputs as they were in git
 at that commit (``Current_Status.md``, ``03_Companies/`` and the
 ``data/candidates`` sources), with ``as_of`` set to that commit's JST date.
-Today's inputs are never replayed with a past ``as_of``.
+Today's inputs are never replayed with a past ``as_of``. The commits that make
+time points also include commits that changed only the target of a
+``03_Companies`` symlink (P-S2b, P3-1): every link target that any version of a
+link in the first-parent history points to inside the repository is added to
+the pathspec.
 
 The result is a measurement, not a decision: it does not say which order to
 adopt, uses no future returns, and does not change ``candidate_selector``.
@@ -22,13 +26,15 @@ Usage::
 
     python3 -m scripts.candidate_priority_comparison --output /tmp/compare.json
 
-The JSON is written to stdout, or to ``--output`` (outside ``data/``).
+The JSON is written to stdout, or to ``--output``. An ``--output`` inside the
+repository's ``data/`` is refused (nothing is written).
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import posixpath
 import subprocess
 import sys
 import tarfile
@@ -53,6 +59,10 @@ COVERAGE_BAND_BOUNDARY = 0.5
 NULL_FILL_VALUE = 50.0
 TOP_N = 5
 MIN_TIMEPOINTS_FOR_CONCLUSION = 5
+ERROR_TEXT_LIMIT = 300
+SYMLINK_MODE = "120000"
+SYMLINK_SOURCE = "03_Companies"
+MAX_LINK_TARGET_LENGTH = 1024
 JST = timezone(timedelta(hours=9))
 
 INPUT_PATHS = (
@@ -314,9 +324,75 @@ def _git(repo: Path, *args: str, binary: bool = False) -> Any:
     return completed.stdout if binary else completed.stdout.decode("utf-8")
 
 
+def shorten_error(text: str, *, limit: int = ERROR_TEXT_LIMIT) -> str:
+    """Cut an error text to ``limit`` characters, with a visible mark when cut (P3-2)."""
+    if len(text) <= limit:
+        return text
+    return f"{text[:limit]}…（以下省略、全 {len(text)} 文字）"
+
+
+def _link_target_path(link_path: str, target: str) -> str | None:
+    """Repository-relative path a symlink at ``link_path`` points to, or None.
+
+    Absolute targets, targets that leave the repository, and blobs that are not
+    a plausible link target (multi-line text, very long) are ignored.
+    """
+    if not target or "\n" in target or "\0" in target or len(target) > MAX_LINK_TARGET_LENGTH:
+        return None
+    if target.startswith("/"):
+        return None
+    joined = posixpath.normpath(posixpath.join(posixpath.dirname(link_path), target))
+    if joined in {".", ".."} or joined.startswith(("../", "/")):
+        return None
+    return joined
+
+
+def symlink_target_paths(repo: Path, source: str = SYMLINK_SOURCE) -> list[str]:
+    """Every in-repository target of any version of a symlink under ``source`` (P3-1).
+
+    Collected from the first-parent history up to HEAD (raw diffs, new mode
+    120000), so a link that was later removed or retargeted still contributes
+    its old targets. Targets under ``source`` itself are already covered.
+    """
+    log = _git(
+        repo,
+        "log",
+        "--first-parent",
+        "--no-renames",
+        "--raw",
+        "--no-abbrev",
+        "--format=",
+        "HEAD",
+        "--",
+        source,
+    )
+    blobs: dict[str, str] = {}
+    for line in log.splitlines():
+        if not line.startswith(":"):
+            continue
+        meta, _, path = line.partition("\t")
+        fields = meta[1:].split()
+        if len(fields) < 4 or fields[1] != SYMLINK_MODE:
+            continue
+        blobs[fields[3]] = path
+    targets: set[str] = set()
+    for blob, link_path in blobs.items():
+        content = _git(repo, "cat-file", "blob", blob, binary=True).decode("utf-8", "replace")
+        resolved = _link_target_path(link_path, content)
+        if resolved is None or resolved == source or resolved.startswith(f"{source}/"):
+            continue
+        targets.add(resolved)
+    return sorted(targets)
+
+
 def input_commits(repo: Path, paths: Iterable[str] = INPUT_PATHS) -> list[dict[str, str]]:
-    """Commits that changed a candidate input, oldest first, one per JST day (the last of the day)."""
-    log = _git(repo, "log", "--first-parent", "--format=%H %cI", "HEAD", "--", *paths)
+    """Commits that changed a candidate input, oldest first, one per JST day (the last of the day).
+
+    Commits that changed only the target of a ``03_Companies`` symlink count as
+    input changes as well (see ``symlink_target_paths``).
+    """
+    pathspec = [*paths, *symlink_target_paths(repo)]
+    log = _git(repo, "--literal-pathspecs", "log", "--first-parent", "--format=%H %cI", "HEAD", "--", *pathspec)
     by_day: dict[str, dict[str, str]] = {}
     for line in reversed([line for line in log.splitlines() if line.strip()]):
         sha, stamp = line.split()
@@ -405,14 +481,15 @@ def run(repo: Path, config_path: Path) -> dict[str, Any]:
                 # A git failure at one commit is recorded for that point; the other points are kept.
                 point["status"] = "ERROR"
                 stderr = (exc.stderr or b"").decode("utf-8", "replace").strip()
-                point["error"] = f"CalledProcessError: {' '.join(exc.cmd[3:])}: {stderr}"
-            except (CandidateSelectorError, ValueError, KeyError, TypeError, OSError) as exc:
+                point["error"] = shorten_error(f"CalledProcessError: {' '.join(exc.cmd[3:])}: {stderr}")
+            except (CandidateSelectorError, ValueError, KeyError, TypeError, OSError, tarfile.TarError) as exc:
+                # tarfile.TarError covers FilterError from extractall(filter="data") (P3-3).
                 point["status"] = "ERROR"
-                point["error"] = f"{type(exc).__name__}: {exc}"
+                point["error"] = shorten_error(f"{type(exc).__name__}: {exc}")
         points.append(point)
     return {
         "schema": "candidate_priority_comparison_v1",
-        "issue": "#1125 P-S2",
+        "issue": "#1125 P-S2 / P-S2b",
         "head": _git(repo, "rev-parse", "HEAD").strip(),
         "config": str(config_path),
         "weights": weights,
@@ -421,7 +498,8 @@ def run(repo: Path, config_path: Path) -> dict[str, Any]:
             "coverage_band_boundary": COVERAGE_BAND_BOUNDARY,
             "null_fill_value": NULL_FILL_VALUE,
             "top_n": TOP_N,
-            "timepoint_rule": "候補の入力を変えた commit を JST の日ごとにまとめ、その日の最後の commit の内容だけで作り直す。as_of はその日付。",
+            "timepoint_rule": "候補の入力（03_Companies のシンボリックリンクのリンク先を含む）を変えた commit を JST の日ごとにまとめ、その日の最後の commit の内容だけで作り直す。as_of はその日付。",
+            "symlink_targets_in_pathspec": symlink_target_paths(repo),
             "uses_future_returns": False,
             "research_priority_used_for_order": False,
         },
@@ -431,13 +509,22 @@ def run(repo: Path, config_path: Path) -> dict[str, Any]:
     }
 
 
+def output_inside_data(repo: Path, output: Path) -> bool:
+    """True when ``output`` resolves to the repository's ``data/`` or below (P3-4)."""
+    data_dir = (repo / "data").resolve()
+    resolved = output.resolve()
+    return resolved == data_dir or data_dir in resolved.parents
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Compare candidate ordering methods A/B/C over git history (#1125 P-S2)")
     parser.add_argument("--repo", type=Path, default=Path("."))
     parser.add_argument("--config", type=Path, default=Path("data/config/candidate-selector-v1.json"))
-    parser.add_argument("--output", type=Path, help="write JSON here instead of stdout (do not point into data/)")
+    parser.add_argument("--output", type=Path, help="write JSON here instead of stdout (refused inside the repository's data/)")
     args = parser.parse_args(argv)
 
+    if args.output and output_inside_data(args.repo, args.output):
+        parser.exit(2, f"--output must not be inside the repository's data/: {args.output}\n")
     if _git(args.repo, "rev-parse", "--is-shallow-repository").strip() == "true":
         parser.exit(2, "history is shallow; run `git fetch --unshallow` first\n")
     result = run(args.repo, args.config)
