@@ -4,13 +4,20 @@ import html
 import json
 import re
 import sys
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 from typing import Any, Mapping
 from urllib.parse import urlparse
 
 from scripts.cockpit_ref_resolver import resolve_cockpit_ref
 from scripts.daihen_operational_read_model import build_daihen_operational_read_model
+from scripts.investment_hypotheses import (
+    HYPOTHESES_DIR,
+    LEDGER_PATH,
+    HypothesisValidationError,
+    build_hypothesis_status,
+    load_hypotheses,
+)
 
 PAGES_DIR = Path(__file__).resolve().parent
 if str(PAGES_DIR) not in sys.path:
@@ -467,11 +474,120 @@ def _next_check_places(model: Mapping[str, Any]) -> str:
 """.strip()
 
 
+JST = timezone(timedelta(hours=9))
+SECURITY_CODE = "6622"
+
+# #130 H-B2: 台帳の値をそのまま日本語にするだけ。仮説の当否・売買の判定はしない。
+HYPOTHESIS_STATUS_JA = {
+    "ACTIVE": "監視中",
+    "PAUSED": "監視を一時停止",
+    "INVALIDATED": "無効化の記録あり",
+    "RETIRED": "監視を終了",
+    "UNKNOWN": "状態を確認できません",
+}
+EVIDENCE_STATE_JA = {
+    "SUPPORTING_ONLY": "支持の観測のみ",
+    "CONTRADICTING_ONLY": "反証の観測のみ",
+    "BOTH_PRESENT": "支持・反証の両方あり",
+    "UNDETERMINED": "分類済みの観測なし",
+    "CONFLICT": "同じ記事が支持・反証の両方に分類されている",
+    "UNKNOWN": "観測を確認できません",
+}
+INCOMPLETE_FIELD_JA = {
+    "leading_indicators": "先行指標",
+    "must_happen": "起きるべきこと",
+    "time_horizon": "時間軸",
+    "discovery.by": "発見者",
+    "discovery.at": "発見日",
+    "discovery.origin_ref": "発見の出典",
+    "discovery.why_now": "今見る理由",
+}
+
+
 def _today_jst() -> date:
-    return datetime.now(timezone(timedelta(hours=9))).date()
+    return datetime.now(JST).date()
 
 
-def page_content(model: Mapping[str, Any], generated_on: date | None = None) -> str:
+def hypothesis_as_of(generated_on: date) -> datetime:
+    """Pages の生成日（JST）の終わりを、+09:00 付きの時刻にする（❤️レイ H-B1 P3-2）。
+
+    CLI の既定（UTC の現在時刻）は使わない。JST 0:00〜9:00 に生成しても、
+    read model の「今日」は生成日と同じ日になる。
+    """
+    return datetime.combine(generated_on, time(23, 59, 59), tzinfo=JST)
+
+
+def load_hypothesis_status(generated_on: date) -> dict[str, Any]:
+    """仮説台帳の read model（#130 H-B1）。読めないときも例外を外へ出さず ``status: ERROR`` で返す。"""
+    as_of = hypothesis_as_of(generated_on)
+    try:
+        hypotheses = load_hypotheses(HYPOTHESES_DIR)
+        ledger = json.loads(LEDGER_PATH.read_text(encoding="utf-8"))
+        return build_hypothesis_status(ledger, hypotheses, as_of=as_of)
+    except (HypothesisValidationError, OSError, ValueError) as exc:  # JSONDecodeError は ValueError
+        return {"status": "ERROR", "reason": f"{type(exc).__name__}: {exc}", "as_of": as_of.isoformat(),
+                "securities": {}, "unlinked": []}
+
+
+def _ja_code(table: Mapping[str, str], value: Any) -> str:
+    text = str(value or "UNKNOWN")
+    return f"{_e(table.get(text, text))} <code>{_e(text)}</code>"
+
+
+def _hypothesis_row(row: Mapping[str, Any]) -> str:
+    supporting, contradicting = row.get("supporting") or 0, row.get("contradicting") or 0
+    if supporting == 0 and contradicting == 0:
+        counts = "観測なし（0件）"
+    else:
+        counts = f"支持 {int(supporting)}件 / 反証 {int(contradicting)}件"
+    latest = row.get("latest_observation_date")
+    age = row.get("evidence_age_days")
+    next_check = row.get("next_check_date")
+    missing = list(row.get("incomplete_fields") or [])
+    missing_text = ("未設定: " + "、".join(f"{INCOMPLETE_FIELD_JA.get(f, f)}（{f}）" for f in missing)
+                    if missing else "未設定の項目なし")
+    cells = [
+        f"<code>{_e(row.get('hypothesis_id'))}</code> 第{_e(row.get('version'))}版",
+        _ja_code(HYPOTHESIS_STATUS_JA, row.get("status")),
+        f"{_e(counts)}<br>{_ja_code(EVIDENCE_STATE_JA, row.get('evidence_state'))}",
+        _e(latest) if latest else "観測なし",
+        f"{int(age)}日" if age is not None else "観測なし",
+        _e(next_check) if next_check else "日付の決まった確認点なし",
+        _e(missing_text),
+    ]
+    return "<tr>" + "".join(f"<td>{cell}</td>" for cell in cells) + "</tr>"
+
+
+def _hypothesis_status_html(status: Mapping[str, Any]) -> str:
+    """4節「仮説の状態（台帳）」。仮説ごとに1行で、合算・相殺しない（#130 H-B2）。"""
+    note = ("<p class=\"muted\">この表は、人や Research が分類済みの観測を仮説ごとに並べたものです。"
+            "仮説が正しいかどうかは判定せず、投資推奨でもありません。"
+            f"集計の基準: {_e(str(status.get('as_of') or '不明')[:10])}（日本時間）の終わりまでに記録された観測。</p>")
+    if status.get("status") != "OK":
+        reason = status.get("reason") or "理由不明"
+        return ("### 仮説の状態（台帳）\n"
+                f"<div class=\"notice-card\">仮説台帳を読み込めませんでした（{_e(reason)}）。"
+                "観測の有無・件数は確認できません。</div>")
+    rows = list((status.get("securities") or {}).get(SECURITY_CODE) or [])
+    if not rows:
+        return ("### 仮説の状態（台帳）\n"
+                f"<p>ダイヘン（{SECURITY_CODE}）に紐づく仮説は台帳にまだ登録されていません。"
+                "登録がないことは、仮説に問題がないことを意味しません。</p>\n" + note)
+    body = "\n".join(_hypothesis_row(row) for row in rows)
+    return f"""### 仮説の状態（台帳）
+<div class="table-scroll"><table>
+<thead><tr><th>仮説ID・版</th><th>状態</th><th>支持・反証の件数</th><th>最新の観測日</th><th>根拠の古さ</th><th>次の確認日</th><th>未設定の項目</th></tr></thead>
+<tbody>
+{body}
+</tbody></table></div>
+{note}"""
+
+
+def page_content(
+    model: Mapping[str, Any],
+    generated_on: date | None = None,
+    hypothesis_status: Mapping[str, Any] | None = None,
+) -> str:
     """ダイヘン投資判断コックピットのページ本文。
 
     ``generated_on`` は Pages の生成日（JST）で、``build()`` が1回だけ決めて渡す（#1189 I4）。
@@ -480,6 +596,9 @@ def page_content(model: Mapping[str, Any], generated_on: date | None = None) -> 
     """
     if generated_on is None:
         generated_on = _today_jst()
+    if hypothesis_status is None:
+        hypothesis_status = load_hypothesis_status(generated_on)
+    hypothesis_status_html = _hypothesis_status_html(hypothesis_status)
     review = model["review_context"]
     earnings = model["earnings_driver"]
     valuation = model["valuation"]
@@ -586,6 +705,8 @@ Source: {_refs(earnings.get('source_refs'))}
 {_list(hypothesis.get('invalidation_conditions'), '取得できません')}
 Supporting evidence: {_refs(hypothesis.get('supporting_evidence_refs'))}  
 Challenging evidence: {_refs(hypothesis.get('challenging_evidence_refs'))}
+
+{hypothesis_status_html}
 
 ## 5. 売買前のポートフォリオ影響
 状態: {_status(portfolio.get('status'))}
