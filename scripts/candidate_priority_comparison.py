@@ -401,6 +401,11 @@ def run(repo: Path, config_path: Path) -> dict[str, Any]:
                 )
                 point["status"] = "OK"
                 point["result"] = describe_timepoint(selector, weights)
+            except subprocess.CalledProcessError as exc:
+                # A git failure at one commit is recorded for that point; the other points are kept.
+                point["status"] = "ERROR"
+                stderr = (exc.stderr or b"").decode("utf-8", "replace").strip()
+                point["error"] = f"CalledProcessError: {' '.join(exc.cmd[3:])}: {stderr}"
             except (CandidateSelectorError, ValueError, KeyError, TypeError, OSError) as exc:
                 point["status"] = "ERROR"
                 point["error"] = f"{type(exc).__name__}: {exc}"

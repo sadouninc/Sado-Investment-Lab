@@ -6,6 +6,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from scripts.candidate_priority_comparison import (
     COVERAGE_BAND_BOUNDARY,
@@ -234,6 +235,27 @@ class HistoryTest(unittest.TestCase):
         self.assertEqual(len(result["timepoints"]), 1)
         self.assertFalse(result["comparison"]["comparable"])
         self.assertEqual(result["comparison"]["pairs"], [])
+
+    def test_git_failure_at_one_point_is_recorded_and_other_points_are_kept(self) -> None:
+        self._write_quant([{"security_code": "1111", "company_name": "Alpha", "signals": {"investment_relevance": 60}}])
+        _commit(self.repo, "2026-12-01T10:00:00+09:00", "first")
+        self._write_quant([{"security_code": "1111", "company_name": "Alpha", "signals": {"investment_relevance": 70}}])
+        _commit(self.repo, "2026-12-02T10:00:00+09:00", "second")
+        first_sha = input_commits(self.repo)[0]["commit"]
+        real_restore = restore_inputs
+
+        def failing_restore(repo: Path, commit: str, target: Path, *args: object) -> list[str]:
+            if commit == first_sha:
+                raise subprocess.CalledProcessError(128, ["git", "-C", str(repo), "archive", commit], stderr=b"fatal: boom")
+            return real_restore(repo, commit, target)
+
+        with mock.patch("scripts.candidate_priority_comparison.restore_inputs", side_effect=failing_restore):
+            result = run(self.repo, self.repo / "data/config/candidate-selector-v1.json")
+        first, second = result["timepoints"]
+        self.assertEqual(first["status"], "ERROR")
+        self.assertIn("fatal: boom", first["error"])
+        self.assertEqual(second["status"], "OK")
+        self.assertEqual(result["comparison"]["usable_timepoints"], 1)
 
     def test_symlink_targets_are_restored_from_the_same_commit(self) -> None:
         (self.repo / "docs").mkdir()
