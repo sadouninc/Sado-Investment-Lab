@@ -331,3 +331,63 @@ def test_schema_and_loader_agree_on_new_rules(overrides: dict) -> None:
     )
     row = _relation(**overrides)
     assert row_validator.is_valid(row) == (risk._validate_relation(row) is None)
+
+
+# ---------------------------------------------------------------- #1411 research_scope
+
+def test_research_scope_curated_counts_rows_naming_the_security(index: dict) -> None:
+    # 1001 appears as the SECURITY target of one valid row (1002 -> 1001).
+    # The excluded rows (1008 -> 1001) are not counted.
+    scope = index["securities"]["1001"]["research_scope"]
+    assert scope["relations"] == {"status": "CURATED", "count": 1, "source_status": "OK"}
+    # 1004 <-> 1009 (BOTH) counts once for each side.
+    assert index["securities"]["1004"]["research_scope"]["relations"]["count"] == 1
+    assert index["securities"]["1009"]["research_scope"]["relations"]["count"] == 1
+
+
+def test_research_scope_not_curated_is_separate_from_source_status(index: dict) -> None:
+    row = index["securities"]["1005"]
+    # The relations source itself is fine; this security is just not in it.
+    assert row["coverage"]["relations"]["status"] == "OK"
+    assert row["research_scope"]["relations"] == {"status": "NOT_CURATED", "count": 0, "source_status": "OK"}
+
+
+def test_research_scope_unknown_when_relations_file_is_missing(tmp_path: Path) -> None:
+    root = tmp_path / "root"
+    shutil.copytree(FIXTURE, root)
+    (root / "data" / "research" / "security-relations.json").unlink()
+    result = risk.build_index(root, AS_OF)
+    for row in result["securities"].values():
+        relations = row["research_scope"]["relations"]
+        assert relations["status"] == "UNKNOWN"
+        assert relations["count"] is None  # never 0: the rows could not be read
+        assert relations["source_status"] == "MISSING"
+        assert relations["reason"] == "ファイルがない"
+
+
+def test_direct_by_source_keeps_zero_and_the_source_status(tmp_path: Path, index: dict) -> None:
+    scope = index["securities"]["1001"]["research_scope"]["direct_by_source"]
+    assert "relations" not in scope
+    assert set(scope) == set(index["source_coverage"]) - {"relations"}
+    assert scope["news_theme"] == {"count": 1, "source_status": "OK"}
+    assert scope["earnings_change"] == {"count": 1, "source_status": "OK"}
+    assert scope["research_notes"] == {"count": 0, "source_status": "OK"}
+    # Event sources count the security's own dated events (not ones reached via a relation).
+    assert scope["events:earnings"] == {"count": 1, "source_status": "OK"}
+    assert scope["events:policy"] == {"count": 0, "source_status": "NOT_APPLICABLE"}
+    assert index["securities"]["1002"]["research_scope"]["direct_by_source"]["events:earnings"]["count"] == 0
+
+    root = tmp_path / "root"
+    shutil.copytree(FIXTURE, root)
+    (root / "data" / "candidates" / "earnings-change.json").unlink()
+    missing = risk.build_index(root, AS_OF)["securities"]["1001"]["research_scope"]["direct_by_source"]
+    assert missing["earnings_change"] == {"count": 0, "source_status": "MISSING"}
+    stale = risk.build_index(FIXTURE, date(2026, 12, 20))["securities"]["1005"]["research_scope"]["direct_by_source"]
+    assert stale["news_theme"]["source_status"] == "STALE"
+    assert stale["earnings_change"] == {"count": 0, "source_status": "STALE"}
+
+
+def test_research_scope_has_no_score_or_verdict(index: dict) -> None:
+    text = json.dumps([row["research_scope"] for row in index["securities"].values()], ensure_ascii=False)
+    for key in ("score", "verdict", "recommendation", "safe", "risk_level"):
+        assert f'"{key}"' not in text

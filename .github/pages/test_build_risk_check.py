@@ -321,6 +321,106 @@ class CoreLogicTest(unittest.TestCase):
         self.assertTrue(view["coverageGap"])
         self.assertEqual("unknown", view["coverage"][0]["state"])
 
+    # ------------------------------------------------------------ #1411 調査範囲
+
+    def _scoped(self, relations: dict, by_source: dict | None = None) -> dict:
+        index = copy.deepcopy(INDEX)
+        index["securities"]["9999"]["research_scope"] = {
+            "relations": relations,
+            "direct_by_source": by_source if by_source is not None else {
+                "news_theme": {"count": 1, "source_status": "OK"},
+                "earnings_change": {"count": 0, "source_status": "MISSING"},
+                "research_notes": {"count": 0, "source_status": "STALE"},
+                "developing_signals": {"count": 0, "source_status": "OK"},
+                "events:policy": {"count": 0, "source_status": "NOT_APPLICABLE"},
+            },
+        }
+        return index
+
+    def test_scope_curated(self):
+        view = self.run_core(self._scoped({"status": "CURATED", "count": 4, "source_status": "OK"}), "9999")
+        scope = view["scope"]
+        self.assertEqual("CURATED", scope["relationStatus"])
+        self.assertEqual("関係データ: 4件", scope["relationTitle"])
+        self.assertEqual("normal", scope["relationState"])
+        self.assertEqual(
+            "この銘柄が出てくる関係データは 4 件です。間接の根拠は、この関係を1段たどったものだけです。",
+            scope["relationMessage"],
+        )
+        self.assertEqual(brc.TEXT["no_indirect"], view["emptyIndirect"])
+
+    def test_scope_not_curated_says_why_indirect_is_empty(self):
+        view = self.run_core(self._scoped({"status": "NOT_CURATED", "count": 0, "source_status": "OK"}), "9999")
+        scope = view["scope"]
+        self.assertEqual("NOT_CURATED", scope["relationStatus"])
+        self.assertEqual("関係データ: 未整備", scope["relationTitle"])
+        self.assertEqual("unknown", scope["relationState"])
+        self.assertEqual(
+            "この銘柄の関係データはまだ整備されていません。間接の根拠が出ていないのはこのためで、"
+            "リスクがないという意味ではありません。",
+            scope["relationMessage"],
+        )
+        self.assertEqual(brc.TEXT["no_indirect_not_curated"], view["emptyIndirect"])
+        self.assertIn("リスクがないという意味ではありません", view["emptyIndirect"])
+        # 関係データの情報源が古いときは、その状態も併記する。
+        stale = self.run_core(self._scoped({"status": "NOT_CURATED", "count": 0, "source_status": "STALE"}), "9999")
+        self.assertTrue(stale["scope"]["relationMessage"].endswith("関係データの情報源の状態: 古い（STALE）。"))
+        self.assertEqual("stale", stale["scope"]["relationState"])
+
+    def test_scope_unknown_when_relations_cannot_be_read(self):
+        view = self.run_core(self._scoped(
+            {"status": "UNKNOWN", "count": None, "source_status": "MISSING", "reason": "ファイルがない"}
+        ), "9999")
+        scope = view["scope"]
+        self.assertEqual("UNKNOWN", scope["relationStatus"])
+        self.assertEqual("関係データ: 確認できません", scope["relationTitle"])
+        self.assertEqual("unavailable", scope["relationState"])
+        self.assertEqual("関係データを確認できませんでした（ファイルがない）。", scope["relationMessage"])
+        self.assertEqual(brc.TEXT["no_indirect_unknown"], view["emptyIndirect"])
+        # read model に調査範囲が無い（古い index）・形が違うときも推測せず UNKNOWN。
+        legacy = self.run_core(INDEX, "9999")["scope"]
+        self.assertEqual("UNKNOWN", legacy["relationStatus"])
+        self.assertEqual("関係データを確認できませんでした（根拠データに調査範囲がありません）。", legacy["relationMessage"])
+        odd = self.run_core(self._scoped({"status": "CURATED", "count": "4"}), "9999")["scope"]
+        self.assertEqual("UNKNOWN", odd["relationStatus"])
+
+    def test_zero_direct_sources_are_not_read_as_fine(self):
+        scope = self.run_core(self._scoped({"status": "CURATED", "count": 1, "source_status": "OK"}), "9999")["scope"]
+        by_key = {row["key"]: row for row in scope["sources"]}
+        self.assertNotIn("relations", by_key)
+        self.assertEqual("1件", by_key["news_theme"]["text"])
+        self.assertEqual("この情報源では、この銘柄の根拠は見つかっていません", by_key["developing_signals"]["text"])
+        self.assertEqual(
+            "この情報源では、この銘柄の根拠は見つかっていません（情報源の状態: 見られなかった（MISSING））",
+            by_key["earnings_change"]["text"],
+        )
+        self.assertEqual("unavailable", by_key["earnings_change"]["state"])
+        self.assertEqual(
+            "この情報源では、この銘柄の根拠は見つかっていません（情報源の状態: 古い（STALE））",
+            by_key["research_notes"]["text"],
+        )
+        self.assertEqual("この情報源は銘柄に結び付く項目を持ちません", by_key["events:policy"]["text"])
+        self.assertEqual(3, scope["zeroSources"])
+        for row in scope["sources"]:
+            for word in ("問題なし", "該当なし", "リスクなし", "安全"):
+                self.assertNotIn(word, row["text"])
+
+    def test_not_found_scope_is_built_from_source_status(self):
+        scope = self.run_core(INDEX, "1234")["scope"]
+        # 関係データの情報源は読めている（STALE）ので、この銘柄は未整備として出す。
+        self.assertEqual("NOT_CURATED", scope["relationStatus"])
+        self.assertIn("まだ整備されていません", scope["relationMessage"])
+        self.assertIn("関係データの情報源の状態: 古い（STALE）", scope["relationMessage"])
+        by_key = {row["key"]: row for row in scope["sources"]}
+        self.assertEqual({"news_theme", "earnings_change"}, set(by_key))
+        self.assertEqual(0, by_key["news_theme"]["count"])
+        self.assertIn("見られなかった（MISSING）", by_key["earnings_change"]["text"])
+        missing = copy.deepcopy(INDEX)
+        missing["source_coverage"]["relations"] = {"status": "MISSING", "note": "ファイルがない"}
+        scope = self.run_core(missing, "1234")["scope"]
+        self.assertEqual("UNKNOWN", scope["relationStatus"])
+        self.assertEqual("関係データを確認できませんでした（ファイルがない）。", scope["relationMessage"])
+
 
 class PrivacyContractTest(unittest.TestCase):
     """入力を保存・送信しないこと（ストレージ API・通信先の静的確認）。"""
@@ -422,6 +522,18 @@ class WordingAndDesignContractTest(unittest.TestCase):
         # 読み込み失敗・入力エラー・根拠なし・根拠ありの 4 つの出口すべてで focus する。
         self.assertEqual(render.count("return;") + 1, render.count("result.focus();"))
         self.assertEqual(4, render.count("result.focus();"))
+
+    def test_scope_heading_is_separate_and_relation_status_stays_outside_fold(self):
+        # #1411 仕様2: ① の中を「情報源の状態」と「この銘柄の調査範囲」の見出しで分け、
+        # 関係データの整備状況（alertBox）は折りたたみの外に出す。
+        script = brc.SCRIPT
+        cov = script[script.index("function coverageNode(v)"):script.index("function scopeNode(scope)")]
+        self.assertLess(cov.index("config.text.source_status_title"), cov.index("sec.appendChild(scopeNode(v.scope))"))
+        node = script[script.index("function scopeNode(scope)"):script.index("function render(raw)")]
+        self.assertLess(node.index("config.text.scope_title"), node.index("alertBox(scope.relationState"))
+        self.assertLess(node.index("alertBox(scope.relationState"), node.index("el('details'"))
+        self.assertEqual("情報源の状態", brc.TEXT["source_status_title"])
+        self.assertEqual("この銘柄の調査範囲", brc.TEXT["scope_title"])
 
     def test_not_applicable_chip_is_short(self):
         self.assertEqual("対象外", brc.COVERAGE_STATES["NOT_APPLICABLE"]["label"])
