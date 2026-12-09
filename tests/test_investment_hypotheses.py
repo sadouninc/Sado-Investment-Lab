@@ -1,4 +1,4 @@
-"""#130 H-A: hypothesis files + observation ledger (repo sample and synthetic fixtures).
+"""#130 H-A / H-B1: hypothesis files, observation ledger and status read model (repo sample and synthetic fixtures).
 
 担当: 🪐ソラ
 """
@@ -15,14 +15,19 @@ from scripts.evidence_provenance import deterministic_source_id
 from scripts.investment_hypotheses import (
     HYPOTHESES_DIR,
     LEDGER_PATH,
+    STATUS_KEYS,
+    STATUS_ROW_KEYS,
     HypothesisValidationError,
     add_observation,
+    build_hypothesis_status,
     check_ledger,
+    incomplete_fields,
     load_hypotheses,
     main,
     summarize_by_security,
     validate_hypothesis,
 )
+import scripts.investment_hypotheses as investment_hypotheses
 from scripts.thesis_evidence_delta import build_thesis_evidence_delta
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -279,3 +284,135 @@ def test_cli_fails_closed_on_bad_ledger(tmp_path, capsys):
     path.write_text(json.dumps(bad), encoding="utf-8")
     assert main(["--hypotheses-dir", str(FIXTURES / "hypotheses"), "--ledger", str(path)]) == 1
     assert "unknown hypothesis_id" in capsys.readouterr().err
+
+
+def test_cli_exits_non_zero_when_summary_status_is_not_ok(monkeypatch, capsys):
+    # H-A review P3 3: a delta-side failure (status UNKNOWN) must not look like success
+    monkeypatch.setattr(investment_hypotheses, "build_thesis_evidence_delta",
+                        lambda *a, **k: {"status": "UNKNOWN", "reason": "synthetic failure"})
+    assert main([]) == 1
+    assert "UNKNOWN" in capsys.readouterr().err
+    assert main(["--status-json", "--as-of", "2026-12-09T09:00:00+09:00"]) == 1
+
+
+# --- H-B1 contract decisions (H-A review P3 1) ------------------------------
+
+def test_hypothesis_without_invalidation_condition_is_rejected():
+    hyp = sample()
+    hyp["invalidation_conditions"] = []
+    with pytest.raises(HypothesisValidationError, match="invalidation_conditions"):
+        validate_hypothesis(hyp)
+    with pytest.raises(jsonschema.ValidationError):
+        schema_validator().validate(hyp)
+
+
+def test_empty_leading_indicators_and_must_happen_are_allowed_but_reported_as_incomplete():
+    hyp = sample()
+    hyp["leading_indicators"] = []
+    hyp["must_happen"] = []
+    validate_hypothesis(hyp)
+    schema_validator().validate(hyp)
+    assert incomplete_fields(hyp)[:2] == ["leading_indicators", "must_happen"]
+    status = build_hypothesis_status(empty_ledger(), {SAMPLE_ID: hyp}, as_of="2026-12-09T09:00:00+09:00")
+    fields = status["securities"]["6622"][0]["incomplete_fields"]
+    assert "leading_indicators" in fields and "must_happen" in fields
+
+
+# --- H-B1 status read model -------------------------------------------------
+
+AS_OF = "2026-12-09T09:00:00+09:00"
+
+
+def test_status_output_keys_are_fixed_and_json_serializable():
+    status = build_hypothesis_status(fixture_ledger(), fixture_hypotheses(), as_of=AS_OF)
+    assert tuple(status) == STATUS_KEYS
+    assert STATUS_KEYS == ("schema", "status", "reason", "as_of", "securities", "unlinked", "disclaimer")
+    assert STATUS_ROW_KEYS == ("hypothesis_id", "version", "status", "evidence_state", "supporting",
+                               "contradicting", "latest_observation_date", "evidence_age_days",
+                               "next_check_date", "incomplete_fields")
+    rows = [*status["unlinked"], *(r for rows in status["securities"].values() for r in rows)]
+    assert rows and all(tuple(row) == STATUS_ROW_KEYS for row in rows)
+    assert json.loads(json.dumps(status)) == status
+    assert status["schema"] == "investment_hypothesis_status_v1"
+    assert status["status"] == "OK" and status["reason"] is None
+    assert "not an investment recommendation" in status["disclaimer"]
+
+
+def test_status_rows_are_per_hypothesis_with_freshness_never_netted():
+    status = build_hypothesis_status(fixture_ledger(), fixture_hypotheses(), as_of=AS_OF)
+    rows = {row["hypothesis_id"]: row for row in status["securities"]["9999"]}
+    assert set(rows) == {"hyp-9999-alpha", "hyp-9999-beta"}
+    alpha, beta = rows["hyp-9999-alpha"], rows["hyp-9999-beta"]
+    assert (alpha["evidence_state"], alpha["supporting"], alpha["contradicting"]) == ("SUPPORTING_ONLY", 1, 0)
+    assert (beta["evidence_state"], beta["supporting"], beta["contradicting"]) == ("CONTRADICTING_ONLY", 0, 1)
+    # published 2026-12-02T09:00Z = 2026-12-02 18:00 JST; as_of is 2026-12-09 JST
+    assert alpha["latest_observation_date"] == beta["latest_observation_date"] == "2026-12-02"
+    assert alpha["evidence_age_days"] == beta["evidence_age_days"] == 7
+    gamma = status["unlinked"][0]
+    assert gamma["hypothesis_id"] == "hyp-theme-gamma"
+    assert gamma["latest_observation_date"] is None and gamma["evidence_age_days"] is None
+    assert gamma["incomplete_fields"] == ["time_horizon", "discovery.origin_ref", "discovery.why_now"]
+
+
+def test_status_is_point_in_time():
+    # before the fixture evidence was published, nothing is counted and freshness is UNKNOWN
+    status = build_hypothesis_status(fixture_ledger(), fixture_hypotheses(), as_of="2026-12-01T00:00:00+00:00")
+    for row in status["securities"]["9999"]:
+        assert row["evidence_state"] == "UNDETERMINED"
+        assert row["latest_observation_date"] is None and row["evidence_age_days"] is None
+
+
+def test_latest_observation_date_uses_newest_evidence():
+    hypotheses = fixture_hypotheses()
+    src = news_source("https://example.com/synthetic/alpha-newer")  # published 2026-12-03T09:00Z
+    ledger = add_observation(fixture_ledger(), hypotheses, source=src, edge=observation(src, "hyp-9999-alpha"))
+    status = build_hypothesis_status(ledger, hypotheses, as_of=AS_OF)
+    alpha = next(r for r in status["securities"]["9999"] if r["hypothesis_id"] == "hyp-9999-alpha")
+    assert (alpha["supporting"], alpha["latest_observation_date"], alpha["evidence_age_days"]) == (2, "2026-12-03", 6)
+
+
+def test_next_check_date_only_from_written_dates_never_guessed():
+    hyp = sample()
+    assert build_hypothesis_status(empty_ledger(), {SAMPLE_ID: hyp}, as_of=AS_OF)["securities"]["6622"][0][
+        "next_check_date"] is None  # "FY2027 Q2 earnings" is text, not a date
+    hyp["checkpoints"] = ["FY2027 Q2 earnings", "2026-12-01", "2027-02-10", "2026-12-20"]
+    row = build_hypothesis_status(empty_ledger(), {SAMPLE_ID: hyp}, as_of=AS_OF)["securities"]["6622"][0]
+    assert row["next_check_date"] == "2026-12-20"  # past date 2026-12-01 is skipped
+    hyp["checkpoints"] = ["2026-12-09"]
+    row = build_hypothesis_status(empty_ledger(), {SAMPLE_ID: hyp}, as_of=AS_OF)["securities"]["6622"][0]
+    assert row["next_check_date"] == "2026-12-09"
+
+
+@pytest.mark.parametrize("bad", [None, "2026-12-09", "2026-12-09T09:00:00", "yesterday", 20261209])
+def test_status_requires_timezone_aware_as_of(bad):
+    with pytest.raises(HypothesisValidationError, match="as_of"):
+        build_hypothesis_status(empty_ledger(), load_hypotheses(), as_of=bad)
+
+
+def test_status_fails_closed_on_bad_ledger():
+    ledger = fixture_ledger()
+    ledger["edges"][0]["to"] = "hyp-missing"
+    with pytest.raises(HypothesisValidationError):
+        build_hypothesis_status(ledger, fixture_hypotheses(), as_of=AS_OF)
+
+
+def test_repo_sample_status_has_no_observations_yet():
+    status = build_hypothesis_status(json.loads(LEDGER_PATH.read_text(encoding="utf-8")), load_hypotheses(),
+                                     as_of=AS_OF)
+    row = next(r for r in status["securities"]["6622"] if r["hypothesis_id"] == SAMPLE_ID)
+    assert row["evidence_state"] == "UNDETERMINED"
+    assert (row["supporting"], row["contradicting"]) == (0, 0)
+    assert row["latest_observation_date"] is None and row["evidence_age_days"] is None
+    assert row["next_check_date"] is None
+    assert row["incomplete_fields"] == ["discovery.why_now"]
+    for word in ("BUY", "SELL", "HOLD"):
+        assert word not in json.dumps(status)
+
+
+def test_cli_status_json(capsys):
+    assert main(["--status-json", "--as-of", AS_OF]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert tuple(out) == STATUS_KEYS
+    assert out["securities"]["6622"][0]["hypothesis_id"] == SAMPLE_ID
+    assert main(["--status-json", "--as-of", "2026-12-09"]) == 1
+    assert "as_of" in capsys.readouterr().err

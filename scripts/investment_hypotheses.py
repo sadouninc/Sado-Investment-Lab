@@ -25,14 +25,37 @@ Rules enforced here:
 Values that cannot be recovered from the original material stay ``null``
 (UNKNOWN). No personal holdings or trades, no thesis verdict and no
 BUY/SELL/HOLD output.
+
+Contract notes (#130 H-B1):
+
+* ``invalidation_conditions`` needs at least one entry. A hypothesis that
+  cannot be shown wrong does not enter the ledger.
+* An empty ``leading_indicators`` / ``must_happen`` means "not set yet"
+  (UNKNOWN), never "nothing to watch"; the read model lists it in
+  ``incomplete_fields``.
+
+Hypothesis status read model (#130 H-B1, ``build_hypothesis_status``), the
+input for the company page / morning cockpit (H-B2). Top-level keys are
+``STATUS_KEYS`` and each row has exactly ``STATUS_ROW_KEYS``:
+
+* ``latest_observation_date``: newest publication date (as_of's timezone) of
+  the evidence counted for that hypothesis, or ``null`` when there is none.
+* ``evidence_age_days``: days from that date to as_of, ``null`` without one.
+* ``next_check_date``: earliest ``checkpoints`` entry written as a
+  ``YYYY-MM-DD`` date on or after as_of; ``null`` otherwise (free-text
+  checkpoints are never turned into dates).
+* ``incomplete_fields``: fields that are empty lists or ``null`` (UNKNOWN).
+
+Rows are per hypothesis and are never summed or netted.
 """
 from __future__ import annotations
 
 import argparse
+import copy
 import json
 import re
 import sys
-from datetime import datetime
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable, Mapping
 
@@ -54,6 +77,14 @@ REQUIRED = (
 )
 OPTIONAL = ("checkpoints", "source_refs", "derived_from", "revision_log")
 DISCOVERY_FIELDS = ("by", "at", "origin_ref", "why_now")
+STATUS_SCHEMA = "investment_hypothesis_status_v1"
+STATUS_KEYS = ("schema", "status", "reason", "as_of", "securities", "unlinked", "disclaimer")
+STATUS_ROW_KEYS = (
+    "hypothesis_id", "version", "status", "evidence_state", "supporting", "contradicting",
+    "latest_observation_date", "evidence_age_days", "next_check_date", "incomplete_fields",
+)
+UNKNOWN_IF_EMPTY = ("leading_indicators", "must_happen")
+UNKNOWN_IF_NULL = ("time_horizon", "discovery.by", "discovery.at", "discovery.origin_ref", "discovery.why_now")
 DISCLAIMER = ("Lists observations already classified by people or Research, per hypothesis; "
               "it does not judge whether a hypothesis is right and is not an investment recommendation.")
 
@@ -126,6 +157,9 @@ def validate_hypothesis(raw: Any) -> dict[str, Any]:
     _text(raw["statement"], "statement")
     for field in ("leading_indicators", "must_happen", "invalidation_conditions"):
         _text_list(raw[field], field)
+    if not raw["invalidation_conditions"]:
+        raise HypothesisValidationError("invalidation_conditions must have at least one entry "
+                                        "(a hypothesis without one cannot be shown wrong)")
     _text(raw["time_horizon"], "time_horizon", nullable=True)
     if raw["status"] not in STATUSES:
         raise HypothesisValidationError(f"status must be one of {sorted(STATUSES)}")
@@ -298,20 +332,122 @@ def summarize_by_security(
     }
 
 
+def _as_of_instant(value: Any) -> datetime:
+    if isinstance(value, datetime):
+        instant = value
+    elif isinstance(value, str):
+        try:
+            instant = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError as exc:
+            raise HypothesisValidationError("as_of must be a timezone-aware ISO-8601 instant") from exc
+    else:
+        raise HypothesisValidationError("as_of must be a timezone-aware ISO-8601 instant")
+    if instant.tzinfo is None or instant.utcoffset() is None:
+        raise HypothesisValidationError("as_of must be a timezone-aware ISO-8601 instant")
+    return instant
+
+
+def incomplete_fields(hypothesis: Mapping[str, Any]) -> list[str]:
+    """Fields left UNKNOWN in a hypothesis: empty lists in UNKNOWN_IF_EMPTY, null in UNKNOWN_IF_NULL."""
+    missing = [field for field in UNKNOWN_IF_EMPTY if not hypothesis[field]]
+    for field in UNKNOWN_IF_NULL:
+        value: Any = hypothesis
+        for part in field.split("."):
+            value = value[part]
+        if value is None:
+            missing.append(field)
+    return missing
+
+
+def _next_check_date(hypothesis: Mapping[str, Any], today: date) -> str | None:
+    dates = []
+    for entry in hypothesis.get("checkpoints", []):
+        try:
+            parsed = datetime.strptime(entry, "%Y-%m-%d").date()
+        except ValueError:
+            continue  # free text such as "FY2027 Q2 earnings" is not a date and is not guessed into one
+        if parsed >= today:
+            dates.append(parsed)
+    return min(dates).isoformat() if dates else None
+
+
+def build_hypothesis_status(
+    ledger: Any, hypotheses: Mapping[str, Mapping[str, Any]], *, as_of: Any
+) -> dict[str, Any]:
+    """Per security, one row per hypothesis with its evidence freshness (#130 H-B1).
+
+    ``as_of`` is a timezone-aware instant; evidence published, observed or
+    classified after it is not counted (point-in-time, via
+    ``build_thesis_evidence_delta``). Raises HypothesisValidationError on a
+    bad ledger, like ``check_ledger``. Never sums or nets across hypotheses.
+    """
+    instant = _as_of_instant(as_of)
+    today = instant.date()
+
+    def result(status: str, reason: str | None, securities: dict, unlinked: list) -> dict[str, Any]:
+        return {"schema": STATUS_SCHEMA, "status": status, "reason": reason, "as_of": instant.isoformat(),
+                "securities": securities, "unlinked": unlinked, "disclaimer": DISCLAIMER}
+
+    check_ledger(ledger, hypotheses)
+    if not hypotheses:
+        return result("OK", None, {}, [])
+    delta = build_thesis_evidence_delta(ledger, hypothesis_ids=sorted(hypotheses), as_of=instant.isoformat())
+    if delta["status"] != "OK":
+        return result("UNKNOWN", delta["reason"], {}, [])
+    by_id = {row["hypothesis_id"]: row for row in delta["hypotheses"]}
+    securities: dict[str, list[dict[str, Any]]] = {}
+    unlinked: list[dict[str, Any]] = []
+    for hid in sorted(hypotheses):
+        hyp, row = hypotheses[hid], by_id[hid]
+        published = [datetime.fromisoformat(item["published_at"].replace("Z", "+00:00")).astimezone(instant.tzinfo)
+                     for item in (*row["supporting"], *row["contradicting"])]
+        latest = max(published).date() if published else None
+        entry = {
+            "hypothesis_id": hid,
+            "version": hyp["version"],
+            "status": hyp["status"],
+            "evidence_state": row["state"],
+            "supporting": len(row["supporting"]),
+            "contradicting": len(row["contradicting"]),
+            "latest_observation_date": latest.isoformat() if latest else None,
+            "evidence_age_days": (today - latest).days if latest else None,
+            "next_check_date": _next_check_date(hyp, today),
+            "incomplete_fields": incomplete_fields(hyp),
+        }
+        if not hyp["security_codes"]:
+            unlinked.append(entry)
+        for code in hyp["security_codes"]:
+            securities.setdefault(code, []).append(copy.deepcopy(entry))
+    return result("OK", None, {code: securities[code] for code in sorted(securities)}, unlinked)
+
+
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Check hypothesis files and the observation ledger (#130 H-A).")
+    parser = argparse.ArgumentParser(description="Check hypothesis files and the observation ledger (#130 H-A/H-B1).")
     parser.add_argument("--hypotheses-dir", default=str(HYPOTHESES_DIR))
     parser.add_argument("--ledger", default=str(LEDGER_PATH))
+    parser.add_argument("--status-json", action="store_true",
+                        help="print the hypothesis status read model (H-B1) instead of the summary")
+    parser.add_argument("--as-of", default=None,
+                        help="timezone-aware ISO-8601 instant for --status-json (default: now, UTC)")
     args = parser.parse_args(argv)
     try:
         hypotheses = load_hypotheses(args.hypotheses_dir)
         ledger = json.loads(Path(args.ledger).read_text(encoding="utf-8"))
-        summary = summarize_by_security(ledger, hypotheses)  # validates the ledger once
+        if args.status_json:
+            as_of = args.as_of if args.as_of is not None else datetime.now(timezone.utc)
+            output: dict[str, Any] = build_hypothesis_status(ledger, hypotheses, as_of=as_of)
+            status = output["status"]
+        else:
+            summary = summarize_by_security(ledger, hypotheses)  # validates the ledger once
+            output = {"hypotheses": len(hypotheses), "ledger": summary["ledger"], "summary": summary}
+            status = summary["status"]
     except (HypothesisValidationError, OSError, json.JSONDecodeError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1
-    print(json.dumps({"hypotheses": len(hypotheses), "ledger": summary["ledger"], "summary": summary},
-                     ensure_ascii=False, indent=2))
+    print(json.dumps(output, ensure_ascii=False, indent=2))
+    if status != "OK":
+        print(f"ERROR: status is {status}, not OK", file=sys.stderr)
+        return 1
     return 0
 
 
