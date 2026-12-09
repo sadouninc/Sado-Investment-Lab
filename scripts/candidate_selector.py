@@ -338,6 +338,107 @@ def calculate_priority(candidate: dict[str, Any], weights: dict[str, float]) -> 
     return priority
 
 
+# Priority split (#1125 P-S1). The single ``total_priority`` mixed three
+# meanings; these fields are added next to it. Nothing here changes the order of
+# ``ranked_candidates`` or the value of any existing field.
+RESEARCH_PRIORITY_GAP_WEIGHT = 0.45
+RESEARCH_PRIORITY_STALENESS_WEIGHT = 0.35
+RESEARCH_PRIORITY_ATTRACTIVENESS_WEIGHT = 0.20
+RESEARCH_PRIORITY_FORMULA = (
+    "100 * (0.45 * (1 - coverage) + 0.35 * staleness + 0.20 * attractiveness / 100); "
+    "staleness = min(days since newest dated evidence, freshness_days) / freshness_days, "
+    "1 when no evidence is dated; unknown attractiveness adds 0"
+)
+RESEARCH_PRIORITY_NOTE = (
+    "調査の順番の目安（情報が足りない・古い候補ほど上）。投資判断・買い候補の順位ではない。"
+)
+PRIORITY_FIELD_NOTES = {
+    "attractiveness": "確認できた信号だけで見た投資魅力度（total_priority と同じ値）。未確認（null）の信号は含めない。全て未確認なら null。",
+    "coverage": "情報充足率 = 確認済みの重み ÷ 適用できる信号の重み（0〜1）。未確認（null）は分母に入る。重み0の信号は分母・分子から外す。",
+    "freshness": "根拠の新しさ。日付のある根拠の最古・最新の確認日と、日付のない根拠の件数。",
+    "research_priority": RESEARCH_PRIORITY_NOTE,
+}
+
+
+def signal_coverage(candidate: dict[str, Any], weights: dict[str, float]) -> dict[str, Any]:
+    """Split the signals into confirmed / unknown and return the coverage ratio.
+
+    A null signal is UNKNOWN: it is not a neutral 50 and not 0. It stays in the
+    denominator, so confirming it raises coverage whatever its score is. A
+    signal whose weight is 0 is not applicable to the score and is left out of
+    both numerator and denominator. (Representing "not applicable" from the
+    supply side is P-S1b; today every null is treated as UNKNOWN.)
+    """
+    confirmed = [key for key in SIGNAL_KEYS if weights[key] > 0 and candidate["signals"].get(key) is not None]
+    unknown = [key for key in SIGNAL_KEYS if weights[key] > 0 and candidate["signals"].get(key) is None]
+    weight_zero = [key for key in SIGNAL_KEYS if weights[key] <= 0]
+    confirmed_weight = sum(float(weights[key]) for key in confirmed)
+    applicable_weight = confirmed_weight + sum(float(weights[key]) for key in unknown)
+    # validate_config guarantees a positive total weight, so the denominator is > 0.
+    coverage = round(confirmed_weight / applicable_weight, 4) if applicable_weight > 0 else 0.0
+    return {
+        "coverage": coverage,
+        "coverage_weights": {
+            "confirmed": round(confirmed_weight, 6),
+            "applicable": round(applicable_weight, 6),
+        },
+        "signals_confirmed": confirmed,
+        "signals_unknown": unknown,
+        "signals_weight_zero": weight_zero,
+    }
+
+
+def evidence_freshness(evidence: Iterable[dict[str, Any]], *, as_of: date) -> dict[str, Any]:
+    """Oldest / newest observation date of the dated evidence (from ``date_evidence``)."""
+    items = list(evidence)
+    observed = sorted(item["observed_at"] for item in items if item.get("observed_at"))
+    newest = observed[-1] if observed else None
+    return {
+        "oldest_observed_at": observed[0] if observed else None,
+        "newest_observed_at": newest,
+        "newest_age_days": (as_of - date.fromisoformat(newest)).days if newest else None,
+        "dated_count": len(observed),
+        "undated_count": len(items) - len(observed),
+    }
+
+
+def research_priority(
+    *, coverage: float, freshness: dict[str, Any], attractiveness: float | None, freshness_days: int
+) -> tuple[float, dict[str, Any]]:
+    """Order in which to *research* candidates next — not an investment ranking.
+
+    Mainly the information gap (1 - coverage) and the age of the newest dated
+    evidence (capped at ``freshness_days``; no dated evidence counts as fully
+    stale), with attractiveness as a smaller tie-breaking term so that, among
+    equally under-researched candidates, the ones that already look interesting
+    are checked first. Unknown attractiveness adds nothing; it is not filled in
+    with a neutral value. The weights are an initial, simple choice (#1125
+    P-S1); P-S2 compares ordering methods before anything is re-ranked.
+    """
+    gap = 1.0 - coverage
+    age = freshness.get("newest_age_days")
+    staleness = 1.0 if age is None else min(max(age, 0), freshness_days) / freshness_days
+    attractiveness_term = (attractiveness / 100.0) if attractiveness is not None else 0.0
+    value = round(
+        100.0
+        * (
+            RESEARCH_PRIORITY_GAP_WEIGHT * gap
+            + RESEARCH_PRIORITY_STALENESS_WEIGHT * staleness
+            + RESEARCH_PRIORITY_ATTRACTIVENESS_WEIGHT * attractiveness_term
+        ),
+        2,
+    )
+    basis = {
+        "information_gap": round(gap, 4),
+        "staleness": round(staleness, 4),
+        "attractiveness_term": round(attractiveness_term, 4),
+        "attractiveness_known": attractiveness is not None,
+        "formula": RESEARCH_PRIORITY_FORMULA,
+        "note": RESEARCH_PRIORITY_NOTE,
+    }
+    return value, basis
+
+
 def selection_reason(candidate: dict[str, Any], weights: dict[str, float], *, top_n: int = 3) -> str:
     ranked = []
     for key in SIGNAL_KEYS:
@@ -380,6 +481,16 @@ def build_selector(
         row["evidence_as_of"] = evidence_as_of
         row["evidence_sources"] = evidence
         row["evidence_has_undated"] = has_undated
+        # #1125 P-S1: additional fields only; total_priority and the order stay as they were.
+        row["attractiveness"] = row["total_priority"]
+        row.update(signal_coverage(row, weights))
+        row["freshness"] = evidence_freshness(evidence, as_of=as_of)
+        row["research_priority"], row["research_priority_basis"] = research_priority(
+            coverage=row["coverage"],
+            freshness=row["freshness"],
+            attractiveness=row["attractiveness"],
+            freshness_days=int(config["freshness_days"]),
+        )
 
     def sort_key(row: dict[str, Any]) -> tuple[Any, ...]:
         priority = row["total_priority"]
@@ -390,6 +501,7 @@ def build_selector(
     return {
         "schema_version": 1,
         "as_of": as_of.isoformat(),
+        "priority_field_notes": dict(PRIORITY_FIELD_NOTES),
         "owner_picks": owner_picks,
         "ranked_candidates": ranked,
         "candidates": merged,
