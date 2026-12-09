@@ -1,0 +1,78 @@
+{
+  "schema_version": 1,
+  "updated_at": "2026-12-08",
+  "scope_note": "合成 fixture（#1395 S1 テスト用）。実在の会社・資料ではない。最後の2行は除外されるべき行。",
+  "relations": [
+    {
+      "from": "1002",
+      "to": {"type": "SECURITY", "id": "1001", "name": "合成A"},
+      "relation": "CUSTOMER",
+      "direction": "TO_AFFECTS_FROM",
+      "path_note": "主要顧客 合成A の業績・設備投資 → 合成B の受注",
+      "source_url": "https://example.com/b-customer",
+      "observed_at": "2026-11-20",
+      "fetched_at": "2026-12-08T04:00:00Z",
+      "confidence": "CONFIRMED",
+      "added_by": "合成"
+    },
+    {
+      "from": "1003",
+      "to": {"type": "THEME", "id": "THEME_X", "name": "合成テーマX"},
+      "relation": "SAME_THEME",
+      "direction": "TO_AFFECTS_FROM",
+      "path_note": "テーマX の政府調達 → 合成C の受注見込み",
+      "source_url": "https://example.com/c-theme",
+      "observed_at": "2026-05-01",
+      "fetched_at": "2026-12-08T04:00:00Z",
+      "confidence": "SUPPORTING",
+      "added_by": "合成"
+    },
+    {
+      "from": "1006",
+      "to": {"type": "SECURITY", "id": "1002", "name": "合成B"},
+      "relation": "SUPPLIER",
+      "direction": "TO_AFFECTS_FROM",
+      "path_note": "仕入先 合成B → 合成F（合成B の根拠は間接だけなので、2段目はたどらない）",
+      "source_url": "https://example.com/f-supplier",
+      "observed_at": "2026-11-20",
+      "fetched_at": "2026-12-08T04:00:00Z",
+      "confidence": "UNVERIFIED",
+      "added_by": "合成"
+    },
+    {
+      "from": "1004",
+      "to": {"type": "SECURITY", "id": "1009", "name": "合成I"},
+      "relation": "COMPETITOR",
+      "direction": "BOTH",
+      "path_note": "競合 合成I（どちらにも根拠がない）",
+      "source_url": "https://example.com/d-competitor",
+      "observed_at": "2026-11-20",
+      "fetched_at": "2026-12-08T04:00:00Z",
+      "confidence": "SUPPORTING",
+      "added_by": "合成"
+    },
+    {
+      "from": "1008",
+      "to": {"type": "SECURITY", "id": "1001", "name": "合成A"},
+      "relation": "SUPPLIER",
+      "direction": "TO_AFFECTS_FROM",
+      "path_note": "根拠URLのない行（除外される）",
+      "observed_at": "2026-11-20",
+      "fetched_at": "2026-12-08T04:00:00Z",
+      "confidence": "UNVERIFIED",
+      "added_by": "合成"
+    },
+    {
+      "from": "1008",
+      "to": {"type": "SECURITY", "id": "1001", "name": "合成A"},
+      "relation": "FRIEND",
+      "direction": "TO_AFFECTS_FROM",
+      "path_note": "列挙にない relation（除外される）",
+      "source_url": "https://example.com/h-bad",
+      "observed_at": "2026-11-20",
+      "fetched_at": "2026-12-08T04:00:00Z",
+      "confidence": "UNVERIFIED",
+      "added_by": "合成"
+    }
+  ]
+}

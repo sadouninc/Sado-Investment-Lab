@@ -1,0 +1,120 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sadouninc.github.io/Sado-Investment-Lab/contracts/security-relations-v1.schema.json",
+  "title": "Security relations v1 (#1395)",
+  "description": "1行 = 1つのつながり。銘柄どうし、銘柄と人物・政策・テーマのつながりを根拠付きで持つ。購入前リスクチェック（#1395）の read model が、関係を1段だけたどって間接の根拠を集めるために読む。売買推奨・判定ラベル・点数は持たない。根拠URLのない行は read model が読み込み時に除外し、除外件数を出す（このスキーマでも source_url を必須にしている）。",
+  "type": "object",
+  "required": ["schema_version", "relations"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"const": 1},
+    "updated_at": {
+      "type": ["string", "null"],
+      "format": "date",
+      "description": "この台帳を最後に更新した日（YYYY-MM-DD）。read model の情報源の鮮度に使う。"
+    },
+    "scope_note": {"type": "string"},
+    "relations": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/relation"}
+    }
+  },
+  "$defs": {
+    "security_code": {
+      "type": "string",
+      "pattern": "^[0-9][0-9A-Z]{3}$",
+      "description": "東証の銘柄コード（例 6232、278A）。"
+    },
+    "relation": {
+      "type": "object",
+      "allOf": [
+        {
+          "if": {"properties": {"direction": {"const": "FROM_AFFECTS_TO"}}},
+          "then": {"properties": {"to": {"properties": {"type": {"const": "SECURITY"}}}}}
+        }
+      ],
+      "required": [
+        "from",
+        "to",
+        "relation",
+        "direction",
+        "path_note",
+        "source_url",
+        "observed_at",
+        "fetched_at",
+        "confidence",
+        "added_by"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "from": {"$ref": "#/$defs/security_code"},
+        "to": {
+          "type": "object",
+          "required": ["type", "id", "name"],
+          "additionalProperties": false,
+          "allOf": [
+            {
+              "if": {"properties": {"type": {"const": "SECURITY"}}},
+              "then": {"properties": {"id": {"pattern": "^[0-9][0-9A-Z]{3}$"}}}
+            },
+            {
+              "if": {"properties": {"type": {"const": "COMPANY"}}},
+              "then": {"properties": {"id": {"not": {"pattern": "^[0-9][0-9A-Z]{3}$"}}}}
+            }
+          ],
+          "properties": {
+            "type": {
+              "enum": ["SECURITY", "COMPANY", "PERSON", "POLICY", "THEME", "MACRO"],
+              "description": "SECURITY=東証の銘柄コードを持つ会社。COMPANY=東証コードのない会社（海外・非上場、例 NVIDIA）。COMPANY・PERSON・POLICY・THEME・MACRO（マクロ要因、例 HORMUZ）は developing-signals の related_entities と type・id の両方が一致したときだけつながる。"
+            },
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "description": "type が SECURITY なら銘柄コード。COMPANY は銘柄コード以外の ID。それ以外は developing-signals の related_entities[].id と同じ表記の ID（例 DEFENSE_DRONES）。"
+            },
+            "name": {"type": "string", "minLength": 1}
+          }
+        },
+        "relation": {
+          "enum": [
+            "SUPPLIER",
+            "CUSTOMER",
+            "COMPETITOR",
+            "SAME_THEME",
+            "EXECUTIVE",
+            "REGULATED_BY",
+            "PARTNER",
+            "SHAREHOLDER"
+          ],
+          "description": "SUPPLIER=to は from の取引先（仕入先）、CUSTOMER=to は from の主要顧客、COMPETITOR=競合、SAME_THEME=同じテーマ、EXECUTIVE=to は from の経営者・主要人物、REGULATED_BY=from は to の政策・規制の対象、PARTNER=提携、SHAREHOLDER=to は from の主要株主。"
+        },
+        "direction": {
+          "enum": ["TO_AFFECTS_FROM", "FROM_AFFECTS_TO", "BOTH"],
+          "description": "どちら向きに効くか。TO_AFFECTS_FROM=to 側の出来事が from に効く。FROM_AFFECTS_TO=from 側の出来事が to に効く（to が SECURITY のときだけ使える。それ以外では辺ができない）。BOTH=両方向。"
+        },
+        "path_note": {
+          "type": "string",
+          "minLength": 1,
+          "description": "波及経路の1行説明（例: 主要顧客の設備投資 → 受注 → 売上）。"
+        },
+        "source_url": {
+          "type": "string",
+          "pattern": "^https?://",
+          "description": "つながりの根拠URL。無い行は read model が除外する。"
+        },
+        "observed_at": {
+          "type": "string",
+          "format": "date",
+          "description": "根拠に書かれている時点（YYYY-MM-DD）。"
+        },
+        "fetched_at": {
+          "type": "string",
+          "pattern": "\\S",
+          "description": "根拠を取得・確認した日時（ISO 8601、日付だけでも可）。"
+        },
+        "confidence": {"enum": ["CONFIRMED", "SUPPORTING", "UNVERIFIED"]},
+        "added_by": {"type": "string", "minLength": 1}
+      }
+    }
+  }
+}

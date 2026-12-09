@@ -1,0 +1,6 @@
+{
+  "schema_version": 1,
+  "updated_at": null,
+  "scope_note": "購入前リスクチェック（#1395）の関係データ。1行 = 1つのつながり（形は security-relations.schema.json）。S1 では空。中身は S2 で❤️レイ・🍁カエデが一次資料の根拠URL付きで入れる。根拠URLのない行は read model が除外する。売買推奨・判定ラベル・点数は書かない。個人の保有・取引・金額は書かない。",
+  "relations": []
+}

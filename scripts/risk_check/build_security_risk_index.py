@@ -1,0 +1,599 @@
+"""#1395 S1: security -> direct / indirect evidence read model.
+
+担当: 🪐ソラ（SORA_SCHEDULED）
+
+For every security code found in the already-supplied data, collect
+
+* ``direct``   - evidence that names the security itself,
+* ``indirect`` - evidence attached to something the security is related to,
+  reached by following exactly ONE row of ``data/research/security-relations.json``
+  (the row is kept in ``via``),
+* ``upcoming`` - dated events on or after ``as_of`` (own, or via one relation),
+* ``coverage`` - per source: OK / STALE / MISSING / NOT_APPLICABLE and the
+  source's last date.
+
+This is a read model only: nothing is fetched, nothing is collected. It never
+reads the Owner's own positions, executions or amounts (the input list above is
+closed), and it never emits verdict labels,
+buy/sell wording or composite scores. Fail-closed rules:
+
+* an item without a source URL / repository reference is not emitted
+  (counted in ``dropped``);
+* a relation row without an http(s) ``source_url`` is excluded at load time
+  (counted in ``relations.excluded``);
+* an unreadable source is ``MISSING`` in coverage - never "no risk";
+* unknown values stay ``UNKNOWN`` / ``null`` and are never filled with a
+  neutral value.
+
+CLI::
+
+    python3 -m scripts.risk_check.build_security_risk_index --output PATH [--as-of YYYY-MM-DD]
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any
+
+# The research-note reading rules are reused on purpose (#1395 handoff: "reuse
+# candidate_selector_sources"), including two underscore helpers, so that the
+# research date / title rules stay identical. tests/test_security_risk_index.py
+# imports this module, so a rename there fails CI instead of passing silently.
+from scripts.candidate_selector_sources import _research_date, _title_from_markdown, explicit_subject_securities
+
+SCHEMA_VERSION = 1
+JST = timezone(timedelta(hours=9))
+SECURITY_CODE_RE = re.compile(r"^[0-9][0-9A-Z]{3}$")
+HTTP_URL_RE = re.compile(r"^https?://\S+$")
+
+# Evidence older than this (days before as_of) is shown as STALE.
+ITEM_STALE_AFTER_DAYS = 30
+# A source whose last update is older than this (days before as_of) is STALE.
+SOURCE_STALE_AFTER_DAYS = 7
+
+NEWS_THEME = "news_theme"
+EARNINGS_CHANGE = "earnings_change"
+DEVELOPING_SIGNALS = "developing_signals"
+RESEARCH_NOTES = "research_notes"
+RELATIONS = "relations"
+EVENT_PREFIX = "events:"
+
+SOURCE_PATHS = {
+    NEWS_THEME: "data/candidates/news-theme.json",
+    EARNINGS_CHANGE: "data/candidates/earnings-change.json",
+    DEVELOPING_SIGNALS: "data/signals/developing-signals.jsonl",
+    RESEARCH_NOTES: "03_Companies",
+    RELATIONS: "data/research/security-relations.json",
+}
+EVENTS_DIR = "data/events/sources"
+
+RELATION_TYPES = {
+    "SUPPLIER", "CUSTOMER", "COMPETITOR", "SAME_THEME",
+    "EXECUTIVE", "REGULATED_BY", "PARTNER", "SHAREHOLDER",
+}
+DIRECTIONS = {"TO_AFFECTS_FROM", "FROM_AFFECTS_TO", "BOTH"}
+# SECURITY = a TSE-listed code. The other types are matched against
+# developing-signals ``related_entities`` by (type, id): COMPANY is a company
+# without a TSE code (overseas / unlisted, e.g. NVIDIA), MACRO a macro factor.
+TARGET_TYPES = {"SECURITY", "COMPANY", "PERSON", "POLICY", "THEME", "MACRO"}
+CONFIDENCES = {"CONFIRMED", "SUPPORTING", "UNVERIFIED"}
+
+NOTICE = (
+    "購入前リスクチェック用の根拠一覧（read model）。売買推奨・判定ラベル・点数ではない。"
+    "項目がないこと、情報源が MISSING / STALE であることは「リスクなし」を意味しない。"
+    "関係は1段だけたどる。"
+)
+
+
+# ---------------------------------------------------------------- helpers
+
+def _parse_day(value: Any) -> date | None:
+    """Return the calendar date (JST) of an ISO date / datetime string."""
+    if not isinstance(value, str) or not value.strip():
+        return None
+    text = value.strip()
+    try:
+        if len(text) == 10:
+            return date.fromisoformat(text)
+        parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is not None:
+        parsed = parsed.astimezone(JST)
+    return parsed.date()
+
+
+def _freshness(day: date | None, as_of: date) -> tuple[str, int | None]:
+    if day is None:
+        return "UNKNOWN", None
+    age = (as_of - day).days
+    return ("STALE" if age > ITEM_STALE_AFTER_DAYS else "FRESH"), age
+
+
+def _source_status(last: date | None, as_of: date) -> tuple[str, str | None]:
+    if last is None:
+        return "STALE", "情報源に更新日がないため鮮度を確認できない"
+    if (as_of - last).days > SOURCE_STALE_AFTER_DAYS:
+        return "STALE", f"最終更新が {SOURCE_STALE_AFTER_DAYS} 日より前"
+    return "OK", None
+
+
+def _coverage(status: str, path: str, last: date | None, note: str | None = None, **extra: Any) -> dict[str, Any]:
+    row: dict[str, Any] = {
+        "status": status,
+        "path": path,
+        "last_updated": last.isoformat() if last else None,
+    }
+    if note:
+        row["note"] = note
+    row.update(extra)
+    return row
+
+
+def _read_json(path: Path) -> tuple[Any, str | None]:
+    if not path.is_file():
+        return None, "ファイルがない"
+    try:
+        return json.loads(path.read_text(encoding="utf-8")), None
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        return None, f"読み込めない（{type(exc).__name__}）"
+
+
+def _http_urls(*values: Any) -> list[str]:
+    urls: list[str] = []
+    for value in values:
+        items = value if isinstance(value, list) else [value]
+        for item in items:
+            if isinstance(item, str) and HTTP_URL_RE.match(item.strip()) and item.strip() not in urls:
+                urls.append(item.strip())
+    return urls
+
+
+def _item(
+    *,
+    kind: str,
+    source: str,
+    summary: str,
+    as_of: date,
+    source_url: str | None = None,
+    source_urls: list[str] | None = None,
+    source_ref: list[str] | None = None,
+    occurred_at: str | None = None,
+    fetched_at: str | None = None,
+    freshness_basis: str = "occurred_at",
+    **extra: Any,
+) -> dict[str, Any]:
+    if freshness_basis == "fetched_at":
+        day = _parse_day(fetched_at)
+    else:
+        day = _parse_day(occurred_at) or _parse_day(fetched_at)
+    freshness, age = _freshness(day, as_of)
+    row: dict[str, Any] = {
+        "kind": kind,
+        "source": source,
+        "summary": summary,
+        "source_url": source_url,
+        "source_urls": source_urls or ([source_url] if source_url else []),
+        "source_ref": source_ref or [],
+        "occurred_at": occurred_at,
+        "fetched_at": fetched_at,
+        "freshness": freshness,
+        "age_days": age,
+        # The supplying files do not state a confidence for these rows.
+        # It is not inferred here.
+        "confidence": "UNKNOWN",
+    }
+    row.update(extra)
+    return row
+
+
+def _entity_key(entity_type: str, entity_id: str) -> str:
+    return f"{entity_type}:{entity_id}"
+
+
+def _has_evidence(row: dict[str, Any]) -> bool:
+    return bool(row.get("source_urls")) or bool(row.get("source_ref"))
+
+
+class _Collector:
+    def __init__(self, as_of: date) -> None:
+        self.as_of = as_of
+        self.direct: dict[str, list[dict[str, Any]]] = {}
+        self.upcoming: dict[str, list[dict[str, Any]]] = {}
+        # Keyed by _entity_key(type, id): a relation only reaches signals of the same type.
+        self.entity_items: dict[str, list[dict[str, Any]]] = {}
+        self.names: dict[str, str] = {}
+        self.dropped: dict[str, int] = {}
+        self.coverage: dict[str, dict[str, Any]] = {}
+        self.security_linked_sources: set[str] = set()
+
+    def drop(self, source: str) -> None:
+        self.dropped[source] = self.dropped.get(source, 0) + 1
+
+    def name(self, code: str, value: Any) -> None:
+        if isinstance(value, str) and value.strip() and code not in self.names:
+            self.names[code] = value.strip()
+
+    def add(self, bucket: dict[str, list[dict[str, Any]]], key: str, row: dict[str, Any]) -> None:
+        if not _has_evidence(row):
+            self.drop(row["source"])
+            return
+        bucket.setdefault(key, []).append(row)
+
+
+# ---------------------------------------------------------------- sources
+
+def _load_candidates(root: Path, col: _Collector, source: str, kind: str) -> None:
+    rel = SOURCE_PATHS[source]
+    data, error = _read_json(root / rel)
+    if error or not isinstance(data, dict) or not isinstance(data.get("candidates"), list):
+        col.coverage[source] = _coverage("MISSING", rel, None, error or "形式が契約と違う")
+        return
+    status, note = _source_status(_parse_day(data.get("updated_at")), col.as_of)
+    col.coverage[source] = _coverage(status, rel, _parse_day(data.get("updated_at")), note)
+    for raw in data["candidates"]:
+        code = raw.get("security_code") if isinstance(raw, dict) else None
+        if not isinstance(code, str) or not SECURITY_CODE_RE.match(code):
+            col.drop(source)
+            continue
+        reason = raw.get("reason")
+        if not isinstance(reason, str) or not reason.strip():
+            col.drop(source)
+            continue
+        col.name(code, raw.get("company_name"))
+        urls = _http_urls(raw.get("source_url"), raw.get("source_urls"))
+        # Only the stated reason and its primary sources are carried over.
+        # Scores (signals) and signal_reasons are not emitted.
+        col.add(col.direct, code, _item(
+            kind=kind,
+            source=source,
+            summary=reason.strip(),
+            as_of=col.as_of,
+            source_url=urls[0] if urls else None,
+            source_urls=urls,
+            occurred_at=raw.get("disclosed_at") if isinstance(raw.get("disclosed_at"), str) else None,
+            fetched_at=raw.get("source_checked_at") if isinstance(raw.get("source_checked_at"), str) else None,
+        ))
+
+
+def _load_events(root: Path, col: _Collector) -> None:
+    directory = root / EVENTS_DIR
+    files = sorted(directory.glob("*.json")) if directory.is_dir() else []
+    if not files:
+        col.coverage[EVENT_PREFIX + "*"] = _coverage("MISSING", EVENTS_DIR, None, "イベントの情報源がない")
+        return
+    for path in files:
+        source = EVENT_PREFIX + path.stem
+        rel = f"{EVENTS_DIR}/{path.name}"
+        data, error = _read_json(path)
+        if error or not isinstance(data, dict) or not isinstance(data.get("events"), list):
+            col.coverage[source] = _coverage("MISSING", rel, None, error or "形式が契約と違う")
+            continue
+        last = _parse_day(data.get("as_of"))
+        linked = 0
+        for raw in data["events"]:
+            if not isinstance(raw, dict):
+                continue
+            code = raw.get("security_code")
+            if not isinstance(code, str) or not SECURITY_CODE_RE.match(code):
+                # Market-wide events are not attached to any security.
+                continue
+            linked += 1
+            when = raw.get("date") or raw.get("scheduled_at")
+            day = _parse_day(when)
+            if day is None or day < col.as_of:
+                continue
+            title = raw.get("title")
+            if not isinstance(title, str) or not title.strip():
+                col.drop(source)
+                continue
+            col.name(code, raw.get("company"))
+            urls = _http_urls(raw.get("source_url"))
+            col.add(col.upcoming, code, _item(
+                kind="EVENT",
+                source=source,
+                summary=title.strip(),
+                as_of=col.as_of,
+                source_url=urls[0] if urls else None,
+                source_urls=urls,
+                occurred_at=None,
+                fetched_at=raw.get("source_checked_at") if isinstance(raw.get("source_checked_at"), str) else None,
+                freshness_basis="fetched_at",
+                event_date=day.isoformat(),
+                event_status=raw.get("status") if isinstance(raw.get("status"), str) else None,
+            ))
+        extra = {}
+        if isinstance(data.get("coverage_confirmed"), bool):
+            extra["coverage_confirmed"] = data["coverage_confirmed"]
+        if linked:
+            col.security_linked_sources.add(source)
+            status, note = _source_status(last, col.as_of)
+            col.coverage[source] = _coverage(status, rel, last, note, **extra)
+        else:
+            col.coverage[source] = _coverage(
+                "NOT_APPLICABLE", rel, last, "銘柄に結び付くイベントを持たない情報源", **extra
+            )
+
+
+def _load_signals(root: Path, col: _Collector) -> None:
+    rel = SOURCE_PATHS[DEVELOPING_SIGNALS]
+    path = root / rel
+    if not path.is_file():
+        col.coverage[DEVELOPING_SIGNALS] = _coverage("MISSING", rel, None, "ファイルがない")
+        return
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeDecodeError) as exc:
+        col.coverage[DEVELOPING_SIGNALS] = _coverage("MISSING", rel, None, f"読み込めない（{type(exc).__name__}）")
+        return
+    last: date | None = None
+    for line in lines:
+        if not line.strip():
+            continue
+        try:
+            raw = json.loads(line)
+        except json.JSONDecodeError:
+            col.drop(DEVELOPING_SIGNALS)
+            continue
+        if not isinstance(raw, dict):
+            col.drop(DEVELOPING_SIGNALS)
+            continue
+        observed = raw.get("last_observed_at") if isinstance(raw.get("last_observed_at"), str) else None
+        day = _parse_day(observed)
+        if day and (last is None or day > last):
+            last = day
+        title = raw.get("title") if isinstance(raw.get("title"), str) else ""
+        summary = raw.get("summary") if isinstance(raw.get("summary"), str) else ""
+        text = " — ".join(part.strip() for part in (title, summary) if part and part.strip())
+        refs = [r.strip() for r in raw.get("source_refs") or [] if isinstance(r, str) and r.strip()]
+        urls = _http_urls(refs)
+        # A URL goes to source_urls only; source_ref keeps the non-URL references.
+        non_url_refs = [r for r in refs if r not in urls]
+        entities = raw.get("related_entities") if isinstance(raw.get("related_entities"), list) else []
+        if not text:
+            col.drop(DEVELOPING_SIGNALS)
+            continue
+        for entity in entities:
+            if not isinstance(entity, dict) or not isinstance(entity.get("id"), str):
+                continue
+            row = _item(
+                kind="DEVELOPING_SIGNAL",
+                source=DEVELOPING_SIGNALS,
+                summary=text,
+                as_of=col.as_of,
+                source_urls=urls,
+                source_ref=non_url_refs,
+                occurred_at=observed,
+                fetched_at=None,
+                signal_id=raw.get("signal_id") if isinstance(raw.get("signal_id"), str) else None,
+            )
+            entity_type = entity.get("type")
+            if entity_type == "COMPANY" and SECURITY_CODE_RE.match(entity["id"]):
+                col.add(col.direct, entity["id"], row)
+            elif isinstance(entity_type, str) and entity_type in TARGET_TYPES - {"SECURITY"}:
+                col.add(col.entity_items, _entity_key(entity_type, entity["id"]), row)
+            # Other entity types cannot be the target of a relation row.
+    status, note = _source_status(last, col.as_of)
+    col.coverage[DEVELOPING_SIGNALS] = _coverage(status, rel, last, note)
+
+
+def _load_research_notes(root: Path, col: _Collector) -> None:
+    rel = SOURCE_PATHS[RESEARCH_NOTES]
+    directory = root / rel
+    if not directory.is_dir():
+        col.coverage[RESEARCH_NOTES] = _coverage("MISSING", rel, None, "ディレクトリがない")
+        return
+    last: date | None = None
+    for path in sorted(directory.glob("*/*.md")):
+        if path.name.lower() == "readme.md":
+            continue
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            col.drop(RESEARCH_NOTES)
+            continue
+        codes = explicit_subject_securities(text)
+        if not codes:
+            continue
+        researched = _research_date(text)
+        day = _parse_day(researched)
+        if day and (last is None or day > last):
+            last = day
+        ref = path.relative_to(root).as_posix()
+        for code in codes:
+            col.add(col.direct, code, _item(
+                kind="RESEARCH_NOTE",
+                source=RESEARCH_NOTES,
+                summary=_title_from_markdown(path, text),
+                as_of=col.as_of,
+                source_ref=[ref],
+                occurred_at=researched,
+                fetched_at=None,
+            ))
+    # The directory is curated by hand; its date is the newest declared
+    # research date. Without any, freshness cannot be confirmed.
+    status, note = _source_status(last, col.as_of)
+    col.coverage[RESEARCH_NOTES] = _coverage(status, rel, last, note)
+
+
+def _validate_relation(raw: Any) -> str | None:
+    """Return None when valid, else the exclusion reason."""
+    if not isinstance(raw, dict):
+        return "invalid"
+    url = raw.get("source_url")
+    if not isinstance(url, str) or not HTTP_URL_RE.match(url.strip()):
+        return "missing_source_url"
+    target = raw.get("to")
+    if not (
+        isinstance(raw.get("from"), str) and SECURITY_CODE_RE.match(raw["from"])
+        and isinstance(target, dict)
+        and target.get("type") in TARGET_TYPES
+        and isinstance(target.get("id"), str) and target["id"].strip()
+        and isinstance(target.get("name"), str) and target["name"].strip()
+        and (target["type"] != "SECURITY" or SECURITY_CODE_RE.match(target["id"]))
+        # A TSE code must be written as SECURITY, not COMPANY.
+        and (target["type"] != "COMPANY" or not SECURITY_CODE_RE.match(target["id"]))
+        # FROM_AFFECTS_TO only makes an edge when the target is a security.
+        and (raw.get("direction") != "FROM_AFFECTS_TO" or target["type"] == "SECURITY")
+        and raw.get("relation") in RELATION_TYPES
+        and raw.get("direction") in DIRECTIONS
+        and raw.get("confidence") in CONFIDENCES
+        and isinstance(raw.get("path_note"), str) and raw["path_note"].strip()
+        and _parse_day(raw.get("observed_at")) is not None
+        and isinstance(raw.get("fetched_at"), str) and raw["fetched_at"].strip()
+        and isinstance(raw.get("added_by"), str) and raw["added_by"].strip()
+    ):
+        return "invalid"
+    if target["type"] == "SECURITY" and target["id"] == raw["from"]:
+        return "invalid"
+    return None
+
+
+def _load_relations(root: Path, col: _Collector) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    rel = SOURCE_PATHS[RELATIONS]
+    data, error = _read_json(root / rel)
+    summary: dict[str, Any] = {"loaded": 0, "excluded": {"missing_source_url": 0, "invalid": 0}}
+    if error or not isinstance(data, dict) or not isinstance(data.get("relations"), list):
+        col.coverage[RELATIONS] = _coverage("MISSING", rel, None, error or "形式が契約と違う")
+        return [], summary
+    valid: list[dict[str, Any]] = []
+    for raw in data["relations"]:
+        reason = _validate_relation(raw)
+        if reason:
+            summary["excluded"][reason] = summary["excluded"].get(reason, 0) + 1
+            continue
+        valid.append(raw)
+    summary["loaded"] = len(valid)
+    last = _parse_day(data.get("updated_at"))
+    status, note = _source_status(last, col.as_of)
+    col.coverage[RELATIONS] = _coverage(status, rel, last, note)
+    return valid, summary
+
+
+# ---------------------------------------------------------------- build
+
+def _via(relation: dict[str, Any], as_of: date) -> dict[str, Any]:
+    freshness, age = _freshness(_parse_day(relation["observed_at"]), as_of)
+    return {
+        "from": relation["from"],
+        "to": {k: relation["to"][k] for k in ("type", "id", "name")},
+        "relation": relation["relation"],
+        "direction": relation["direction"],
+        "path_note": relation["path_note"].strip(),
+        "source_url": relation["source_url"].strip(),
+        "observed_at": relation["observed_at"],
+        "fetched_at": relation["fetched_at"],
+        "freshness": freshness,
+        "age_days": age,
+        "confidence": relation["confidence"],
+        "added_by": relation["added_by"],
+    }
+
+
+def _edges(relation: dict[str, Any]) -> list[tuple[str, str, str]]:
+    """Return (affected security, origin type, origin id) for one relation row."""
+    edges = []
+    target = relation["to"]
+    if relation["direction"] in {"TO_AFFECTS_FROM", "BOTH"}:
+        edges.append((relation["from"], target["type"], target["id"]))
+    if relation["direction"] in {"FROM_AFFECTS_TO", "BOTH"} and target["type"] == "SECURITY":
+        edges.append((target["id"], "SECURITY", relation["from"]))
+    return edges
+
+
+def _sort_key(row: dict[str, Any]) -> tuple:
+    return (
+        row.get("event_date") or "",
+        row.get("occurred_at") or "",
+        row["source"],
+        row["summary"],
+    )
+
+
+def build_index(root: Path, as_of: date) -> dict[str, Any]:
+    col = _Collector(as_of)
+    _load_candidates(root, col, NEWS_THEME, "THEME_EVIDENCE")
+    _load_candidates(root, col, EARNINGS_CHANGE, "EARNINGS_CHANGE")
+    _load_events(root, col)
+    _load_signals(root, col)
+    _load_research_notes(root, col)
+    relations, relation_summary = _load_relations(root, col)
+
+    indirect: dict[str, list[dict[str, Any]]] = {}
+    via_upcoming: dict[str, list[dict[str, Any]]] = {}
+    for relation in relations:
+        if relation["to"]["type"] == "SECURITY":
+            col.name(relation["to"]["id"], relation["to"]["name"])
+        via = _via(relation, as_of)
+        for affected, origin_type, origin_id in _edges(relation):
+            # Exactly one hop: only the origin's own (direct) evidence is
+            # used, never its indirect evidence.
+            if origin_type == "SECURITY":
+                origin_items = col.direct.get(origin_id, [])
+                for row in col.upcoming.get(origin_id, []):
+                    via_upcoming.setdefault(affected, []).append(
+                        {**row, "via": via, "origin": {"type": origin_type, "id": origin_id}}
+                    )
+            else:
+                origin_items = col.entity_items.get(_entity_key(origin_type, origin_id), [])
+            for row in origin_items:
+                indirect.setdefault(affected, []).append(
+                    {**row, "via": via, "origin": {"type": origin_type, "id": origin_id}}
+                )
+
+    codes = set(col.direct) | set(col.upcoming) | set(indirect) | set(via_upcoming)
+    for relation in relations:
+        codes.add(relation["from"])
+        if relation["to"]["type"] == "SECURITY":
+            codes.add(relation["to"]["id"])
+
+    coverage = {key: col.coverage[key] for key in sorted(col.coverage)}
+    securities: dict[str, Any] = {}
+    for code in sorted(codes):
+        per_security = {}
+        for key, row in coverage.items():
+            per_security[key] = dict(row)
+        securities[code] = {
+            "security_code": code,
+            "name": col.names.get(code),
+            "direct": sorted(col.direct.get(code, []), key=_sort_key),
+            "indirect": sorted(indirect.get(code, []), key=_sort_key),
+            "upcoming": sorted(col.upcoming.get(code, []) + via_upcoming.get(code, []), key=_sort_key),
+            "coverage": per_security,
+        }
+
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "as_of": as_of.isoformat(),
+        "notice": NOTICE,
+        "freshness_rules": {
+            "item_stale_after_days": ITEM_STALE_AFTER_DAYS,
+            "source_stale_after_days": SOURCE_STALE_AFTER_DAYS,
+            "max_relation_hops": 1,
+        },
+        "source_coverage": coverage,
+        "relations": relation_summary,
+        "dropped_without_evidence": dict(sorted(col.dropped.items())),
+        "securities": securities,
+    }
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="#1395 security risk evidence index (read only)")
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--as-of", help="YYYY-MM-DD (default: today in JST)")
+    parser.add_argument("--root", type=Path, default=Path("."), help="repository root (default: .)")
+    args = parser.parse_args(argv)
+    as_of = date.fromisoformat(args.as_of) if args.as_of else datetime.now(JST).date()
+    index = build_index(args.root, as_of)
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    args.output.write_text(json.dumps(index, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print(f"Security risk index: {len(index['securities'])} securities -> {args.output}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

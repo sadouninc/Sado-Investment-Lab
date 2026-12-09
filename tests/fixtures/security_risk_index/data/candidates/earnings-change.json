@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "updated_at": "2026-12-08",
+  "scope_note": "合成 fixture。signal_reasons に個人の保有の記述を置き、出力に漏れないことを確かめる。",
+  "candidates": [
+    {
+      "security_code": "1001",
+      "company_name": "合成A",
+      "reason": "合成A が通期見通しを引き上げ（合成）。",
+      "signals": {"investment_relevance": 60, "change_signal": 70, "valuation_interest": null},
+      "signal_reasons": {"investment_relevance": "PRIVATE-HOLDING-MARKER 保有の信用建玉 300株 評価額 1,234,567円"},
+      "source_url": "https://example.com/a-earnings",
+      "source_checked_at": "2026-12-08T02:00:00Z",
+      "disclosed_at": "2026-12-04",
+      "updated_at": "2026-12-08"
+    }
+  ]
+}
