@@ -10,7 +10,14 @@ For every security code found in the already-supplied data, collect
   (the row is kept in ``via``),
 * ``upcoming`` - dated events on or after ``as_of`` (own, or via one relation),
 * ``coverage`` - per source: OK / STALE / MISSING / NOT_APPLICABLE and the
-  source's last date.
+  source's last date (the same for every security: it describes the source),
+* ``research_scope`` - #1411 (#1395 S3b): how far THIS security has been
+  researched, kept apart from the source status. ``relations`` counts the
+  valid relation rows naming the security (``CURATED`` / ``NOT_CURATED``, or
+  ``UNKNOWN`` with a reason when the relations file cannot be read);
+  ``direct_by_source`` counts the security's own evidence per source, 0
+  included, next to that source's status so that 0 from a STALE / MISSING
+  source is never read as "nothing there".
 
 This is a read model only: nothing is fetched, nothing is collected. It never
 reads the Owner's own positions, executions or amounts (the input list above is
@@ -69,6 +76,8 @@ SOURCE_PATHS = {
     RELATIONS: "data/research/security-relations.json",
 }
 EVENTS_DIR = "data/events/sources"
+# #1411: relations source states from which a per-security count can be read.
+RELATIONS_READABLE = ("OK", "STALE")
 
 RELATION_TYPES = {
     "SUPPLIER", "CUSTOMER", "COMPETITOR", "SAME_THEME",
@@ -504,6 +513,58 @@ def _edges(relation: dict[str, Any]) -> list[tuple[str, str, str]]:
     return edges
 
 
+def _relation_codes(relation: dict[str, Any]) -> set[str]:
+    """Securities a valid relation row names (``from`` and a SECURITY ``to``)."""
+    codes = {relation["from"]}
+    if relation["to"]["type"] == "SECURITY":
+        codes.add(relation["to"]["id"])
+    return codes
+
+
+def _research_scope(
+    code: str,
+    coverage: dict[str, dict[str, Any]],
+    relation_counts: dict[str, int],
+    direct: list[dict[str, Any]],
+    own_upcoming: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """#1411: per-security research scope, separate from the source status.
+
+    No score or verdict is derived; only counts and the source status are
+    carried, so the screen can say *why* nothing is shown.
+    """
+    relation_source = coverage.get(RELATIONS, {})
+    relation_status = relation_source.get("status")
+    # Only a readable relations source (OK / STALE) can say "0 rows for this
+    # security". MISSING, a missing entry or an unexpected status stays UNKNOWN.
+    if relation_status not in RELATIONS_READABLE:
+        relations: dict[str, Any] = {
+            "status": "UNKNOWN",
+            "count": None,
+            "source_status": relation_status if isinstance(relation_status, str) else "UNKNOWN",
+            "reason": relation_source.get("note") or (
+                f"関係データの情報源の状態が想定外（{relation_status}）" if relation_status else "関係データの情報源がない"
+            ),
+        }
+    else:
+        count = relation_counts.get(code, 0)
+        relations = {
+            "status": "CURATED" if count else "NOT_CURATED",
+            "count": count,
+            "source_status": relation_status,
+        }
+    by_source: dict[str, dict[str, Any]] = {}
+    for key, row in coverage.items():
+        if key == RELATIONS:
+            continue
+        items = own_upcoming if key.startswith(EVENT_PREFIX) else direct
+        by_source[key] = {
+            "count": sum(1 for item in items if item["source"] == key),
+            "source_status": row.get("status"),
+        }
+    return {"relations": relations, "direct_by_source": by_source}
+
+
 def _sort_key(row: dict[str, Any]) -> tuple:
     return (
         row.get("event_date") or "",
@@ -545,10 +606,11 @@ def build_index(root: Path, as_of: date) -> dict[str, Any]:
                 )
 
     codes = set(col.direct) | set(col.upcoming) | set(indirect) | set(via_upcoming)
+    relation_counts: dict[str, int] = {}
     for relation in relations:
-        codes.add(relation["from"])
-        if relation["to"]["type"] == "SECURITY":
-            codes.add(relation["to"]["id"])
+        for named in _relation_codes(relation):
+            codes.add(named)
+            relation_counts[named] = relation_counts.get(named, 0) + 1
 
     coverage = {key: col.coverage[key] for key in sorted(col.coverage)}
     securities: dict[str, Any] = {}
@@ -563,6 +625,9 @@ def build_index(root: Path, as_of: date) -> dict[str, Any]:
             "indirect": sorted(indirect.get(code, []), key=_sort_key),
             "upcoming": sorted(col.upcoming.get(code, []) + via_upcoming.get(code, []), key=_sort_key),
             "coverage": per_security,
+            "research_scope": _research_scope(
+                code, coverage, relation_counts, col.direct.get(code, []), col.upcoming.get(code, [])
+            ),
         }
 
     return {

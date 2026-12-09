@@ -29,6 +29,16 @@ S1 の read model（``scripts/risk_check/build_security_risk_index.py`` が作�
 * 結果領域のフォーカス枠を見えるようにし、根拠なし・入力エラーでも結果へ移す。
 * 間接の行に関係そのものの鮮度（``via.freshness`` / ``age_days``。無ければ
   「未評価（UNKNOWN）」）と、根拠の発生元（``origin``）を出す。
+
+#1411（#1395 S3b）情報源の状態と、この銘柄の調査範囲を分ける:
+
+* ① の中を「情報源の状態」（全銘柄で同じ）と「この銘柄の調査範囲」（read model の
+  ``research_scope``）の見出しで分ける。
+* 関係データが 0 件（``NOT_CURATED``）なら、間接の根拠が出ていないのはそのためで、
+  リスクがないという意味ではないことを折りたたみの外に出す。関係ファイルが読めない
+  （``UNKNOWN``）ときは理由つきで「確認できませんでした」と出す。
+* 直接の根拠が 0 件の情報源は「見つかっていません」と書き、情報源が STALE / MISSING
+  ならその状態を併記する（0 件を「該当なし」と断定しない）。
 """
 
 from __future__ import annotations
@@ -103,6 +113,13 @@ COVERAGE_SUMMARY_ORDER = (
     ("OK", "確認できた"),
 )
 
+# #1411: この銘柄の関係データの整備状況 → 見出しと Design System の data-state。
+SCOPE_RELATION_STATES = {
+    "CURATED": {"title": "関係データ: {count}件", "state": "normal"},
+    "NOT_CURATED": {"title": "関係データ: 未整備", "state": "unknown"},
+    "UNKNOWN": {"title": "関係データ: 確認できません", "state": "unavailable"},
+}
+
 # 関係そのものの鮮度が read model に無いとき（推測しない）。
 VIA_FRESHNESS_UNKNOWN = "未評価（UNKNOWN）"
 
@@ -133,12 +150,27 @@ TEXT = {
     "load_failed": "根拠データを読み込めませんでした。表示できるものがないだけで、リスクがないという意味ではありません。",
     "no_direct": "この銘柄を直接名指しした根拠は見つかっていません（リスクがないという意味ではありません）。",
     "no_indirect": "関係をたどった間接の根拠は見つかっていません（関係データが少ないためで、リスクがないという意味ではありません）。",
+    "no_indirect_not_curated": "この銘柄の関係データはまだ整備されていないため、間接の根拠は出ていません（リスクがないという意味ではありません）。",
+    "no_indirect_unknown": "関係データを確認できなかったため、間接の根拠を出せていません（リスクがないという意味ではありません）。",
     "no_upcoming": "日付つきの予定は見つかっていません（予定がないという意味ではありません）。",
     "coverage_gap": "情報源の一部が古いか、見られていません。下に項目がないことは「リスクなし」を意味しません。",
     "coverage_note": "確認できた情報源の範囲だけを表示しています。項目がないことは「リスクなし」を意味しません。",
     "coverage_gap_title": "欠けている情報源があります",
     "coverage_ok_title": "確認できた情報源",
     "coverage_details": "情報源ごとの明細",
+    "source_status_title": "情報源の状態",
+    "scope_title": "この銘柄の調査範囲",
+    "scope_curated": "この銘柄が出てくる関係データは {count} 件です。間接の根拠は、この関係を1段たどったものだけです。",
+    "scope_not_curated": "この銘柄の関係データはまだ整備されていません。間接の根拠が出ていないのはこのためで、リスクがないという意味ではありません。",
+    "scope_unknown": "関係データを確認できませんでした（{reason}）。",
+    "scope_unknown_reason": "根拠データに調査範囲がありません",
+    "scope_relations_source": "関係データの情報源の状態: {status}",
+    "scope_details": "情報源ごとの直接の根拠（この銘柄）",
+    "scope_found": "{count}件",
+    "scope_zero": "この情報源では、この銘柄の根拠は見つかっていません",
+    "scope_zero_event": "この情報源では、この銘柄の今後の予定は見つかっていません",
+    "scope_not_applicable": "この情報源は銘柄に結び付く項目を持ちません",
+    "scope_source_status": "情報源の状態: {status}",
     "priced_in": "UNKNOWN — 市場がこの根拠をどこまで株価に織り込んだかの観測根拠はまだありません。",
 }
 
@@ -183,6 +215,7 @@ def _config_json() -> str:
         "freshnessStates": FRESHNESS_STATES,
         "confidenceLabels": CONFIDENCE_LABELS,
         "coverageSummaryOrder": [list(pair) for pair in COVERAGE_SUMMARY_ORDER],
+        "scopeRelationStates": SCOPE_RELATION_STATES,
         "viaFreshnessUnknown": VIA_FRESHNESS_UNKNOWN,
         "originTypeLabels": ORIGIN_TYPE_LABELS,
         "text": TEXT,
@@ -270,6 +303,102 @@ function riskCheckCore(config) {
     var title = gap ? config.text.coverage_gap_title : config.text.coverage_ok_title;
     var summary = title + '（' + (parts.length ? parts.join(' / ') : '情報源 0') + '）';
     return { rows: rows, gap: gap, summary: summary };
+  }
+
+  function fill(template, values) {
+    return String(template).replace(/\{(\w+)\}/g, function (all, key) {
+      return Object.prototype.hasOwnProperty.call(values, key) ? String(values[key]) : all;
+    });
+  }
+
+  function statusText(status) {
+    var known = typeof status === 'string' && Object.prototype.hasOwnProperty.call(config.coverageStates, status);
+    return {
+      label: known ? config.coverageStates[status].label : '状態不明（' + String(status) + '）',
+      state: known ? config.coverageStates[status].state : 'unknown',
+      gap: !known || status === 'STALE' || status === 'MISSING'
+    };
+  }
+
+  // #1411: この銘柄の調査範囲。read model に無い・読めないときは推測せず UNKNOWN。
+  // 根拠データに無い銘柄（not_found）は、全体の情報源の状態から 0 件として組み立てる。
+  function scopeView(scope, coverage, notFound) {
+    var t = config.text;
+    var rel = scope && scope.relations;
+    var status;
+    var count = null;
+    var reason = null;
+    var sourceStatus = null;
+    if (notFound) {
+      var relSource = (coverage || {}).relations;
+      // read model と同じ境界: 読めた情報源（OK / STALE）だけが「0 件」と言える。
+      if (!relSource || (relSource.status !== 'OK' && relSource.status !== 'STALE')) {
+        status = 'UNKNOWN';
+        reason = (relSource && relSource.note) || t.scope_unknown_reason;
+      } else {
+        status = 'NOT_CURATED';
+        count = 0;
+        sourceStatus = relSource.status;
+      }
+    } else if (rel && (rel.status === 'CURATED' || rel.status === 'NOT_CURATED') && typeof rel.count === 'number') {
+      status = rel.status;
+      count = rel.count;
+      sourceStatus = rel.source_status || null;
+    } else {
+      status = 'UNKNOWN';
+      reason = (rel && rel.reason) || t.scope_unknown_reason;
+    }
+    var relState = config.scopeRelationStates[status];
+    var message = status === 'CURATED' ? fill(t.scope_curated, { count: count }) :
+      status === 'NOT_CURATED' ? t.scope_not_curated : fill(t.scope_unknown, { reason: reason });
+    var srcGap = false;
+    if (sourceStatus && sourceStatus !== 'OK') {
+      var st = statusText(sourceStatus);
+      srcGap = st.gap;
+      message += ' ' + fill(t.scope_relations_source, { status: st.label }) + '。';
+    }
+    var bySource = notFound ? null : ((scope && scope.direct_by_source) || null);
+    var sources = [];
+    var keys = Object.keys(bySource || coverage || {}).filter(function (key) { return key !== 'relations'; }).sort();
+    keys.forEach(function (key) {
+      // 0 件と言えるのは、根拠データに無い銘柄（not_found）だけ。found で read model に
+      // direct_by_source が無い（古い index）ときは推測せず件数不明（❤️レイ 6261196423 P2-1）。
+      var row = bySource ? (bySource[key] || {}) :
+        { count: notFound ? 0 : null, source_status: ((coverage || {})[key] || {}).status };
+      var srcStatus = typeof row.source_status === 'string' ? row.source_status : 'UNKNOWN';
+      var st = statusText(srcStatus);
+      var n = typeof row.count === 'number' ? row.count : null;
+      var text;
+      if (srcStatus === 'NOT_APPLICABLE') {
+        text = t.scope_not_applicable;
+      } else if (n === null) {
+        text = t.scope_unknown_reason;
+      } else if (n === 0) {
+        // イベント系は「今後の予定」だけを数えている（❤️レイ 6261196423 P3）。
+        text = key.indexOf('events:') === 0 ? t.scope_zero_event : t.scope_zero;
+      } else {
+        text = fill(t.scope_found, { count: n });
+      }
+      // 0 件・件数不明で情報源が OK でないときは、その状態を併記する。
+      if ((n === null || n === 0) && st.gap) { text += '（' + fill(t.scope_source_status, { status: st.label }) + '）'; }
+      sources.push({ key: key, label: label(config.sourceLabels, key), count: n, status: srcStatus,
+        statusLabel: st.label, state: st.state, text: text });
+    });
+    return {
+      relationStatus: status,
+      relationCount: count,
+      relationTitle: fill(relState.title, { count: count }),
+      relationState: srcGap && status !== 'UNKNOWN' ? 'stale' : relState.state,
+      relationMessage: message,
+      sources: sources,
+      zeroSources: sources.filter(function (row) { return row.count === 0 && row.status !== 'NOT_APPLICABLE'; }).length
+    };
+  }
+
+  function emptyIndirectText(scope) {
+    if (scope.relationStatus === 'NOT_CURATED') { return config.text.no_indirect_not_curated; }
+    if (scope.relationStatus === 'UNKNOWN') { return config.text.no_indirect_unknown; }
+    return config.text.no_indirect;
   }
 
   function linkList(item) {
@@ -362,11 +491,13 @@ function riskCheckCore(config) {
       return {
         status: 'not_found', code: code, asOf: asOf, message: config.text.not_found,
         coverage: global.rows, coverageGap: true, coverageMessage: config.text.coverage_gap,
+        scope: scopeView(null, index && index.source_coverage, true),
         coverageSummary: global.summary.replace(config.text.coverage_ok_title, config.text.coverage_gap_title)
       };
     }
     var sec = securities[code] || {};
     var cov = coverageRows(sec.coverage);
+    var scope = scopeView(sec.research_scope, sec.coverage, false);
     var toView = function (item) { return itemView(item, securities); };
     return {
       status: 'found',
@@ -377,11 +508,12 @@ function riskCheckCore(config) {
       coverageGap: cov.gap,
       coverageMessage: cov.gap ? config.text.coverage_gap : config.text.coverage_note,
       coverageSummary: cov.summary,
+      scope: scope,
       direct: (sec.direct || []).map(toView),
       indirect: (sec.indirect || []).map(toView),
       upcoming: (sec.upcoming || []).map(toView),
       emptyDirect: config.text.no_direct,
-      emptyIndirect: config.text.no_indirect,
+      emptyIndirect: emptyIndirectText(scope),
       emptyUpcoming: config.text.no_upcoming,
       pricedIn: config.text.priced_in
     };
@@ -486,6 +618,7 @@ if (typeof document !== 'undefined') {
     function coverageNode(v) {
       var sec = el('section', { 'class': 'risk-check-section' });
       sec.appendChild(el('h3', null, '情報の充足状況'));
+      sec.appendChild(el('h4', null, config.text.source_status_title));
       // 1 行要約と警告文は折りたたみの外に常に出す（欠けを隠さない）。
       sec.appendChild(alertBox(v.coverageGap ? 'stale' : 'normal', v.coverageSummary, v.coverageMessage));
       var details = el('details', { 'class': 'codex-disclosure risk-check-coverage-details' });
@@ -501,7 +634,29 @@ if (typeof document !== 'undefined') {
       body.appendChild(list);
       details.appendChild(body);
       sec.appendChild(details);
+      sec.appendChild(scopeNode(v.scope));
       return sec;
+    }
+
+    // #1411: この銘柄の調査範囲。関係データの整備状況は折りたたみの外に常に出す。
+    function scopeNode(scope) {
+      var wrap = el('div', { 'class': 'risk-check-scope' });
+      wrap.appendChild(el('h4', null, config.text.scope_title));
+      wrap.appendChild(alertBox(scope.relationState, scope.relationTitle, scope.relationMessage));
+      var details = el('details', { 'class': 'codex-disclosure risk-check-coverage-details' });
+      details.appendChild(el('summary', null, config.text.scope_details + '（0件の情報源 ' + scope.zeroSources + '）'));
+      var body = el('div', { 'class': 'codex-disclosure__body' });
+      var list = el('ul', { 'class': 'risk-check-list' });
+      scope.sources.forEach(function (row) {
+        var li = el('li', { 'class': 'risk-check-coverage' });
+        li.appendChild(chip(row.state, row.statusLabel));
+        li.appendChild(document.createTextNode(' ' + row.label + ' — ' + row.text));
+        list.appendChild(li);
+      });
+      body.appendChild(list);
+      details.appendChild(body);
+      wrap.appendChild(details);
+      return wrap;
     }
 
     function render(raw) {
@@ -576,6 +731,7 @@ STYLE = """
 #risk-check-result { padding: var(--codex-space-1); border-radius: var(--codex-radius-sm); }
 #risk-check-result:focus { outline: 3px solid var(--codex-accent-brass); outline-offset: 3px; }
 .risk-check-coverage-details { margin: var(--codex-space-2) 0 0 0; }
+.risk-check-section h4 { margin: var(--codex-space-3) 0 var(--codex-space-1) 0; }
 """
 
 
