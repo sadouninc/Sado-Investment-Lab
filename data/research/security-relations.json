@@ -1,6 +1,71 @@
 {
   "schema_version": 1,
-  "updated_at": null,
+  "updated_at": "2026-12-09",
   "scope_note": "購入前リスクチェック（#1395）の関係データ。1行 = 1つのつながり（形は security-relations.schema.json）。S1 では空。中身は S2 で❤️レイ・🍁カエデが一次資料の根拠URL付きで入れる。根拠URLのない行は read model が除外する。売買推奨・判定ラベル・点数は書かない。個人の保有・取引・金額は書かない。",
-  "relations": []
+  "relations": [
+    {
+      "from": "285A",
+      "to": {
+        "type": "COMPANY",
+        "id": "NVIDIA",
+        "name": "NVIDIA"
+      },
+      "relation": "PARTNER",
+      "direction": "TO_AFFECTS_FROM",
+      "path_note": "直接: NVIDIA の AI 基盤（Storage-Next・SCADA）の採用計画 → キオクシア SSD との技術協業（2026-11-26 時点で PoC・評価段階） → 285A の AI 向け SSD 需要の見通し。取引額・顧客関係・出荷時期は一次資料に記載なし（UNKNOWN）。",
+      "source_url": "https://www.kioxia.com/en-jp/business/news/2026/20261126-1.html",
+      "observed_at": "2026-11-26",
+      "fetched_at": "2026-12-09T11:40:00+09:00",
+      "confidence": "CONFIRMED",
+      "added_by": "❤️レイ [REI_CLAUDE_SCHEDULED] #1400"
+    },
+    {
+      "from": "285A",
+      "to": {
+        "type": "COMPANY",
+        "id": "NVIDIA",
+        "name": "NVIDIA"
+      },
+      "relation": "SAME_THEME",
+      "direction": "TO_AFFECTS_FROM",
+      "path_note": "間接（未確認の経路）: NVIDIA 経営者の辞任・11日後の復帰と議会の監視 → AI 半導体テーマ全体の市場心理 → 285A からの資金流出。285A への影響は未観測。報道時点で副大統領は捜査対象ではないと説明。",
+      "source_url": "https://www.adn.com/nation-world/2026/11/25/vance-says-jensen-huang-wont-need-a-pardon-as-scrutiny-of-nvidia-scandal-builds-in-washington/",
+      "observed_at": "2026-11-25",
+      "fetched_at": "2026-12-09T11:40:00+09:00",
+      "confidence": "UNVERIFIED",
+      "added_by": "❤️レイ [REI_CLAUDE_SCHEDULED] #1400"
+    },
+    {
+      "from": "285A",
+      "to": {
+        "type": "COMPANY",
+        "id": "NVIDIA",
+        "name": "NVIDIA"
+      },
+      "relation": "SAME_THEME",
+      "direction": "TO_AFFECTS_FROM",
+      "path_note": "間接（未確認の経路）: 米上院銀行委員会の輸出管理監視（2026-12-03 公聴会、NDAA への輸出管理法案の組み込み発言）→ AI 半導体の対中供給・需要見通し → 同テーマの市場心理 → 285A。285A 自体が規制対象かは未確認。",
+      "source_url": "https://www.techpolicy.press/transcript-of-nvidia-ceo-jensen-huangs-testimony-before-the-senate-banking-committee/",
+      "observed_at": "2026-12-03",
+      "fetched_at": "2026-12-09T11:40:00+09:00",
+      "confidence": "UNVERIFIED",
+      "added_by": "❤️レイ [REI_CLAUDE_SCHEDULED] #1400"
+    },
+    {
+      "from": "285A",
+      "to": {
+        "type": "THEME",
+        "id": "SEMICONDUCTOR_SUPPLY_CHAIN",
+        "name": "半導体サプライチェーン"
+      },
+      "relation": "SAME_THEME",
+      "direction": "TO_AFFECTS_FROM",
+      "path_note": "経済安全保障上の半導体として国の計画認定（四日市・北上、3次元フラッシュメモリ）→ 半導体サプライチェーンの供給制約・調達コスト・政策支援の変化 → 285A の生産・費用。個別シグナルの 285A への影響は未観測。",
+      "source_url": "https://www.kioxia.com/ja-jp/about/news/2024/20240206-1.html",
+      "observed_at": "2024-02-06",
+      "fetched_at": "2026-12-09T11:40:00+09:00",
+      "confidence": "SUPPORTING",
+      "added_by": "❤️レイ [REI_CLAUDE_SCHEDULED] #1400"
+    }
+  ]
 }

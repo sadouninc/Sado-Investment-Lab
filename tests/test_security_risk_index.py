@@ -183,13 +183,15 @@ def test_stale_source_is_stale(tmp_path: Path) -> None:
     assert result["source_coverage"]["news_theme"]["last_updated"] == "2026-12-08"
 
 
-def test_shipped_relations_file_is_empty_and_valid() -> None:
+def test_shipped_relations_file_is_valid() -> None:
     schema = json.loads(SCHEMA.read_text(encoding="utf-8"))
     jsonschema.Draft202012Validator.check_schema(schema)
     data = json.loads(RELATIONS.read_text(encoding="utf-8"))
     jsonschema.Draft202012Validator(schema, format_checker=jsonschema.FormatChecker()).validate(data)
     assert data["schema_version"] == 1
-    assert data["relations"] == []
+    # Every shipped row must survive the loader (none is excluded on read).
+    for row in data["relations"]:
+        assert risk._validate_relation(row) is None, row
 
 
 def test_schema_and_loader_agree_on_fixture_rows() -> None:
@@ -223,9 +225,11 @@ def test_real_repository_inputs_build() -> None:
     assert set(result["source_coverage"]) >= {
         "news_theme", "earnings_change", "developing_signals", "research_notes", "relations",
     }
-    # The shipped relations ledger is empty, so no indirect evidence exists yet.
-    assert result["relations"]["loaded"] == 0
-    assert all(row["indirect"] == [] for row in result["securities"].values())
+    # Every row of the shipped relations ledger is loaded and none is excluded.
+    # The number of indirect rows depends on real data, so it is not pinned.
+    shipped = json.loads(RELATIONS.read_text(encoding="utf-8"))
+    assert result["relations"]["loaded"] == len(shipped["relations"])
+    assert all(count == 0 for count in result["relations"]["excluded"].values())
 
 
 @pytest.mark.parametrize("fetched_at", ["", "   "])
