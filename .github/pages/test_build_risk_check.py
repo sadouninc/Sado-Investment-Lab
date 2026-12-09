@@ -420,6 +420,11 @@ class CoreLogicTest(unittest.TestCase):
         scope = self.run_core(missing, "1234")["scope"]
         self.assertEqual("UNKNOWN", scope["relationStatus"])
         self.assertEqual("関係データを確認できませんでした（ファイルがない）。", scope["relationMessage"])
+        # Amazon Q 4857040133: 想定外の状態・状態なしも read model と同じく UNKNOWN。
+        for entry in ({"note": "x"}, {"status": "WEIRD"}, {"status": "NOT_APPLICABLE"}):
+            odd = copy.deepcopy(INDEX)
+            odd["source_coverage"]["relations"] = entry
+            self.assertEqual("UNKNOWN", self.run_core(odd, "1234")["scope"]["relationStatus"], entry)
 
 
 class PrivacyContractTest(unittest.TestCase):

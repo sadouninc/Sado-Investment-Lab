@@ -330,7 +330,8 @@ function riskCheckCore(config) {
     var sourceStatus = null;
     if (notFound) {
       var relSource = (coverage || {}).relations;
-      if (!relSource || relSource.status === 'MISSING') {
+      // read model と同じ境界: 読めた情報源（OK / STALE）だけが「0 件」と言える。
+      if (!relSource || (relSource.status !== 'OK' && relSource.status !== 'STALE')) {
         status = 'UNKNOWN';
         reason = (relSource && relSource.note) || t.scope_unknown_reason;
       } else {

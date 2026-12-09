@@ -76,6 +76,8 @@ SOURCE_PATHS = {
     RELATIONS: "data/research/security-relations.json",
 }
 EVENTS_DIR = "data/events/sources"
+# #1411: relations source states from which a per-security count can be read.
+RELATIONS_READABLE = ("OK", "STALE")
 
 RELATION_TYPES = {
     "SUPPLIER", "CUSTOMER", "COMPETITOR", "SAME_THEME",
@@ -533,12 +535,16 @@ def _research_scope(
     """
     relation_source = coverage.get(RELATIONS, {})
     relation_status = relation_source.get("status")
-    if relation_status == "MISSING" or not relation_source:
+    # Only a readable relations source (OK / STALE) can say "0 rows for this
+    # security". MISSING, a missing entry or an unexpected status stays UNKNOWN.
+    if relation_status not in RELATIONS_READABLE:
         relations: dict[str, Any] = {
             "status": "UNKNOWN",
             "count": None,
-            "source_status": relation_status or "MISSING",
-            "reason": relation_source.get("note") or "関係データの情報源がない",
+            "source_status": relation_status if isinstance(relation_status, str) else "UNKNOWN",
+            "reason": relation_source.get("note") or (
+                f"関係データの情報源の状態が想定外（{relation_status}）" if relation_status else "関係データの情報源がない"
+            ),
         }
     else:
         count = relation_counts.get(code, 0)

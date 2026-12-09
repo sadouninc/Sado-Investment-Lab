@@ -391,3 +391,13 @@ def test_research_scope_has_no_score_or_verdict(index: dict) -> None:
     text = json.dumps([row["research_scope"] for row in index["securities"].values()], ensure_ascii=False)
     for key in ("score", "verdict", "recommendation", "safe", "risk_level"):
         assert f'"{key}"' not in text
+
+
+@pytest.mark.parametrize("entry", [{}, {"path": "x"}, {"status": None}, {"status": "WEIRD"}, {"status": "NOT_APPLICABLE"}])
+def test_research_scope_unexpected_relation_status_stays_unknown(index: dict, entry: dict) -> None:
+    # Amazon Q 4857040102: a present but unreadable / unexpected status is never NOT_CURATED.
+    coverage = {**index["source_coverage"], "relations": entry}
+    scope = risk._research_scope("1005", coverage, {}, [], [])
+    assert scope["relations"]["status"] == "UNKNOWN"
+    assert scope["relations"]["count"] is None
+    assert scope["relations"]["source_status"] != "OK"
