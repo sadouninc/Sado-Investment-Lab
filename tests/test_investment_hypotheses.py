@@ -383,6 +383,17 @@ def test_next_check_date_only_from_written_dates_never_guessed():
     assert row["next_check_date"] == "2026-12-09"
 
 
+def test_next_check_date_requires_exact_yyyy_mm_dd():
+    hyp = sample()
+    # "2026-12-1x" 風の書き方・区切りなし・時刻付き・存在しない日付は日付として扱わない（❤️レイ P3-1）
+    hyp["checkpoints"] = ["2026-12-15T00:00:00", "2026-12-1", "20261212", " 2026-12-11", "2026-02-30"]
+    row = build_hypothesis_status(empty_ledger(), {SAMPLE_ID: hyp}, as_of=AS_OF)["securities"]["6622"][0]
+    assert row["next_check_date"] is None
+    hyp["checkpoints"].append("2026-12-31")
+    row = build_hypothesis_status(empty_ledger(), {SAMPLE_ID: hyp}, as_of=AS_OF)["securities"]["6622"][0]
+    assert row["next_check_date"] == "2026-12-31"
+
+
 @pytest.mark.parametrize("bad", [None, "2026-12-09", "2026-12-09T09:00:00", "yesterday", 20261209])
 def test_status_requires_timezone_aware_as_of(bad):
     with pytest.raises(HypothesisValidationError, match="as_of"):

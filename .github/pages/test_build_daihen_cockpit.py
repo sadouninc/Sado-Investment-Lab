@@ -187,7 +187,9 @@ class DaihenCockpitDataDateTests(unittest.TestCase):
 
     def test_no_judgment_words_added_and_existing_rows_kept(self):
         model = MODULE.load_model()
-        before = MODULE.page_content(model, GENERATED_ON)
+        # 4節「仮説の状態（台帳）」は生成日を集計の基準にする（#130 H-B2）ので、ここでは同じ read model を渡して固定する
+        hyp = MODULE.load_hypothesis_status(GENERATED_ON)
+        before = MODULE.page_content(model, GENERATED_ON, hyp)
         part = before.split('<p class="codex-data-date">', 1)[1].split("</p>", 1)[0]
         for word in ("古い", "注意"):
             self.assertNotIn(word, part)
@@ -195,7 +197,7 @@ class DaihenCockpitDataDateTests(unittest.TestCase):
         self.assertIn("- 情報鮮度: ", before)
         self.assertIn("**株価情報が古い場合、現在の割安度として無警告では使用しません。**", before)
         # 部品の行を除けば、生成日を変えてもページは同じ（他の行・順序は生成日に依存しない）
-        other = MODULE.page_content(model, date(2027, 1, 1))
+        other = MODULE.page_content(model, date(2027, 1, 1), hyp)
         self.assertEqual(_without_data_date(before), _without_data_date(other))
 
     def test_publish_workflow_check_strings_still_present(self):
@@ -331,6 +333,188 @@ class DaihenCockpitDataDateTests(unittest.TestCase):
 
         with mock.patch.object(MODULE, "datetime", _Fixed):
             self.assertEqual(MODULE._today_jst(), date(2026, 12, 3))  # UTC 15:30 = JST 翌日 00:30
+
+
+def _hyp_row(**over):
+    row = {
+        "hypothesis_id": "hyp-6622-multi-driver-profit",
+        "version": 2,
+        "status": "ACTIVE",
+        "evidence_state": "UNDETERMINED",
+        "supporting": 0,
+        "contradicting": 0,
+        "latest_observation_date": None,
+        "evidence_age_days": None,
+        "next_check_date": None,
+        "incomplete_fields": ["discovery.why_now"],
+    }
+    row.update(over)
+    return row
+
+
+def _hyp_status(rows, status="OK", reason=None):
+    return {"schema": "investment_hypothesis_status_v1", "status": status, "reason": reason,
+            "as_of": "2026-12-03T23:59:59+09:00", "securities": {"6622": rows} if rows is not None else {},
+            "unlinked": [], "disclaimer": "x"}
+
+
+class HypothesisStatusSectionTests(unittest.TestCase):
+    """#130 H-B2: 4節「仮説の状態（台帳）」。"""
+
+    def _section4(self, hyp_status=None):
+        page = MODULE.page_content(MODULE.load_model(), GENERATED_ON, hyp_status)
+        return page.split("## 4. 投資仮説は生きているか", 1)[1].split("## 5.", 1)[0]
+
+    def test_repo_ledger_row_for_6622_is_shown_in_section4(self):
+        section = self._section4()  # 実際の台帳・仮説ファイルを読む
+        self.assertIn("### 仮説の状態（台帳）", section)
+        self.assertIn("<caption>仮説 <code>hyp-6622-multi-driver-profit</code> 第2版</caption>", section)
+        self.assertIn('<tr><th scope="row">状態</th><td>監視中 <code>ACTIVE</code></td></tr>', section)
+        self.assertIn("未設定: 今見る理由（discovery.why_now）", section)
+        for header in ("状態", "支持・反証の件数", "最新の観測日", "根拠の古さ", "次の確認日", "未設定の項目"):
+            self.assertIn(f'<th scope="row">{header}</th>', section)
+
+    def test_each_hypothesis_is_a_two_column_table_for_phone_width(self):
+        # ⭐️ミナ P2-1: 7列の表は 320/390px で1文字ずつ縦に折れたため、仮説1件=「項目 | 値」の2列にする
+        section = self._section4(_hyp_status([_hyp_row()]))
+        table = section.split("<table>", 1)[1].split("</table>", 1)[0]
+        self.assertNotIn("<thead>", table)
+        for line in table.splitlines():
+            if line.startswith("<tr>"):
+                self.assertEqual(line.count("<th"), 1)
+                self.assertEqual(line.count("<td>"), 1)
+
+    def test_existing_section4_parts_are_kept_before_the_ledger_table(self):
+        section = self._section4(_hyp_status([_hyp_row()]))
+        for part in ("### Must happen", "### 反証・無効化条件", "Supporting evidence:", "Challenging evidence:"):
+            self.assertIn(part, section)
+            self.assertLess(section.index(part), section.index("### 仮説の状態（台帳）"))
+
+    def test_zero_observations_are_not_shown_as_fine(self):
+        section = self._section4(_hyp_status([_hyp_row()]))
+        self.assertIn("観測なし（0件）", section)
+        self.assertIn("分類済みの観測なし <code>UNDETERMINED</code>", section)
+        self.assertIn('<th scope="row">最新の観測日</th><td>観測なし</td>', section)
+        self.assertIn('<th scope="row">根拠の古さ</th><td>観測なし</td>', section)
+        for word in ("問題なし", "<td>—</td>", "<td>0日</td>"):
+            self.assertNotIn(word, section)
+
+    def test_no_dated_checkpoint_says_so(self):
+        section = self._section4(_hyp_status([_hyp_row()]))
+        self.assertIn('<th scope="row">次の確認日</th><td>日付の決まった確認点なし</td>', section)
+        dated = self._section4(_hyp_status([_hyp_row(next_check_date="2027-02-10")]))
+        self.assertIn("<td>2027-02-10</td>", dated)
+        self.assertNotIn("日付の決まった確認点なし", dated)
+
+    def test_observed_row_shows_counts_date_and_age(self):
+        section = self._section4(_hyp_status([_hyp_row(
+            evidence_state="BOTH_PRESENT", supporting=2, contradicting=1,
+            latest_observation_date="2026-11-30", evidence_age_days=3, incomplete_fields=[])]))
+        self.assertIn("支持 2件 / 反証 1件", section)
+        self.assertIn("<td>2026-11-30</td>", section)
+        self.assertIn("<td>3日</td>", section)
+        self.assertIn("<td>未設定の項目なし</td>", section)
+
+    def test_each_hypothesis_is_its_own_row_never_summed(self):
+        rows = [_hyp_row(hypothesis_id="hyp-6622-a", supporting=3, evidence_state="SUPPORTING_ONLY"),
+                _hyp_row(hypothesis_id="hyp-6622-b", contradicting=2, evidence_state="CONTRADICTING_ONLY")]
+        section = self._section4(_hyp_status(rows))
+        self.assertEqual(section.count("<table>"), 2)
+        self.assertIn("<code>hyp-6622-a</code>", section)
+        self.assertIn("<code>hyp-6622-b</code>", section)
+        self.assertIn("支持 3件 / 反証 0件", section)
+        self.assertIn("支持 0件 / 反証 2件", section)
+        self.assertNotIn("支持 3件 / 反証 2件", section)
+
+    def test_status_not_ok_shows_reason_and_page_still_builds(self):
+        section = self._section4(_hyp_status(None, status="UNKNOWN", reason="ledger payload invalid"))
+        # ⭐️ミナ P3-1: 読めたが判定できない UNKNOWN は「確認できませんでした」、読み込み失敗 ERROR とは分ける
+        self.assertIn("仮説の状態を確認できませんでした（ledger payload invalid）。観測の有無・件数は確認できません。", section)
+        self.assertNotIn("読み込めませんでした", section)
+        error = self._section4(_hyp_status(None, status="ERROR", reason="OSError: x"))
+        self.assertIn("仮説台帳を読み込めませんでした（OSError: x）", error)
+        self.assertNotIn("<table>", section)
+        self.assertIn("### Must happen", section)
+
+    def test_unreadable_ledger_becomes_error_not_exception(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            bad = Path(tmp) / "ledger-v1.json"
+            bad.write_text("{not json", encoding="utf-8")
+            with mock.patch.object(MODULE, "LEDGER_PATH", bad):
+                status = MODULE.load_hypothesis_status(GENERATED_ON)
+                page = MODULE.page_content(MODULE.load_model(), GENERATED_ON)
+        from scripts.investment_hypotheses import STATUS_KEYS
+
+        self.assertEqual(tuple(status), STATUS_KEYS)  # 失敗時も read model と同じキー
+        self.assertEqual(status["status"], "ERROR")
+        self.assertEqual(status["reason"], "JSONDecodeError: ledger-v1.json")  # リポジトリ外はファイル名だけ
+        self.assertNotIn(tmp, status["reason"])
+        self.assertIn("仮説台帳を読み込めませんでした（JSONDecodeError", page)
+        self.assertIn("## 5. 売買前のポートフォリオ影響", page)
+
+    def test_missing_file_reason_has_no_absolute_path(self):
+        # ❤️レイ / ⭐️ミナ P3-2: 公開ページに runner の絶対パスを出さない
+        missing = MODULE.ROOT / "data" / "research" / "evidence" / "no-such-ledger.json"
+        with mock.patch.object(MODULE, "LEDGER_PATH", missing):
+            status = MODULE.load_hypothesis_status(GENERATED_ON)
+        self.assertEqual(status["reason"], "FileNotFoundError: data/research/evidence/no-such-ledger.json")
+        self.assertNotIn(str(MODULE.ROOT), status["reason"])
+
+    def test_unexpected_exception_still_does_not_stop_the_page(self):
+        # ❤️レイ P3-1: TypeError / KeyError でもページ生成を止めない
+        for exc in (TypeError("bad type"), KeyError("hypothesis_id")):
+            with mock.patch.object(MODULE, "build_hypothesis_status", side_effect=exc):
+                status = MODULE.load_hypothesis_status(GENERATED_ON)
+                page = MODULE.page_content(MODULE.load_model(), GENERATED_ON)
+            self.assertEqual(status["status"], "ERROR")
+            self.assertTrue(status["reason"].startswith(type(exc).__name__))
+            self.assertIn("仮説台帳を読み込めませんでした", page)
+            self.assertIn("## 5. 売買前のポートフォリオ影響", page)
+
+    def test_no_rows_for_6622_is_not_read_as_no_problem(self):
+        section = self._section4(_hyp_status([]))
+        self.assertIn("まだ登録されていません", section)
+        self.assertIn("問題がないことを意味しません", section)
+
+    def test_no_verdict_or_trade_words(self):
+        section = self._section4()
+        self.assertIn("仮説が正しいかどうかは判定せず、投資推奨でもありません", section)
+        ledger_part = section.split("### 仮説の状態（台帳）", 1)[1]
+        for word in ("正しい仮説", "崩れた", "崩れている", "BUY", "SELL", "HOLD", "買い", "売り"):
+            self.assertNotIn(word, ledger_part)
+
+    def test_as_of_is_jst_end_of_generated_day(self):
+        as_of = MODULE.hypothesis_as_of(date(2026, 12, 3))
+        self.assertEqual(as_of.isoformat(), "2026-12-03T23:59:59+09:00")
+        self.assertEqual(MODULE.load_hypothesis_status(date(2026, 12, 3))["as_of"], "2026-12-03T23:59:59+09:00")
+
+    def test_build_between_jst_midnight_and_9am_uses_the_jst_day(self):
+        from datetime import datetime, timezone
+
+        class _Fixed(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return datetime(2026, 12, 2, 15, 30, tzinfo=timezone.utc).astimezone(tz)  # JST 12/3 00:30
+
+        seen = []
+        real = MODULE.build_hypothesis_status
+
+        def spy(ledger, hypotheses, *, as_of):
+            seen.append(as_of)
+            return real(ledger, hypotheses, as_of=as_of)
+
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(MODULE, "datetime", _Fixed), \
+                mock.patch.object(MODULE, "build_hypothesis_status", spy):
+            site = Path(tmp) / "site-src"
+            site.mkdir()
+            (site / "index.md").write_text("home\n", encoding="utf-8")
+            with mock.patch.object(MODULE, "SITE", site):
+                MODULE.build()
+            page = (site / "decision-cockpit" / "daihen" / "index.md").read_text(encoding="utf-8")
+        self.assertEqual(len(seen), 1)
+        self.assertEqual(seen[0].date(), date(2026, 12, 3))
+        self.assertEqual(seen[0].utcoffset().total_seconds(), 9 * 3600)
+        self.assertIn("集計の基準: 2026-12-03（日本時間）", page)
 
 
 if __name__ == "__main__":
