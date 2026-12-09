@@ -307,15 +307,18 @@ class BuildTest(unittest.TestCase):
             site = Path(tmp) / "site"
             with self.assertRaises(brc.RiskCheckBuildError):
                 brc.build(Path(tmp) / "missing.json", site)
+            # 読み込み・検証に失敗したら、出力先を作らない（部分的な出力を残さない）。
+            self.assertFalse(site.exists())
             bad = Path(tmp) / "bad.json"
             bad.write_text(json.dumps({**INDEX, "schema_version": 2}), encoding="utf-8")
             with self.assertRaises(brc.RiskCheckBuildError):
                 brc.build(bad, site)
+            self.assertFalse(site.exists())
             broken = Path(tmp) / "broken.json"
             broken.write_text("{", encoding="utf-8")
             with self.assertRaises(brc.RiskCheckBuildError):
                 brc.build(broken, site)
-            self.assertFalse((site / "index.md").exists())
+            self.assertFalse(site.exists())
 
     def test_as_of_is_escaped(self):
         self.assertNotIn("<b>", brc.page_content(brc.html.escape("<b>")))
