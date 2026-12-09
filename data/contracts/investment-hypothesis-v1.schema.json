@@ -39,9 +39,22 @@
       }
     },
     "statement": {"type": "string", "minLength": 1},
-    "leading_indicators": {"type": "array", "items": {"type": "string", "minLength": 1}},
-    "must_happen": {"type": "array", "items": {"type": "string", "minLength": 1}},
-    "invalidation_conditions": {"type": "array", "items": {"type": "string", "minLength": 1}},
+    "leading_indicators": {
+      "type": "array",
+      "items": {"type": "string", "minLength": 1},
+      "description": "An empty list means not set yet (UNKNOWN), not \"nothing to watch\"; the status read model lists it in incomplete_fields."
+    },
+    "must_happen": {
+      "type": "array",
+      "items": {"type": "string", "minLength": 1},
+      "description": "An empty list means not set yet (UNKNOWN), not \"nothing required\"; the status read model lists it in incomplete_fields."
+    },
+    "invalidation_conditions": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"type": "string", "minLength": 1},
+      "description": "At least one condition that would show the hypothesis wrong. A hypothesis without one does not enter the ledger."
+    },
     "time_horizon": {"type": ["string", "null"], "minLength": 1},
     "status": {
       "enum": ["ACTIVE", "PAUSED", "INVALIDATED", "RETIRED", "UNKNOWN"],

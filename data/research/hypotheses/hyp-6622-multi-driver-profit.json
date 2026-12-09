@@ -1,7 +1,7 @@
 {
   "schema": "investment-hypothesis-v1",
   "hypothesis_id": "hyp-6622-multi-driver-profit",
-  "version": 1,
+  "version": 2,
   "discovery": {
     "by": "OWNER",
     "at": "2026-08-09",
@@ -41,6 +41,12 @@
       "at": "2026-12-09",
       "by": "SORA_SCHEDULED",
       "note": "#130 H-A: 既存の company-research-v1.json の hypothesis 節を移した。why_now は元資料に記載がないため null（UNKNOWN）。"
+    },
+    {
+      "version": 2,
+      "at": "2026-12-09",
+      "by": "SORA_SCHEDULED",
+      "note": "#130 H-B1: 写像の記録のみ（仮説の内容は変更なし）。status ACTIVE は元資料の文書状態 status: CURRENT から。元資料の current_confidence: MEDIUM は本契約に項目がないため移していない。discovery.by: OWNER は仮説の作者ではなく、#172 で検証銘柄を選んだ人（selection_context.owner_pick）。"
     }
   ]
 }
