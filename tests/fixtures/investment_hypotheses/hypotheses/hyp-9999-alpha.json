@@ -1,0 +1,26 @@
+{
+  "schema": "investment-hypothesis-v1",
+  "hypothesis_id": "hyp-9999-alpha",
+  "version": 1,
+  "discovery": {
+    "by": "SYNTHETIC_FIXTURE",
+    "at": "2026-12-01",
+    "origin_ref": null,
+    "why_now": null
+  },
+  "statement": "合成: 事業Aの受注が利益に転換する",
+  "leading_indicators": [
+    "synthetic indicator"
+  ],
+  "must_happen": [
+    "synthetic condition"
+  ],
+  "invalidation_conditions": [
+    "synthetic invalidation"
+  ],
+  "time_horizon": null,
+  "status": "ACTIVE",
+  "security_codes": [
+    "9999"
+  ]
+}
