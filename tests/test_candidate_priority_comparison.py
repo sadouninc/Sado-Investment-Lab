@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import tarfile
 import tempfile
 import unittest
 from pathlib import Path
@@ -10,11 +11,13 @@ from unittest import mock
 
 from scripts.candidate_priority_comparison import (
     COVERAGE_BAND_BOUNDARY,
+    ERROR_TEXT_LIMIT,
     compare_timepoints,
     coverage_band,
     filled_score,
     input_commits,
     low_coverage_in_top,
+    main,
     mean_rank_shift,
     order_a,
     order_b,
@@ -23,8 +26,10 @@ from scripts.candidate_priority_comparison import (
     restore_inputs,
     restore_symlink_targets,
     run,
+    shorten_error,
     signal_state_counts,
     spearman,
+    symlink_target_paths,
     top_turnover,
 )
 
@@ -269,6 +274,104 @@ class HistoryTest(unittest.TestCase):
             self.assertEqual(restore_inputs(self.repo, sha, target), ["03_Companies"])
             self.assertEqual(restore_symlink_targets(self.repo, sha, target), ["docs/note.md"])
             self.assertEqual((target / "03_Companies/AI/3333_Gamma.md").read_text(encoding="utf-8"), "# Gamma (3333)\n")
+
+    def test_commit_that_changes_only_a_link_target_makes_a_time_point(self) -> None:
+        (self.repo / "docs").mkdir()
+        (self.repo / "docs/note.md").write_text("# Gamma (3333)\n", encoding="utf-8")
+        (self.repo / "03_Companies/AI").mkdir(parents=True)
+        (self.repo / "03_Companies/AI/3333_Gamma.md").symlink_to("../../docs/note.md")
+        _commit(self.repo, "2026-12-01T10:00:00+09:00", "link")
+        # Only the link target changes; nothing under 03_Companies does.
+        (self.repo / "docs/note.md").write_text("# Gamma (3333)\nupdated\n", encoding="utf-8")
+        _commit(self.repo, "2026-12-02T10:00:00+09:00", "target only")
+        (self.repo / "docs/other.md").write_text("unrelated\n", encoding="utf-8")
+        _commit(self.repo, "2026-12-03T10:00:00+09:00", "unrelated doc")
+
+        self.assertEqual(symlink_target_paths(self.repo), ["docs/note.md"])
+        self.assertEqual([item["as_of"] for item in input_commits(self.repo)], ["2026-12-01", "2026-12-02"])
+        result = run(self.repo, self.repo / "data/config/candidate-selector-v1.json")
+        self.assertEqual(result["conditions"]["symlink_targets_in_pathspec"], ["docs/note.md"])
+        self.assertEqual([point["status"] for point in result["timepoints"]], ["OK", "OK"])
+        # run() collects the targets once and uses the same list for selection and output.
+        with mock.patch(
+            "scripts.candidate_priority_comparison.symlink_target_paths", return_value=["docs/note.md"]
+        ) as collect:
+            run(self.repo, self.repo / "data/config/candidate-selector-v1.json")
+        self.assertEqual(collect.call_count, 1)
+
+    def test_link_targets_outside_the_repository_are_ignored(self) -> None:
+        (self.repo / "03_Companies/AI").mkdir(parents=True)
+        (self.repo / "03_Companies/AI/out.md").symlink_to("../../../outside.md")
+        (self.repo / "03_Companies/AI/abs.md").symlink_to("/etc/hostname")
+        _commit(self.repo, "2026-12-01T10:00:00+09:00", "links out")
+        self.assertEqual(symlink_target_paths(self.repo), [])
+
+    def test_long_error_text_is_cut_with_a_mark(self) -> None:
+        self.assertEqual(shorten_error("short"), "short")
+        text = "x" * (ERROR_TEXT_LIMIT + 50)
+        cut = shorten_error(text)
+        self.assertTrue(cut.startswith("x" * ERROR_TEXT_LIMIT))
+        self.assertNotIn("x" * (ERROR_TEXT_LIMIT + 1), cut)
+        self.assertIn(f"以下省略、全 {ERROR_TEXT_LIMIT + 50} 文字", cut)
+
+    def test_long_error_at_a_time_point_is_cut(self) -> None:
+        self._write_quant([{"security_code": "1111", "company_name": "Alpha", "signals": {"investment_relevance": 60}}])
+        _commit(self.repo, "2026-12-01T10:00:00+09:00", "first")
+
+        def failing_restore(*args: object) -> list[str]:
+            raise OSError("y" * 5000)
+
+        with mock.patch("scripts.candidate_priority_comparison.restore_inputs", side_effect=failing_restore):
+            result = run(self.repo, self.repo / "data/config/candidate-selector-v1.json")
+        error = result["timepoints"][0]["error"]
+        self.assertTrue(error.startswith("OSError: "))
+        self.assertLess(len(error), ERROR_TEXT_LIMIT + 50)
+        self.assertIn("以下省略", error)
+
+    def test_tar_error_at_one_point_is_recorded_and_other_points_are_kept(self) -> None:
+        self._write_quant([{"security_code": "1111", "company_name": "Alpha", "signals": {"investment_relevance": 60}}])
+        _commit(self.repo, "2026-12-01T10:00:00+09:00", "first")
+        self._write_quant([{"security_code": "1111", "company_name": "Alpha", "signals": {"investment_relevance": 70}}])
+        _commit(self.repo, "2026-12-02T10:00:00+09:00", "second")
+        first_sha = input_commits(self.repo)[0]["commit"]
+        real_restore = restore_inputs
+
+        def failing_restore(repo: Path, commit: str, target: Path, *args: object) -> list[str]:
+            if commit == first_sha:
+                raise tarfile.OutsideDestinationError(tarfile.TarInfo("x"), "/outside")
+            return real_restore(repo, commit, target)
+
+        with mock.patch("scripts.candidate_priority_comparison.restore_inputs", side_effect=failing_restore):
+            result = run(self.repo, self.repo / "data/config/candidate-selector-v1.json")
+        first, second = result["timepoints"]
+        self.assertEqual(first["status"], "ERROR")
+        self.assertTrue(first["error"].startswith("OutsideDestinationError"))
+        self.assertEqual(second["status"], "OK")
+
+
+class OutputGuardTest(unittest.TestCase):
+    def test_output_inside_data_is_refused_and_nothing_is_written(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            for output in (repo / "data/compare.json", repo / "data/sub/../x/compare.json", repo / "data"):
+                with self.subTest(output=str(output)), mock.patch("scripts.candidate_priority_comparison.run") as run_mock:
+                    with self.assertRaises(SystemExit) as caught, mock.patch("sys.stderr"):
+                        main(["--repo", str(repo), "--output", str(output)])
+                    self.assertEqual(caught.exception.code, 2)
+                    run_mock.assert_not_called()
+                    self.assertFalse((repo / "data").exists())
+
+    def test_output_outside_data_is_allowed(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo"
+            repo.mkdir()
+            output = Path(tmp) / "out/compare.json"
+            with (
+                mock.patch("scripts.candidate_priority_comparison._git", return_value="false\n"),
+                mock.patch("scripts.candidate_priority_comparison.run", return_value={"ok": True}),
+            ):
+                self.assertEqual(main(["--repo", str(repo), "--output", str(output)]), 0)
+            self.assertEqual(json.loads(output.read_text(encoding="utf-8")), {"ok": True})
 
 
 if __name__ == "__main__":
