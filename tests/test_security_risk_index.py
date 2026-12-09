@@ -401,3 +401,212 @@ def test_research_scope_unexpected_relation_status_stays_unknown(index: dict, en
     assert scope["relations"]["status"] == "UNKNOWN"
     assert scope["relations"]["count"] is None
     assert scope["relations"]["source_status"] != "OK"
+
+
+# ---------------------------------------------------------------- #1419 hypotheses
+
+HYPOTHESIS_FIXTURE = REPO / "tests" / "fixtures" / "investment_hypotheses"
+HYPOTHESIS_KEYS = {
+    "hypothesis_id", "version", "status", "statement", "must_happen", "invalidation_conditions",
+    "time_horizon", "source_refs", "revised_at", "evidence",
+}
+
+
+def _hypothesis(hid: str, codes: list[str], **overrides) -> dict:
+    base = json.loads(
+        (HYPOTHESIS_FIXTURE / "hypotheses" / "hyp-9999-alpha.json").read_text(encoding="utf-8")
+    )
+    return {
+        **base, "hypothesis_id": hid, "security_codes": codes,
+        "statement": f"合成: {hid}", "invalidation_conditions": [f"{hid} が崩れる条件"],
+        "discovery": {"by": "DISCOVERER-MARKER", "at": "2026-12-01", "origin_ref": "ORIGIN-MARKER", "why_now": None},
+        "derived_from": "DERIVED-MARKER",
+        **overrides,
+    }
+
+
+EMPTY_LEDGER = json.dumps({"schema_version": 1, "sources": [], "facts": [], "edges": []})
+
+
+def _hypothesis_root(tmp_path: Path, *hypotheses: dict, ledger: str | None = EMPTY_LEDGER) -> Path:
+    root = tmp_path / "hyp"
+    shutil.copytree(FIXTURE, root)
+    directory = root / risk.HYPOTHESES_DIR
+    directory.mkdir(parents=True)
+    for hyp in hypotheses:
+        (directory / f"{hyp['hypothesis_id']}.json").write_text(json.dumps(hyp, ensure_ascii=False), encoding="utf-8")
+    if ledger is not None:
+        path = root / risk.HYPOTHESIS_LEDGER_PATH
+        path.parent.mkdir(parents=True)
+        path.write_text(ledger, encoding="utf-8")
+    return root
+
+
+def _without_hypotheses(result: dict) -> dict:
+    stripped = {key: value for key, value in result.items() if key != "hypotheses_source"}
+    stripped["securities"] = {
+        code: {key: value for key, value in row.items() if key != "hypotheses"}
+        for code, row in result["securities"].items()
+    }
+    return stripped
+
+
+def test_two_hypotheses_of_one_security_stay_separate(tmp_path: Path) -> None:
+    mixed = json.loads((HYPOTHESIS_FIXTURE / "ledger-mixed.json").read_text(encoding="utf-8"))
+    root = _hypothesis_root(
+        tmp_path,
+        _hypothesis("hyp-9999-alpha", ["1001"], source_refs=["https://example.com/ir.pdf"], revision_log=[
+            {"version": 2, "at": "2026-12-08", "by": "X", "note": "n"},
+            {"version": 1, "at": "2026-12-7", "by": "X", "note": "n"},
+        ]),
+        _hypothesis("hyp-9999-beta", ["1001"]),
+        ledger=json.dumps(mixed),
+    )
+    result = risk.build_index(root, AS_OF)
+    alpha, beta = result["securities"]["1001"]["hypotheses"]
+    assert result["hypotheses_source"] == {"status": "OK"}
+    assert set(alpha) == set(beta) == HYPOTHESIS_KEYS
+    assert (alpha["hypothesis_id"], beta["hypothesis_id"]) == ("hyp-9999-alpha", "hyp-9999-beta")
+    assert alpha["invalidation_conditions"] == ["hyp-9999-alpha が崩れる条件"]
+    assert beta["invalidation_conditions"] == ["hyp-9999-beta が崩れる条件"]
+    # One supporting, one contradicting observation: neither hides the other.
+    assert set(alpha["evidence"]) == set(risk.HYPOTHESIS_EVIDENCE_KEYS)
+    assert (alpha["evidence"]["supporting"], alpha["evidence"]["contradicting"]) == (1, 0)
+    assert (beta["evidence"]["supporting"], beta["evidence"]["contradicting"]) == (0, 1)
+    assert alpha["evidence"]["latest_observation_date"] == "2026-12-02"
+    assert alpha["evidence"]["evidence_age_days"] == 7
+    # Dates are compared as dates: "2026-12-7" is older than "2026-12-08".
+    assert (alpha["revised_at"], beta["revised_at"]) == ("2026-12-08", None)
+    assert (alpha["source_refs"], beta["source_refs"]) == (["https://example.com/ir.pdf"], [])
+    # Securities without a hypothesis say so with an empty list.
+    assert result["securities"]["1002"]["hypotheses"] == []
+
+
+def test_hypothesis_counts_evidence_until_the_end_of_the_day_in_jst(tmp_path: Path) -> None:
+    # Observed 2026-12-02T10:00Z and classified 11:00Z = 20:00 JST on 12/2.
+    mixed = json.loads((HYPOTHESIS_FIXTURE / "ledger-mixed.json").read_text(encoding="utf-8"))
+    root = _hypothesis_root(
+        tmp_path, _hypothesis("hyp-9999-alpha", ["1001"]), _hypothesis("hyp-9999-beta", ["1001"]),
+        ledger=json.dumps(mixed),
+    )
+    counted = [
+        risk.build_index(root, day)["securities"]["1001"]["hypotheses"][0]["evidence"]["supporting"]
+        for day in (date(2026, 12, 1), date(2026, 12, 2))
+    ]
+    assert counted == [0, 1]
+
+
+def test_hypothesis_with_two_securities_appears_in_both(tmp_path: Path) -> None:
+    root = _hypothesis_root(tmp_path, _hypothesis("hyp-pair", ["1001", "1002"]))
+    securities = risk.build_index(root, AS_OF)["securities"]
+    assert securities["1001"]["hypotheses"] == securities["1002"]["hypotheses"]
+    assert [row["hypothesis_id"] for row in securities["1001"]["hypotheses"]] == ["hyp-pair"]
+
+
+def test_security_with_only_a_hypothesis_appears_with_zero_evidence(tmp_path: Path, index: dict) -> None:
+    assert "1777" not in index["securities"]
+    root = _hypothesis_root(tmp_path, _hypothesis("hyp-only", ["1777"]), _hypothesis("hyp-theme", []))
+    result = risk.build_index(root, AS_OF)
+    row = result["securities"]["1777"]
+    assert [item["hypothesis_id"] for item in row["hypotheses"]] == ["hyp-only"]
+    assert row["direct"] == row["indirect"] == row["upcoming"] == []
+    assert row["coverage"] == index["source_coverage"]
+    assert row["research_scope"]["relations"] == {"status": "NOT_CURATED", "count": 0, "source_status": "OK"}
+    assert all(source["count"] == 0 for source in row["research_scope"]["direct_by_source"].values())
+    # A hypothesis without a security belongs to no security.
+    assert "hyp-theme" not in json.dumps(result)
+
+
+def test_hypotheses_only_add_to_the_existing_output(tmp_path: Path, index: dict) -> None:
+    root = _hypothesis_root(tmp_path, _hypothesis("hyp-a", ["1001"]))
+    result = risk.build_index(root, AS_OF)
+    # Compared as text: values and key order, so coverage / research_scope gain no key.
+    assert json.dumps(_without_hypotheses(result)) == json.dumps(_without_hypotheses(index))
+
+
+@pytest.mark.parametrize(
+    "content, expected",
+    [
+        (json.dumps({"schema": "investment-hypothesis-v1"}), "missing required fields"),
+        ("{broken", "invalid JSON"),
+        (b"\xff\xfe", "UnicodeDecodeError"),
+    ],
+)
+def test_unreadable_hypothesis_file_is_unknown_not_none(tmp_path: Path, index: dict, content, expected: str) -> None:
+    root = _hypothesis_root(tmp_path, _hypothesis("hyp-good", ["1001"]))
+    data = content if isinstance(content, bytes) else content.encode("utf-8")
+    (root / risk.HYPOTHESES_DIR / "hyp-bad.json").write_bytes(data)
+    result = risk.build_index(root, AS_OF)
+    assert result["hypotheses_source"]["status"] == "UNKNOWN"
+    assert expected in result["hypotheses_source"]["reason"]
+    assert str(tmp_path) not in json.dumps(result)
+    assert all(row["hypotheses"] == [] for row in result["securities"].values())
+    # Every other source is untouched.
+    assert _without_hypotheses(result) == _without_hypotheses(index)
+
+
+def test_missing_hypothesis_directory_is_unknown_and_empty_one_is_ok(tmp_path: Path, index: dict) -> None:
+    # The shared fixture has no hypothesis directory.
+    assert index["hypotheses_source"] == {"status": "UNKNOWN", "reason": "仮説のディレクトリがない"}
+    assert risk.build_index(_hypothesis_root(tmp_path), AS_OF)["hypotheses_source"] == {"status": "OK"}
+
+
+@pytest.mark.parametrize("ledger", [None, "{broken", "[]", json.dumps({"schema_version": 2})])
+def test_broken_ledger_keeps_the_conditions(tmp_path: Path, ledger: str | None) -> None:
+    root = _hypothesis_root(tmp_path, _hypothesis("hyp-a", ["1001"]), ledger=ledger)
+    result = risk.build_index(root, AS_OF)
+    assert result["hypotheses_source"] == {"status": "OK"}
+    (row,) = result["securities"]["1001"]["hypotheses"]
+    assert set(row) == HYPOTHESIS_KEYS | {"evidence_reason"}
+    assert row["evidence"] is None
+    assert row["evidence_reason"].startswith("仮説の台帳を読み込めない")
+    assert row["invalidation_conditions"] == ["hyp-a が崩れる条件"]
+    assert str(tmp_path) not in json.dumps(result)
+
+
+def test_ledger_status_other_than_ok_is_not_zero_evidence(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(
+        risk, "build_hypothesis_status", lambda *_, **__: {"status": "UNKNOWN", "reason": "r", "securities": {}}
+    )
+    (row,) = risk.build_index(
+        _hypothesis_root(tmp_path, _hypothesis("hyp-a", ["1001"])), AS_OF
+    )["securities"]["1001"]["hypotheses"]
+    assert row["evidence"] is None
+    assert "UNKNOWN" in row["evidence_reason"]
+
+
+def test_who_proposed_a_hypothesis_is_not_emitted(tmp_path: Path) -> None:
+    def keys(value):
+        if isinstance(value, dict):
+            for key, child in value.items():
+                yield key
+                yield from keys(child)
+        elif isinstance(value, list):
+            for child in value:
+                yield from keys(child)
+
+    result = risk.build_index(_hypothesis_root(tmp_path, _hypothesis("hyp-a", ["1001"])), AS_OF)
+    assert result["securities"]["1001"]["hypotheses"]
+    text = json.dumps(result)
+    for marker in ("DISCOVERER-MARKER", "ORIGIN-MARKER", "DERIVED-MARKER"):
+        assert marker not in text
+    assert not {"discovery", "origin_ref", "derived_from", "revision_log", "score", "verdict"} & set(keys(result))
+
+
+def test_real_hypotheses_reach_their_securities() -> None:
+    result = risk.build_index(REPO, AS_OF)
+    assert result["hypotheses_source"] == {"status": "OK"}
+    shipped = [
+        json.loads(path.read_text(encoding="utf-8"))
+        for path in sorted((REPO / risk.HYPOTHESES_DIR).glob("*.json"))
+    ]
+    assert shipped
+    for hyp in shipped:
+        for code in hyp["security_codes"]:
+            (row,) = [
+                item for item in result["securities"][code]["hypotheses"]
+                if item["hypothesis_id"] == hyp["hypothesis_id"]
+            ]
+            for key in ("statement", "must_happen", "invalidation_conditions"):
+                assert row[key] == hyp[key]
+            assert row["evidence"] is not None

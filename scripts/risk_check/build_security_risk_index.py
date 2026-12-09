@@ -17,11 +17,21 @@ For every security code found in the already-supplied data, collect
   ``UNKNOWN`` with a reason when the relations file cannot be read);
   ``direct_by_source`` counts the security's own evidence per source, 0
   included, next to that source's status so that 0 from a STALE / MISSING
-  source is never read as "nothing there".
+  source is never read as "nothing there",
+* ``hypotheses`` - #1419 (#1395 S5a): the investment hypotheses naming the
+  security, one entry per hypothesis and never netted. The conditions
+  (``must_happen`` / ``invalidation_conditions``) are copied from the file and
+  ``evidence`` is the existing status row of ``scripts.investment_hypotheses``;
+  whether a hypothesis has failed is NOT judged here. Top-level
+  ``hypotheses_source`` says whether the files could be read, so that
+  "could not read" is never taken for "no hypothesis".
+
+Inputs (closed list): ``SOURCE_PATHS``, ``EVENTS_DIR``, ``HYPOTHESES_DIR`` and
+``HYPOTHESIS_LEDGER_PATH`` below.
 
 This is a read model only: nothing is fetched, nothing is collected. It never
 reads the Owner's own positions, executions or amounts (the input list above is
-closed), and it never emits verdict labels,
+closed) nor passes on who proposed a hypothesis, and it never emits verdict labels,
 buy/sell wording or composite scores. Fail-closed rules:
 
 * an item without a source URL / repository reference is not emitted
@@ -41,7 +51,8 @@ from __future__ import annotations
 import argparse
 import json
 import re
-from datetime import date, datetime, timedelta, timezone
+from copy import deepcopy
+from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -50,6 +61,7 @@ from typing import Any
 # research date / title rules stay identical. tests/test_security_risk_index.py
 # imports this module, so a rename there fails CI instead of passing silently.
 from scripts.candidate_selector_sources import _research_date, _title_from_markdown, explicit_subject_securities
+from scripts.investment_hypotheses import HypothesisValidationError, build_hypothesis_status, load_hypotheses
 
 SCHEMA_VERSION = 1
 JST = timezone(timedelta(hours=9))
@@ -76,6 +88,14 @@ SOURCE_PATHS = {
     RELATIONS: "data/research/security-relations.json",
 }
 EVENTS_DIR = "data/events/sources"
+HYPOTHESES_DIR = "data/research/hypotheses"
+HYPOTHESIS_LEDGER_PATH = "data/research/evidence/ledger-v1.json"
+# Keys copied from the existing hypothesis status row (no recount, no verdict).
+HYPOTHESIS_EVIDENCE_KEYS = (
+    "supporting", "contradicting", "evidence_state", "latest_observation_date",
+    "evidence_age_days", "next_check_date", "incomplete_fields",
+)
+REASON_MAX_CHARS = 200
 # #1411: relations source states from which a per-security count can be read.
 RELATIONS_READABLE = ("OK", "STALE")
 
@@ -482,6 +502,74 @@ def _load_relations(root: Path, col: _Collector) -> tuple[list[dict[str, Any]], 
     return valid, summary
 
 
+# ---------------------------------------------------------------- hypotheses
+
+def _failure_reason(exc: Exception) -> str:
+    """Public wording of a read failure; an absolute path is never emitted."""
+    name = type(exc).__name__
+    # Contract messages carry only the file name and the offending field.
+    if isinstance(exc, HypothesisValidationError):
+        return f"{name}: {exc}"[:REASON_MAX_CHARS]
+    return name
+
+
+def _hypothesis_evidence(
+    root: Path, hypotheses: dict[str, dict[str, Any]], as_of: date
+) -> tuple[dict[str, dict[str, Any]], str | None]:
+    """Evidence row per hypothesis id, or ({}, reason) when the ledger is unusable."""
+    # Same point in time as the Daihen cockpit: the end of that day in JST.
+    instant = datetime.combine(as_of, time(23, 59, 59), tzinfo=JST)
+    try:
+        ledger = json.loads((root / HYPOTHESIS_LEDGER_PATH).read_text(encoding="utf-8"))
+        status = build_hypothesis_status(ledger, hypotheses, as_of=instant)
+        if status["status"] != "OK":
+            return {}, f"仮説の台帳の状態が {status['status']}（{status['reason']}）"[:REASON_MAX_CHARS]
+        return {
+            row["hypothesis_id"]: {key: row[key] for key in HYPOTHESIS_EVIDENCE_KEYS}
+            for rows in status["securities"].values()
+            for row in rows
+        }, None
+    except Exception as exc:  # noqa: BLE001 - one bad ledger must not stop the whole index
+        return {}, f"仮説の台帳を読み込めない（{_failure_reason(exc)}）"
+
+
+def _load_hypotheses(root: Path, as_of: date) -> tuple[dict[str, list[dict[str, Any]]], dict[str, Any]]:
+    """#1419: hypotheses per security, and the state of that source.
+
+    ``discovery`` and ``derived_from`` are deliberately not carried over.
+    """
+    directory = root / HYPOTHESES_DIR
+    if not directory.is_dir():
+        return {}, {"status": "UNKNOWN", "reason": "仮説のディレクトリがない"}
+    try:
+        loaded = load_hypotheses(directory)
+    except Exception as exc:  # noqa: BLE001 - one bad file must not stop the whole index
+        return {}, {"status": "UNKNOWN", "reason": f"仮説を読み込めない（{_failure_reason(exc)}）"}
+    evidence, evidence_reason = _hypothesis_evidence(root, loaded, as_of)
+    by_code: dict[str, list[dict[str, Any]]] = {}
+    for hid in sorted(loaded):
+        hyp = loaded[hid]
+        revisions = [entry["at"] for entry in hyp.get("revision_log", [])]
+        for code in hyp["security_codes"]:
+            row = {
+                "hypothesis_id": hid,
+                "version": hyp["version"],
+                "status": hyp["status"],
+                "statement": hyp["statement"],
+                "must_happen": hyp["must_happen"],
+                "invalidation_conditions": hyp["invalidation_conditions"],
+                "time_horizon": hyp["time_horizon"],
+                "source_refs": hyp.get("source_refs", []),
+                # The contract accepts "2026-1-5", so compare dates, not text.
+                "revised_at": max(revisions, key=lambda at: datetime.strptime(at, "%Y-%m-%d")) if revisions else None,
+                "evidence": evidence.get(hid),
+            }
+            if evidence_reason:
+                row["evidence_reason"] = evidence_reason
+            by_code.setdefault(code, []).append(deepcopy(row))
+    return by_code, {"status": "OK"}
+
+
 # ---------------------------------------------------------------- build
 
 def _via(relation: dict[str, Any], as_of: date) -> dict[str, Any]:
@@ -582,6 +670,7 @@ def build_index(root: Path, as_of: date) -> dict[str, Any]:
     _load_signals(root, col)
     _load_research_notes(root, col)
     relations, relation_summary = _load_relations(root, col)
+    hypotheses, hypotheses_source = _load_hypotheses(root, as_of)
 
     indirect: dict[str, list[dict[str, Any]]] = {}
     via_upcoming: dict[str, list[dict[str, Any]]] = {}
@@ -605,7 +694,7 @@ def build_index(root: Path, as_of: date) -> dict[str, Any]:
                     {**row, "via": via, "origin": {"type": origin_type, "id": origin_id}}
                 )
 
-    codes = set(col.direct) | set(col.upcoming) | set(indirect) | set(via_upcoming)
+    codes = set(col.direct) | set(col.upcoming) | set(indirect) | set(via_upcoming) | set(hypotheses)
     relation_counts: dict[str, int] = {}
     for relation in relations:
         for named in _relation_codes(relation):
@@ -628,6 +717,7 @@ def build_index(root: Path, as_of: date) -> dict[str, Any]:
             "research_scope": _research_scope(
                 code, coverage, relation_counts, col.direct.get(code, []), col.upcoming.get(code, [])
             ),
+            "hypotheses": hypotheses.get(code, []),
         }
 
     return {
@@ -642,6 +732,7 @@ def build_index(root: Path, as_of: date) -> dict[str, Any]:
         "source_coverage": coverage,
         "relations": relation_summary,
         "dropped_without_evidence": dict(sorted(col.dropped.items())),
+        "hypotheses_source": hypotheses_source,
         "securities": securities,
     }
 
