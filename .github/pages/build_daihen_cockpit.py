@@ -12,8 +12,10 @@ from urllib.parse import urlparse
 from scripts.cockpit_ref_resolver import resolve_cockpit_ref
 from scripts.daihen_operational_read_model import build_daihen_operational_read_model
 from scripts.investment_hypotheses import (
+    DISCLAIMER,
     HYPOTHESES_DIR,
     LEDGER_PATH,
+    STATUS_SCHEMA,
     HypothesisValidationError,
     build_hypothesis_status,
     load_hypotheses,
@@ -525,8 +527,9 @@ def load_hypothesis_status(generated_on: date) -> dict[str, Any]:
         ledger = json.loads(LEDGER_PATH.read_text(encoding="utf-8"))
         return build_hypothesis_status(ledger, hypotheses, as_of=as_of)
     except (HypothesisValidationError, OSError, ValueError) as exc:  # JSONDecodeError は ValueError
-        return {"status": "ERROR", "reason": f"{type(exc).__name__}: {exc}", "as_of": as_of.isoformat(),
-                "securities": {}, "unlinked": []}
+        # read model と同じキー（STATUS_KEYS）で返す
+        return {"schema": STATUS_SCHEMA, "status": "ERROR", "reason": f"{type(exc).__name__}: {exc}",
+                "as_of": as_of.isoformat(), "securities": {}, "unlinked": [], "disclaimer": DISCLAIMER}
 
 
 def _ja_code(table: Mapping[str, str], value: Any) -> str:

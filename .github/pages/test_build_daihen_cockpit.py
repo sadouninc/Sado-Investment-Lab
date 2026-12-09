@@ -426,6 +426,9 @@ class HypothesisStatusSectionTests(unittest.TestCase):
             with mock.patch.object(MODULE, "LEDGER_PATH", bad):
                 status = MODULE.load_hypothesis_status(GENERATED_ON)
                 page = MODULE.page_content(MODULE.load_model(), GENERATED_ON)
+        from scripts.investment_hypotheses import STATUS_KEYS
+
+        self.assertEqual(tuple(status), STATUS_KEYS)  # 失敗時も read model と同じキー
         self.assertEqual(status["status"], "ERROR")
         self.assertIn("JSONDecodeError", status["reason"])
         self.assertIn("仮説台帳を読み込めませんでした（JSONDecodeError", page)
