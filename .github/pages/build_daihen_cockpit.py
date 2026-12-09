@@ -519,16 +519,38 @@ def hypothesis_as_of(generated_on: date) -> datetime:
     return datetime.combine(generated_on, time(23, 59, 59), tzinfo=JST)
 
 
+def _short_reason(exc: BaseException) -> str:
+    """公開ページ向けの失敗理由: 例外の型名と、分かればリポジトリ相対パス（runner の絶対パスは出さない）。"""
+    def rel(path: Any) -> str:
+        path = Path(str(path))
+        try:
+            return path.resolve().relative_to(ROOT).as_posix()
+        except ValueError:
+            return path.name  # リポジトリ外のパスはファイル名だけ
+
+    name = type(exc).__name__
+    filename = getattr(exc, "filename", None)
+    if isinstance(exc, OSError) and filename:
+        return f"{name}: {rel(filename)}"
+    if isinstance(exc, json.JSONDecodeError):
+        return f"{name}: {rel(LEDGER_PATH)}"
+    message = str(exc).replace(f"{ROOT.as_posix()}/", "").replace(str(ROOT), "")
+    return f"{name}: {message}" if message else name
+
+
 def load_hypothesis_status(generated_on: date) -> dict[str, Any]:
-    """仮説台帳の read model（#130 H-B1）。読めないときも例外を外へ出さず ``status: ERROR`` で返す。"""
+    """仮説台帳の read model（#130 H-B1）。読めないときも例外を外へ出さず ``status: ERROR`` で返す。
+
+    仕様4「ページ全体の生成は止めない」のため、ここだけはすべての例外を ERROR に落とす（❤️レイ P3-1）。
+    """
     as_of = hypothesis_as_of(generated_on)
     try:
         hypotheses = load_hypotheses(HYPOTHESES_DIR)
         ledger = json.loads(LEDGER_PATH.read_text(encoding="utf-8"))
         return build_hypothesis_status(ledger, hypotheses, as_of=as_of)
-    except (HypothesisValidationError, OSError, ValueError) as exc:  # JSONDecodeError は ValueError
+    except Exception as exc:  # noqa: BLE001 - ページ生成を止めないための境界
         # read model と同じキー（STATUS_KEYS）で返す
-        return {"schema": STATUS_SCHEMA, "status": "ERROR", "reason": f"{type(exc).__name__}: {exc}",
+        return {"schema": STATUS_SCHEMA, "status": "ERROR", "reason": _short_reason(exc),
                 "as_of": as_of.isoformat(), "securities": {}, "unlinked": [], "disclaimer": DISCLAIMER}
 
 
@@ -537,7 +559,8 @@ def _ja_code(table: Mapping[str, str], value: Any) -> str:
     return f"{_e(table.get(text, text))} <code>{_e(text)}</code>"
 
 
-def _hypothesis_row(row: Mapping[str, Any]) -> str:
+def _hypothesis_table(row: Mapping[str, Any]) -> str:
+    """仮説1件 = 「項目 | 値」の2列の表（⭐️ミナ P2-1: スマートフォン幅で7列の表が1文字ずつ折れるため）。"""
     supporting, contradicting = row.get("supporting") or 0, row.get("contradicting") or 0
     if supporting == 0 and contradicting == 0:
         counts = "観測なし（0件）"
@@ -549,40 +572,43 @@ def _hypothesis_row(row: Mapping[str, Any]) -> str:
     missing = list(row.get("incomplete_fields") or [])
     missing_text = ("未設定: " + "、".join(f"{INCOMPLETE_FIELD_JA.get(f, f)}（{f}）" for f in missing)
                     if missing else "未設定の項目なし")
-    cells = [
-        f"<code>{_e(row.get('hypothesis_id'))}</code> 第{_e(row.get('version'))}版",
-        _ja_code(HYPOTHESIS_STATUS_JA, row.get("status")),
-        f"{_e(counts)}<br>{_ja_code(EVIDENCE_STATE_JA, row.get('evidence_state'))}",
-        _e(latest) if latest else "観測なし",
-        f"{int(age)}日" if age is not None else "観測なし",
-        _e(next_check) if next_check else "日付の決まった確認点なし",
-        _e(missing_text),
+    items = [
+        ("状態", _ja_code(HYPOTHESIS_STATUS_JA, row.get("status"))),
+        ("支持・反証の件数", f"{_e(counts)}<br>{_ja_code(EVIDENCE_STATE_JA, row.get('evidence_state'))}"),
+        ("最新の観測日", _e(latest) if latest else "観測なし"),
+        ("根拠の古さ", f"{int(age)}日" if age is not None else "観測なし"),
+        ("次の確認日", _e(next_check) if next_check else "日付の決まった確認点なし"),
+        ("未設定の項目", _e(missing_text)),
     ]
-    return "<tr>" + "".join(f"<td>{cell}</td>" for cell in cells) + "</tr>"
+    body = "\n".join(f'<tr><th scope="row">{label}</th><td>{value}</td></tr>' for label, value in items)
+    caption = f"仮説 <code>{_e(row.get('hypothesis_id'))}</code> 第{_e(row.get('version'))}版"
+    return f"""<div class="table-scroll"><table>
+<caption>{caption}</caption>
+<tbody>
+{body}
+</tbody></table></div>"""
 
 
 def _hypothesis_status_html(status: Mapping[str, Any]) -> str:
-    """4節「仮説の状態（台帳）」。仮説ごとに1行で、合算・相殺しない（#130 H-B2）。"""
+    """4節「仮説の状態（台帳）」。仮説ごとに1つの表で、合算・相殺しない（#130 H-B2）。"""
     note = ("<p class=\"muted\">この表は、人や Research が分類済みの観測を仮説ごとに並べたものです。"
             "仮説が正しいかどうかは判定せず、投資推奨でもありません。"
             f"集計の基準: {_e(str(status.get('as_of') or '不明')[:10])}（日本時間）の終わりまでに記録された観測。</p>")
     if status.get("status") != "OK":
         reason = status.get("reason") or "理由不明"
+        # ⭐️ミナ P3-1: 読み込み失敗（ERROR）と、読めたが状態を判定できない（UNKNOWN 等）を分ける
+        lead = "仮説台帳を読み込めませんでした" if status.get("status") == "ERROR" else "仮説の状態を確認できませんでした"
         return ("### 仮説の状態（台帳）\n"
-                f"<div class=\"notice-card\">仮説台帳を読み込めませんでした（{_e(reason)}）。"
+                f"<div class=\"notice-card\">{lead}（{_e(reason)}）。"
                 "観測の有無・件数は確認できません。</div>")
     rows = list((status.get("securities") or {}).get(SECURITY_CODE) or [])
     if not rows:
         return ("### 仮説の状態（台帳）\n"
                 f"<p>ダイヘン（{SECURITY_CODE}）に紐づく仮説は台帳にまだ登録されていません。"
                 "登録がないことは、仮説に問題がないことを意味しません。</p>\n" + note)
-    body = "\n".join(_hypothesis_row(row) for row in rows)
+    tables = "\n".join(_hypothesis_table(row) for row in rows)
     return f"""### 仮説の状態（台帳）
-<div class="table-scroll"><table>
-<thead><tr><th>仮説ID・版</th><th>状態</th><th>支持・反証の件数</th><th>最新の観測日</th><th>根拠の古さ</th><th>次の確認日</th><th>未設定の項目</th></tr></thead>
-<tbody>
-{body}
-</tbody></table></div>
+{tables}
 {note}"""
 
 

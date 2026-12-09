@@ -368,11 +368,21 @@ class HypothesisStatusSectionTests(unittest.TestCase):
     def test_repo_ledger_row_for_6622_is_shown_in_section4(self):
         section = self._section4()  # 実際の台帳・仮説ファイルを読む
         self.assertIn("### 仮説の状態（台帳）", section)
-        self.assertIn("<code>hyp-6622-multi-driver-profit</code> 第2版", section)
-        self.assertIn("監視中 <code>ACTIVE</code>", section)
+        self.assertIn("<caption>仮説 <code>hyp-6622-multi-driver-profit</code> 第2版</caption>", section)
+        self.assertIn('<tr><th scope="row">状態</th><td>監視中 <code>ACTIVE</code></td></tr>', section)
         self.assertIn("未設定: 今見る理由（discovery.why_now）", section)
-        for header in ("仮説ID・版", "状態", "支持・反証の件数", "最新の観測日", "根拠の古さ", "次の確認日", "未設定の項目"):
-            self.assertIn(f"<th>{header}</th>", section)
+        for header in ("状態", "支持・反証の件数", "最新の観測日", "根拠の古さ", "次の確認日", "未設定の項目"):
+            self.assertIn(f'<th scope="row">{header}</th>', section)
+
+    def test_each_hypothesis_is_a_two_column_table_for_phone_width(self):
+        # ⭐️ミナ P2-1: 7列の表は 320/390px で1文字ずつ縦に折れたため、仮説1件=「項目 | 値」の2列にする
+        section = self._section4(_hyp_status([_hyp_row()]))
+        table = section.split("<table>", 1)[1].split("</table>", 1)[0]
+        self.assertNotIn("<thead>", table)
+        for line in table.splitlines():
+            if line.startswith("<tr>"):
+                self.assertEqual(line.count("<th"), 1)
+                self.assertEqual(line.count("<td>"), 1)
 
     def test_existing_section4_parts_are_kept_before_the_ledger_table(self):
         section = self._section4(_hyp_status([_hyp_row()]))
@@ -384,13 +394,14 @@ class HypothesisStatusSectionTests(unittest.TestCase):
         section = self._section4(_hyp_status([_hyp_row()]))
         self.assertIn("観測なし（0件）", section)
         self.assertIn("分類済みの観測なし <code>UNDETERMINED</code>", section)
-        self.assertEqual(section.count("<td>観測なし</td>"), 2)  # 最新の観測日・根拠の古さ
+        self.assertIn('<th scope="row">最新の観測日</th><td>観測なし</td>', section)
+        self.assertIn('<th scope="row">根拠の古さ</th><td>観測なし</td>', section)
         for word in ("問題なし", "<td>—</td>", "<td>0日</td>"):
             self.assertNotIn(word, section)
 
     def test_no_dated_checkpoint_says_so(self):
         section = self._section4(_hyp_status([_hyp_row()]))
-        self.assertIn("<td>日付の決まった確認点なし</td>", section)
+        self.assertIn('<th scope="row">次の確認日</th><td>日付の決まった確認点なし</td>', section)
         dated = self._section4(_hyp_status([_hyp_row(next_check_date="2027-02-10")]))
         self.assertIn("<td>2027-02-10</td>", dated)
         self.assertNotIn("日付の決まった確認点なし", dated)
@@ -408,14 +419,20 @@ class HypothesisStatusSectionTests(unittest.TestCase):
         rows = [_hyp_row(hypothesis_id="hyp-6622-a", supporting=3, evidence_state="SUPPORTING_ONLY"),
                 _hyp_row(hypothesis_id="hyp-6622-b", contradicting=2, evidence_state="CONTRADICTING_ONLY")]
         section = self._section4(_hyp_status(rows))
-        self.assertEqual(section.count("<tr><td>"), 2)
+        self.assertEqual(section.count("<table>"), 2)
+        self.assertIn("<code>hyp-6622-a</code>", section)
+        self.assertIn("<code>hyp-6622-b</code>", section)
         self.assertIn("支持 3件 / 反証 0件", section)
         self.assertIn("支持 0件 / 反証 2件", section)
         self.assertNotIn("支持 3件 / 反証 2件", section)
 
     def test_status_not_ok_shows_reason_and_page_still_builds(self):
         section = self._section4(_hyp_status(None, status="UNKNOWN", reason="ledger payload invalid"))
-        self.assertIn("仮説台帳を読み込めませんでした（ledger payload invalid）", section)
+        # ⭐️ミナ P3-1: 読めたが判定できない UNKNOWN は「確認できませんでした」、読み込み失敗 ERROR とは分ける
+        self.assertIn("仮説の状態を確認できませんでした（ledger payload invalid）。観測の有無・件数は確認できません。", section)
+        self.assertNotIn("読み込めませんでした", section)
+        error = self._section4(_hyp_status(None, status="ERROR", reason="OSError: x"))
+        self.assertIn("仮説台帳を読み込めませんでした（OSError: x）", error)
         self.assertNotIn("<table>", section)
         self.assertIn("### Must happen", section)
 
@@ -430,9 +447,29 @@ class HypothesisStatusSectionTests(unittest.TestCase):
 
         self.assertEqual(tuple(status), STATUS_KEYS)  # 失敗時も read model と同じキー
         self.assertEqual(status["status"], "ERROR")
-        self.assertIn("JSONDecodeError", status["reason"])
+        self.assertEqual(status["reason"], "JSONDecodeError: ledger-v1.json")  # リポジトリ外はファイル名だけ
+        self.assertNotIn(tmp, status["reason"])
         self.assertIn("仮説台帳を読み込めませんでした（JSONDecodeError", page)
         self.assertIn("## 5. 売買前のポートフォリオ影響", page)
+
+    def test_missing_file_reason_has_no_absolute_path(self):
+        # ❤️レイ / ⭐️ミナ P3-2: 公開ページに runner の絶対パスを出さない
+        missing = MODULE.ROOT / "data" / "research" / "evidence" / "no-such-ledger.json"
+        with mock.patch.object(MODULE, "LEDGER_PATH", missing):
+            status = MODULE.load_hypothesis_status(GENERATED_ON)
+        self.assertEqual(status["reason"], "FileNotFoundError: data/research/evidence/no-such-ledger.json")
+        self.assertNotIn(str(MODULE.ROOT), status["reason"])
+
+    def test_unexpected_exception_still_does_not_stop_the_page(self):
+        # ❤️レイ P3-1: TypeError / KeyError でもページ生成を止めない
+        for exc in (TypeError("bad type"), KeyError("hypothesis_id")):
+            with mock.patch.object(MODULE, "build_hypothesis_status", side_effect=exc):
+                status = MODULE.load_hypothesis_status(GENERATED_ON)
+                page = MODULE.page_content(MODULE.load_model(), GENERATED_ON)
+            self.assertEqual(status["status"], "ERROR")
+            self.assertTrue(status["reason"].startswith(type(exc).__name__))
+            self.assertIn("仮説台帳を読み込めませんでした", page)
+            self.assertIn("## 5. 売買前のポートフォリオ影響", page)
 
     def test_no_rows_for_6622_is_not_read_as_no_problem(self):
         section = self._section4(_hyp_status([]))
