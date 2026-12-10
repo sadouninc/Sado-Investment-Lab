@@ -440,5 +440,127 @@ class SecurityRowLimitTest(unittest.TestCase):
         self.assertEqual(1_500, len(optimized["portfolio"]["positions"][0]["details"]))
 
 
+class EventSelectionTest(unittest.TestCase):
+    """#1473: finished events must not push out the ones to come. Every event is invented."""
+
+    AS_OF = "2026-12-10"
+
+    def _select(self, rows, *, as_of=AS_OF, key="economic") -> tuple[list, dict]:
+        dataset = _dataset("OK", as_of=as_of, events={key: rows})
+        before = deepcopy(dataset)
+        events = optimize_dataset(dataset)[0]["events"]
+        self.assertEqual(before, dataset)
+        return events[key], events
+
+    @staticmethod
+    def _days(start: int, stop: int, month: str = "2026-12") -> list[dict]:
+        return [{"title": f"e{day}", "date": f"{month}-{day:02d}"} for day in range(start, stop)]
+
+    def _dates(self, rows, **options) -> list[str]:
+        return [row["date"][5:] for row in self._select(rows, **options)[0]]
+
+    def test_many_past_events_do_not_hide_the_upcoming_ones(self) -> None:
+        past = self._days(1, 31, "2026-11")
+        self.assertEqual(["12-11", "12-12"], self._dates(past + self._days(11, 13)))
+
+    def test_today_is_upcoming(self) -> None:
+        rows, events = self._select(self._days(10, 21))
+        self.assertEqual([f"e{day}" for day in range(10, 20)], [row["title"] for row in rows])
+        self.assertEqual({"economic": 1}, events["upcoming_omitted_count"])
+
+    def test_seven_days_back_and_not_eight(self) -> None:
+        self.assertEqual(["12-03"], self._dates(self._days(2, 4)))
+
+    def test_at_most_three_past_events_newest_first(self) -> None:
+        self.assertEqual(["12-07", "12-08", "12-09", "12-10"], self._dates(self._days(1, 11)))
+
+    def test_past_events_leave_seven_places_for_the_upcoming(self) -> None:
+        rows, events = self._select(self._days(1, 31))
+        self.assertEqual([f"e{day}" for day in range(7, 17)], [row["title"] for row in rows])
+        self.assertEqual({"economic": 14}, events["upcoming_omitted_count"])
+        # 7 upcoming + 3 past fit exactly.
+        rows, events = self._select(self._days(1, 17))
+        self.assertEqual([f"e{day}" for day in range(7, 17)], [row["title"] for row in rows])
+        self.assertNotIn("upcoming_omitted_count", events)
+
+    def test_events_that_fit_are_not_counted_as_omitted(self) -> None:
+        rows, events = self._select(self._days(1, 13))
+        self.assertEqual(6, len(rows))  # 3 past + 3 upcoming
+        self.assertNotIn("upcoming_omitted_count", events)
+        self.assertEqual([], self._select([])[0])
+
+    def test_input_order_does_not_matter(self) -> None:
+        rows = self._days(1, 31)
+        self.assertEqual(self._dates(rows), self._dates(rows[::-1]))
+        same_day = [{"title": name, "date": "2026-12-11"} for name in "ab"]
+        self.assertEqual(["a", "b"], [row["title"] for row in self._select(same_day)[0]])
+
+    def test_each_kind_is_selected_and_counted_apart(self) -> None:
+        kinds = ("earnings", "economic", "policy", "market_calendar", "company")
+        events = optimize_dataset(_dataset("OK", events={
+            **{kind: self._days(1, 22 + index) for index, kind in enumerate(kinds)},
+            "coverage": {"economic": False}, "other": self._days(1, 31),
+        }))[0]["events"]
+        for kind in kinds:
+            self.assertEqual("e7", events[kind][0]["title"])
+        self.assertEqual({kind: 5 + index for index, kind in enumerate(kinds)}, events["upcoming_omitted_count"])
+        self.assertEqual({"economic": False}, events["coverage"])
+        self.assertEqual("e1", events["other"][0]["title"])  # not a kind of event: as before
+
+    def test_the_date_is_read_as_events_provider_reads_it(self) -> None:
+        far = "2027-06-01"
+        for row, kept in (
+            ({"scheduled_at": "2026-12-09T08:30:00-05:00"}, True),
+            ({"timestamp": "2026-12-09 08:30:00"}, True),
+            ({"date": None, "timestamp": "2026-12-09"}, True),
+            ({"date": "2026-12-01", "scheduled_at": far, "timestamp": far}, False),
+            ({"scheduled_at": "2026-12-01", "timestamp": far}, False),
+        ):
+            with self.subTest(row=row):
+                self.assertEqual([row] if kept else [], self._select([row])[0])
+
+    UNREADABLE = ({"title": "x"}, {"date": None}, {"date": ""}, {"date": "2026-13-40"}, {"date": "12/11"}, {"date": 20261211},
+                  {"date": "2026-12-11x"}, {"date": "x", "scheduled_at": "2026-12-01"},
+                  {"date": "2026-12-01", "scheduled_at": "x"}, "text", None, 5, ["2026-12-01"])
+
+    def test_rows_without_a_readable_date_are_not_dropped(self) -> None:
+        for row in self.UNREADABLE:
+            with self.subTest(row=row):
+                rows, _ = self._select([*self._days(1, 3), row, *self._days(11, 13)])
+                self.assertEqual([*self._days(11, 13), row], rows)
+                rows, events = self._select([row, *self._days(1, 31)])
+                # The place comes from the past events, never from the upcoming ones.
+                self.assertEqual([*self._days(8, 17), row], rows)
+                self.assertEqual({"economic": 14}, events["upcoming_omitted_count"])
+
+    def test_rows_without_a_readable_date_stay_the_first_ten(self) -> None:
+        rows = [{"title": str(index)} for index in range(12)]
+        self.assertEqual(rows[:10], self._select(rows)[0])
+        # Not among the first ten: not sent before either, and no guess is made about it.
+        self.assertEqual(self._days(11, 21), self._select([*self._days(11, 23), rows[0]])[0])
+        shown, events = self._select([*rows[:4], *self._days(1, 31)])
+        self.assertEqual([*self._days(10, 16), *rows[:4]], shown)
+        self.assertEqual({"economic": 15}, events["upcoming_omitted_count"])
+
+    def test_without_a_readable_as_of_nothing_changes(self) -> None:
+        rows = self._days(1, 31)
+        for as_of in (None, "", "x", 20261210, "2026-13-40", "2026-12-10x", ["2026-12-10"]):
+            with self.subTest(as_of=as_of):
+                shown, events = self._select(rows, as_of=as_of)
+                self.assertEqual(rows[:10], shown)
+                self.assertNotIn("upcoming_omitted_count", events)
+        dataset = _dataset("OK", events={"economic": rows})
+        del dataset["as_of"]
+        self.assertEqual(rows[:10], optimize_dataset(dataset)[0]["events"]["economic"])
+
+    def test_other_shapes_stay_as_before(self) -> None:
+        for events, expected in (
+            (None, None), ([], []), ("x", "x"), (list(range(30)), list(range(10))), ({}, {}),
+            ({"economic": None, "policy": "x", "company": {"a": 1}},) * 2,
+        ):
+            with self.subTest(events=events):
+                self.assertEqual(expected, optimize_dataset(_dataset("OK", events=events))[0]["events"])
+
+
 if __name__ == "__main__":
     unittest.main()

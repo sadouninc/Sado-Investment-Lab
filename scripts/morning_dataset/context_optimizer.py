@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 from copy import deepcopy
+from datetime import date, timedelta
 import json
 import re
 from typing import Any
 
+from .providers.events import EVENT_KEYS, WHEN_KEYS, _parse_iso_date
 from .providers.watchlist import REASON_HOLDING, REASON_LABELS
 
 DEFAULT_MAX_CHARS = 40_000
@@ -12,6 +14,9 @@ DEFAULT_LIST_LIMIT = 10
 DEFAULT_STRING_LIMIT = 1_500
 # Holdings and watch items are lists of securities: dropping a row silently hides a position.
 SECURITY_ROW_LIMIT = 40
+# Past events are kept only to write about the previous trading day, also after a long weekend.
+PAST_EVENT_DAYS = 7
+PAST_EVENT_LIMIT = 3
 _REASON_SEPARATOR = "・"
 # candidate_selector.selection_reason joins its parts with this.
 _SELECTION_SEPARATOR = "; "
@@ -215,6 +220,57 @@ def _compact_section(section: Any, rows_key: str) -> Any:
     return result
 
 
+def _event_date(event: Any) -> date | None:
+    """The date EventsProvider reads: every supplied date must be valid, and the first one counts."""
+    if not isinstance(event, dict):
+        return None
+    values = [_parse_iso_date(event[key]) for key in WHEN_KEYS if event.get(key) is not None]
+    return date.fromisoformat(values[0]) if values and all(values) else None
+
+
+def _select_events(rows: list[Any], as_of: date, limit: int) -> tuple[list[Any], int]:
+    """Up to ``limit`` events in date order, and how many events on or after ``as_of`` are left out.
+
+    Upcoming events come first, nearest first; up to PAST_EVENT_LIMIT events of the last
+    PAST_EVENT_DAYS days are added. A row without a readable date is never dropped for this
+    reason: as before, it is kept when it is one of the first ``limit`` rows.
+    """
+    dated: list[tuple[date, Any]] = []
+    undated: list[Any] = []
+    for index, row in enumerate(rows):
+        when = _event_date(row)
+        if when is not None:
+            dated.append((when, row))
+        elif index < limit:
+            undated.append(row)
+    dated.sort(key=lambda pair: pair[0])
+    oldest = as_of - timedelta(days=PAST_EVENT_DAYS)
+    upcoming = [row for when, row in dated if when >= as_of]
+    recent = [row for when, row in dated if oldest <= when < as_of]
+    # Rows without a date take their places from the past events first.
+    past_room = max(0, min(PAST_EVENT_LIMIT, limit - len(undated) - min(len(upcoming), limit - PAST_EVENT_LIMIT)))
+    past = recent[-past_room:] if past_room else []
+    kept = upcoming[: limit - len(undated) - len(past)]
+    return past + kept + undated, len(upcoming) - len(kept)
+
+
+def _events_for_report(events: Any, as_of: Any) -> Any:
+    """Events the report can use, so that finished ones do not push out the ones to come (#1473)."""
+    day = _parse_iso_date(as_of)
+    if day is None or not isinstance(events, dict):
+        return events
+    result = dict(events)
+    omitted: dict[str, int] = {}
+    for key in EVENT_KEYS:
+        if isinstance(events.get(key), list):
+            result[key], count = _select_events(events[key], date.fromisoformat(day), DEFAULT_LIST_LIMIT)
+            if count:
+                omitted[key] = count
+    if omitted:
+        result["upcoming_omitted_count"] = omitted
+    return result
+
+
 def optimize_dataset(dataset: dict[str, Any], *, max_chars: int = DEFAULT_MAX_CHARS) -> tuple[dict[str, Any], dict[str, Any]]:
     """Create a compact, deterministic AI input from Morning Dataset.
 
@@ -225,6 +281,8 @@ def optimize_dataset(dataset: dict[str, Any], *, max_chars: int = DEFAULT_MAX_CH
     Holdings that are not current (#1465, #1469) are not forwarded, neither as holdings nor
     through the candidates: only their count is. Trading amounts in the Investor DNA evidence
     are never forwarded.
+
+    Events are selected around ``as_of`` (#1473); upcoming ones that do not fit are counted.
     """
     raw_text = json.dumps(dataset, ensure_ascii=False, separators=(",", ":"))
 
@@ -278,7 +336,7 @@ def optimize_dataset(dataset: dict[str, Any], *, max_chars: int = DEFAULT_MAX_CH
                 "security_compatibility",
             ),
         ),
-        "events": _compact(dataset.get("events"), list_limit=10),
+        "events": _compact(_events_for_report(dataset.get("events"), dataset.get("as_of")), list_limit=10),
         "watchlist": watchlist,
     }
     if isinstance(optimized["investor_dna"], dict):
