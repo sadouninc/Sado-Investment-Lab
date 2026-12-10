@@ -50,6 +50,16 @@ def _step_script(text: str, step_name: str) -> str:
     return textwrap.dedent("\n".join(lines)) + "\n"
 
 
+def _isolate_tmp(script: str, directory: Path) -> str:
+    """#1453: point fixed `/tmp/...` paths at a per-test directory.
+
+    The workflow uses fixed names under /tmp, so two checkouts running this test
+    at the same time would overwrite each other. `${RUNNER_TEMP:-/tmp}` is left
+    as it is: it has no slash after `/tmp`, and the test sets RUNNER_TEMP.
+    """
+    return script.replace("/tmp/", f"{directory}/")
+
+
 def _step_if(text: str, step_name: str) -> str:
     match = re.search(r"^        if: (.+)$", _step_block(text, step_name), re.M)
     assert match, step_name
@@ -127,7 +137,9 @@ class ScheduledThemeRotationRunTest(unittest.TestCase):
         output = work / "out"
         output.write_text("", encoding="utf-8")
         script = work / "scheduled.sh"
-        script.write_text(self.script, encoding="utf-8")
+        fixed_tmp = work / "fixed-tmp"
+        fixed_tmp.mkdir()
+        script.write_text(_isolate_tmp(self.script, fixed_tmp), encoding="utf-8")
         env = dict(
             os.environ,
             PATH=f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}",
@@ -209,6 +221,15 @@ class ScheduledThemeRotationRunTest(unittest.TestCase):
         self.assertEqual(calls, [AI_DC])
         self.assertNotIn("status", out)
         self.assertNotIn("completed_themes", out)
+
+
+class TmpIsolationTest(unittest.TestCase):
+    def test_fixed_tmp_paths_move_and_runner_temp_stays(self):
+        script = "A='/tmp/a.jsonl'\nB=\"/tmp/run-${T#theme:}.json\"\nC=\"${RUNNER_TEMP:-/tmp}/c.md\"\n"
+        self.assertEqual(
+            _isolate_tmp(script, Path("/work/x")),
+            "A='/work/x/a.jsonl'\nB=\"/work/x/run-${T#theme:}.json\"\nC=\"${RUNNER_TEMP:-/tmp}/c.md\"\n",
+        )
 
 
 class ResolveRunModeRotationTest(unittest.TestCase):
