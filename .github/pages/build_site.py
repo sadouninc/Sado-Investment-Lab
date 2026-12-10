@@ -766,7 +766,6 @@ def build_market_phase(generated_on: date | None = None) -> None:
         f'<div><strong>{report["universe"]["requested"]}</strong><span>候補銘柄</span></div>'
         f'<div><strong>{len(set(report["clusters"].values()))}</strong><span>自動クラスタ</span></div>'
         f'<div><strong>{price_latest or "不明"}</strong><span>価格の最新日</span></div>'
-        f'<div><strong>{report["generated_at"][:10]}</strong><span>ページ生成日（UTC）</span></div>'
         "</div>\n\n"
         f'{render_data_date(price_latest, generated_on, label="価格の最新日")}\n\n'
         f"{late_notice}{step_notice}"
