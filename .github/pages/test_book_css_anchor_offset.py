@@ -33,8 +33,9 @@ class BookCssAnchorOffsetTests(unittest.TestCase):
             self.assertEqual(others, ["build_daihen_cockpit.py"])
 
     def test_the_offset_of_every_other_page_is_unchanged(self):
+        # 別のセレクターに余白を足すのは正しい変更なので、出現数は固定しない（#1435 S3）。
+        # 今ある余白の値は、上のテストと次の行で固定する。
         self.assertEqual(re.findall(r"scroll-padding(?:-top)?:\s*([^;}]+)", self.css), ["2rem"])
-        self.assertEqual(self.css.count("scroll-margin-top"), 3)
 
 
 if __name__ == "__main__":
