@@ -507,6 +507,84 @@ class CoreLogicTest(unittest.TestCase):
         rows = {row["key"]: row["text"] for row in self.run_core(index, "9999")["scope"]["sources"]}
         self.assertEqual("2件", rows["events:earnings"])
 
+    # ------------------------------------------------------------ #1447 S2 欠けている情報源の名前
+
+    def _gap_index(self, **rows) -> dict:
+        """coverage だけを差し替えた合成 index（情報源キーの ``__`` は ``:`` に読み替える）。"""
+        index = copy.deepcopy(INDEX)
+        coverage = {key.replace("__", ":"): row for key, row in rows.items()}
+        index["source_coverage"] = index["securities"]["9999"]["coverage"] = coverage
+        return index
+
+    def test_missing_source_names_are_readable_without_opening(self):
+        ok = {"status": "OK", "last_updated": "2026-12-08"}
+        stale = {"status": "STALE", "last_updated": "2026-12-01"}
+        missing = {"status": "MISSING", "last_updated": None}
+        na = {"status": "NOT_APPLICABLE", "last_updated": None, "coverage_confirmed": False}
+        part = {"coverage_confirmed": False}
+        gap, only = brc.TEXT["coverage_gap"], brc.TEXT["coverage_gap_unconfirmed"]
+        for label, rows, lines, message in (
+            ("古いだけ", {"news_theme": ok, "earnings_change": stale, "research_notes": {**stale, "last_updated": "2026-08-13"}},
+             ["古い: 業績の変化（2026-12-01）、研究ノート（2026-08-13）"], gap),
+            ("更新日がない", {"relations": {"status": "STALE", "last_updated": None}},
+             ["古い: 銘柄どうしの関係データ（更新日不明）"], gap),
+            ("見られなかった＋古い", {"news_theme": stale, "earnings_change": missing, "events__policy": na},
+             ["見られなかった: 業績の変化", "古い: テーマ・ニュース（2026-12-01）"], gap),
+            ("未確認だけ", {"events__earnings": {**ok, **part}, "news_theme": ok}, ["一部が未確認: 決算の予定"], only),
+            ("古い＋未確認", {"events__earnings": {**stale, **part}, "news_theme": ok},
+             ["古い: 決算の予定（2026-12-01）", "一部が未確認: 決算の予定"], gap),
+            ("未確認と、別の古い情報源", {"events__earnings": {**ok, **part}, "news_theme": stale},
+             ["古い: テーマ・ニュース（2026-12-01）", "一部が未確認: 決算の予定"], gap),
+            ("未確認と、別の見られない情報源", {"events__earnings": {**ok, **part}, "news_theme": missing},
+             ["見られなかった: テーマ・ニュース", "一部が未確認: 決算の予定"], gap),
+            ("未確認と、状態不明の情報源", {"events__earnings": {**ok, **part}, "news_theme": {"status": "WEIRD"}},
+             ["状態不明: テーマ・ニュース", "一部が未確認: 決算の予定"], gap),
+            ("4つの理由の順番", {"events__earnings": {**ok, **part}, "mystery": {"status": "WEIRD"},
+                          "news_theme": stale, "research_notes": missing},
+             ["見られなかった: 研究ノート", "古い: テーマ・ニュース（2026-12-01）", "状態不明: mystery",
+              "一部が未確認: 決算の予定"], gap),
+            ("欠けなし", {"news_theme": ok, "events__earnings": {**ok, "coverage_confirmed": True}}, [], None),
+            ("対象外だけ", {"events__policy": na}, [], None),
+            ("情報源 0", {}, [], gap),
+        ):
+            for code in ("9999", "1234"):  # 根拠データにある銘柄・ない銘柄
+                with self.subTest(label, code=code):
+                    index = self._gap_index(**rows)
+                    view = self.run_core(index, code)
+                    self.assertEqual(lines, view["coverageGaps"])
+                    # 欠けなしの found は従来の文、not_found は従来どおり欠けている側の文。
+                    expected = message or (gap if code == "1234" else brc.TEXT["coverage_note"])
+                    self.assertEqual(expected, view["coverageMessage"])
+                    self.assertIn("項目がないことは「リスクなし」を意味しません。", view["coverageMessage"])
+                    # 実際に描かれる場所: 要約（alert）のすぐ後、折りたたみ（details）より前。
+                    drawn = self.render_texts(index, code)
+                    lists = [i for i, n in enumerate(drawn) if "risk-check-gaps" in n["cls"]]
+                    self.assertEqual(1 if lines else 0, len(lists))
+                    if lines:
+                        at = lists[0]
+                        self.assertEqual(lines, [n["text"] for n in drawn[at + 1:at + 1 + len(lines)]])
+                        self.assertEqual("details", drawn[at + 1 + len(lines)]["tag"])
+                        self.assertEqual(view["coverageMessage"], drawn[at - 1]["text"])
+                        # 行は1回だけ（折りたたみの中と二重に出さない）。
+                        for line in lines:
+                            self.assertEqual(1, [n["text"] for n in drawn if n["tag"] == "li"].count(line))
+
+    def test_unconfirmed_wording_depends_on_the_kind_of_source(self):
+        other = "一部の銘柄は確認できていません（この銘柄に変化がないという意味ではありません）"
+        self.assertEqual(other, brc.TEXT["coverage_unconfirmed_other"])
+        row = {"status": "OK", "last_updated": "2026-12-08", "coverage_confirmed": False}
+        for key, text in (("events:earnings", brc.TEXT["coverage_unconfirmed"]), ("events:policy", brc.TEXT["coverage_unconfirmed"]),
+                          ("earnings_change", other), ("news_theme", other)):
+            index = self._gap_index(**{key.replace(":", "__"): row})
+            for code in ("9999", "1234"):
+                with self.subTest(key, code=code):
+                    rows = [n["text"] for n in self.render_texts(index, code) if n["tag"] == "li"]
+                    told = [r for r in rows if text in r]
+                    # 情報源の明細。0 件の行は、根拠データに無い銘柄で出る（9999 は件数不明）。
+                    self.assertEqual(2 if code == "1234" else 1, len(told), rows)
+                    wrong = other if text != other else brc.TEXT["coverage_unconfirmed"]
+                    self.assertFalse([r for r in rows if wrong in r], rows)
+
     # ------------------------------------------------------------ #1424 投資仮説
 
     def _hyp(self, **overrides) -> dict:
