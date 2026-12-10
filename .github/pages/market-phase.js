@@ -191,7 +191,7 @@
       codes.forEach(right => {
         const value = correlationValue(left, right);
         const hue = value == null ? 0 : value >= 0 ? 210 : 4;
-        const alpha = value == null ? .05 : .12 + Math.abs(value) * .72;
+        const alpha = value == null ? .05 : .12 + Math.abs(value) * .66;
         html += `<td style="background:hsla(${hue},75%,50%,${alpha})" title="${left} × ${right}: ${value == null ? "データ不足" : value.toFixed(2)}">${value == null ? "—" : value.toFixed(1)}</td>`;
       });
       html += "</tr>";
