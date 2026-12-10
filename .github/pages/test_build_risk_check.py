@@ -170,7 +170,7 @@ class CoreLogicTest(unittest.TestCase):
         ok = self.run_core(INDEX, "285A")
         self.assertEqual("確認できた情報源（確認できた 1）", ok["coverageSummary"])
         self.assertIn("「リスクなし」を意味しません", ok["coverageMessage"])
-        # 根拠なし（index に無い銘柄）は常に欠けている側の要約。
+        # 根拠なし（index に無い銘柄）で情報源に欠けがあれば、欠けている側の要約。
         missing = self.run_core(INDEX, "1234")
         self.assertTrue(missing["coverageSummary"].startswith("欠けている情報源があります（"))
         empty = copy.deepcopy(INDEX)
@@ -552,12 +552,14 @@ class CoreLogicTest(unittest.TestCase):
                     index = self._gap_index(**rows)
                     view = self.run_core(index, code)
                     self.assertEqual(lines, view["coverageGaps"])
-                    # 欠けなしの found は従来の文、not_found は従来どおり欠けている側の文。
-                    expected = message or (gap if code == "1234" else brc.TEXT["coverage_note"])
+                    # 欠けなしの found は従来の文、not_found は「根拠データに無い」の文（S3）。
+                    expected = message or brc.TEXT["coverage_not_found" if code == "1234" else "coverage_note"]
                     self.assertEqual(expected, view["coverageMessage"])
                     self.assertIn("項目がないことは「リスクなし」を意味しません。", view["coverageMessage"])
                     # 実際に描かれる場所: 要約（alert）のすぐ後、折りたたみ（details）より前。
-                    drawn = self.render_texts(index, code)
+                    # li の中身（文字と日付の span。S3）は、次のテストで確かめる。
+                    drawn = [n for n in self.render_texts(index, code)
+                             if n["tag"] != "#text" and n["cls"] != "risk-check-date"]
                     lists = [i for i, n in enumerate(drawn) if "risk-check-gaps" in n["cls"]]
                     self.assertEqual(1 if lines else 0, len(lists))
                     if lines:
@@ -568,6 +570,51 @@ class CoreLogicTest(unittest.TestCase):
                         # 行は1回だけ（折りたたみの中と二重に出さない）。
                         for line in lines:
                             self.assertEqual(1, [n["text"] for n in drawn if n["tag"] == "li"].count(line))
+
+    def test_gap_dates_do_not_break_in_the_middle(self):
+        stale = {"status": "STALE"}
+        index = self._gap_index(
+            earnings_change={**stale, "last_updated": "2026-12-01"}, news_theme={**stale, "last_updated": None},
+            relations={**stale, "last_updated": "2026-12-08T15:30:00Z"}, research_notes={**stale, "last_updated": "2026-08-13"})
+        for code in ("9999", "1234"):
+            drawn = self.render_texts(index, code)
+            at = next(i for i, n in enumerate(drawn) if "risk-check-gaps" in n["cls"])
+            end = next(i for i, n in enumerate(drawn) if i > at and n["tag"] == "details")
+            self.assertEqual(["2026-12-01", "2026-12-09 00:30 JST", "2026-08-13"],
+                             [n["text"] for n in drawn[at:end] if n["cls"] == "risk-check-date"])
+            # 文言と順番は変えない。
+            self.assertEqual([self.run_core(index, code)["coverageGaps"][0]],
+                             [n["text"] for n in drawn[at:end] if n["tag"] == "li"])
+        self.assertIn(".risk-check-date { white-space: nowrap; }", brc.STYLE)
+
+    def test_security_without_evidence_is_not_called_a_source_gap(self):
+        title, text = "根拠データに無い銘柄です", "この銘柄は根拠データに含まれていません。項目がないことは「リスクなし」を意味しません。"
+        ok = {"status": "OK", "last_updated": "2026-12-08"}
+        na = {"status": "NOT_APPLICABLE", "last_updated": None}
+        stale = {"status": "STALE", "last_updated": "2026-12-01"}
+        gap_title, gap = "欠けている情報源があります", brc.TEXT["coverage_gap"]
+        for label, rows, counts, missing in (
+            ("欠けなし", {"news_theme": ok, "research_notes": ok, "events__policy": na}, "（対象外 1 / 確認できた 2）", None),
+            ("対象外だけ", {"events__policy": na}, "（対象外 1）", None),
+            ("古い", {"news_theme": stale, "research_notes": ok}, "（古い 1 / 確認できた 1）", gap),
+            ("未確認だけ", {"events__earnings": {**ok, "coverage_confirmed": False}}, "（確認できた 1）",
+             brc.TEXT["coverage_gap_unconfirmed"]),
+            ("情報源 0", {}, "（情報源 0）", gap),
+        ):
+            for code in ("9999", "1234"):  # 根拠データにある銘柄・ない銘柄
+                with self.subTest(label, code=code):
+                    if missing:
+                        expected = ("stale", gap_title + counts, missing)
+                    elif code == "1234":
+                        expected = ("stale", title + counts, text)
+                    else:
+                        expected = ("normal", "確認できた情報源" + counts, brc.TEXT["coverage_note"])
+                    # 画面に出る要約（alert）の見た目・見出し・文。
+                    drawn = self.render_texts(self._gap_index(**rows), code)
+                    at = next(i for i, n in enumerate(drawn) if n["tag"] == "h4" and n["text"] == brc.TEXT["source_status_title"])
+                    box, head, body = drawn[at + 1:at + 4]
+                    self.assertEqual("codex-alert", box["cls"])
+                    self.assertEqual(expected, (box["state"], head["text"], body["text"]))
 
     def test_unconfirmed_wording_depends_on_the_kind_of_source(self):
         other = "一部の銘柄は確認できていません（この銘柄に変化がないという意味ではありません）"
@@ -747,7 +794,7 @@ setTimeout(function () {{
   nodes['risk-check-code'].value = {json.dumps(code)};
   nodes['risk-check-form'].on.submit({{ preventDefault: function () {{}} }});
   const out = [];
-  (function walk(n) {{ out.push({{ tag: n.tag, cls: n.attrs['class'] || '', text: n.textContent }}); n.kids.forEach(walk); }})(
+  (function walk(n) {{ out.push({{ tag: n.tag, cls: n.attrs['class'] || '', state: n.attrs['data-state'] || '', text: n.textContent }}); n.kids.forEach(walk); }})(
     nodes['risk-check-result']);
   process.stdout.write(JSON.stringify(out));
 }}, 0);
