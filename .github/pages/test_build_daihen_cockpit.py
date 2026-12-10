@@ -438,7 +438,7 @@ class HypothesisStatusSectionTests(unittest.TestCase):
         self.assertEqual(len(tables), 2)
         colgroups = [re.search(r"<colgroup>.*?</colgroup>", table, flags=re.S) for table in tables]
         self.assertTrue(all(colgroups), tables)
-        expected = '<colgroup><col style="width: 7em"><col></colgroup>'
+        expected = '<colgroup><col style="width: 8em"><col></colgroup>'
         self.assertEqual([m.group(0) for m in colgroups], [expected, expected])
         for table in tables:
             # colgroup は caption の後、tbody の前（HTML の内容モデル）

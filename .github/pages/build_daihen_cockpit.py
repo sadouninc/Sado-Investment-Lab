@@ -561,7 +561,7 @@ def _ja_code(table: Mapping[str, str], value: Any) -> str:
 
 # 仮説の状態の表の行見出し列の幅（#1413、⭐️ミナ P3-1）。最長の見出し「支持・反証の件数」が
 # スマートフォン幅でも2行に収まり、値の列を圧迫しない幅。
-HYPOTHESIS_LABEL_COL_WIDTH = "7em"
+HYPOTHESIS_LABEL_COL_WIDTH = "8em"
 
 
 def _hypothesis_table(row: Mapping[str, Any]) -> str:

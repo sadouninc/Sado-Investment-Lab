@@ -561,20 +561,23 @@ def test_hypotheses_only_add_to_the_existing_output(tmp_path: Path, index: dict)
 
 
 @pytest.mark.parametrize(
-    "content, expected",
+    "content, plain, expected",
     [
-        (json.dumps({"schema": "investment-hypothesis-v1"}), "missing required fields"),
-        ("{broken", "invalid JSON"),
-        (b"\xff\xfe", "UnicodeDecodeError"),
+        (json.dumps({"schema": "investment-hypothesis-v1"}), "仮説ファイルの形式に問題があります", "missing required fields"),
+        ("{broken", "仮説ファイルの形式に問題があります", "invalid JSON"),
+        (b"\xff\xfe", "仮説ファイルを読み込めませんでした", "UnicodeDecodeError"),
     ],
 )
-def test_unreadable_hypothesis_file_is_unknown_not_none(tmp_path: Path, index: dict, content, expected: str) -> None:
+def test_unreadable_hypothesis_file_is_unknown_not_none(tmp_path: Path, index: dict, content, plain: str, expected: str) -> None:
     root = _hypothesis_root(tmp_path, _hypothesis("hyp-good", ["1001"]))
     data = content if isinstance(content, bytes) else content.encode("utf-8")
     (root / risk.HYPOTHESES_DIR / "hyp-bad.json").write_bytes(data)
     result = risk.build_index(root, AS_OF)
     assert result["hypotheses_source"]["status"] == "UNKNOWN"
-    assert expected in result["hypotheses_source"]["reason"]
+    # #1424: Japanese for the reader first, the cause behind it.
+    reason, detail = result["hypotheses_source"]["reason"].split("。詳細: ")
+    assert reason == plain
+    assert expected in detail
     assert str(tmp_path) not in json.dumps(result)
     assert all(row["hypotheses"] == [] for row in result["securities"].values())
     # Every other source is untouched.
@@ -595,7 +598,7 @@ def test_broken_ledger_keeps_the_conditions(tmp_path: Path, ledger: str | None) 
     (row,) = result["securities"]["1001"]["hypotheses"]
     assert set(row) == HYPOTHESIS_KEYS | {"evidence_reason"}
     assert row["evidence"] is None
-    assert row["evidence_reason"].startswith("仮説の台帳を読み込めない")
+    assert row["evidence_reason"].startswith("仮説の台帳を読み込めない（詳細: ")
     assert row["invalidation_conditions"] == ["hyp-a が崩れる条件"]
     assert str(tmp_path) not in json.dumps(result)
 

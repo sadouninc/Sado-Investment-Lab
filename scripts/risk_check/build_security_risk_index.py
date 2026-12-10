@@ -520,6 +520,15 @@ def _failure_reason(exc: Exception) -> str:
     return name
 
 
+def _load_failure_reason(exc: Exception) -> str:
+    """Plain Japanese first, for the reader; the cause stays behind it."""
+    if isinstance(exc, HypothesisValidationError):
+        text = "仮説ファイルの形式に問題があります"
+    else:
+        text = "仮説ファイルを読み込めませんでした"
+    return f"{text}。詳細: {_failure_reason(exc)}"
+
+
 def _hypothesis_evidence(
     root: Path, hypotheses: dict[str, dict[str, Any]], as_of: date
 ) -> tuple[dict[str, dict[str, Any]], str | None]:
@@ -537,7 +546,7 @@ def _hypothesis_evidence(
             for row in rows
         }, None
     except Exception as exc:  # noqa: BLE001 - one bad ledger must not stop the whole index
-        return {}, f"仮説の台帳を読み込めない（{_failure_reason(exc)}）"
+        return {}, f"仮説の台帳を読み込めない（詳細: {_failure_reason(exc)}）"
 
 
 def _load_hypotheses(root: Path, as_of: date) -> tuple[dict[str, list[dict[str, Any]]], dict[str, Any]]:
@@ -551,7 +560,7 @@ def _load_hypotheses(root: Path, as_of: date) -> tuple[dict[str, list[dict[str, 
     try:
         loaded = load_hypotheses(directory)
     except Exception as exc:  # noqa: BLE001 - one bad file must not stop the whole index
-        return {}, {"status": "UNKNOWN", "reason": f"仮説を読み込めない（{_failure_reason(exc)}）"}
+        return {}, {"status": "UNKNOWN", "reason": _load_failure_reason(exc)}
     evidence, evidence_reason = _hypothesis_evidence(root, loaded, as_of)
     by_code: dict[str, list[dict[str, Any]]] = {}
     for hid in sorted(loaded):
