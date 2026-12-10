@@ -423,8 +423,27 @@ class TradeJournalBuildTest(unittest.TestCase):
     def test_market_phase_latest_price_date_is_shown_apart_from_the_page_date(self) -> None:
         page = self._market_phase_page(symbols=self._symbols("2026-11-30", "2026-11-30"))
         self.assertIn("<div><strong>2026-11-30</strong><span>価格の最新日</span></div>", page)
-        self.assertIn("<div><strong>2099-01-31</strong><span>ページ生成日（UTC）</span></div>", page)
         self.assertNotIn("更新日（UTC）", page)
+
+    def test_market_phase_generated_date_is_shown_once_in_jst(self) -> None:
+        # #1423 S5: 朝の公開では UTC と JST の日付がずれるため、生成日は JST の1つだけ出す。
+        path = build_site.SITE / "research/market-phase/ai-semiconductor/index.md"
+        for symbols, label in ((self._symbols("2026-11-30"), "2026-11-30"), ({}, "不明")):
+            with self.subTest(label=label):
+                self._market_phase_page(symbols=symbols)
+                build_site.build_market_phase(date(2026, 12, 3))
+                page = path.read_text(encoding="utf-8")
+                shown = re.sub(r"<script\b.*?</script>", "", page, flags=re.S)
+                self.assertNotIn("UTC", shown)
+                self.assertNotIn("2099-01-31", shown)  # 合成レポートの generated_at
+                self.assertEqual(shown.count("生成日"), 1)
+                self.assertIn("生成日 2026-12-03 時点", shown)
+                # 見出しは語の途中で折り返さない。
+                self.assertIn("<style>.metric-grid span { display: inline-block; }</style>\n\n<div", shown)
+                grid = shown.split('<div class="metric-grid">', 1)[1].split("</div>\n\n", 1)[0]
+                self.assertEqual(
+                    re.findall(r"<span>(.*?)</span>", grid), ["分析対象", "候補銘柄", "自動クラスタ", "価格の最新日"])
+                self.assertIn(f"<strong>{label}</strong><span>価格の最新日</span>", grid)
 
     def test_market_phase_shows_the_age_of_the_latest_price_date(self) -> None:
         # 全銘柄がそろって古いとき: 遅れている銘柄はないが、日付と経過日数で分かる。
