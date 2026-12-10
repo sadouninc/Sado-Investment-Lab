@@ -667,7 +667,10 @@ def market_phase_step_notice(quality: dict) -> tuple[str, str]:
     if not steps:
         return "", "なし"
     newest = sorted(steps, key=lambda row: row["date"], reverse=True)
-    shown = "、".join(f'{row["code"]} {row["date"]}' for row in newest[:3])
+    shown = "、".join(  # 銘柄と日付の途中で折り返さない
+        f'<span style="white-space:nowrap">{html.escape(row["code"])} {html.escape(row["date"])}</span>'
+        for row in newest[:3]
+    )
     if len(steps) > 3:
         shown += f" ほか{len(steps) - 3}件"
     codes = len({row["code"] for row in steps})
@@ -675,7 +678,7 @@ def market_phase_step_notice(quality: dict) -> tuple[str, str]:
         '<div class="codex-alert" data-state="challenging">'
         f"<strong>{codes}銘柄の価格に、大きな段差があります</strong>"
         "<p>1日で 0.6倍未満、または約1.67倍を超える変化です"
-        f"（{html.escape(shown)}）。"
+        f"（{shown}）。"
         "株式分割の調整漏れか、本物の値動きかは判定していません。"
         "段差の日を含む期間のチャート・相関・クラスタなどの値は、"
         "段差の影響を受けている可能性があります。</p></div>\n\n"

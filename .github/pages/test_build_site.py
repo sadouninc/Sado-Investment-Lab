@@ -356,7 +356,9 @@ class TradeJournalBuildTest(unittest.TestCase):
         alert = page[page.index('<div class="codex-alert"'):page.index("## 正規化比較チャート")]
         self.assertIn("4銘柄の価格", alert)  # 同じ銘柄の2件は1銘柄と数える
         # 新しい順に3件まで
-        self.assertIn("（SYN4 2026-09-04、SYN3 2026-09-03、SYN2 2026-09-02 ほか2件）", alert)
+        self.assertEqual(alert.count('<span style="white-space:nowrap">'), 3)
+        text = re.sub(r"</?span[^>]*>", "", alert)
+        self.assertIn("（SYN4 2026-09-04、SYN3 2026-09-03、SYN2 2026-09-02 ほか2件）", text)
         self.assertIn("株式分割の調整漏れか、本物の値動きかは判定していません", alert)
         self.assertTrue(alert.endswith("</div>\n\n"))  # 次の見出しが Markdown として残る
         self.assertIn("\n- 価格の段差: 5件\n", page)
@@ -364,6 +366,7 @@ class TradeJournalBuildTest(unittest.TestCase):
     def test_market_phase_three_price_steps_have_no_remainder(self) -> None:
         steps = [{"code": f"<{i}>", "date": "2026-09-01", "ratio": 2.0} for i in range(3)]
         page = self._market_phase_page(price_steps=steps)
+        page = re.sub(r"</?span[^>]*>", "", page)
         self.assertIn("（&lt;0&gt; 2026-09-01、&lt;1&gt; 2026-09-01、&lt;2&gt; 2026-09-01）", page)
 
     def test_market_phase_no_price_step_has_no_notice(self) -> None:
