@@ -249,6 +249,9 @@ def _merge_unique(*values: Iterable[str]) -> list[str]:
 
 def _merge_pair(left: dict[str, Any], right: dict[str, Any]) -> dict[str, Any]:
     result = deepcopy(left)
+    # Some sources carry the code in place of an unknown name; prefer a real name (#1442).
+    if left["company_name"] == left["security_code"]:
+        result["company_name"] = right["company_name"]
     result["candidate_sources"] = _merge_unique(left["candidate_sources"], right["candidate_sources"])
     result["owner_pick"] = left["owner_pick"] or right["owner_pick"]
     notes = _merge_unique(

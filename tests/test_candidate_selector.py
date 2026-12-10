@@ -59,6 +59,35 @@ class CandidateSelectorTest(unittest.TestCase):
         self.assertEqual(["5801"], [item["security_code"] for item in result["owner_picks"]])
         self.assertEqual("5803", result["ranked_candidates"][0]["security_code"])
 
+    def test_merge_prefers_a_real_name_over_the_code(self):
+        code, name, other = "278A", "合成ドローン", "合成別名"
+        for names, expected in (
+            ([name, code], name),
+            ([code, name], name),
+            ([code, code], code),
+            ([name, other], name),
+            ([other, name], other),
+            ([code, code, name], name),
+            ([code, name, other], name),
+            ([name, code, other], name),
+            ([code, name, code], name),
+        ):
+            with self.subTest(names=names):
+                merged = build_selector(
+                    [row(code, value) for value in names], config=CONFIG, as_of=date(2026, 8, 9))
+                self.assertEqual([expected], [item["company_name"] for item in merged["candidates"]])
+
+    def test_name_choice_does_not_change_the_order(self):
+        rows = [row("278A", "278A"), row("5803", "フジクラ"), row("1001", "合成A")]
+        named = build_selector([*rows, row("278A", "合成ドローン")], config=CONFIG, as_of=date(2026, 8, 9))
+        coded = build_selector([*rows, row("278A", "278A")], config=CONFIG, as_of=date(2026, 8, 9))
+        self.assertEqual("合成ドローン", next(
+            item["company_name"] for item in named["ranked_candidates"] if item["security_code"] == "278A"))
+        for item in [*named["ranked_candidates"], *named["candidates"]]:
+            if item["security_code"] == "278A":
+                item["company_name"] = "278A"
+        self.assertEqual(coded["ranked_candidates"], named["ranked_candidates"])
+
     def test_same_code_merges_but_name_only_does_not(self):
         merged = build_selector(
             [row("5803", sources=["WATCHLIST"]), row("5803", sources=["THEME"])],
