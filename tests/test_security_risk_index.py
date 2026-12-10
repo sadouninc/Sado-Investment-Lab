@@ -178,6 +178,59 @@ def test_missing_source_is_missing_not_safe(tmp_path: Path) -> None:
     assert result["dropped_without_evidence"]["developing_signals"] == 1
 
 
+_ABSENT = object()
+
+
+@pytest.mark.parametrize("source", ["earnings_change", "news_theme"])
+@pytest.mark.parametrize(
+    ("value", "carried"),
+    [(False, True), (True, True), (_ABSENT, False), ("false", False), (0, False), (1, False), (None, False)],
+    ids=["false", "true", "absent", "text", "zero", "one", "null"],
+)
+def test_candidate_coverage_flag_is_carried_only_when_boolean(
+    tmp_path: Path, index: dict, source: str, value: object, carried: bool
+) -> None:
+    root = tmp_path / "root"
+    shutil.copytree(FIXTURE, root)
+    path = root / risk.SOURCE_PATHS[source]
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data.pop("coverage_confirmed", None)
+    if value is not _ABSENT:
+        data["coverage_confirmed"] = value
+    path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    result = risk.build_index(root, AS_OF)
+
+    # Taking the flag back out must give exactly the output without the flag:
+    # status, evidence and every other source stay the same.
+    rows = [result["source_coverage"][source]]
+    rows += [security["coverage"][source] for security in result["securities"].values()]
+    assert len(rows) > 1
+    for row in rows:
+        if carried:
+            assert row.pop("coverage_confirmed") is value
+        else:
+            assert "coverage_confirmed" not in row
+    assert result == index
+
+
+@pytest.mark.parametrize("source", ["earnings_change", "news_theme"])
+@pytest.mark.parametrize(
+    "content", [None, "{broken", '{"coverage_confirmed": false}', '[{"coverage_confirmed": false}]'],
+    ids=["no_file", "broken", "no_candidates", "list"],
+)
+def test_unreadable_candidate_source_has_no_coverage_flag(tmp_path: Path, source: str, content: str | None) -> None:
+    root = tmp_path / "root"
+    shutil.copytree(FIXTURE, root)
+    path = root / risk.SOURCE_PATHS[source]
+    path.unlink()
+    if content is not None:
+        path.write_text(content, encoding="utf-8")
+    result = risk.build_index(root, AS_OF)
+    for row in [result["source_coverage"][source]] + [s["coverage"][source] for s in result["securities"].values()]:
+        assert row["status"] == "MISSING"
+        assert "coverage_confirmed" not in row
+
+
 def test_stale_source_is_stale(tmp_path: Path) -> None:
     result = risk.build_index(FIXTURE, date(2026, 12, 20))
     assert result["source_coverage"]["news_theme"]["status"] == "STALE"
