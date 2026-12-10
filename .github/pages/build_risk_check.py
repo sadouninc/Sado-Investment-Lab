@@ -212,6 +212,7 @@ TEXT = {
     "hyp_must_happen": "成り立つ条件",
     "hyp_status_unknown": "状態不明（{status}）",
     "hyp_not_judged": "条件が崩れたかどうかは判定していません。",
+    "hyp_not_judged_past": "この画面では、条件が崩れたかどうかを判定していません。",
     "hyp_no_observation": "まだ観測が登録されていません。",
     "hyp_observation_unknown": "観測の状況を確認できませんでした（{reason}）。",
     "hyp_observation_reason": "観測の件数がありません",
@@ -540,20 +541,22 @@ function riskCheckCore(config) {
 
   function own(map, key) { return Object.prototype.hasOwnProperty.call(map, key); }
 
-  function hypothesisEvidence(row) {
+  function hypothesisEvidence(row, past) {
     var t = config.text;
+    // 過去の仮説は「無効化の記録あり」と並ぶので、判定していない主体を書く。
+    var notJudged = past ? t.hyp_not_judged_past : t.hyp_not_judged;
     var ev = row.evidence;
     var counted = ev && typeof ev === 'object' && typeof ev.supporting === 'number' && typeof ev.contradicting === 'number';
     if (!counted || ev.evidence_state === 'UNKNOWN') {
-      return { text: fill(t.hyp_observation_unknown, { reason: row.evidence_reason || t.hyp_observation_reason }) + t.hyp_not_judged,
+      return { text: fill(t.hyp_observation_unknown, { reason: row.evidence_reason || t.hyp_observation_reason }) + notJudged,
         latest: null };
     }
     if (ev.supporting + ev.contradicting === 0) {
-      return { text: t.hyp_no_observation + t.hyp_not_judged, latest: null };
+      return { text: t.hyp_no_observation + notJudged, latest: null };
     }
     var state = typeof ev.evidence_state === 'string' && own(config.hypothesisEvidenceStates, ev.evidence_state) ?
       config.hypothesisEvidenceStates[ev.evidence_state] : fill(t.hyp_status_unknown, { status: ev.evidence_state });
-    return { text: '支持 ' + ev.supporting + '件 / 反証 ' + ev.contradicting + '件（' + state + '）。' + t.hyp_not_judged,
+    return { text: '支持 ' + ev.supporting + '件 / 反証 ' + ev.contradicting + '件（' + state + '）。' + notJudged,
       latest: formatJst(ev.latest_observation_date) };
   }
 
@@ -567,18 +570,19 @@ function riskCheckCore(config) {
     var known = typeof row.status === 'string' && own(config.hypothesisStatuses, row.status);
     var st = known ? config.hypothesisStatuses[row.status] :
       { label: fill(t.hyp_status_unknown, { status: row.status == null ? t.hyp_not_set : row.status }), state: 'unknown' };
+    var past = config.hypothesisPastStatuses.indexOf(row.status) !== -1;
     return {
       id: row.hypothesis_id || null,
       statement: row.statement || t.hyp_not_set,
       statusLabel: st.label,
       state: st.state,
-      past: config.hypothesisPastStatuses.indexOf(row.status) !== -1,
+      past: past,
       invalidation: textList(row.invalidation_conditions),
       mustHappen: textList(row.must_happen),
       horizon: row.time_horizon || t.hyp_not_set,
       version: row.version != null ? '第' + row.version + '版' : t.hyp_not_set,
       revisedAt: formatJst(row.revised_at) || t.hyp_not_set,
-      evidence: hypothesisEvidence(row),
+      evidence: hypothesisEvidence(row, past),
       links: (Array.isArray(row.source_refs) ? row.source_refs : []).filter(function (ref) {
         return typeof ref === 'string' && /^https?:\/\//.test(ref);
       })
@@ -779,8 +783,9 @@ if (typeof document !== 'undefined') {
       conditionNode(card, config.text.hyp_must_happen, item.mustHappen);
       card.appendChild(el('p', { 'class': 'codex-evidence__meta' }, '観測の状況: ' + item.evidence.text +
         (item.evidence.latest ? ' 最新の観測日: ' + item.evidence.latest : '')));
-      card.appendChild(el('p', { 'class': 'codex-evidence__meta' },
-        '期間: ' + item.horizon + ' · 版: ' + item.version + ' · 改訂日: ' + item.revisedAt));
+      var meta = el('p', { 'class': 'codex-evidence__meta' }, '期間: ' + item.horizon + ' · 版: ' + item.version + ' · ');
+      meta.appendChild(el('span', { 'class': 'risk-check-date' }, '改訂日: ' + item.revisedAt));
+      card.appendChild(meta);
       var links = el('p', { 'class': 'codex-evidence__meta' }, '出典: ' + (item.links.length ? '' : config.text.hyp_not_set));
       item.links.forEach(function (href, i) {
         if (i) { links.appendChild(document.createTextNode(' / ')); }
@@ -923,6 +928,8 @@ STYLE = """
 .risk-check-list { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--codex-space-2); }
 .risk-check-section { margin: var(--codex-space-4) 0; }
 .risk-check-summary { margin: 0 0 .3rem 0; font-weight: 700; overflow-wrap: anywhere; }
+.codex-status-chip + .risk-check-summary { margin-top: var(--codex-space-1); }
+.risk-check-date { white-space: nowrap; }
 .risk-check-label { margin: var(--codex-space-2) 0 0 0; font-weight: 700; }
 .risk-check-conditions { margin: .15rem 0 0 0; padding-left: 1.25rem; overflow-wrap: anywhere; }
 .risk-check-coverage { overflow-wrap: anywhere; }

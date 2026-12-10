@@ -559,6 +559,23 @@ class CoreLogicTest(unittest.TestCase):
                          {"supporting": 0, "contradicting": 0, "evidence_state": "UNKNOWN"}):
             self.assertIn("観測の件数がありません", text(evidence=evidence)["text"])
 
+    def test_past_hypothesis_says_who_did_not_judge(self):
+        # #1424 S5c: 「無効化の記録あり」と矛盾して読めない文言。現在の仮説の文言は変えない。
+        evidences = (
+            {"supporting": 0, "contradicting": 0, "evidence_state": "UNDETERMINED"},
+            {"supporting": 1, "contradicting": 2, "evidence_state": "BOTH_PRESENT"},
+            None,
+        )
+        past, current = "この画面では、条件が崩れたかどうかを判定していません。", "条件が崩れたかどうかは判定していません。"
+        for evidence in evidences:
+            for status in ("INVALIDATED", "RETIRED", "ACTIVE", "PAUSED", "MYSTERY"):
+                row = self._hyp(status=status, evidence=evidence)
+                hyp = self.run_core(self._with_hyp(row), "9999")["hypotheses"]
+                (item,) = hyp["past"] + hyp["current"]
+                own, other = (past, current) if hyp["past"] else (current, past)
+                self.assertTrue(item["evidence"]["text"].endswith(own), (status, item))
+                self.assertNotIn(other, item["evidence"]["text"])
+
     def test_past_hypotheses_come_after_current_ones(self):
         index = self._with_hyp(
             self._hyp(hypothesis_id="hyp-a", status="INVALIDATED"), self._hyp(hypothesis_id="hyp-b", status="RETIRED"),
@@ -578,6 +595,78 @@ class CoreLogicTest(unittest.TestCase):
         only_past = self.run_core(self._with_hyp(self._hyp(status="RETIRED")), "9999")["hypotheses"]
         self.assertEqual(("listed", "0件"), (only_past["status"], only_past["alertTitle"]))
         self.assertIn("現在の仮説は登録されていません", only_past["message"])
+
+    def render_texts(self, index: dict, code: str) -> list[dict]:
+        """ページのスクリプトを最小の DOM の代わりで動かし、結果欄の要素を並び順に返す。"""
+        config = json.loads(brc._config_json().replace("<\\/", "</"))
+        harness = """
+function Node(tag) { this.tag = tag; this.attrs = {}; this.kids = []; this.own = ''; this.on = {}; }
+Node.prototype = {
+  setAttribute: function (k, v) { this.attrs[k] = v; },
+  appendChild: function (n) { this.kids.push(n); return n; },
+  addEventListener: function (k, f) { this.on[k] = f; },
+  focus: function () {},
+  set textContent(v) { this.own = v; this.kids = []; },
+  get textContent() { return this.own + this.kids.map(function (k) { return k.textContent; }).join(''); }
+};
+const nodes = {};
+globalThis.document = {
+  getElementById: function (id) { return nodes[id] || (nodes[id] = new Node('#' + id)); },
+  createElement: function (tag) { return new Node(tag); },
+  createTextNode: function (text) { const n = new Node('#text'); n.textContent = text; return n; }
+};
+globalThis.window = { location: { href: 'https://example.com/risk-check/', origin: 'https://example.com' } };
+globalThis.fetch = function () { return Promise.resolve({ ok: true, json: function () { return INDEX; } }); };
+document.getElementById('risk-check-config').textContent = JSON.stringify(CONFIG);
+"""
+        harness = (
+            f"const CONFIG = {json.dumps(config, ensure_ascii=False)};\nconst INDEX = {json.dumps(index, ensure_ascii=False)};\n"
+            + harness + brc.SCRIPT + f"""
+setTimeout(function () {{
+  if (nodes['risk-check'].attrs['data-ready'] !== 'true') {{ throw new Error('not ready'); }}
+  nodes['risk-check-code'].value = {json.dumps(code)};
+  nodes['risk-check-form'].on.submit({{ preventDefault: function () {{}} }});
+  const out = [];
+  (function walk(n) {{ out.push({{ tag: n.tag, cls: n.attrs['class'] || '', text: n.textContent }}); n.kids.forEach(walk); }})(
+    nodes['risk-check-result']);
+  process.stdout.write(JSON.stringify(out));
+}}, 0);
+""")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "harness.js"
+            path.write_text(harness, encoding="utf-8")
+            out = subprocess.run([NODE, str(path)], capture_output=True, text=True, check=True, timeout=30)
+        return json.loads(out.stdout)
+
+    def test_hypotheses_are_drawn_on_the_screen(self):
+        # #1424 S5c（❤️レイ P3-1）: 表示モデルだけでなく、画面に描く所まで確かめる。
+        index = self._with_hyp(
+            self._hyp(hypothesis_id="hyp-a", statement="合成: 過去の仮説の文", status="INVALIDATED"),
+            self._hyp(hypothesis_id="hyp-b", statement="合成: 現在の仮説の文", invalidation_conditions=["合成: 崩れる条件の文", "合成: 別の条件"]),
+        )
+        drawn = self.render_texts(index, "9999")
+        texts = [node["text"] for node in drawn]
+        tokens = ["投資仮説と、崩れる条件（1件）", "合成: 現在の仮説の文", "合成: 崩れる条件の文",
+                  "過去の仮説（無効化・監視終了）（1件）", "合成: 過去の仮説の文"]
+        self.assertEqual([1] * len(tokens), [texts.count(token) for token in tokens], texts)
+        order = [texts.index(token) for token in tokens]
+        self.assertEqual(sorted(order), order)
+        # 状態チップのすぐ後が仮説の文（間隔の CSS は隣り合うことが前提）。
+        for statement in (tokens[1], tokens[4]):
+            at = texts.index(statement)
+            self.assertEqual(("codex-status-chip", "risk-check-summary"), (drawn[at - 1]["cls"], drawn[at]["cls"]))
+
+    def test_revision_date_does_not_break_in_the_middle(self):
+        drawn = self.render_texts(self._with_hyp(self._hyp()), "9999")
+        dates = [node for node in drawn if node["cls"] == "risk-check-date"]
+        self.assertEqual(["改訂日: 2026-12-09"], [node["text"] for node in dates])
+        self.assertIn("期間: FY2027-FY2028 · 版: 第2版 · 改訂日: 2026-12-09", [node["text"] for node in drawn])
+        self.assertIn(".risk-check-date { white-space: nowrap; }", brc.STYLE)
+
+    def test_chip_and_statement_have_a_gap(self):
+        self.assertIn(".codex-status-chip + .risk-check-summary { margin-top: var(--codex-space-1); }", brc.STYLE)
+        # 後に書いた規則が勝つよう、基本の規則より後に置く。
+        self.assertLess(brc.STYLE.index("\n.risk-check-summary {"), brc.STYLE.index("\n.codex-status-chip + "))
 
     def test_security_with_only_a_hypothesis_does_not_look_like_zero(self):
         view = self.run_core(self._with_hyp(self._hyp(), code="285A"), "285A")
