@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-07",
+  "updated_at": "2026-12-10",
   "scope_note": "担当: 🍁カエデ（#1196 / 担当契約 #1191）。政策・産業テーマとの関連を一次資料（官公庁資料・取引所開示・会社の発表）で確認できた銘柄だけを収録。点数は調査の優先度（0〜100）で売買判断ではない。政策の確認は企業収益の実現を意味しない。最近の変化を一次資料で確認できない項目は change_signal を null にする。決算・業績修正の数値は🌅アサヒの earnings-change.json 側で扱い、ここではテーマ側の根拠だけを書く。",
   "candidates": [
     {
@@ -29,26 +29,28 @@
     {
       "security_code": "278A",
       "company_name": "Terra Drone",
-      "reason": "国産迎撃ドローンの量産調達で防衛装備庁と契約した企業。防衛装備庁の公表（2026-08-25）で、迎撃ドローン早期取得プログラムの実証（4機種）を経て Terra B1 の量産調達契約の相手方が TerraDrone 株式会社と確認できる。",
+      "reason": "国産迎撃ドローンの量産調達で防衛装備庁と契約し、納品完了まで公表した企業。防衛装備庁の公表（2026-08-25）で、迎撃ドローン早期取得プログラムの実証（4機種）を経て Terra B1 の量産調達契約の相手方が TerraDrone 株式会社と確認でき、会社は 2026-11-26 に生産・納品の完了を発表した。",
       "signals": {
         "investment_relevance": 80,
         "change_signal": 75,
         "theme_relevance": 95
       },
       "signal_reasons": {
-        "investment_relevance": "防衛ドローン政策が「予算要求 → 実証 → 量産調達契約」まで進んだ実例で、保有銘柄でもある。契約の数量・金額は防衛装備庁の公表に記載がなく、売上・利益への寄与は未確認。",
-        "change_signal": "防衛装備庁 2026-08-25「迎撃ドローン早期取得プログラムに基づく量産調達契約の締結について」: 7/15〜8/6 に海上自衛隊が4機種の実証試験を行い、その結果から Terra B1（TerraDrone 株式会社）と量産調達契約を締結。これに先立ち 2026-05-08 には防衛装備庁の一般競争入札でモジュール型UAV（汎用型）教育用 300式・115,434,000円の製造請負契約を締結（納期 2026-09-30、会社発表）。防衛省の令和9年度概算要求では迎撃UAVの取得 76億円＋事項要求（要求段階）。",
+        "investment_relevance": "防衛ドローン政策が「予算要求 → 実証 → 量産調達契約 → 納品」まで進んだ実例で、保有銘柄でもある。ただし迎撃ドローンの数量・金額は防衛装備庁・会社のどちらの公表にも記載がなく、売上・利益への寄与と次の調達は未確認。",
+        "change_signal": "会社発表 2026-11-26: 防衛装備庁向け Terra B1 の生産・納品を完了（量産調達契約の締結から約3カ月。機体のほか制御用ソフト・地上管制用PC・通信機器を含む装備一式。数量・金額・業績影響の記載なし）。契約は防衛装備庁 2026-08-25 の公表で確認（7/15〜8/6 に海上自衛隊が4機種を実証した結果）。別件のモジュール型UAV（汎用型）教育用 300式・115,434,000円（2026-05-08 会社発表、納期 2026-09-30）は、会社が 2026-10-05 に製造と防衛装備庁の監査を完了し出荷準備まで進んだと発表（納品完了の記載はない）。防衛省の令和9年度概算要求では迎撃UAVの取得 76億円＋事項要求（要求段階で予算確定ではない）。",
         "theme_relevance": "防衛ドローン・国産化テーマの中核（迎撃ドローン・カウンターUAS）。政府の量産調達契約の相手方として一次資料に社名が出ている。"
       },
-      "source_url": "https://www.mod.go.jp/atla/drone/pdf/r080825_drone.pdf",
+      "source_url": "https://prtimes.jp/main/html/rd/p/000000469.000020194.html",
       "source_urls": [
+        "https://prtimes.jp/main/html/rd/p/000000469.000020194.html",
+        "https://terra-drone.net/29255",
         "https://www.mod.go.jp/atla/drone/pdf/r080825_drone.pdf",
         "https://prtimes.jp/main/html/rd/p/000000414.000020194.html",
         "https://www.mod.go.jp/j/budget/yosan_gaiyo/fy2027/yosan_20260831.pdf"
       ],
-      "source_checked_at": "2026-12-03T11:30:00Z",
-      "disclosed_at": "2026-08-25",
-      "updated_at": "2026-12-03"
+      "source_checked_at": "2026-12-10T11:20:00Z",
+      "disclosed_at": "2026-11-26",
+      "updated_at": "2026-12-10"
     },
     {
       "security_code": "4204",
@@ -96,6 +98,27 @@
       "source_checked_at": "2026-12-07T11:20:00Z",
       "disclosed_at": "2026-07-30",
       "updated_at": "2026-12-07"
+    },
+    {
+      "security_code": "7011",
+      "company_name": "三菱重工業",
+      "reason": "防衛とデータセンター・電力の両テーマに関わる保有銘柄。2026-11-06 の2026年度第2四半期決算説明資料で、現時点で見込む主な成長投資として、GTCC（ガスタービン複合発電）の高温部品の生産能力等 5,000億円規模、防衛装備品の生産能力 2,500億円、データセンター向け発電用エンジンの生産能力 1,000億円を挙げている。",
+      "signals": {
+        "investment_relevance": 60,
+        "change_signal": null,
+        "theme_relevance": 75
+      },
+      "signal_reasons": {
+        "investment_relevance": "防衛とデータセンター・電力向けの供給能力への投資が会社資料に明記され、政策・需要 → 生産能力 → 受注 → 売上の転換を検証する価値がある。ただし同資料の防衛・宇宙の上期受注は前年同期の大型受注の反動で減少と記載。投資額の対象期間は資料に記載がなく、防衛省の予算・調達やGX政策との直接の結び付きも同資料には記載がない（未確認）。",
+        "theme_relevance": "同資料の成長投資の一覧に、防衛装備品・GTCC高温部品・データセンター向け発電用エンジンの生産能力増強を明記。"
+      },
+      "source_url": "https://www.mhi.com/jp/finance/library/result/pdf/fy20262q/presentation.pdf",
+      "source_urls": [
+        "https://www.mhi.com/jp/finance/library/result/pdf/fy20262q/presentation.pdf"
+      ],
+      "source_checked_at": "2026-12-10T11:20:00Z",
+      "disclosed_at": "2026-11-06",
+      "updated_at": "2026-12-10"
     }
   ]
 }
