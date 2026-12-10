@@ -68,6 +68,12 @@ def news_source(ref: str, publisher: str = "Synthetic Wire") -> dict:
     return raw
 
 
+def ledger_counts(ledger: dict) -> dict:
+    """Counted from the file itself, so a registered observation does not break the repo-file tests (#1429)."""
+    observations = [e for e in ledger["edges"] if e["relation"] in ("SUPPORTS", "CHALLENGES", "INVALIDATES")]
+    return {**{key: len(ledger[key]) for key in ("sources", "facts", "edges")}, "observations": len(observations)}
+
+
 def observation(src: dict, to: str, relation: str = "SUPPORTS") -> dict:
     return {"from": src["source_id"], "to": to, "relation": relation,
             "created_at": "2026-12-03T11:00:00+00:00", "actor": "RESEARCH", "note": None}
@@ -175,7 +181,7 @@ def test_hypothesis_without_security_is_allowed():
 def test_repo_ledger_file_matches_provenance_contract_and_checks_clean():
     ledger = json.loads(LEDGER_PATH.read_text(encoding="utf-8"))
     schema_validator(PROVENANCE_SCHEMA_PATH).validate(ledger)
-    assert check_ledger(ledger, load_hypotheses())["observations"] == 0
+    assert check_ledger(ledger, load_hypotheses()) == ledger_counts(ledger)
 
 
 def test_fixture_ledger_matches_provenance_contract():
@@ -273,7 +279,41 @@ def test_cli_checks_repo_files(capsys):
     out = json.loads(capsys.readouterr().out)
     assert out["hypotheses"] >= 1
     assert "6622" in out["summary"]["securities"]
-    assert out["ledger"] == out["summary"]["ledger"] == {"sources": 0, "facts": 0, "edges": 0, "observations": 0}
+    ledger = json.loads(LEDGER_PATH.read_text(encoding="utf-8"))
+    assert out["ledger"] == out["summary"]["ledger"] == ledger_counts(ledger)
+
+
+@pytest.mark.parametrize("relation, supporting, contradicting, state", [
+    (None, 0, 0, "UNDETERMINED"), ("SUPPORTS", 1, 0, "SUPPORTING_ONLY"),
+])
+def test_cli_accepts_ledger_with_and_without_an_observation(tmp_path, capsys, relation, supporting, contradicting,
+                                                            state):
+    # #1429: registering the first real observation must be a data change only
+    ledger = empty_ledger()
+    if relation:
+        src = news_source("https://example.com/synthetic/6622")
+        ledger = add_observation(ledger, load_hypotheses(), source=src, edge=observation(src, SAMPLE_ID, relation))
+    path = tmp_path / "ledger.json"
+    path.write_text(json.dumps(ledger), encoding="utf-8")
+    assert main(["--ledger", str(path)]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["ledger"] == ledger_counts(ledger)
+    assert out["ledger"]["observations"] == supporting + contradicting
+    row = {r["hypothesis_id"]: r for r in out["summary"]["securities"]["6622"]}[SAMPLE_ID]
+    assert (row["supporting"], row["contradicting"], row["evidence_state"]) == (supporting, contradicting, state)
+
+
+@pytest.mark.parametrize("ref, to, message", [
+    ("https://example.com/synthetic/6622", "hyp-missing", "unknown hypothesis_id"),
+    ("issue:130#comment", SAMPLE_ID, "URL"),
+])
+def test_cli_rejects_bad_observation_against_repo_hypotheses(tmp_path, capsys, ref, to, message):
+    src = news_source(ref)
+    ledger = {**empty_ledger(), "sources": [src], "edges": [observation(src, to)]}
+    path = tmp_path / "ledger.json"
+    path.write_text(json.dumps(ledger), encoding="utf-8")
+    assert main(["--ledger", str(path)]) == 1
+    assert message in capsys.readouterr().err
 
 
 def test_cli_fails_closed_on_bad_ledger(tmp_path, capsys):
@@ -408,8 +448,8 @@ def test_status_fails_closed_on_bad_ledger():
 
 
 def test_repo_sample_status_has_no_observations_yet():
-    status = build_hypothesis_status(json.loads(LEDGER_PATH.read_text(encoding="utf-8")), load_hypotheses(),
-                                     as_of=AS_OF)
+    # the sample as it is before any observation; the real ledger may already hold some (#1429)
+    status = build_hypothesis_status(empty_ledger(), load_hypotheses(), as_of=AS_OF)
     row = next(r for r in status["securities"]["6622"] if r["hypothesis_id"] == SAMPLE_ID)
     assert row["evidence_state"] == "UNDETERMINED"
     assert (row["supporting"], row["contradicting"]) == (0, 0)
