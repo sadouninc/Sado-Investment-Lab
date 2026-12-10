@@ -496,6 +496,42 @@ def test_hypothesis_counts_evidence_until_the_end_of_the_day_in_jst(tmp_path: Pa
     assert counted == [0, 1]
 
 
+def test_hypothesis_evidence_is_cut_at_the_jst_day_not_the_utc_day(tmp_path: Path) -> None:
+    # 2026-12-02T15:30Z is 00:30 on 12/3 in JST: still 12/2 in UTC, but not counted for 12/2.
+    text = (HYPOTHESIS_FIXTURE / "ledger-mixed.json").read_text(encoding="utf-8")
+    mixed = json.loads(text)
+    for edge in mixed["edges"]:
+        edge["created_at"] = "2026-12-02T15:30:00+00:00"
+        edge.pop("edge_id")
+    root = _hypothesis_root(
+        tmp_path, _hypothesis("hyp-9999-alpha", ["1001"]), _hypothesis("hyp-9999-beta", ["1001"]),
+        ledger=json.dumps(mixed),
+    )
+    rows = [
+        risk.build_index(root, day)["securities"]["1001"]["hypotheses"][0]
+        for day in (date(2026, 12, 2), date(2026, 12, 3))
+    ]
+    assert all(row["evidence"] for row in rows), rows
+    assert [row["evidence"]["supporting"] for row in rows] == [0, 1]
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [{"statement": "x\ud800y"}, {"invalidation_conditions": ["\udfff"]}, {"extra-\ud800": 1}],
+)
+def test_unwritable_text_in_a_hypothesis_does_not_stop_the_index(tmp_path: Path, index: dict, overrides: dict) -> None:
+    root = _hypothesis_root(tmp_path, _hypothesis("hyp-good", ["1001"]))
+    bad = {**_hypothesis("hyp-bad", ["1002"]), **overrides}
+    (root / risk.HYPOTHESES_DIR / "hyp-bad.json").write_text(json.dumps(bad), encoding="utf-8")
+    out = tmp_path / "out.json"
+    assert risk.main(["--root", str(root), "--output", str(out), "--as-of", AS_OF.isoformat()]) == 0
+    result = json.loads(out.read_text(encoding="utf-8"))
+    assert result["hypotheses_source"]["status"] == "UNKNOWN"
+    assert "hyp-bad" in result["hypotheses_source"]["reason"]
+    assert all(row["hypotheses"] == [] for row in result["securities"].values())
+    assert _without_hypotheses(result) == _without_hypotheses(json.loads(json.dumps(index)))
+
+
 def test_hypothesis_with_two_securities_appears_in_both(tmp_path: Path) -> None:
     root = _hypothesis_root(tmp_path, _hypothesis("hyp-pair", ["1001", "1002"]))
     securities = risk.build_index(root, AS_OF)["securities"]

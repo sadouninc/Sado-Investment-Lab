@@ -24,7 +24,9 @@ For every security code found in the already-supplied data, collect
   ``evidence`` is the existing status row of ``scripts.investment_hypotheses``;
   whether a hypothesis has failed is NOT judged here. Top-level
   ``hypotheses_source`` says whether the files could be read, so that
-  "could not read" is never taken for "no hypothesis".
+  "could not read" is never taken for "no hypothesis". With a past
+  ``--as-of`` only ``evidence`` is point-in-time: the texts are always the
+  CURRENT revision of the file (``revised_at`` may be later than ``as_of``).
 
 Inputs (closed list): ``SOURCE_PATHS``, ``EVENTS_DIR``, ``HYPOTHESES_DIR`` and
 ``HYPOTHESIS_LEDGER_PATH`` below.
@@ -504,12 +506,17 @@ def _load_relations(root: Path, col: _Collector) -> tuple[list[dict[str, Any]], 
 
 # ---------------------------------------------------------------- hypotheses
 
+def _writable(text: str) -> str:
+    """The text with anything that cannot be written as UTF-8 replaced by "?"."""
+    return text.encode("utf-8", "replace").decode("utf-8")
+
+
 def _failure_reason(exc: Exception) -> str:
     """Public wording of a read failure; an absolute path is never emitted."""
     name = type(exc).__name__
     # Contract messages carry only the file name and the offending field.
     if isinstance(exc, HypothesisValidationError):
-        return f"{name}: {exc}"[:REASON_MAX_CHARS]
+        return _writable(f"{name}: {exc}")[:REASON_MAX_CHARS]
     return name
 
 
@@ -567,6 +574,14 @@ def _load_hypotheses(root: Path, as_of: date) -> tuple[dict[str, list[dict[str, 
             if evidence_reason:
                 row["evidence_reason"] = evidence_reason
             by_code.setdefault(code, []).append(deepcopy(row))
+    # JSON may carry a lone surrogate ("\ud800") that cannot be written as UTF-8.
+    for rows in by_code.values():
+        for row in rows:
+            try:
+                json.dumps(row, ensure_ascii=False).encode("utf-8")
+            except UnicodeEncodeError as exc:
+                reason = f"仮説に書き出せない文字がある（{row['hypothesis_id']}、{type(exc).__name__}）"
+                return {}, {"status": "UNKNOWN", "reason": _writable(reason)}
     return by_code, {"status": "OK"}
 
 
