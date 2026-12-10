@@ -39,6 +39,14 @@ S1 の read model（``scripts/risk_check/build_security_risk_index.py`` が作�
   （``UNKNOWN``）ときは理由つきで「確認できませんでした」と出す。
 * 直接の根拠が 0 件の情報源は「見つかっていません」と書き、情報源が STALE / MISSING
   ならその状態を併記する（0 件を「該当なし」と断定しない）。
+
+#1424（#1395 S5b）投資仮説と、崩れる条件:
+
+* ② の後・③ の前に、その銘柄の投資仮説を「崩れる条件」から先に出す。
+* 先に ``hypotheses_source.status`` を見る。``OK`` でない・項目が無いときは「確認
+  できませんでした」とし、登録が無いこと（``OK`` で 0 件）と混ぜない。
+* 崩れたかどうかは判定しない。観測が 0 件でも問題なしに見せない。
+* ``INVALIDATED`` / ``RETIRED`` は「過去の仮説」として、現在の仮説の後に分けて置く。
 """
 
 from __future__ import annotations
@@ -144,6 +152,23 @@ CONFIDENCE_LABELS = {
     "UNKNOWN": "未評価（UNKNOWN）",
 }
 
+# #1424: 仮説の状態・観測の状態の呼び方はダイヘン コックピット（#130 H-B2）と同じ。
+HYPOTHESIS_STATUSES = {
+    "ACTIVE": {"label": "監視中（ACTIVE）", "state": "normal"},
+    "PAUSED": {"label": "監視を一時停止（PAUSED）", "state": "unknown"},
+    "INVALIDATED": {"label": "無効化の記録あり（INVALIDATED）", "state": "challenging"},
+    "RETIRED": {"label": "監視を終了（RETIRED）", "state": "unknown"},
+}
+# 現在の仮説の後に分けて置く状態。
+HYPOTHESIS_PAST_STATUSES = ("INVALIDATED", "RETIRED")
+HYPOTHESIS_EVIDENCE_STATES = {
+    "SUPPORTING_ONLY": "支持の観測のみ",
+    "CONTRADICTING_ONLY": "反証の観測のみ",
+    "BOTH_PRESENT": "支持・反証の両方あり",
+    "UNDETERMINED": "分類済みの観測なし",
+    "CONFLICT": "同じ記事が支持・反証の両方に分類されている",
+}
+
 TEXT = {
     "not_found": "この銘柄の根拠はまだありません（リスクがないという意味ではありません）。",
     "invalid_code": "銘柄コードは4桁（例: 6622、285A）で入力してください。",
@@ -172,6 +197,24 @@ TEXT = {
     "scope_not_applicable": "この情報源は銘柄に結び付く項目を持ちません",
     "scope_source_status": "情報源の状態: {status}",
     "scope_zero_summary": "（根拠が0件の情報源: {count}）",
+    "hyp_title": "投資仮説と、崩れる条件",
+    "hyp_unavailable_title": "確認できません",
+    "hyp_unavailable": "仮説を確認できませんでした（{reason}）。仮説があるかどうかも分かりません。",
+    "hyp_reason_missing": "根拠データに仮説の項目がありません",
+    "hyp_reason_status": "情報源の状態: {status}",
+    "hyp_empty": "この銘柄の投資仮説はまだ登録されていません（リスクがないという意味ではありません）。",
+    "hyp_past_only": "現在の仮説は登録されていません。下は過去の仮説です。",
+    "hyp_past_title": "過去の仮説（無効化・監視終了）",
+    "hyp_with_no_evidence_title": "根拠は0件、投資仮説は{count}件",
+    "hyp_with_no_evidence": "直接・間接の根拠は見つかっていませんが、この銘柄には投資仮説が登録されています。下の「投資仮説と、崩れる条件」を確認してください。",
+    "hyp_not_set": "未設定",
+    "hyp_invalidation": "崩れる条件",
+    "hyp_must_happen": "成り立つ条件",
+    "hyp_status_unknown": "状態不明（{status}）",
+    "hyp_not_judged": "条件が崩れたかどうかは判定していません。",
+    "hyp_no_observation": "まだ観測が登録されていません。",
+    "hyp_observation_unknown": "観測の状況を確認できませんでした（{reason}）。",
+    "hyp_observation_reason": "観測の件数がありません",
     "priced_in": "UNKNOWN — 市場がこの根拠をどこまで株価に織り込んだかの観測根拠はまだありません。",
 }
 
@@ -219,6 +262,9 @@ def _config_json() -> str:
         "scopeRelationStates": SCOPE_RELATION_STATES,
         "viaFreshnessUnknown": VIA_FRESHNESS_UNKNOWN,
         "originTypeLabels": ORIGIN_TYPE_LABELS,
+        "hypothesisStatuses": HYPOTHESIS_STATUSES,
+        "hypothesisPastStatuses": list(HYPOTHESIS_PAST_STATUSES),
+        "hypothesisEvidenceStates": HYPOTHESIS_EVIDENCE_STATES,
         "text": TEXT,
     }
     # "</" を含めない（<script> を途中で閉じさせない）。
@@ -402,7 +448,8 @@ function riskCheckCore(config) {
   }
 
   // #1413: 調査範囲の1行の本文。状態チップを出す行では「（情報源の状態: …）」を省き、
-  // チップの無い表示経路だけ従来どおり併記する（状態を落とさない）。
+  // チップの無い表示経路だけ従来どおり併記する（状態を落とさない）。いまの画面は全行に
+  // チップを出すので hasChip が偽になる経路は無く、チップを外すときのための防御用の分岐。
   function scopeRowText(row, hasChip) {
     return row.text + (hasChip ? '' : (row.statusNote || ''));
   }
@@ -491,6 +538,91 @@ function riskCheckCore(config) {
     };
   }
 
+  function own(map, key) { return Object.prototype.hasOwnProperty.call(map, key); }
+
+  function hypothesisEvidence(row) {
+    var t = config.text;
+    var ev = row.evidence;
+    var counted = ev && typeof ev === 'object' && typeof ev.supporting === 'number' && typeof ev.contradicting === 'number';
+    if (!counted || ev.evidence_state === 'UNKNOWN') {
+      return { text: fill(t.hyp_observation_unknown, { reason: row.evidence_reason || t.hyp_observation_reason }) + t.hyp_not_judged,
+        latest: null };
+    }
+    if (ev.supporting + ev.contradicting === 0) {
+      return { text: t.hyp_no_observation + t.hyp_not_judged, latest: null };
+    }
+    var state = typeof ev.evidence_state === 'string' && own(config.hypothesisEvidenceStates, ev.evidence_state) ?
+      config.hypothesisEvidenceStates[ev.evidence_state] : fill(t.hyp_status_unknown, { status: ev.evidence_state });
+    return { text: '支持 ' + ev.supporting + '件 / 反証 ' + ev.contradicting + '件（' + state + '）。' + t.hyp_not_judged,
+      latest: formatJst(ev.latest_observation_date) };
+  }
+
+  function textList(values) {
+    var list = (Array.isArray(values) ? values : []).filter(function (v) { return typeof v === 'string' && v.trim(); });
+    return list.length ? list : [config.text.hyp_not_set];
+  }
+
+  function hypothesisItem(row) {
+    var t = config.text;
+    var known = typeof row.status === 'string' && own(config.hypothesisStatuses, row.status);
+    var st = known ? config.hypothesisStatuses[row.status] :
+      { label: fill(t.hyp_status_unknown, { status: row.status == null ? t.hyp_not_set : row.status }), state: 'unknown' };
+    return {
+      id: row.hypothesis_id || null,
+      statement: row.statement || t.hyp_not_set,
+      statusLabel: st.label,
+      state: st.state,
+      past: config.hypothesisPastStatuses.indexOf(row.status) !== -1,
+      invalidation: textList(row.invalidation_conditions),
+      mustHappen: textList(row.must_happen),
+      horizon: row.time_horizon || t.hyp_not_set,
+      version: row.version != null ? '第' + row.version + '版' : t.hyp_not_set,
+      revisedAt: formatJst(row.revised_at) || t.hyp_not_set,
+      evidence: hypothesisEvidence(row),
+      links: (Array.isArray(row.source_refs) ? row.source_refs : []).filter(function (ref) {
+        return typeof ref === 'string' && /^https?:\/\//.test(ref);
+      })
+    };
+  }
+
+  // #1424: 先に情報源の状態を見る。OK でない・項目が無いときは「確認できません」とし、
+  // 登録が無いこと（OK で 0 件）と混ぜない。sec が null なら根拠データに無い銘柄。
+  function hypothesesView(index, sec) {
+    var t = config.text;
+    var source = index && index.hypotheses_source;
+    var reason = null;
+    var rows = sec ? sec.hypotheses : [];
+    if (!source || typeof source.status !== 'string') {
+      reason = t.hyp_reason_missing;
+    } else if (source.status !== 'OK') {
+      reason = source.reason || fill(t.hyp_reason_status, { status: source.status });
+    } else if (!Array.isArray(rows) || !rows.every(function (r) { return r && typeof r === 'object'; })) {
+      reason = t.hyp_reason_missing;
+    }
+    if (reason) {
+      return { status: 'unavailable', title: t.hyp_title, alertTitle: t.hyp_unavailable_title,
+        message: fill(t.hyp_unavailable, { reason: reason }), current: [], past: [] };
+    }
+    var items = rows.map(hypothesisItem);
+    var current = items.filter(function (item) { return !item.past; });
+    var past = items.filter(function (item) { return item.past; });
+    return {
+      status: items.length ? 'listed' : 'empty',
+      title: t.hyp_title + '（' + current.length + '件）',
+      alertTitle: current.length ? null : '0件',
+      message: !items.length ? t.hyp_empty : (current.length ? null : t.hyp_past_only),
+      current: current,
+      past: past
+    };
+  }
+
+  // 根拠が 0 件でも仮説はある銘柄。画面の上で「0 件」だけに見えないようにする。
+  function hypothesisNotice(hyp, sec) {
+    var count = hyp.current.length + hyp.past.length;
+    if (!count || (sec.direct || []).length || (sec.indirect || []).length) { return null; }
+    return { title: fill(config.text.hyp_with_no_evidence_title, { count: count }), message: config.text.hyp_with_no_evidence };
+  }
+
   function view(index, raw) {
     var code = normalizeCode(raw);
     if (!CODE_RE.test(code)) {
@@ -504,12 +636,14 @@ function riskCheckCore(config) {
         status: 'not_found', code: code, asOf: asOf, message: config.text.not_found,
         coverage: global.rows, coverageGap: true, coverageMessage: config.text.coverage_gap,
         scope: scopeView(null, index && index.source_coverage, true),
+        hypotheses: hypothesesView(index, null),
         coverageSummary: global.summary.replace(config.text.coverage_ok_title, config.text.coverage_gap_title)
       };
     }
     var sec = securities[code] || {};
     var cov = coverageRows(sec.coverage);
     var scope = scopeView(sec.research_scope, sec.coverage, false);
+    var hypotheses = hypothesesView(index, sec);
     var toView = function (item) { return itemView(item, securities); };
     return {
       status: 'found',
@@ -521,6 +655,8 @@ function riskCheckCore(config) {
       coverageMessage: cov.gap ? config.text.coverage_gap : config.text.coverage_note,
       coverageSummary: cov.summary,
       scope: scope,
+      hypotheses: hypotheses,
+      hypothesisNotice: hypothesisNotice(hypotheses, sec),
       direct: (sec.direct || []).map(toView),
       indirect: (sec.indirect || []).map(toView),
       upcoming: (sec.upcoming || []).map(toView),
@@ -628,6 +764,51 @@ if (typeof document !== 'undefined') {
       return sec;
     }
 
+    function conditionNode(card, title, items) {
+      card.appendChild(el('p', { 'class': 'risk-check-label' }, title));
+      var list = el('ul', { 'class': 'risk-check-conditions' });
+      items.forEach(function (text) { list.appendChild(el('li', null, text)); });
+      card.appendChild(list);
+    }
+
+    function hypothesisNode(item) {
+      var card = el('li', { 'class': 'codex-evidence' });
+      card.appendChild(chip(item.state, item.statusLabel));
+      card.appendChild(el('p', { 'class': 'risk-check-summary' }, item.statement));
+      conditionNode(card, config.text.hyp_invalidation, item.invalidation);
+      conditionNode(card, config.text.hyp_must_happen, item.mustHappen);
+      card.appendChild(el('p', { 'class': 'codex-evidence__meta' }, '観測の状況: ' + item.evidence.text +
+        (item.evidence.latest ? ' 最新の観測日: ' + item.evidence.latest : '')));
+      card.appendChild(el('p', { 'class': 'codex-evidence__meta' },
+        '期間: ' + item.horizon + ' · 版: ' + item.version + ' · 改訂日: ' + item.revisedAt));
+      var links = el('p', { 'class': 'codex-evidence__meta' }, '出典: ' + (item.links.length ? '' : config.text.hyp_not_set));
+      item.links.forEach(function (href, i) {
+        if (i) { links.appendChild(document.createTextNode(' / ')); }
+        links.appendChild(link(href, href));
+      });
+      card.appendChild(links);
+      return card;
+    }
+
+    // #1424: 投資仮説と、崩れる条件（現在の仮説 → 過去の仮説）。
+    function hypothesesNode(hyp) {
+      var sec = el('section', { 'class': 'risk-check-section' });
+      sec.appendChild(el('h3', null, hyp.title));
+      if (hyp.message) {
+        sec.appendChild(alertBox(hyp.status === 'unavailable' ? 'unavailable' : 'unknown', hyp.alertTitle, hyp.message));
+      }
+      function group(items) {
+        if (!items.length) { return; }
+        var list = el('ul', { 'class': 'risk-check-list' });
+        items.forEach(function (item) { list.appendChild(hypothesisNode(item)); });
+        sec.appendChild(list);
+      }
+      group(hyp.current);
+      if (hyp.past.length) { sec.appendChild(el('h4', null, config.text.hyp_past_title + '（' + hyp.past.length + '件）')); }
+      group(hyp.past);
+      return sec;
+    }
+
     function coverageNode(v) {
       var sec = el('section', { 'class': 'risk-check-section' });
       sec.appendChild(el('h3', null, '情報の充足状況'));
@@ -693,13 +874,16 @@ if (typeof document !== 'undefined') {
       if (v.status === 'not_found') {
         result.appendChild(alertBox('unknown', '根拠なし', v.message));
         result.appendChild(coverageNode(v));
+        result.appendChild(hypothesesNode(v.hypotheses));
         // 根拠なしでも結果へフォーカスを移す（根拠ありと同じ読み上げにする）。
         result.focus();
         return;
       }
+      if (v.hypothesisNotice) { result.appendChild(alertBox('unknown', v.hypothesisNotice.title, v.hypothesisNotice.message)); }
       result.appendChild(coverageNode(v));
       result.appendChild(section('直接の根拠', v.direct, v.emptyDirect));
       result.appendChild(section('間接の根拠（関係を1段たどる）', v.indirect, v.emptyIndirect));
+      result.appendChild(hypothesesNode(v.hypotheses));
       result.appendChild(section('次に決まること', v.upcoming, v.emptyUpcoming));
       var priced = el('section', { 'class': 'risk-check-section' });
       priced.appendChild(el('h3', null, '織り込み'));
@@ -739,6 +923,8 @@ STYLE = """
 .risk-check-list { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--codex-space-2); }
 .risk-check-section { margin: var(--codex-space-4) 0; }
 .risk-check-summary { margin: 0 0 .3rem 0; font-weight: 700; overflow-wrap: anywhere; }
+.risk-check-label { margin: var(--codex-space-2) 0 0 0; font-weight: 700; }
+.risk-check-conditions { margin: .15rem 0 0 0; padding-left: 1.25rem; overflow-wrap: anywhere; }
 .risk-check-coverage { overflow-wrap: anywhere; }
 #risk-check .codex-evidence__meta { margin: .15rem 0; overflow-wrap: anywhere; }
 #risk-check-known .codex-action { min-height: 2.4rem; font-size: .85rem; }
@@ -764,7 +950,7 @@ permalink: /risk-check/
 <div id="risk-check" data-ready="false">
 <div class="codex-page-header">
   <h1>🔎 購入前リスクチェック</h1>
-  <p>買う前に、知らなかった重大なリスクに気づくための画面です。銘柄コードを入れると、その銘柄を直接名指しした根拠、関係をたどった間接の根拠、次に決まる予定を、根拠付きで並べます。</p>
+  <p>買う前に、知らなかった重大なリスクに気づくための画面です。銘柄コードを入れると、その銘柄を直接名指しした根拠、関係をたどった間接の根拠、投資仮説が崩れる条件、次に決まる予定を、根拠付きで並べます。</p>
   <div class="codex-page-header__meta"><span>根拠データの基準日: {as_of}</span><span>関係は1段だけたどります</span></div>
 </div>
 

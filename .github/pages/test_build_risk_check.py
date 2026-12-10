@@ -14,6 +14,7 @@ import json
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -465,6 +466,142 @@ class CoreLogicTest(unittest.TestCase):
             self.assertEqual("UNKNOWN", self.run_core(odd, "1234")["scope"]["relationStatus"], entry)
 
 
+    # ------------------------------------------------------------ #1424 投資仮説
+
+    def _hyp(self, **overrides) -> dict:
+        return {
+            "hypothesis_id": "hyp-a", "version": 2, "status": "ACTIVE", "statement": "合成: 受注が利益に変わる",
+            "must_happen": ["受注が売上に変わる"], "invalidation_conditions": ["受注が急減する", "利益率が下がる"],
+            "time_horizon": "FY2027-FY2028", "source_refs": ["https://example.com/ir.pdf"], "revised_at": "2026-12-09",
+            "evidence": {"supporting": 0, "contradicting": 0, "evidence_state": "UNDETERMINED",
+                         "latest_observation_date": None},
+            **overrides,
+        }
+
+    def _with_hyp(self, *rows: dict, source: object = None, code: str = "9999") -> dict:
+        index = copy.deepcopy(INDEX)
+        index["hypotheses_source"] = {"status": "OK"} if source is None else source
+        for sec in index["securities"].values():
+            sec["hypotheses"] = []
+        index["securities"][code]["hypotheses"] = list(rows)
+        return index
+
+    def test_hypothesis_shows_all_fields(self):
+        hyp = self.run_core(self._with_hyp(self._hyp()), "9999")["hypotheses"]
+        self.assertEqual(("listed", "投資仮説と、崩れる条件（1件）", None), (hyp["status"], hyp["title"], hyp["message"]))
+        (item,) = hyp["current"]
+        self.assertEqual([], hyp["past"])
+        self.assertEqual("合成: 受注が利益に変わる", item["statement"])
+        self.assertEqual(["受注が急減する", "利益率が下がる"], item["invalidation"])
+        self.assertEqual(["受注が売上に変わる"], item["mustHappen"])
+        self.assertEqual(("FY2027-FY2028", "第2版", "2026-12-09"), (item["horizon"], item["version"], item["revisedAt"]))
+        self.assertEqual(("監視中（ACTIVE）", "normal"), (item["statusLabel"], item["state"]))
+        self.assertEqual(["https://example.com/ir.pdf"], item["links"])
+
+    def test_hypothesis_missing_values_say_not_set(self):
+        row = self._hyp(must_happen=[], invalidation_conditions=[" ", 3], time_horizon=None, revised_at=None,
+                        version=None, source_refs=["javascript:alert(1)", "issue:172", None])
+        (item,) = self.run_core(self._with_hyp(row), "9999")["hypotheses"]["current"]
+        self.assertEqual((["未設定"], ["未設定"]), (item["mustHappen"], item["invalidation"]))
+        self.assertEqual(("未設定", "未設定", "未設定"), (item["horizon"], item["version"], item["revisedAt"]))
+        self.assertEqual([], item["links"])
+
+    def test_unreadable_hypotheses_are_never_shown_as_none(self):
+        cases = [
+            ({"status": "UNKNOWN", "reason": "仮説のディレクトリがない"}, "仮説のディレクトリがない"),
+            ({"status": "WEIRD"}, "情報源の状態: WEIRD"),
+            ({}, brc.TEXT["hyp_reason_missing"]),
+        ]
+        for source, reason in cases:
+            index = self._with_hyp(source=source)
+            for code in ("9999", "1234"):  # 根拠データにない銘柄（not_found）でも同じ区別
+                hyp = self.run_core(index, code)["hypotheses"]
+                self.assertEqual("unavailable", hyp["status"])
+                self.assertIn(f"仮説を確認できませんでした（{reason}）", hyp["message"])
+                self.assertNotIn("0件", hyp["title"])
+                self.assertNotIn("登録されていません", hyp["message"])
+                self.assertNotIn("仮説なし", hyp["message"])
+        # 項目が無い古い JSON（トップレベル・銘柄側とも）。
+        for code in ("9999", "1234"):
+            self.assertEqual("unavailable", self.run_core(INDEX, code)["hypotheses"]["status"])
+        partial = self._with_hyp()
+        del partial["securities"]["9999"]["hypotheses"]
+        self.assertEqual("unavailable", self.run_core(partial, "9999")["hypotheses"]["status"])
+        broken = self._with_hyp(None)
+        self.assertEqual("unavailable", self.run_core(broken, "9999")["hypotheses"]["status"])
+
+    def test_no_registered_hypothesis_is_not_no_risk(self):
+        for code in ("9999", "1234"):
+            view = self.run_core(self._with_hyp(), code)
+            hyp = view["hypotheses"]
+            self.assertEqual(("empty", "0件"), (hyp["status"], hyp["alertTitle"]))
+            self.assertEqual(
+                "この銘柄の投資仮説はまだ登録されていません（リスクがないという意味ではありません）。", hyp["message"])
+            self.assertIsNone(view.get("hypothesisNotice"))
+
+    def test_hypothesis_observations_are_never_a_verdict(self):
+        def text(**overrides):
+            (item,) = self.run_core(self._with_hyp(self._hyp(**overrides)), "9999")["hypotheses"]["current"]
+            return item["evidence"]
+
+        zero = "まだ観測が登録されていません。条件が崩れたかどうかは判定していません。"
+        self.assertEqual({"text": zero, "latest": None}, text())
+        some = text(evidence={"supporting": 1, "contradicting": 2, "evidence_state": "BOTH_PRESENT",
+                              "latest_observation_date": "2026-12-02"})
+        self.assertEqual("支持 1件 / 反証 2件（支持・反証の両方あり）。条件が崩れたかどうかは判定していません。", some["text"])
+        self.assertEqual("2026-12-02", some["latest"])
+        odd = text(evidence={"supporting": 1, "contradicting": 0, "evidence_state": "toString"})
+        self.assertIn("状態不明（toString）", odd["text"])
+        lost = text(evidence=None, evidence_reason="仮説の台帳を読み込めない（X）")
+        self.assertEqual(
+            "観測の状況を確認できませんでした（仮説の台帳を読み込めない（X））。条件が崩れたかどうかは判定していません。", lost["text"])
+        for evidence in (None, {}, {"supporting": "0", "contradicting": 0},
+                         {"supporting": 0, "contradicting": 0, "evidence_state": "UNKNOWN"}):
+            self.assertIn("観測の件数がありません", text(evidence=evidence)["text"])
+
+    def test_past_hypotheses_come_after_current_ones(self):
+        index = self._with_hyp(
+            self._hyp(hypothesis_id="hyp-a", status="INVALIDATED"), self._hyp(hypothesis_id="hyp-b", status="RETIRED"),
+            self._hyp(hypothesis_id="hyp-c", status="MYSTERY"), self._hyp(hypothesis_id="hyp-d"),
+            self._hyp(hypothesis_id="hyp-e", status=None), self._hyp(hypothesis_id="hyp-f", status="PAUSED"),
+            self._hyp(hypothesis_id="hyp-g", status="constructor"),
+        )
+        hyp = self.run_core(index, "9999")["hypotheses"]
+        self.assertEqual(["hyp-c", "hyp-d", "hyp-e", "hyp-f", "hyp-g"], [i["id"] for i in hyp["current"]])
+        self.assertEqual(["hyp-a", "hyp-b"], [i["id"] for i in hyp["past"]])
+        self.assertEqual(
+            ["状態不明（MYSTERY）", "監視中（ACTIVE）", "状態不明（未設定）", "監視を一時停止（PAUSED）", "状態不明（constructor）"],
+            [i["statusLabel"] for i in hyp["current"]])
+        # 色だけに頼らず文字で分かる。
+        self.assertEqual(["無効化の記録あり（INVALIDATED）", "監視を終了（RETIRED）"], [i["statusLabel"] for i in hyp["past"]])
+        self.assertIn("（5件）", hyp["title"])
+        only_past = self.run_core(self._with_hyp(self._hyp(status="RETIRED")), "9999")["hypotheses"]
+        self.assertEqual(("listed", "0件"), (only_past["status"], only_past["alertTitle"]))
+        self.assertIn("現在の仮説は登録されていません", only_past["message"])
+
+    def test_security_with_only_a_hypothesis_does_not_look_like_zero(self):
+        view = self.run_core(self._with_hyp(self._hyp(), code="285A"), "285A")
+        self.assertEqual([], view["direct"] + view["indirect"])
+        self.assertEqual("根拠は0件、投資仮説は1件", view["hypothesisNotice"]["title"])
+        self.assertIn("投資仮説が登録されています", view["hypothesisNotice"]["message"])
+        # 根拠がある銘柄、仮説を確認できない銘柄には出さない。
+        self.assertIsNone(self.run_core(self._with_hyp(self._hyp()), "9999")["hypothesisNotice"])
+        self.assertIsNone(self.run_core(INDEX, "285A")["hypothesisNotice"])
+
+    def test_real_6622_hypothesis_reaches_the_screen(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "index.json"
+            subprocess.run([sys.executable, "-m", "scripts.risk_check.build_security_risk_index", "--output", str(out)],
+                           cwd=ROOT, check=True, capture_output=True, timeout=60)
+            index = json.loads(out.read_text(encoding="utf-8"))
+        shipped = json.loads((ROOT / "data/research/hypotheses/hyp-6622-multi-driver-profit.json").read_text(encoding="utf-8"))
+        hyp = self.run_core(index, "6622")["hypotheses"]
+        items = {item["id"]: item for item in hyp["current"] + hyp["past"]}
+        item = items["hyp-6622-multi-driver-profit"]
+        self.assertEqual(shipped["invalidation_conditions"], item["invalidation"])
+        self.assertIn("条件が崩れたかどうかは判定していません。", item["evidence"]["text"])
+
+
 class PrivacyContractTest(unittest.TestCase):
     """入力を保存・送信しないこと（ストレージ API・通信先の静的確認）。"""
 
@@ -528,6 +665,26 @@ class WordingAndDesignContractTest(unittest.TestCase):
         self.assertIn("{{ '/risk-preflight/' | relative_url }}", page)
         self.assertIn("permalink: /risk-check/", page)
         self.assertIn("layout: site", page)
+
+    def test_hypotheses_sit_between_evidence_and_upcoming(self):
+        # #1424 仕様2・6: ② の後・③ の前。根拠 0 件の注意は情報の充足状況より前。
+        render = brc.SCRIPT[brc.SCRIPT.index("function render(raw)"):brc.SCRIPT.index("function renderKnown()")]
+        not_found, found = render.split("if (v.status === 'not_found')")[1].split("return;", 1)
+        self.assertEqual(1, not_found.count("hypothesesNode(v.hypotheses)"))
+        order = [found.index(token) for token in (
+            "v.hypothesisNotice.title", "coverageNode(v)", "'間接の根拠（関係を1段たどる）'", "hypothesesNode(v.hypotheses)", "'次に決まること'")]
+        self.assertEqual(sorted(order), order)
+
+    def test_invalidation_conditions_come_first(self):
+        node = brc.SCRIPT[brc.SCRIPT.index("function hypothesisNode(item)"):brc.SCRIPT.index("function hypothesesNode(hyp)")]
+        self.assertLess(node.index("item.invalidation"), node.index("item.mustHappen"))
+
+    def test_hypothesis_labels_match_the_daihen_cockpit(self):
+        source = (HERE / "build_daihen_cockpit.py").read_text(encoding="utf-8")
+        for code, row in brc.HYPOTHESIS_STATUSES.items():
+            self.assertIn(f'"{code}": "{row["label"].split("（")[0]}"', source)
+        for code, label in brc.HYPOTHESIS_EVIDENCE_STATES.items():
+            self.assertIn(f'"{code}": "{label}"', source)
 
     def test_uses_existing_design_system_only(self):
         page = _page()
