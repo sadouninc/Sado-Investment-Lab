@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import re
 import unittest
 from unittest.mock import patch
 from pathlib import Path
@@ -40,6 +41,107 @@ class AIMorningAnalystTest(unittest.TestCase):
         self.assertIn("last_researched_at", SYSTEM_PROMPT)
         self.assertIn("historical portfolio holdings", SYSTEM_PROMPT)
         self.assertIn("candidate-specific source_status", SYSTEM_PROMPT)
+
+    # ── #1462: rules added to the instructions; every earlier rule stays ──
+
+    def _instructions(self) -> str:
+        """Line wrapping is not part of the contract."""
+        return " ".join(SYSTEM_PROMPT.split())
+
+    def _section_rules(self) -> dict[str, str]:
+        """The numbered rules, so that a phrase is checked inside its own rule."""
+        _, rules = SYSTEM_PROMPT.split("Additional rules for the report text:\n")
+        parts = re.split(r"^(\d)\. ", rules, flags=re.MULTILINE)
+        self.assertEqual("", parts[0])
+        self.assertEqual(["1", "2", "3", "4"], parts[1::2])
+        return {number: " ".join(body.split()) for number, body in zip(parts[1::2], parts[2::2])}
+
+    def test_report_headings_are_unchanged(self) -> None:
+        headings = re.findall(r"^##? .+$", SYSTEM_PROMPT, flags=re.MULTILINE)
+        self.assertEqual(
+            [
+                "# AI Morning Report",
+                "## データ品質",
+                "## 市場概況",
+                "## 前日の重要ポイント",
+                "## 今日の注目イベント",
+                "## 保有株へ影響しそうなテーマ",
+                "## リスク要因",
+                "## 今日の戦略",
+                "## 注目銘柄",
+                "## 次回確認時に見る条件",
+            ],
+            headings,
+        )
+
+    def test_earlier_rules_stay_in_the_instructions(self) -> None:
+        instructions = self._instructions()
+        for rule in (
+            "Use only the supplied optimized Morning Dataset as factual input.",
+            "Never invent missing market data, prices, events, portfolio facts, or news.",
+            "Clearly distinguish facts from interpretation.",
+            "If data quality is PARTIAL, MISSING, or STALE, say so prominently.",
+            "Do not place orders and do not present output as guaranteed investment advice.",
+            "Write concise Japanese Markdown with these sections exactly:",
+            "For sections unsupported by the dataset, write 「データ不足のため判断保留」.",
+            "For ## 注目銘柄, use candidate-specific source_status and each candidate's status, "
+            "total_priority, rank, and last_researched_at.",
+            "A freshly generated candidate snapshot or an OK provider status does not prove "
+            "an individual company is fresh.",
+            "Never treat historical portfolio holdings, stale company research, or a null rank or "
+            "total_priority as today's verified stock pick, current holding, or top rank.",
+            "If there is no candidate with a finite numeric total_priority AND current independently "
+            "dated evidence, say 「今日の検証済み注目銘柄は未確定」 and identify which dated evidence "
+            "is missing; do not promote an arbitrary row.",
+            "Do not interpret a theme name or 4-digit calendar year as a tradable ticker.",
+            "Keep historical notes labelled as history, never silently rewrite them.",
+        ):
+            with self.subTest(rule=rule):
+                self.assertIn(rule, instructions)
+
+    def test_old_holdings_are_not_named_as_impacted(self) -> None:
+        rule = self._section_rules()["1"]
+        for phrase in (
+            "If source_status marks portfolio as STALE or MISSING, do not name any security "
+            "from portfolio.positions in ## 保有株へ影響しそうなテーマ, by code or by name",
+            "not even as a possible impact, a historical note, or because it also appears in "
+            "watchlist or candidates.",
+            "Write once in that section: 「保有データが古いため、保有への影響は判断保留（最終確認 YYYY-MM-DD）」",
+            "the portfolio as_of in source_status",
+            "「最終確認日は不明」",
+            "When you mention a margin position from watchlist, always add the date in its as_of.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, rule)
+
+    def test_internal_names_are_not_printed(self) -> None:
+        rule = self._section_rules()["2"]
+        self.assertIn("Never print JSON field names or English status values", rule)
+        for name in ("total_priority", "NOT_STARTED", "evidence_as_of", "STALE", "PARTIAL", "MISSING"):
+            with self.subTest(name=name):
+                self.assertIn(name, rule)
+        self.assertIn("including the signal names inside selection_reason.", rule)
+        self.assertIn("write their meaning in natural Japanese", rule)
+
+    def test_focus_explains_what_changed_and_what_is_unconfirmed(self) -> None:
+        rule = self._section_rules()["3"]
+        for phrase in (
+            "In ## 注目銘柄, for each candidate",
+            "「何が変わったか」",
+            "「まだ確認できていないこと」",
+            "both taken from its selection_reason",
+            "the date its evidence was last confirmed (evidence_as_of; if missing, 「確認日は不明」)",
+            "Do not print scores or priority points.",
+            "Do not add reasons that are not in selection_reason",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, rule)
+
+    def test_no_trading_instruction_or_price_prediction(self) -> None:
+        self.assertEqual(
+            "Do not write buy or sell instructions, recommendations, or price predictions.",
+            self._section_rules()["4"],
+        )
 
     def test_estimated_cost_requires_explicit_pricing(self) -> None:
         with patch.dict(os.environ, {}, clear=False):
