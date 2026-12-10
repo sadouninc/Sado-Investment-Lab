@@ -272,7 +272,12 @@ def _load_candidates(root: Path, col: _Collector, source: str, kind: str) -> Non
         col.coverage[source] = _coverage("MISSING", rel, None, error or "形式が契約と違う")
         return
     status, note = _source_status(_parse_day(data.get("updated_at")), col.as_of)
-    col.coverage[source] = _coverage(status, rel, _parse_day(data.get("updated_at")), note)
+    # #1452: carried over only when stated; a missing or non-boolean value is
+    # left out, never read as "confirmed".
+    extra = {}
+    if isinstance(data.get("coverage_confirmed"), bool):
+        extra["coverage_confirmed"] = data["coverage_confirmed"]
+    col.coverage[source] = _coverage(status, rel, _parse_day(data.get("updated_at")), note, **extra)
     for raw in data["candidates"]:
         code = raw.get("security_code") if isinstance(raw, dict) else None
         if not isinstance(code, str) or not SECURITY_CODE_RE.match(code):
