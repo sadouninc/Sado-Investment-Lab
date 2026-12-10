@@ -706,7 +706,7 @@ setTimeout(function () {{
             self.assertNotIn("次の確認日", texts)
 
     def test_no_observation_shows_only_the_next_check_date(self):
-        for date, shown in (("2027-02-05", "2027-02-05"), (None, "未設定")):
+        for date, shown in (("2027-02-05", "2027-02-05"), (None, "日付の決まった確認点なし")):
             view = self._observations(self._hyp_obs(evidence_state="UNDETERMINED", next_check_date=date))
             self.assertEqual({"shown": [], "folded": [], "foldTitle": None, "message": None,
                               "nextCheck": f"次の確認日: {shown}"}, view)
@@ -741,6 +741,68 @@ setTimeout(function () {{
         self.assertEqual(([0, 1, 2], [3, 4], "ほかの観測 2件（反証 1件を含む）"), layout("scssc"))
         self.assertEqual(([0, 1, 2, 3], [4, 5], "ほかの観測 2件（反証 2件を含む）"), layout("sssccc"))
         self.assertEqual(([0, 1, 2], [3], "ほかの観測 1件（反証 1件を含む）"), layout("cccc"))
+
+    # ------------------------------------------------------------ #1436 崩れる条件に当たる観測
+
+    INVALIDATING = "反証（崩れる条件に当たると分類）"
+
+    def test_invalidating_observation_is_named_apart(self):
+        for relations, label in (
+            (["CHALLENGES"], "反証"), (["INVALIDATES"], self.INVALIDATING),
+            (["CHALLENGES", "INVALIDATES"], self.INVALIDATING),
+            ([], "反証"), (None, "反証"), ("INVALIDATES", "反証"), (["SOMETHING_NEW"], "反証"), ([None, 3], "反証"),
+        ):
+            with self.subTest(relations=relations):
+                (item,) = self._observations(self._hyp_obs(self._obs("contradicting", 5, relations=relations)))["shown"]
+                self.assertEqual((label, "challenging"), (item["label"], item["state"]))
+        missing = self._obs("contradicting", 5)
+        del missing["relations"]
+        (item,) = self._observations(self._hyp_obs(missing))["shown"]
+        self.assertEqual("反証", item["label"])
+        # 支持の観測は、値がおかしくても反証と呼ばない。
+        (item,) = self._observations(self._hyp_obs(self._obs("supporting", 5, relations=["INVALIDATES"])))["shown"]
+        self.assertEqual("支持", item["label"])
+
+    def test_the_newest_invalidating_observation_is_never_folded_away(self):
+        def layout(kinds):
+            rows = [self._obs("supporting" if k == "s" else "contradicting", 20 - i,
+                              relations={"s": ["SUPPORTS"], "c": ["CHALLENGES"], "i": ["INVALIDATES"],
+                                         "b": ["CHALLENGES", "INVALIDATES"]}[k]) for i, k in enumerate(kinds)]
+            row = self._hyp_obs(*rows)
+            view = self._observations(row)
+            days = lambda items: [20 - int(i["date"][-2:]) for i in items]  # noqa: E731
+            self.assertEqual(len(kinds), len(view["shown"]) + len(view["folded"]))
+            # 件数の数え方は変わらない。
+            (item,) = self.run_core(self._with_hyp(row), "9999")["hypotheses"]["current"]
+            against = sum(k != "s" for k in kinds)
+            self.assertIn(f"支持 {len(kinds) - against}件 / 反証 {against}件", item["evidence"]["text"])
+            return days(view["shown"]), days(view["folded"]), view["foldTitle"]
+
+        # 新しい CHALLENGES があっても、4件目以降の INVALIDATES は外。
+        self.assertEqual(([0, 1, 2, 4], [3], "ほかの観測 1件"), layout("csssi"))
+        # 外に出るのは最大5件（新しい3件＋いちばん新しい反証＋いちばん新しい INVALIDATES）。
+        self.assertEqual(([0, 1, 2, 3, 5], [4, 6], "ほかの観測 2件（反証 2件、うち崩れる条件に当たるもの 1件を含む）"),
+                         layout("ssscci" + "i"))
+        # いちばん新しい反証と INVALIDATES が同じ観測なら1件。
+        self.assertEqual(([0, 1, 2, 4], [3, 5], "ほかの観測 2件（反証 1件を含む）"), layout("ssssic"))
+        self.assertEqual(([0, 1, 2, 4], [3], "ほかの観測 1件"), layout("ssssb"))
+        # 新しい3件に入っていれば、外に足さない。
+        self.assertEqual(([0, 1, 2], [3, 4], "ほかの観測 2件（反証 2件、うち崩れる条件に当たるもの 2件を含む）"),
+                         layout("icsib"))
+
+    def test_invalidating_observation_is_drawn_outside_the_fold(self):
+        rows = [self._obs("contradicting", 9)] + [self._obs("supporting", 8 - i) for i in range(3)] + [
+            self._obs("contradicting", 1, relations=["INVALIDATES"])]
+        drawn = self.render_texts(self._with_hyp(self._hyp_obs(*rows)), "9999")
+        texts = [node["text"] for node in drawn]
+        self.assertIn(f"{self.INVALIDATING} 2026-12-01 · 発行元: 合成通信", texts)
+        (fold,) = [n["text"] for n in drawn if n["tag"] == "details" and n["text"].startswith("ほかの観測")]
+        self.assertNotIn("反証", fold)
+        self.assertIn("次の確認日: 日付の決まった確認点なし", texts)
+
+    def test_note_has_the_same_colour_inside_the_fold(self):
+        rule = re.search(r"\.risk-check-note \{[^}]*\}", brc.STYLE).group(0)
+        self.assertIn("color: var(--codex-text-primary)", rule)
 
     def test_same_source_in_both_stances_is_listed_twice(self):
         view = self._observations(self._hyp_obs(
