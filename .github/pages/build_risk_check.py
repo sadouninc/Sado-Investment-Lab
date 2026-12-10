@@ -47,6 +47,14 @@ S1 の read model（``scripts/risk_check/build_security_risk_index.py`` が作�
   できませんでした」とし、登録が無いこと（``OK`` で 0 件）と混ぜない。
 * 崩れたかどうかは判定しない。観測が 0 件でも問題なしに見せない。
 * ``INVALIDATED`` / ``RETIRED`` は「過去の仮説」として、現在の仮説の後に分けて置く。
+
+#1431（#1395 S5d）観測の中身:
+
+* 「観測の状況」の下に、観測を新しい順に出す（支持／反証・日付・発行元・出典・note）。
+* 新しい 3 件を出し、残りは折りたたむ。反証は 4 件目以降でも、いちばん新しいものを
+  折りたたみの外に出す。折りたたみの中にも反証があれば見出しに件数を書く。
+* 件数（支持 N件 / 反証 N件）と中身が合わないときは、中身を出さずにそう書く。
+* 次の確認日が無ければ「未設定」。``observations`` の無い古い JSON では何も足さない。
 """
 
 from __future__ import annotations
@@ -169,6 +177,14 @@ HYPOTHESIS_EVIDENCE_STATES = {
     "CONFLICT": "同じ記事が支持・反証の両方に分類されている",
 }
 
+# #1431: 観測 1 件の向き → 表示名と Design System の data-state。
+OBSERVATION_STANCES = {
+    "supporting": {"label": "支持", "state": "supportive"},
+    "contradicting": {"label": "反証", "state": "challenging"},
+}
+# 折りたたまずに出す観測の件数（新しい順）。
+OBSERVATIONS_SHOWN = 3
+
 TEXT = {
     "not_found": "この銘柄の根拠はまだありません（リスクがないという意味ではありません）。",
     "invalid_code": "銘柄コードは4桁（例: 6622、285A）で入力してください。",
@@ -216,6 +232,11 @@ TEXT = {
     "hyp_no_observation": "まだ観測が登録されていません。",
     "hyp_observation_unknown": "観測の状況を確認できませんでした（{reason}）。",
     "hyp_observation_reason": "観測の件数がありません",
+    "hyp_observations_mismatch": "観測の中身を確認できませんでした（件数と一致しません）。",
+    "hyp_observations_more": "ほかの観測 {count}件",
+    "hyp_observations_more_contradicting": "（反証 {count}件を含む）",
+    "hyp_observation_date_unknown": "日付不明",
+    "hyp_next_check": "次の確認日: {date}",
     "priced_in": "UNKNOWN — 市場がこの根拠をどこまで株価に織り込んだかの観測根拠はまだありません。",
 }
 
@@ -266,6 +287,8 @@ def _config_json() -> str:
         "hypothesisStatuses": HYPOTHESIS_STATUSES,
         "hypothesisPastStatuses": list(HYPOTHESIS_PAST_STATUSES),
         "hypothesisEvidenceStates": HYPOTHESIS_EVIDENCE_STATES,
+        "observationStances": OBSERVATION_STANCES,
+        "observationsShown": OBSERVATIONS_SHOWN,
         "text": TEXT,
     }
     # "</" を含めない（<script> を途中で閉じさせない）。
@@ -560,6 +583,46 @@ function riskCheckCore(config) {
       latest: formatJst(ev.latest_observation_date) };
   }
 
+  // #1431: 観測の中身。observations の無い古い JSON・件数を確認できないときは null（今までの表示のまま）。
+  function observationsView(row) {
+    var t = config.text;
+    var ev = row.evidence;
+    if (!ev || typeof ev !== 'object' || !Array.isArray(ev.observations) || ev.evidence_state === 'UNKNOWN' ||
+      typeof ev.supporting !== 'number' || typeof ev.contradicting !== 'number') { return null; }
+    var counts = { supporting: 0, contradicting: 0 };
+    var known = ev.observations.every(function (o) {
+      if (!o || typeof o.stance !== 'string' || !own(counts, o.stance)) { return false; }
+      counts[o.stance] += 1;
+      return true;
+    });
+    var result = { shown: [], folded: [], foldTitle: null, message: null,
+      nextCheck: fill(t.hyp_next_check, { date: formatJst(ev.next_check_date) || t.hyp_not_set }) };
+    if (!known || counts.supporting !== ev.supporting || counts.contradicting !== ev.contradicting) {
+      result.message = t.hyp_observations_mismatch;
+      return result;
+    }
+    var firstAgainst = ev.observations.map(function (o) { return o.stance; }).indexOf('contradicting');
+    var foldedAgainst = 0;
+    ev.observations.forEach(function (o, i) {
+      var folded = i >= config.observationsShown && i !== firstAgainst;
+      var against = o.stance === 'contradicting';
+      if (folded && against) { foldedAgainst += 1; }
+      (folded ? result.folded : result.shown).push({
+        label: config.observationStances[o.stance].label,
+        state: config.observationStances[o.stance].state,
+        date: formatJst(o.published_date) || t.hyp_observation_date_unknown,
+        publisher: o.publisher || t.hyp_not_set,
+        link: typeof o.url === 'string' && /^https?:\/\//.test(o.url) ? o.url : null,
+        note: typeof o.note === 'string' && o.note.trim() ? o.note : null
+      });
+    });
+    if (result.folded.length) {
+      result.foldTitle = fill(t.hyp_observations_more, { count: result.folded.length }) +
+        (foldedAgainst ? fill(t.hyp_observations_more_contradicting, { count: foldedAgainst }) : '');
+    }
+    return result;
+  }
+
   function textList(values) {
     var list = (Array.isArray(values) ? values : []).filter(function (v) { return typeof v === 'string' && v.trim(); });
     return list.length ? list : [config.text.hyp_not_set];
@@ -583,6 +646,7 @@ function riskCheckCore(config) {
       version: row.version != null ? '第' + row.version + '版' : t.hyp_not_set,
       revisedAt: formatJst(row.revised_at) || t.hyp_not_set,
       evidence: hypothesisEvidence(row, past),
+      observations: observationsView(row),
       links: (Array.isArray(row.source_refs) ? row.source_refs : []).filter(function (ref) {
         return typeof ref === 'string' && /^https?:\/\//.test(ref);
       })
@@ -775,6 +839,41 @@ if (typeof document !== 'undefined') {
       card.appendChild(list);
     }
 
+    function observationList(items) {
+      var list = el('ul', { 'class': 'risk-check-list risk-check-observations' });
+      items.forEach(function (o) {
+        var li = el('li');
+        var head = el('p', { 'class': 'codex-evidence__meta' });
+        head.appendChild(chip(o.state, o.label));
+        head.appendChild(document.createTextNode(' '));
+        head.appendChild(el('span', { 'class': 'risk-check-date' }, o.date));
+        head.appendChild(document.createTextNode(' · 発行元: ' + o.publisher));
+        li.appendChild(head);
+        var source = el('p', { 'class': 'codex-evidence__meta' }, '出典: ' + (o.link ? '' : config.text.hyp_not_set));
+        if (o.link) { source.appendChild(link(o.link, o.link)); }
+        li.appendChild(source);
+        if (o.note) { li.appendChild(el('p', { 'class': 'risk-check-note' }, o.note)); }
+        list.appendChild(li);
+      });
+      return list;
+    }
+
+    // #1431: 観測の中身。残りは折りたたむが、反証があることは折りたたみの外で分かる。
+    function observationsNode(card, view) {
+      if (!view) { return; }
+      if (view.message) { card.appendChild(el('p', { 'class': 'codex-evidence__meta' }, view.message)); }
+      if (view.shown.length) { card.appendChild(observationList(view.shown)); }
+      if (view.folded.length) {
+        var details = el('details', { 'class': 'codex-disclosure risk-check-coverage-details' });
+        details.appendChild(el('summary', null, view.foldTitle));
+        var body = el('div', { 'class': 'codex-disclosure__body' });
+        body.appendChild(observationList(view.folded));
+        details.appendChild(body);
+        card.appendChild(details);
+      }
+      card.appendChild(el('p', { 'class': 'codex-evidence__meta' }, view.nextCheck));
+    }
+
     function hypothesisNode(item) {
       var card = el('li', { 'class': 'codex-evidence' });
       card.appendChild(chip(item.state, item.statusLabel));
@@ -783,6 +882,7 @@ if (typeof document !== 'undefined') {
       conditionNode(card, config.text.hyp_must_happen, item.mustHappen);
       card.appendChild(el('p', { 'class': 'codex-evidence__meta' }, '観測の状況: ' + item.evidence.text +
         (item.evidence.latest ? ' 最新の観測日: ' + item.evidence.latest : '')));
+      observationsNode(card, item.observations);
       var meta = el('p', { 'class': 'codex-evidence__meta' }, '期間: ' + item.horizon + ' · 版: ' + item.version + ' · ');
       meta.appendChild(el('span', { 'class': 'risk-check-date' }, '改訂日: ' + item.revisedAt));
       card.appendChild(meta);
@@ -933,6 +1033,9 @@ STYLE = """
 .risk-check-label { margin: var(--codex-space-2) 0 0 0; font-weight: 700; }
 .risk-check-conditions { margin: .15rem 0 0 0; padding-left: 1.25rem; overflow-wrap: anywhere; }
 .risk-check-coverage { overflow-wrap: anywhere; }
+.risk-check-observations { margin: var(--codex-space-1) 0; }
+.risk-check-observations > li { min-width: 0; padding-left: var(--codex-space-2); border-left: 2px solid var(--codex-border-emphasis); }
+.risk-check-note { margin: .15rem 0 0 0; white-space: pre-line; overflow-wrap: anywhere; }
 #risk-check .codex-evidence__meta { margin: .15rem 0; overflow-wrap: anywhere; }
 #risk-check-known .codex-action { min-height: 2.4rem; font-size: .85rem; }
 #risk-check-result { padding: var(--codex-space-1); border-radius: var(--codex-radius-sm); }

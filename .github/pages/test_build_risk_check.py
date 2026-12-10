@@ -677,6 +677,121 @@ setTimeout(function () {{
         self.assertIsNone(self.run_core(self._with_hyp(self._hyp()), "9999")["hypothesisNotice"])
         self.assertIsNone(self.run_core(INDEX, "285A")["hypothesisNotice"])
 
+    # ------------------------------------------------------------ #1431 観測の中身
+
+    def _obs(self, stance: str, day: int, **overrides) -> dict:
+        return {"stance": stance, "relations": ["SUPPORTS" if stance == "supporting" else "CHALLENGES"],
+                "publisher": "合成通信", "published_date": f"2026-12-{day:02d}",
+                "url": f"https://example.com/{stance}-{day}", "note": f"合成メモ{day}", **overrides}
+
+    def _hyp_obs(self, *observations: dict, **evidence) -> dict:
+        counts = {key: sum(o["stance"] == key for o in observations) for key in ("supporting", "contradicting")}
+        return self._hyp(evidence={**counts, "evidence_state": "BOTH_PRESENT",
+                                   "latest_observation_date": "2026-12-08", "next_check_date": None,
+                                   "observations": list(observations), **evidence})
+
+    def _observations(self, row: dict):
+        (item,) = self.run_core(self._with_hyp(row), "9999")["hypotheses"]["current"]
+        return item["observations"]
+
+    def test_old_json_without_observations_is_unchanged(self):
+        for evidence in (
+            {"supporting": 1, "contradicting": 0, "evidence_state": "SUPPORTING_ONLY", "next_check_date": "2027-02-05"},
+            {"supporting": 0, "contradicting": 0, "evidence_state": "UNDETERMINED", "observations": None},
+            None,
+        ):
+            row = self._hyp(evidence=evidence)
+            self.assertIsNone(self._observations(row))
+            texts = " ".join(node["text"] for node in self.render_texts(self._with_hyp(row), "9999"))
+            self.assertNotIn("次の確認日", texts)
+
+    def test_no_observation_shows_only_the_next_check_date(self):
+        for date, shown in (("2027-02-05", "2027-02-05"), (None, "未設定")):
+            view = self._observations(self._hyp_obs(evidence_state="UNDETERMINED", next_check_date=date))
+            self.assertEqual({"shown": [], "folded": [], "foldTitle": None, "message": None,
+                              "nextCheck": f"次の確認日: {shown}"}, view)
+
+    def test_one_observation_shows_what_when_and_source(self):
+        for stance, label, state in (("supporting", "支持", "supportive"), ("contradicting", "反証", "challenging")):
+            view = self._observations(self._hyp_obs(self._obs(stance, 5)))
+            self.assertEqual([{"label": label, "state": state, "date": "2026-12-05", "publisher": "合成通信",
+                               "link": f"https://example.com/{stance}-5", "note": "合成メモ5"}], view["shown"])
+            self.assertEqual([], view["folded"])
+
+    def test_observation_missing_values(self):
+        for url in ("javascript:alert(1)", "//example.com", "issue:1", None, 3):
+            for note in (None, " ", 3):
+                (item,) = self._observations(self._hyp_obs(self._obs(
+                    "supporting", 5, url=url, note=note, published_date=None, publisher=None)))["shown"]
+                self.assertEqual((None, None, "日付不明", "未設定"),
+                                 (item["link"], item["note"], item["date"], item["publisher"]))
+
+    def test_the_newest_contradiction_is_never_folded_away(self):
+        def layout(stances):
+            rows = [self._obs({"s": "supporting", "c": "contradicting"}[c], 20 - i) for i, c in enumerate(stances)]
+            view = self._observations(self._hyp_obs(*rows))
+            days = lambda items: [20 - int(i["date"][-2:]) for i in items]  # noqa: E731
+            self.assertEqual(len(stances), len(view["shown"]) + len(view["folded"]))
+            return days(view["shown"]), days(view["folded"]), view["foldTitle"]
+
+        self.assertEqual(([0, 1, 2], [], None), layout("sss"))
+        self.assertEqual(([0, 1, 2], [3], "ほかの観測 1件"), layout("ssss"))
+        self.assertEqual(([0, 1, 2, 4], [3], "ほかの観測 1件"), layout("ssssc"))
+        self.assertEqual(([0, 1, 2, 3], [], None), layout("sssc"))
+        self.assertEqual(([0, 1, 2], [3, 4], "ほかの観測 2件（反証 1件を含む）"), layout("scssc"))
+        self.assertEqual(([0, 1, 2, 3], [4, 5], "ほかの観測 2件（反証 2件を含む）"), layout("sssccc"))
+        self.assertEqual(([0, 1, 2], [3], "ほかの観測 1件（反証 1件を含む）"), layout("cccc"))
+
+    def test_same_source_in_both_stances_is_listed_twice(self):
+        view = self._observations(self._hyp_obs(
+            self._obs("contradicting", 5, url="https://example.com/x"), self._obs("supporting", 5, url="https://example.com/x"),
+            evidence_state="CONFLICT"))
+        self.assertEqual(["反証", "支持"], [i["label"] for i in view["shown"]])
+
+    def test_list_that_disagrees_with_the_counts_is_not_shown(self):
+        one = self._obs("supporting", 5)
+        for row in (
+            self._hyp_obs(one, supporting=2), self._hyp_obs(one, contradicting=1), self._hyp_obs(supporting=1),
+            self._hyp_obs({**one, "stance": "toString"}, supporting=1), self._hyp_obs(evidence_state="X", observations=[None]),
+        ):
+            view = self._observations(row)
+            self.assertEqual(([], [], brc.TEXT["hyp_observations_mismatch"]),
+                             (view["shown"], view["folded"], view["message"]))
+        for odd in ({"evidence_state": "UNKNOWN"}, {"supporting": "1"}):
+            self.assertIsNone(self._observations(self._hyp_obs(one, **odd)))
+
+    def test_observations_are_drawn_on_the_screen(self):
+        rows = [self._obs("supporting", 9 - i) for i in range(4)] + [self._obs("contradicting", 1, note="<b>合成</b>\n2行目")]
+        drawn = self.render_texts(self._with_hyp(self._hyp_obs(*rows, next_check_date="2027-02-05")), "9999")
+        texts = [node["text"] for node in drawn]
+        # ❤️レイ 6273312465 P3-1: 「観測の状況」の文が消えたら失敗する。
+        status = ("観測の状況: 支持 4件 / 反証 1件（支持・反証の両方あり）。条件が崩れたかどうかは判定していません。"
+                  " 最新の観測日: 2026-12-08")
+        order = [status, "支持 2026-12-09 · 発行元: 合成通信", "出典: https://example.com/supporting-9", "合成メモ9",
+                 "反証 2026-12-01 · 発行元: 合成通信", "出典: https://example.com/contradicting-1", "<b>合成</b>\n2行目",
+                 "ほかの観測 1件", "支持 2026-12-06 · 発行元: 合成通信", "出典: https://example.com/supporting-6",
+                 "次の確認日: 2027-02-05"]
+        self.assertEqual([1] * len(order), [texts.count(token) for token in order], texts)
+        at = [texts.index(token) for token in order]
+        self.assertEqual(sorted(at), at)
+        # 折りたたみの中は残りの1件だけ。反証は外。
+        (fold,) = [n["text"] for n in drawn if n["tag"] == "details" and n["text"].startswith("ほかの観測")]
+        self.assertNotIn("反証", fold)
+        self.assertEqual(5, len([n for n in drawn if n["cls"] == "risk-check-note"]))
+
+    def test_observation_status_is_drawn_without_observations(self):
+        texts = [node["text"] for node in self.render_texts(self._with_hyp(self._hyp()), "9999")]
+        self.assertIn("観測の状況: まだ観測が登録されていません。条件が崩れたかどうかは判定していません。", texts)
+        lost = self._hyp(evidence=None, evidence_reason="理由X")
+        texts = [node["text"] for node in self.render_texts(self._with_hyp(lost), "9999")]
+        self.assertIn("観測の状況: 観測の状況を確認できませんでした（理由X）。条件が崩れたかどうかは判定していません。", texts)
+
+    def test_mismatch_message_is_drawn(self):
+        row = self._hyp_obs(self._obs("supporting", 5), supporting=2)
+        texts = [node["text"] for node in self.render_texts(self._with_hyp(row), "9999")]
+        self.assertIn(brc.TEXT["hyp_observations_mismatch"], texts)
+        self.assertFalse([t for t in texts if "合成メモ5" in t])
+
     def test_real_6622_hypothesis_reaches_the_screen(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "index.json"

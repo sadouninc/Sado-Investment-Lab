@@ -22,6 +22,7 @@ from pathlib import Path
 import jsonschema
 import pytest
 
+from scripts.evidence_provenance import deterministic_fact_id, deterministic_source_id
 from scripts.risk_check import build_security_risk_index as risk
 
 REPO = Path(__file__).resolve().parents[1]
@@ -470,7 +471,7 @@ def test_two_hypotheses_of_one_security_stay_separate(tmp_path: Path) -> None:
     assert alpha["invalidation_conditions"] == ["hyp-9999-alpha が崩れる条件"]
     assert beta["invalidation_conditions"] == ["hyp-9999-beta が崩れる条件"]
     # One supporting, one contradicting observation: neither hides the other.
-    assert set(alpha["evidence"]) == set(risk.HYPOTHESIS_EVIDENCE_KEYS)
+    assert set(alpha["evidence"]) == set(risk.HYPOTHESIS_EVIDENCE_KEYS) | {"observations"}
     assert (alpha["evidence"]["supporting"], alpha["evidence"]["contradicting"]) == (1, 0)
     assert (beta["evidence"]["supporting"], beta["evidence"]["contradicting"]) == (0, 1)
     assert alpha["evidence"]["latest_observation_date"] == "2026-12-02"
@@ -649,3 +650,160 @@ def test_real_hypotheses_reach_their_securities() -> None:
             for key in ("statement", "must_happen", "invalidation_conditions"):
                 assert row[key] == hyp[key]
             assert row["evidence"] is not None
+
+
+# ---------------------------------------------------------------- #1431 observations
+
+def _source(name: str, published: str, publisher: str = "合成通信", **overrides) -> dict:
+    ref = overrides.pop("ref", f"https://example.com/{name}")
+    return {
+        "source_id": deterministic_source_id(
+            source_type="NEWS", publisher=publisher, published_at=published, canonical_ref=ref,
+            content_hash=overrides.get("content_hash")),
+        "source_type": "NEWS", "publisher": publisher, "published_at": published, "observed_at": published,
+        "canonical_ref": ref, "content_hash": None, "authority": "SECONDARY", "status": "CURRENT", **overrides,
+    }
+
+
+def _edge(origin: str, relation: str = "SUPPORTS", note: str | None = None, *, to: str = "hyp-a",
+          created: str = "2026-12-08T00:00:00+00:00") -> dict:
+    return {"from": origin, "to": to, "relation": relation, "created_at": created, "actor": "RESEARCH", "note": note}
+
+
+def _ledger(sources: list[dict], edges: list[dict], facts: list[dict] = ()) -> str:
+    return json.dumps({"schema_version": 1, "sources": sources, "facts": list(facts), "edges": edges})
+
+
+def _evidence(tmp_path: Path, ledger: str, as_of: date = AS_OF) -> dict:
+    root = _hypothesis_root(tmp_path, _hypothesis("hyp-a", ["1001"]), ledger=ledger)
+    (row,) = risk.build_index(root, as_of)["securities"]["1001"]["hypotheses"]
+    assert row["evidence"] is not None, row
+    for stance in ("supporting", "contradicting"):
+        listed = [item for item in row["evidence"]["observations"] if item["stance"] == stance]
+        assert len(listed) == row["evidence"][stance]
+    return row["evidence"]
+
+
+def test_no_observation_is_an_empty_list(tmp_path: Path) -> None:
+    assert _evidence(tmp_path, EMPTY_LEDGER)["observations"] == []
+
+
+def test_observations_carry_what_when_and_source(tmp_path: Path) -> None:
+    src = _source("ir", "2026-11-05T14:59:59+00:00", publisher="合成工業")
+    (item,) = _evidence(tmp_path, _ledger([src], [_edge(src["source_id"], note="受注 +30%")]))["observations"]
+    assert item == {
+        "stance": "supporting", "relations": ["SUPPORTS"], "publisher": "合成工業",
+        "published_date": "2026-11-05", "url": "https://example.com/ir", "note": "受注 +30%",
+    }
+
+
+def test_observation_date_is_the_jst_day_like_the_latest_date(tmp_path: Path) -> None:
+    src = _source("late", "2026-12-01T15:30:00+00:00")  # 00:30 on 12/2 in JST
+    evidence = _evidence(tmp_path, _ledger([src], [_edge(src["source_id"])]))
+    assert evidence["observations"][0]["published_date"] == "2026-12-02" == evidence["latest_observation_date"]
+    assert evidence["observations"][0]["note"] is None
+
+
+@pytest.mark.parametrize("relations", [["CHALLENGES"], ["INVALIDATES"], ["CHALLENGES", "INVALIDATES"]])
+def test_only_contradicting_observations(tmp_path: Path, relations: list[str]) -> None:
+    src = _source("bad", "2026-12-01T00:00:00+00:00")
+    edges = [_edge(src["source_id"], relation, f"n-{relation}") for relation in relations]
+    (item,) = _evidence(tmp_path, _ledger([src], edges))["observations"]
+    assert (item["stance"], item["relations"]) == ("contradicting", relations)
+    assert item["note"].split("\n") == [f"n-{relation}" for relation in relations]
+
+
+def test_observations_are_newest_first_whatever_the_stance(tmp_path: Path) -> None:
+    # Offsets on purpose: compared as instants, not as text.
+    stamps = ["2026-12-01T00:00:00+00:00", "2026-12-05T08:00:00+09:00", "2026-12-04T23:30:00+00:00",
+              "2026-11-01T00:00:00+00:00", "2026-12-07T00:00:00+00:00"]
+    sources = [_source(f"s{i}", stamp) for i, stamp in enumerate(stamps)]
+    relations = ["SUPPORTS", "SUPPORTS", "CHALLENGES", "INVALIDATES", "SUPPORTS"]
+    edges = [_edge(src["source_id"], rel) for src, rel in zip(sources, relations)]
+    items = _evidence(tmp_path, _ledger(sources, edges))["observations"]
+    assert [item["url"][-2:] for item in items] == ["s4", "s2", "s1", "s0", "s3"]
+    assert [item["stance"][0] for item in items] == ["s", "c", "s", "s", "c"]
+
+
+def test_same_article_in_both_stances_keeps_each_note_apart(tmp_path: Path) -> None:
+    src = _source("both", "2026-12-01T00:00:00+00:00")
+    evidence = _evidence(tmp_path, _ledger([src], [
+        _edge(src["source_id"], "SUPPORTS", "良い面"), _edge(src["source_id"], "CHALLENGES", "悪い面"),
+    ]))
+    assert evidence["evidence_state"] == "CONFLICT"
+    assert {item["stance"]: item["note"] for item in evidence["observations"]} == {
+        "supporting": "良い面", "contradicting": "悪い面"}
+
+
+def test_every_note_on_one_article_is_kept_and_facts_count_as_their_source(tmp_path: Path) -> None:
+    first = _source("same", "2026-12-01T00:00:00+00:00")
+    second = _source("same", "2026-12-02T00:00:00+00:00")  # the same article served again
+    fact = {"source_id": first["source_id"], "entity_type": "COMPANY", "entity_id": "1001", "field": "orders",
+            "value": 1, "unit": None, "period": "FY2027", "as_of": "2026-12-01", "locator": None,
+            "confidence": "HIGH"}
+    identity = ("source_id", "entity_type", "entity_id", "field", "period")
+    fact["fact_id"] = deterministic_fact_id(**{key: fact[key] for key in identity})
+    edges = [
+        _edge(second["source_id"], note="三", created="2026-12-07T00:00:00+00:00"),
+        _edge(first["source_id"], note="一", created="2026-12-05T00:00:00+00:00"),
+        _edge(fact["fact_id"], note="二", created="2026-12-06T00:00:00+00:00"),
+    ]
+    (item,) = _evidence(tmp_path, _ledger([first, second], edges, [fact]))["observations"]
+    assert item["note"] == "一\n二\n三"
+    assert item["published_date"] == "2026-12-01"
+    repeated = [{**edge, "note": "同じ"} for edge in edges]
+    (item,) = _evidence(tmp_path / "again", _ledger([first, second], repeated, [fact]))["observations"]
+    assert item["note"] == "同じ"
+
+
+def test_only_counted_observations_are_listed(tmp_path: Path) -> None:
+    good = _source("good", "2026-12-01T00:00:00+00:00")
+    future = _source("future", "2026-12-20T00:00:00+00:00")
+    retracted = _source("gone", "2026-12-02T00:00:00+00:00", status="SUPERSEDED")
+    edges = [
+        _edge(good["source_id"], note="数える"),
+        # Classified after as_of on an article that is listed: neither listed nor leaked as a note.
+        _edge(good["source_id"], "CHALLENGES", "まだ分類前", created="2026-12-20T00:00:00+00:00"),
+        _edge(good["source_id"], "INVALIDATES", "ほかの仮説", to="hyp-b"),
+        _edge(good["source_id"], "DERIVED_FROM", "分類なし"),
+        _edge(future["source_id"], note="未来"), _edge(retracted["source_id"], note="取り下げ"),
+    ]
+    root = _hypothesis_root(
+        tmp_path, _hypothesis("hyp-a", ["1001"]), _hypothesis("hyp-b", ["1002"]),
+        ledger=_ledger([good, future, retracted], edges),
+    )
+    securities = risk.build_index(root, AS_OF)["securities"]
+    (a,), (b,) = securities["1001"]["hypotheses"], securities["1002"]["hypotheses"]
+    assert [(i["stance"], i["note"]) for i in a["evidence"]["observations"]] == [("supporting", "数える")]
+    assert [(i["stance"], i["note"]) for i in b["evidence"]["observations"]] == [("contradicting", "ほかの仮説")]
+
+
+def test_a_later_note_is_not_shown_before_it_was_written(tmp_path: Path) -> None:
+    # The same source, first challenging and then invalidating: one observation, two notes.
+    src = _source("same", "2026-12-01T00:00:00+00:00")
+    ledger = _ledger([src], [
+        _edge(src["source_id"], "CHALLENGES", "先"),
+        _edge(src["source_id"], "INVALIDATES", "後", created="2026-12-20T00:00:00+00:00"),
+    ])
+    assert _evidence(tmp_path / "a", ledger)["observations"][0]["note"] == "先"
+    assert _evidence(tmp_path / "b", ledger, date(2026, 12, 20))["observations"][0]["note"] == "先\n後"
+
+
+def test_unwritable_note_costs_the_ledger_only(tmp_path: Path) -> None:
+    src = _source("x", "2026-12-01T00:00:00+00:00")
+    root = _hypothesis_root(tmp_path, _hypothesis("hyp-a", ["1001"]),
+                            ledger=_ledger([src], [_edge(src["source_id"], note="x\ud800")]))
+    result = risk.build_index(root, AS_OF)
+    assert result["hypotheses_source"] == {"status": "OK"}
+    (row,) = result["securities"]["1001"]["hypotheses"]
+    assert row["evidence"] is None and "UnicodeEncodeError" in row["evidence_reason"]
+    assert row["invalidation_conditions"]
+
+
+def test_list_that_disagrees_with_the_counts_is_not_emitted(tmp_path: Path, monkeypatch) -> None:
+    src = _source("x", "2026-12-01T00:00:00+00:00")
+    monkeypatch.setattr(risk, "_hypothesis_observations", lambda *_: {"hyp-a": []})
+    (row,) = risk.build_index(
+        _hypothesis_root(tmp_path, _hypothesis("hyp-a", ["1001"]), ledger=_ledger([src], [_edge(src["source_id"])])), AS_OF
+    )["securities"]["1001"]["hypotheses"]
+    assert row["evidence"] is None and row["evidence_reason"]
