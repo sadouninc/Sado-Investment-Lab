@@ -143,6 +143,19 @@ class AIMorningAnalystTest(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, rule)
 
+    def test_focus_tells_the_publication_date_from_the_confirmation_date(self) -> None:
+        # #1474: evidence confirmed this week may have been published months ago.
+        rule = self._section_rules()["3"]
+        for phrase in (
+            "Also write 「公表日」, the disclosed_at dates in its evidence_sources: every date when they differ.",
+            "If there is none, or it is after the dataset's as_of, write 「公表日は不明」.",
+            "The 確認日 is the day the Lab checked the evidence, not the day the news came out.",
+            "For evidence whose 公表日 is more than 30 days before as_of, do not use wording that makes it "
+            "sound like a new change, such as 「直近」 or 「新たに」.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, rule)
+
     def test_no_trading_instruction_or_price_prediction(self) -> None:
         self.assertEqual(
             "Do not write buy or sell instructions, recommendations, or price predictions.",

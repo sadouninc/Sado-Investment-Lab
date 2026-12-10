@@ -30,7 +30,7 @@ FOCUS_HEADING = "## 注目銘柄"
 TITLES = {
     1: "決めた見出しが1回ずつある",
     2: "内部の項目名・英語の状態値が出ていない",
-    3: "候補ごとに、変わったこと・未確認のこと・確認日がある",
+    3: "候補ごとに、変わったこと・未確認のこと・確認日・公表日がある",
     4: "保有が古い朝に、判断保留と最終確認日を書いている",
     5: "保有が古い朝に、保有だけの銘柄を挙げていない",
     6: "信用建玉の銘柄に、建玉の日付がある",
@@ -66,6 +66,13 @@ _CONFIRMED_RE = re.compile(
     rf"|(?P<before>{_DATE_TEXT})日?\s*(?:に|時点で)?確認(?=済|した(?!い)|$|[\s)）。、,.・/／|])",
     flags=re.MULTILINE,
 )
+_PUBLISHED_DATE = rf"(?<![0-9]){_DATE_TEXT}日?(?![0-9])"
+# 「公表日・確認日 …」 does not tell which date is which, so the gap must not reach another label.
+_PUBLISHED_RE = re.compile(
+    rf"公表日[^\n。、確]{{0,12}}?(?P<value>{_PUBLISHED_DATE}(?:(?:\s*(?:[、,・／]|と|および|及び)\s*|\s+/\s+){_PUBLISHED_DATE})*|不明)"
+)
+_PUBLISHED_LIKE = re.compile(r"公表|開示|発表")
+_BOTH_DATES_RE = re.compile(r"確認日[^\n。、]{0,4}公表日")
 _HOLD_SENTENCE = "保有への影響は判断保留"
 _NO_FOCUS_RE = re.compile(r"今日の検証済み注目銘柄は未確定|データ不足のため判断保留")
 _NAME_SUFFIX_RE = re.compile(r"(?:ホールディングス|グループ|HOLDINGS|株式会社|HD)$")
@@ -183,6 +190,8 @@ def _has_confirmed_date(text: str, today: date | None) -> bool:
     for match in _CONFIRMED_RE.finditer(text):
         if "次" in text[max(0, match.start() - 4) : match.start()] or "予定" in match.group():
             continue
+        if "公表" in match.group():  # 「確認日・公表日 …」: which date it is cannot be told
+            continue
         if match.group("after") == "不明":
             return True
         year, month, day = _DATE_RE.search(match.group("after") or match.group("before")).groups()
@@ -193,6 +202,49 @@ def _has_confirmed_date(text: str, today: date | None) -> bool:
         if confirmed and confirmed <= today:
             return True
     return False
+
+
+def _published_dates(text: str, today: date | None, known: set[date]) -> set[date] | None:
+    """The dates written as 「公表日」, an empty set for 「公表日は不明」, or None when it cannot be told.
+
+    A date still to come is never a publication date. A date without a year takes the year of
+    the same day in the dataset, else the year of the report.
+    """
+    found = False
+    dates: set[date] = set()
+    for match in _PUBLISHED_RE.finditer(text):
+        if "次" in text[max(0, match.start() - 4) : match.start()] or "予定" in match.group():
+            continue
+        found = True
+        for year, month, day in _DATE_RE.findall(match.group("value")):
+            same = {value.year for value in known if (value.month, value.day) == (int(month), int(day))}
+            try:
+                value = date(int(year) if year else max(same or {today.year}), int(month), int(day)) if today else None
+            except ValueError:
+                return None
+            if value is None or value > today:
+                return None
+            dates.add(value)
+    return dates if found else None
+
+
+def _published_in_data(code: str, report: Report, data: Data) -> set[date] | None:
+    """The publication dates the dataset has for a candidate, or None when they cannot be read."""
+    rows = [row for row in data.candidates or [] if _code(row) == code]
+    if not rows:
+        return None
+    dates: set[date] = set()
+    for row in rows:
+        evidence = _rows(row.get("evidence_sources", []))
+        if evidence is None:
+            return None
+        for source in evidence:
+            value = source["dates"].get("disclosed_at") if isinstance(source.get("dates"), dict) else None
+            if value is not None and _iso(value) is None:
+                return None
+            if value is not None and _iso(value) <= report.date:
+                dates.add(_iso(value))
+    return dates
 
 
 # ── items that need only the report ──
@@ -273,7 +325,7 @@ def check_focus(report: Report, data: Data | None = None) -> Result:
             indent, bullet = line.indent, bool(re.match(r"[-*+・•]\s|\d{1,2}[.)）]", text))
         elif inside and not re.match(r"#{3,6} ", text):
             current.append(line)
-        elif current is not None and _MARKER_RE.sub("", text).lstrip("「【").startswith((_CHANGED, _UNCONFIRMED, "確認日", "根拠の確認日")):
+        elif current is not None and _MARKER_RE.sub("", text).lstrip("「【").startswith((_CHANGED, _UNCONFIRMED, "確認日", "根拠の確認日", "公表日", "根拠の公表日")):
             current.append(line)  # the candidate's own label, written at the same depth
         else:
             current = None
@@ -298,6 +350,7 @@ def check_focus(report: Report, data: Data | None = None) -> Result:
             return Result(KEPT, "候補を挙げていない")
         return Result(UNKNOWN, "銘柄コードで始まる候補が見つからない", unclear)
 
+    use_data = not _ready(report, data)
     missing: list[str] = []
     for codes, block in blocks:
         text = "\n".join(line.text for line in block)
@@ -307,7 +360,15 @@ def check_focus(report: Report, data: Data | None = None) -> Result:
                 # Another wording may mean the same; a person has to read it.
                 (maybe if like.search(text) else lacks).append(f"「{label}」")
         if not _has_confirmed_date(text, report.date):
-            (maybe if _DATE_RE.search(text) else lacks).append("確認日")
+            rest = _PUBLISHED_RE.sub(" ", text)
+            (maybe if _DATE_RE.search(rest) or _BOTH_DATES_RE.search(text) else lacks).append("確認日")
+        known = _published_in_data(codes[0], report, data) if use_data else None
+        published = _published_dates(text, report.date, known or set())
+        if published is None:
+            other_wording = "公表日" in text or any(
+                _PUBLISHED_LIKE.search(line.text) and _DATE_RE.search(_CONFIRMED_RE.sub(" ", line.text)) for line in block
+            )
+            (maybe if other_wording else lacks).append("公表日")
         name = "・".join(dict.fromkeys(codes))
         other = f"{'・'.join(maybe)} は、別の書き方かもしれない。要確認"
         if lacks:
@@ -316,6 +377,10 @@ def check_focus(report: Report, data: Data | None = None) -> Result:
             unclear.append(_at(block[0], f"{name} の {other}"))
         if len(set(codes)) > 1 and not lacks and not maybe:
             unclear.append(_at(block[0], f"{name} がまとめて書かれていて、候補ごとにあるか要確認"))
+        if use_data and len(set(codes)) == 1 and published is not None and published != known:
+            written = "・".join(map(str, sorted(published))) or "不明"
+            expected = "読めない" if known is None else "・".join(map(str, sorted(known))) or "不明"
+            unclear.append(_at(block[0], f"{name} の公表日（{written}）が、データ（{expected}）と違う。要確認"))
     if missing:
         return Result(BROKEN, f"候補{len(blocks)}件のうち{len(missing)}件で足りない", missing + unclear)
     if unclear:

@@ -19,6 +19,7 @@ FOCUS = """- 1111 架空電機
   - 何が変わったか: 通期予想を引き上げた
   - まだ確認できていないこと: 受注への寄与
   - 確認日 2026-12-04
+  - 公表日 2026-11-13
 """
 HOLDINGS, FOCUS_TITLE = "## 保有株へ影響しそうなテーマ", "## 注目銘柄"
 
@@ -28,6 +29,10 @@ def report_text(holdings: str = HOLD, focus: str = FOCUS, *, day: str = "2026-12
     parts = [f"---\ngenerated_at: x\ndataset_as_of: {day}\ndataset_status: PARTIAL\n---\n"]
     parts += [f"{heading}\n{body.get(heading, '- なし')}\n" for heading in checker.REQUIRED_HEADINGS]
     return "\n".join(parts)
+
+
+def published(*days) -> list[dict]:
+    return [{"source": "NEWS_THEME", "dates": {"disclosed_at": day, "updated_at": "2026-12-04"}} for day in days]
 
 
 def dataset(status="STALE", **changes) -> dict:
@@ -44,7 +49,10 @@ def dataset(status="STALE", **changes) -> dict:
             {"security_code": "2222", "name": "架空ホールド工業", "reasons": ["HOLDING"], "as_of": {"HOLDING": "2026-08-08"}},
             {"security_code": "3333", "name": "架空マージン製作所", "reasons": ["MARGIN", "HOLDING"], "as_of": {"MARGIN": "2026-12-01"}},
         ]},
-        "candidates": [{"security_code": "4444", "company_name": "架空候補化学工業"}],
+        "candidates": [
+            {"security_code": "4444", "company_name": "架空候補化学工業"},
+            {"security_code": "1111", "company_name": "架空電機", "evidence_sources": published("2026-11-13")},
+        ],
     }
     return {**data, **changes}
 
@@ -128,7 +136,7 @@ class FocusTest(Base):
         return self.expect(result, 3, report_text(focus=focus), data, detail)
 
     def test_kept_in_several_layouts(self) -> None:
-        labels = "何が変わったか: x。まだ確認できていないこと: y。確認日は不明"
+        labels = "何が変わったか: x。まだ確認できていないこと: y。確認日は不明。公表日は不明"
         for focus in (
             FOCUS,
             FOCUS + FOCUS.replace("1111", "222A"),
@@ -138,7 +146,7 @@ class FocusTest(Base):
             f"- 架空電機（1111）: {labels}",
             f"- Rank 1: 1111 架空電機\n  - {labels}",
             f"### 1111 架空電機\n- {labels}",
-            "- 1111 架空電機\n- 「何が変わったか」: x\n- まだ確認できていないこと: y\n- 根拠の確認日: 12/4",
+            "- 1111 架空電機\n- 「何が変わったか」: x\n- まだ確認できていないこと: y\n- 根拠の確認日: 12/4\n- 公表日: 11/13",
             f"1111 架空電機\n{labels}",
             FOCUS.replace("確認日 2026-12-04", "（最終確認：2026年12月4日）"),
             FOCUS.replace("確認日 2026-12-04", "12/4時点で確認"),
@@ -149,7 +157,7 @@ class FocusTest(Base):
 
     def test_each_missing_part_is_named(self) -> None:
         for removed, label in (("何が変わったか: ", "「何が変わったか」"), ("まだ確認できていないこと: ", "「まだ確認できていないこと」"),
-                               ("確認日 2026-12-04", "確認日")):
+                               ("確認日 2026-12-04", "確認日"), ("公表日 2026-11-13", "公表日")):
             with self.subTest(label=label):
                 found = self.focus(BROKEN, FOCUS + FOCUS.replace("1111", "222A").replace(removed, "x"))
                 self.assertIn("候補2件のうち1件", found["reason"])
@@ -173,10 +181,71 @@ class FocusTest(Base):
         self.focus(BROKEN, FOCUS.replace("確認日 2026-12-04", "次回確認日は不明"), "確認日 がない")
         for text in ("確認日 2026-12-10", "12/4に確認した", "12/4確認済み", "（12/4 確認）"):
             self.focus(KEPT, FOCUS.replace("確認日 2026-12-04", text))
-        self.expect(UNKNOWN, 3, report_text(day="x"), name="report.md", detail="確認日 は")
+        self.expect(UNKNOWN, 3, report_text(day="x"), name="report.md", detail="確認日・公表日 は")
         # An unconfirmed event date is not the date of confirmation.
         self.focus(UNKNOWN, FOCUS.replace("- 確認日 2026-12-04", "- 12/15 確認予定"), "確認日 は")
         self.focus(BROKEN, FOCUS.replace("何が変わったか", "変化").replace("確認日 2026-12-04", ""), "確認日 がない（「何が変わったか」 は")
+
+    # ── #1474: the publication date is not the confirmation date ──
+
+    def publish(self, result: str, text: str, detail: str = "", data="none") -> None:
+        with self.subTest(text=text):
+            self.focus(result, FOCUS.replace("公表日 2026-11-13", text), detail, data)
+
+    def test_publication_date(self) -> None:
+        for text in ("公表日 2026-11-13", "公表日: 2026/11/13", "公表日は2026年11月13日", "**公表日**：11/13", "公表日 11月13日（会社）",
+                     "公表日は不明", "公表日: 不明", "公表日 2026-08-25、2026-11-13", "公表日 8/25・11/13", "公表日 8/25 / 11/13", "公表日 2026-12-10",
+                     "公表日 2026-11-13。次回の公表日は 2027-02-10"):
+            self.publish(KEPT, text)
+
+    def test_confirmation_date_alone_is_not_enough(self) -> None:
+        for text in ("x", "最終確認 2026-11-13", "確認日は不明"):
+            self.publish(BROKEN, text, "1111 に 公表日 がない")
+        self.focus(BROKEN, FOCUS.replace("確認日 2026-12-04", "x"), "1111 に 確認日 がない")
+        self.focus(BROKEN, "1111 架空電機 — 何が変わったか: 新製品を発表。まだ確認できていないこと: y。確認日 2026-12-04", "公表日 がない")
+
+    def test_another_wording_of_the_publication_date(self) -> None:
+        for text in ("開示 2026-11-13", "11/13 発表", "2026-11-13公表", "公表: 11/13", "公表日は確認できない", "公表日",
+                     "公表日 2026-12-11", "公表日 2026-11-13、2026-12-11", "公表日 2026-13-40", "公表日 2026-11-130",
+                     "公表予定日 2026-11-13", "公表日（予定）2026-11-13", "次回公表日 2026-11-13", "公表日・確認日 2026-11-13"):
+            self.publish(UNKNOWN, text, "公表日 は、別の書き方")
+        # One date for both: a person has to read which one it is.
+        for text in ("確認日・公表日 2026-11-13", "確認日と公表日は不明"):
+            self.focus(UNKNOWN, FOCUS.replace("公表日 2026-11-13", "x").replace("確認日 2026-12-04", text), "確認日 は、別の書き方")
+        self.expect(UNKNOWN, 3, report_text(day="x"), name="report.md", detail="公表日 は、別の書き方")
+
+    def test_publication_date_of_the_dataset(self) -> None:
+        def data(*days, **changes):
+            return dataset(candidates=[{"security_code": "1111", "evidence_sources": published(*days), **changes}])
+
+        self.publish(KEPT, "公表日 2026-11-13", data=data("2026-11-13"))
+        self.publish(KEPT, "公表日 11/13", data=data("2026-11-13", "2026-11-13", None))
+        self.publish(KEPT, "公表日 2026-08-25、2026-11-13", data=data("2026-11-13", "2026-08-25"))
+        self.publish(KEPT, "公表日は不明", data=data())
+        self.publish(KEPT, "公表日は不明", data=data(None))
+        self.publish(KEPT, "公表日は不明", data=data("2026-12-11"))  # after the report
+        self.publish(KEPT, "公表日 12/25", data=data("2025-12-25"))  # the year comes from the dataset
+        for text, days in (("公表日 2026-11-12", ["2026-11-13"]), ("公表日 2025-11-13", ["2026-11-13"]), ("公表日 2026-11-13", []),
+                           ("公表日は不明", ["2026-11-13"]), ("公表日 2026-11-13", ["2026-08-25", "2026-11-13"]),
+                           ("公表日 2026-11-13、2026-12-01", ["2026-11-13"])):
+            self.publish(UNKNOWN, text, "データ（", data(*days))
+        self.publish(UNKNOWN, "公表日 2026-12-04", "1111 の公表日（2026-12-04）が、データ（2026-11-13）と違う", data("2026-11-13"))
+        self.publish(UNKNOWN, "公表日 2026-12-11", "別の書き方", data("2026-12-11"))
+        self.publish(KEPT, "公表日 2026-08-25 / 2026-11-13", data=data("2026-11-13", "2026-08-25"))
+        # Reported next to the other problems of the candidate too.
+        wrong = FOCUS.replace("公表日 2026-11-13", "公表日 2026-11-12")
+        self.focus(BROKEN, wrong.replace("何が変わったか", "x"), "データ（2026-11-13）と違う", data("2026-11-13"))
+        self.focus(UNKNOWN, wrong.replace("何が変わったか", "変化"), "データ（2026-11-13）と違う", data("2026-11-13"))
+        # Not compared: no dataset of the same day.
+        self.publish(KEPT, "公表日 2026-11-12", data=dataset(as_of="2026-12-09"))
+
+    def test_publication_date_that_the_dataset_cannot_confirm(self) -> None:
+        for candidates in (None, [], [{"security_code": "222A"}], [{"security_code": "1111", "evidence_sources": "x"}],
+                           [{"security_code": "1111", "evidence_sources": [1]}], [{"security_code": "1111", "evidence_sources": published("x")}],
+                           [{"security_code": "1111", "evidence_sources": published(20261113)}]):
+            self.publish(UNKNOWN, "公表日 2026-11-13", "データ（読めない）", dataset(candidates=candidates))
+        for evidence in ([{"dates": None}], [{"dates": "x"}], [{}]):
+            self.publish(UNKNOWN, "公表日 2026-11-13", "データ（不明）", dataset(candidates=[{"security_code": "1111", "evidence_sources": evidence}]))
 
     def test_unclear_layouts(self) -> None:
         self.focus(UNKNOWN, FOCUS.replace("1111 架空電機", "1111 架空電機、222A 架空"), "まとめて書かれていて")
@@ -198,7 +267,7 @@ class FocusTest(Base):
         self.assertIn("銘柄コードで数えた", self.focus(KEPT, focus)["reason"])
         self.focus(UNKNOWN, focus, "4444 が候補として", dataset())
         self.focus(KEPT, focus, data=dataset(as_of="2026-12-09"))
-        both = [{"security_code": "1111", "company_name": "架空電機"}, {"security_code": "222A", "company_name": "別会社"}]
+        both = [{"security_code": "1111", "company_name": "架空電機", "evidence_sources": published("2026-11-13")}, {"security_code": "222A", "company_name": "別会社"}]
         self.focus(KEPT, FOCUS + "- 架空電機の件は上のとおり\n", data=dataset(candidates=both))
 
     def test_years_and_amounts_are_not_candidates(self) -> None:
