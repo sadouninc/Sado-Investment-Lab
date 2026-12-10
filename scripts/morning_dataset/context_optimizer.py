@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 import json
+import re
 from typing import Any
 
 from .providers.watchlist import REASON_HOLDING, REASON_LABELS
@@ -12,6 +13,19 @@ DEFAULT_STRING_LIMIT = 1_500
 # Holdings and watch items are lists of securities: dropping a row silently hides a position.
 SECURITY_ROW_LIMIT = 40
 _REASON_SEPARATOR = "・"
+# candidate_selector.selection_reason joins its parts with this.
+_SELECTION_SEPARATOR = "; "
+# Source name and reason text that candidate_selector_sources writes for a holding.
+_PORTFOLIO_SOURCE = "PORTFOLIO"
+_PORTFOLIO_TEXT_RE = re.compile(r"Portfolio snapshot holding|(?:^|; )PORTFOLIO(?=:|;|$)")
+# Investor DNA evidence reaches the AI only as ratios and counts, never as amounts of money.
+_DNA_EVIDENCE_KEYS = (
+    "win_rate",
+    "profit_factor",
+    "top1_loss_to_gross_profit",
+    "share_of_trades_in_repeated_securities",
+    "sample_count",
+)
 
 
 def _clip_string(value: str, limit: int = DEFAULT_STRING_LIMIT) -> str:
@@ -38,16 +52,17 @@ def _pick(source: dict[str, Any] | None, keys: tuple[str, ...]) -> dict[str, Any
 
 
 def _holdings_are_current(dataset: dict[str, Any]) -> bool:
-    """True only when every portfolio row of source_status says OK or PARTIAL.
+    """True only when every portfolio row of source_status says OK.
 
-    STALE, MISSING, no row at all, or an unreadable row is not evidence of current holdings.
+    PARTIAL also covers holdings whose date could not be checked, so it is not evidence of
+    current holdings; neither is STALE, MISSING, no row at all, or an unreadable row.
     """
     statuses = dataset.get("source_status")
     rows = [
         row for row in (statuses if isinstance(statuses, list) else [])
         if isinstance(row, dict) and row.get("name") == "portfolio"
     ]
-    return bool(rows) and all(row.get("status") in ("OK", "PARTIAL") for row in rows)
+    return bool(rows) and all(row.get("status") == "OK" for row in rows)
 
 
 def _withhold_portfolio(portfolio: dict[str, Any] | None) -> dict[str, Any] | None:
@@ -106,6 +121,89 @@ def _withhold_holding_items(watchlist: Any) -> Any:
     return result
 
 
+def _selection_reason_without_portfolio(reason: Any, sources: list[Any]) -> Any:
+    """``selection_reason`` without its PORTFOLIO part, or None when the part cannot be told apart.
+
+    The text is ``SOURCE: reason; SOURCE: reason`` in the order of ``candidate_sources``, but a
+    reason may contain ``; `` itself. It is split only when every source name starts exactly one
+    part, in that order.
+    """
+    if not isinstance(reason, str):
+        return None
+    if not _PORTFOLIO_TEXT_RE.search(reason):
+        return reason
+    names = [source for source in sources if isinstance(source, str)]
+    starts: dict[int, str] = {}
+    for name in names:
+        for match in re.finditer(rf"(?:^|; )({re.escape(name)})(?=: |; |$)", reason):
+            starts[match.start(1)] = name
+    positions = sorted(starts)
+    found = [starts[position] for position in positions]
+    if not positions or positions[0] != 0 or found != names[: len(found)]:
+        return None
+    ends = [position - len(_SELECTION_SEPARATOR) for position in positions[1:]] + [len(reason)]
+    kept = _SELECTION_SEPARATOR.join(
+        reason[start:end] for start, end, name in zip(positions, ends, found) if name != _PORTFOLIO_SOURCE
+    )
+    return kept if kept and not _PORTFOLIO_TEXT_RE.search(kept) else None
+
+
+def _candidate_without_portfolio(candidate: dict[str, Any]) -> dict[str, Any]:
+    """A candidate without the parts that came from old holdings. Rank, score and status stay."""
+    result = dict(candidate)
+    sources = candidate.get("candidate_sources")
+    sources = sources if isinstance(sources, list) else []
+    if _PORTFOLIO_SOURCE in sources:
+        result["candidate_sources"] = [source for source in sources if source != _PORTFOLIO_SOURCE]
+    evidence = candidate.get("evidence_sources")
+    if isinstance(evidence, list):
+        result["evidence_sources"] = [
+            row for row in evidence if not (isinstance(row, dict) and row.get("source") == _PORTFOLIO_SOURCE)
+        ]
+    if "selection_reason" in candidate:
+        result["selection_reason"] = _selection_reason_without_portfolio(candidate["selection_reason"], sources)
+    return result
+
+
+def _withhold_portfolio_candidates(candidates: Any) -> tuple[Any, int]:
+    """Candidates without old holdings, and how many were candidates only because they were held."""
+    if not isinstance(candidates, list):
+        return candidates, 0
+    kept: list[Any] = []
+    withheld = 0
+    for candidate in candidates:
+        if not isinstance(candidate, dict):
+            kept.append(candidate)
+            continue
+        result = _candidate_without_portfolio(candidate)
+        if candidate.get("candidate_sources") and result["candidate_sources"] == []:
+            withheld += 1
+        else:
+            kept.append(result)
+    return kept, withheld
+
+
+def _dna_evidence(evidence: Any) -> dict[str, Any] | None:
+    if not isinstance(evidence, dict):
+        return None
+    return {
+        key: evidence[key]
+        for key in _DNA_EVIDENCE_KEYS
+        if key in evidence and (evidence[key] is None or isinstance(evidence[key], (int, float)))
+    }
+
+
+def _without_amounts(value: Any) -> Any:
+    """Reduce every ``evidence`` below ``value`` to ratios and counts."""
+    if isinstance(value, list):
+        return [_without_amounts(item) for item in value]
+    if isinstance(value, dict):
+        return {
+            key: _dna_evidence(item) if key == "evidence" else _without_amounts(item) for key, item in value.items()
+        }
+    return value
+
+
 def _compact_section(section: Any, rows_key: str) -> Any:
     """Compact a section, keeping up to SECURITY_ROW_LIMIT rows and the count of the rest."""
     result = _compact(section)
@@ -124,15 +222,20 @@ def optimize_dataset(dataset: dict[str, Any], *, max_chars: int = DEFAULT_MAX_CH
     facts/features useful for morning reasoning. It never invents or summarizes
     missing facts; omitted data is reported in optimizer diagnostics.
 
-    Holdings that are not current (#1465) are not forwarded: only their count is.
+    Holdings that are not current (#1465, #1469) are not forwarded, neither as holdings nor
+    through the candidates: only their count is. Trading amounts in the Investor DNA evidence
+    are never forwarded.
     """
     raw_text = json.dumps(dataset, ensure_ascii=False, separators=(",", ":"))
 
     portfolio = _pick(dataset.get("portfolio"), ("positions", "exposure", "pnl"))
     watchlist = dataset.get("watchlist")
+    candidates = dataset.get("candidates")
+    candidates_withheld = 0
     if not _holdings_are_current(dataset):
         portfolio = _withhold_portfolio(portfolio)
         watchlist = _withhold_holding_items(watchlist)
+        candidates, candidates_withheld = _withhold_portfolio_candidates(candidates)
 
     optimized: dict[str, Any] = {
         "schema_version": dataset.get("schema_version"),
@@ -163,7 +266,7 @@ def optimize_dataset(dataset: dict[str, Any], *, max_chars: int = DEFAULT_MAX_CH
             dataset.get("capital"),
             ("cash_available", "buying_power", "margin_usage", "target_reserve", "capital_state"),
         ),
-        "candidates": _compact(dataset.get("candidates"), list_limit=10),
+        "candidates": _compact(candidates, list_limit=10),
         "investor_dna": _pick(
             dataset.get("investor_dna"),
             (
@@ -178,6 +281,12 @@ def optimize_dataset(dataset: dict[str, Any], *, max_chars: int = DEFAULT_MAX_CH
         "events": _compact(dataset.get("events"), list_limit=10),
         "watchlist": watchlist,
     }
+    if isinstance(optimized["investor_dna"], dict):
+        for key in ("native_dna", "risk_patterns"):
+            if key in optimized["investor_dna"]:
+                optimized["investor_dna"][key] = _without_amounts(optimized["investor_dna"][key])
+    if candidates_withheld:
+        optimized["candidates_withheld_count"] = candidates_withheld
     optimized = _compact(optimized, list_limit=10)
     optimized["portfolio"] = _compact_section(portfolio, "positions")
     optimized["watchlist"] = _compact_section(watchlist, "items")

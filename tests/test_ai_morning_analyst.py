@@ -102,7 +102,7 @@ class AIMorningAnalystTest(unittest.TestCase):
     def test_old_holdings_are_not_named_as_impacted(self) -> None:
         rule = self._section_rules()["1"]
         for phrase in (
-            "If source_status marks portfolio as STALE or MISSING, do not name any security "
+            "If source_status marks portfolio as STALE, PARTIAL or MISSING, do not name any security "
             "from portfolio.positions in ## 保有株へ影響しそうなテーマ, by code or by name",
             "not even as a possible impact or a historical note.",
             "Write once in that section: 「保有データが古いため、保有への影響は判断保留（最終確認 YYYY-MM-DD）」",

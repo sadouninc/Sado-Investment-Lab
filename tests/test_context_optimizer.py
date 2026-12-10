@@ -120,8 +120,8 @@ def _dataset(status: str | None, **sections) -> dict:
 
 
 class OldHoldingsTest(unittest.TestCase):
-    WITHHELD = ("STALE", "MISSING", None)
-    FORWARDED = ("OK", "PARTIAL")
+    WITHHELD = ("STALE", "PARTIAL", "MISSING", None)
+    FORWARDED = ("OK",)
 
     def test_old_holdings_become_a_count(self) -> None:
         for status in self.WITHHELD:
@@ -169,7 +169,7 @@ class OldHoldingsTest(unittest.TestCase):
         ok = {"name": "portfolio", "status": "OK"}
         for rows in (None, "OK", {}, [], ["portfolio"], [{"status": "OK"}], [{"name": "portfolio"}],
                      [{"name": "portfolio", "status": None}], [{"name": "portfolio", "status": ["OK"]}],
-                     [ok, {"name": "portfolio", "status": "STALE"}]):
+                     [ok, {"name": "portfolio", "status": "STALE"}], [ok, {"name": "portfolio", "status": "PARTIAL"}]):
             with self.subTest(rows=rows):
                 optimized, _ = optimize_dataset(_dataset("OK", source_status=rows))
                 self.assertIsNone(optimized["portfolio"]["positions"])
@@ -229,6 +229,162 @@ class OldHoldingsTest(unittest.TestCase):
             for row in optimized["portfolio"]["positions"] or []:
                 row["quantity"] = "changed"
             self.assertEqual(before, dataset)
+
+
+# ── #1469: old holdings do not come back through the candidates; no amounts of money ──
+
+HOLDING_TEXT = (
+    "Portfolio snapshot holding (as_of=2026-08-08; source_status=PARTIAL; "
+    "NOT current-position verification) (信用買い100株)"
+)
+RESEARCH_TEXT = "Company Research exists: 03_Companies/4063.md"
+HOLDING_EVIDENCE = {"source": "PORTFOLIO", "reference": HOLDING_TEXT, "date_state": "UNDATED"}
+RESEARCH_EVIDENCE = {"source": "RESEARCH_INDEX", "reference": RESEARCH_TEXT, "date_state": "UNDATED"}
+
+
+def _candidate(sources, reason=None, evidence=None, **fields) -> dict:
+    return {
+        "security_code": "4063", "company_name": "信越化学工業", "rank": None, "status": "STALE",
+        "total_priority": None, "owner_pick": False, "candidate_sources": sources, "selection_reason": reason,
+        "evidence_sources": evidence, **fields,
+    }
+
+
+class OldHoldingCandidatesTest(unittest.TestCase):
+    WITHHELD = ("STALE", "PARTIAL", "MISSING", None)
+
+    def _candidates(self, *candidates, status="STALE") -> list:
+        return optimize_dataset(_dataset(status, candidates=list(candidates)))[0]["candidates"]
+
+    def _reason(self, sources, reason):
+        return self._candidates(_candidate(sources, reason))[0]["selection_reason"]
+
+    def test_holding_parts_are_removed_and_the_rest_stays(self) -> None:
+        candidate = _candidate(
+            ["PORTFOLIO", "RESEARCH_INDEX"],
+            f"PORTFOLIO: {HOLDING_TEXT}; RESEARCH_INDEX: {RESEARCH_TEXT}",
+            [HOLDING_EVIDENCE, RESEARCH_EVIDENCE],
+        )
+        for status in self.WITHHELD:
+            with self.subTest(status=status):
+                dataset = _dataset(status, candidates=[candidate])
+                before = deepcopy(dataset)
+                optimized, _ = optimize_dataset(dataset)
+                self.assertEqual(
+                    [_candidate(["RESEARCH_INDEX"], f"RESEARCH_INDEX: {RESEARCH_TEXT}", [RESEARCH_EVIDENCE])],
+                    optimized["candidates"],
+                )
+                self.assertNotIn("candidates_withheld_count", optimized)
+                self.assertNotIn("Portfolio snapshot holding", json.dumps(optimized, ensure_ascii=False))
+                self.assertEqual(before, dataset)
+
+    def test_current_holdings_keep_the_candidates(self) -> None:
+        rows = [_candidate(["PORTFOLIO"], f"PORTFOLIO: {HOLDING_TEXT}", [HOLDING_EVIDENCE])]
+        self.assertEqual(rows, self._candidates(*rows, status="OK"))
+
+    def test_candidate_only_because_it_was_held_is_counted(self) -> None:
+        held = _candidate(["PORTFOLIO"], f"PORTFOLIO: {HOLDING_TEXT}", [HOLDING_EVIDENCE])
+        others = [_candidate(["NEWS_THEME"], f"theme_relevance 70 — 材料{i}", []) for i in range(10)]
+        optimized, _ = optimize_dataset(_dataset("STALE", candidates=[held, held, *others]))
+        # The ones that are left out do not use up the limit of ten.
+        self.assertEqual(others, optimized["candidates"])
+        self.assertEqual(2, optimized["candidates_withheld_count"])
+
+    def test_scored_reason_rank_and_status_stay(self) -> None:
+        reason = "investment_relevance 55 — 保有の信用建玉銘柄（公開投影 2026-12-01）; change_signal 55 — 増益; 上方修正"
+        scored = {"rank": 5, "total_priority": 41.5, "status": "CURRENT", "owner_pick": True}
+        self.assertEqual(
+            [_candidate(["EARNINGS_CHANGE"], reason, [], **scored)],
+            self._candidates(_candidate(["EARNINGS_CHANGE", "PORTFOLIO"], reason, [HOLDING_EVIDENCE], **scored)),
+        )
+
+    def test_reason_is_split_only_when_the_parts_are_certain(self) -> None:
+        own, research = f"PORTFOLIO: {HOLDING_TEXT}", f"RESEARCH_INDEX: {RESEARCH_TEXT}"
+        both = ["PORTFOLIO", "RESEARCH_INDEX"]
+        for sources, reason, expected in (
+            # Position of the PORTFOLIO part, and sources without a reason of their own.
+            (["OWNER_PICK", *both], f"OWNER_PICK: 注目; 理由あり; {own}; {research}", f"OWNER_PICK: 注目; 理由あり; {research}"),
+            (["OWNER_PICK", "PORTFOLIO"], f"OWNER_PICK: 注目; {own}", "OWNER_PICK: 注目"),
+            (both, "PORTFOLIO; RESEARCH_INDEX", "RESEARCH_INDEX"),
+            # selection_reason shows at most three sources.
+            (["A", "B", *both], f"A: a; B: b; {own}", "A: a; B: b"),
+            # Only the PORTFOLIO part is shown: nothing else is left to say.
+            (both, own, None),
+            # A longer word is not a source name.
+            (both, f"PORTFOLIO: x; RESEARCH_INDEXED: y; {research}", research),
+            # A part name appears inside another reason: cannot be told apart.
+            (both, f"PORTFOLIO: x; RESEARCH_INDEX: y; {research}", None),
+            (both, f"{own}; RESEARCH_INDEX: x; PORTFOLIO: 信用買い100株", None),
+            # The order or the beginning does not match candidate_sources.
+            (both, f"{research}; {own}", None),
+            (both, f"注記; {own}; {research}", None),
+            (["RESEARCH_INDEX"], f"{own}; {research}", None),
+            # The holding text is in another part.
+            (both, f"change_signal 55 — {HOLDING_TEXT}", None),
+            (both, f"{own}; RESEARCH_INDEX: {HOLDING_TEXT}", None),
+            ([None, 3, {}, *both], f"{own}; {research}", research),
+            (both, None, None),
+            (both, ["PORTFOLIO"], None),
+            (both, "", ""),
+            (both, "評価可能なシグナルなし", "評価可能なシグナルなし"),
+        ):
+            with self.subTest(sources=sources, reason=reason):
+                self.assertEqual(expected, self._reason(sources, reason))
+
+    def test_malformed_candidates_do_not_fail(self) -> None:
+        for candidates in (None, "x", {}, {"rows": 1}, [None, "x", 3, {}], [[]], [{"candidate_sources": []}],
+                           [{"candidate_sources": "NEWS_THEME", "evidence_sources": "x"}],
+                           [{"candidate_sources": None, "evidence_sources": [None, "x", {}], "selection_reason": None}]):
+            with self.subTest(candidates=candidates):
+                optimized, _ = optimize_dataset(_dataset("STALE", candidates=candidates))
+                self.assertEqual(candidates, optimized["candidates"])
+                self.assertNotIn("candidates_withheld_count", optimized)
+
+
+class InvestorDnaAmountsTest(unittest.TestCase):
+    RATIOS = {"win_rate": 0.5, "profit_factor": 1.5, "top1_loss_to_gross_profit": 0.25}
+
+    def _dna(self, dna, status="OK"):
+        dataset = _dataset(status, investor_dna=dna)
+        before = deepcopy(dataset)
+        optimized, _ = optimize_dataset(dataset)
+        self.assertEqual(before, dataset)
+        return optimized["investor_dna"]
+
+    def test_only_ratios_are_forwarded(self) -> None:
+        amounts = {"largest_loss": -11.0, "gross_profit": 22.0, "long_pnl": 33.0, "short_pnl": -44.0, "net_pnl_yen": 55.0}
+        pattern = {"security_code": "0000", "pattern_code": "P", "severity": "WARNING", "confidence": 0.5, "explanation": "x"}
+        for status in ("OK", "STALE"):
+            with self.subTest(status=status):
+                dna = self._dna({"risk_patterns": [{**pattern, "evidence": {**self.RATIOS, **amounts}}]}, status)
+                self.assertEqual({"risk_patterns": [{**pattern, "evidence": self.RATIOS}]}, dna)
+
+    def test_native_dna_keeps_ratios_and_counts(self) -> None:
+        kept = {"win_rate": None, "share_of_trades_in_repeated_securities": 0.5, "sample_count": 3}
+        native = {"sample_count": 3, "strengths": [{"key": "k", "score": 1.0, "evidence": {**kept, "realized_pnl": 9.0}}]}
+        self.assertEqual(
+            {"native_dna": {"sample_count": 3, "strengths": [{"key": "k", "score": 1.0, "evidence": kept}]}},
+            self._dna({"native_dna": native}),
+        )
+
+    def test_malformed_evidence_never_leaks_or_fails(self) -> None:
+        for evidence, expected in (
+            (None, None), ("largest_loss=-11", None), ([{"largest_loss": -11}], None), (-11, None), ({}, {}),
+            ({"win_rate": {"largest_loss": -11}, "profit_factor": "-11円", "sample_count": [-11]}, {}),
+        ):
+            with self.subTest(evidence=evidence):
+                row = {"pattern_code": "P", "evidence": evidence}
+                self.assertEqual(
+                    {"risk_patterns": [{"pattern_code": "P", "evidence": expected}]}, self._dna({"risk_patterns": [row]})
+                )
+                # A single row instead of a list is reduced as well.
+                self.assertEqual(
+                    {"risk_patterns": {"pattern_code": "P", "evidence": expected}}, self._dna({"risk_patterns": row})
+                )
+        for dna in (None, "x", [], {}, {"risk_patterns": None}, {"risk_patterns": [None, "x"]}, {"native_dna": "x"}):
+            with self.subTest(dna=dna):
+                expected = dna if isinstance(dna, dict) and dna else None
+                self.assertEqual(expected, self._dna(dna))
 
 
 class SecurityRowLimitTest(unittest.TestCase):
