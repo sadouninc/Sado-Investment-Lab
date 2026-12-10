@@ -73,6 +73,8 @@ S1 の read model（``scripts/risk_check/build_security_risk_index.py`` が作�
 * 情報源が ``coverage_confirmed: false``（OK / STALE のとき）なら、その行と、この銘柄の
   0 件の行に「一部の銘柄は日程を確認できていません」と出し、要約も欠けている側にする。
   どの銘柄が未確認かは read model に無いので、この銘柄が未確認だとは言わない。
+* S2: 欠けている情報源の名前を、理由ごとに1行で折りたたみの外に出す。未確認の文は、
+  予定（``events:``）の情報源とそれ以外で分ける。
 """
 
 from __future__ import annotations
@@ -145,6 +147,14 @@ COVERAGE_SUMMARY_ORDER = (
     ("UNKNOWN", "状態不明"),
     ("NOT_APPLICABLE", "対象外"),
     ("OK", "確認できた"),
+)
+
+# #1447 S2: 欠けている情報源の名前を出す行の順番と呼び方。
+COVERAGE_GAP_LINES = (
+    ("MISSING", "見られなかった"),
+    ("STALE", "古い"),
+    ("UNKNOWN", "状態不明"),
+    ("UNCONFIRMED", "一部が未確認"),
 )
 
 # #1411: この銘柄の関係データの整備状況 → 見出しと Design System の data-state。
@@ -220,6 +230,7 @@ TEXT = {
     "no_indirect_unknown": "関係データを確認できなかったため、間接の根拠を出せていません（リスクがないという意味ではありません）。",
     "no_upcoming": "日付つきの予定は見つかっていません（予定がないという意味ではありません）。",
     "coverage_gap": "情報源の一部が古いか、見られていません。下に項目がないことは「リスクなし」を意味しません。",
+    "coverage_gap_unconfirmed": "情報源の一部に、確認できていない銘柄があります。下に項目がないことは「リスクなし」を意味しません。",
     "coverage_note": "確認できた情報源の範囲だけを表示しています。項目がないことは「リスクなし」を意味しません。",
     "coverage_gap_title": "欠けている情報源があります",
     "coverage_ok_title": "確認できた情報源",
@@ -236,6 +247,8 @@ TEXT = {
     "scope_zero": "この情報源では、この銘柄の根拠は見つかっていません",
     "scope_zero_event": "この情報源では、この銘柄の今後の予定は見つかっていません",
     "coverage_unconfirmed": "一部の銘柄は日程を確認できていません（この銘柄に予定がないという意味ではありません）",
+    "coverage_unconfirmed_other": "一部の銘柄は確認できていません（この銘柄に変化がないという意味ではありません）",
+    "coverage_date_unknown": "更新日不明",
     "scope_not_applicable": "この情報源は銘柄に結び付く項目を持ちません",
     "scope_source_status": "情報源の状態: {status}",
     "scope_zero_summary": "（根拠が0件の情報源: {count}）",
@@ -324,6 +337,7 @@ def _config_json() -> str:
         "freshnessStates": FRESHNESS_STATES,
         "confidenceLabels": CONFIDENCE_LABELS,
         "coverageSummaryOrder": [list(pair) for pair in COVERAGE_SUMMARY_ORDER],
+        "coverageGapLines": [list(pair) for pair in COVERAGE_GAP_LINES],
         "scopeRelationStates": SCOPE_RELATION_STATES,
         "viaFreshnessUnknown": VIA_FRESHNESS_UNKNOWN,
         "originTypeLabels": ORIGIN_TYPE_LABELS,
@@ -390,14 +404,21 @@ function riskCheckCore(config) {
       ' ' + pad2(jst.getUTCHours()) + ':' + pad2(jst.getUTCMinutes()) + ' JST';
   }
 
-  // #1447: 読めてはいるが、日程を確認できていない銘柄が残る情報源。
+  // #1447: 読めてはいるが、確認できていない銘柄が残る情報源。
   function unconfirmed(row) {
     return !!row && row.coverage_confirmed === false && (row.status === 'OK' || row.status === 'STALE');
+  }
+
+  // 予定の情報源だけが「日程」と言える（S2）。
+  function unconfirmedText(key) {
+    return key.indexOf('events:') === 0 ? config.text.coverage_unconfirmed : config.text.coverage_unconfirmed_other;
   }
 
   function coverageRows(coverage) {
     var rows = [];
     var gap = false;
+    var names = {};
+    function addName(reason, text) { (names[reason] = names[reason] || []).push(text); }
     var counts = {};
     Object.keys(coverage || {}).sort().forEach(function (key) {
       var row = coverage[key] || {};
@@ -406,15 +427,21 @@ function riskCheckCore(config) {
       if (status === 'STALE' || status === 'MISSING' || !known || unconfirmed(row)) { gap = true; }
       var bucket = known ? status : 'UNKNOWN';
       counts[bucket] = (counts[bucket] || 0) + 1;
+      // 名前の後のかっこ書き（担当名など）は、行を短くするために省く。
+      var name = label(config.sourceLabels, key).replace(/（[^（）]*）$/, '');
+      var updated = formatJst(row.last_updated);
+      if (bucket === 'STALE') { addName(bucket, name + '（' + (updated || config.text.coverage_date_unknown) + '）'); }
+      if (bucket === 'MISSING' || bucket === 'UNKNOWN') { addName(bucket, name); }
+      if (unconfirmed(row)) { addName('UNCONFIRMED', name); }
       rows.push({
         key: key,
         label: label(config.sourceLabels, key),
         status: status,
         statusLabel: known ? known.label : '状態不明（' + status + '）',
         state: known ? known.state : 'unknown',
-        lastUpdated: formatJst(row.last_updated),
+        lastUpdated: updated,
         note: row.note || null,
-        unconfirmed: unconfirmed(row) ? config.text.coverage_unconfirmed : null
+        unconfirmed: unconfirmed(row) ? unconfirmedText(key) : null
       });
     });
     if (!rows.length) { gap = true; }
@@ -424,7 +451,15 @@ function riskCheckCore(config) {
     });
     var title = gap ? config.text.coverage_gap_title : config.text.coverage_ok_title;
     var summary = title + '（' + (parts.length ? parts.join(' / ') : '情報源 0') + '）';
-    return { rows: rows, gap: gap, summary: summary };
+    var gaps = [];
+    config.coverageGapLines.forEach(function (pair) {
+      if (names[pair[0]]) { gaps.push(pair[1] + ': ' + names[pair[0]].join('、')); }
+    });
+    var onlyUnconfirmed = !!names.UNCONFIRMED && !names.MISSING && !names.STALE && !names.UNKNOWN;
+    return {
+      rows: rows, gap: gap, summary: summary, gaps: gaps,
+      gapMessage: onlyUnconfirmed ? config.text.coverage_gap_unconfirmed : config.text.coverage_gap
+    };
   }
 
   function fill(template, values) {
@@ -499,7 +534,7 @@ function riskCheckCore(config) {
       } else if (n === 0) {
         // イベント系は「今後の予定」だけを数えている（❤️レイ 6261196423 P3）。
         text = key.indexOf('events:') === 0 ? t.scope_zero_event : t.scope_zero;
-        if (unconfirmed((coverage || {})[key])) { text += '。' + t.coverage_unconfirmed; }
+        if (unconfirmed((coverage || {})[key])) { text += '。' + unconfirmedText(key); }
       } else {
         text = fill(t.scope_found, { count: n });
       }
@@ -817,7 +852,7 @@ function riskCheckCore(config) {
       var global = coverageRows(index && index.source_coverage);
       return {
         status: 'not_found', code: code, asOf: asOf, message: config.text.not_found,
-        coverage: global.rows, coverageGap: true, coverageMessage: config.text.coverage_gap,
+        coverage: global.rows, coverageGap: true, coverageMessage: global.gapMessage, coverageGaps: global.gaps,
         scope: scopeView(null, index && index.source_coverage, true),
         hypotheses: hypothesesView(index, null),
         coverageSummary: global.summary.replace(config.text.coverage_ok_title, config.text.coverage_gap_title)
@@ -836,7 +871,8 @@ function riskCheckCore(config) {
       asOf: asOf,
       coverage: cov.rows,
       coverageGap: cov.gap,
-      coverageMessage: cov.gap ? config.text.coverage_gap : config.text.coverage_note,
+      coverageMessage: cov.gap ? cov.gapMessage : config.text.coverage_note,
+      coverageGaps: cov.gaps,
       coverageSummary: cov.summary,
       scope: scope,
       hypotheses: hypotheses,
@@ -1077,6 +1113,12 @@ if (typeof document !== 'undefined') {
       sec.appendChild(el('h4', null, config.text.source_status_title));
       // 1 行要約と警告文は折りたたみの外に常に出す（欠けを隠さない）。
       sec.appendChild(alertBox(v.coverageGap ? 'stale' : 'normal', v.coverageSummary, v.coverageMessage));
+      // #1447 S2: 何が欠けているかは、開かなくても読めるようにする。
+      if (v.coverageGaps.length) {
+        var gaps = el('ul', { 'class': 'risk-check-list risk-check-gaps' });
+        v.coverageGaps.forEach(function (line) { gaps.appendChild(el('li', { 'class': 'risk-check-coverage' }, line)); });
+        sec.appendChild(gaps);
+      }
       var details = el('details', { 'class': 'codex-disclosure risk-check-coverage-details' });
       details.appendChild(el('summary', null, config.text.coverage_details + '（' + v.coverage.length + '件）'));
       var body = el('div', { 'class': 'codex-disclosure__body' });
@@ -1191,6 +1233,7 @@ STYLE = """
 .risk-check-form { display: flex; flex-wrap: wrap; gap: var(--codex-space-2); align-items: center; }
 .risk-check-form input { min-height: 2.75rem; padding: .4rem .7rem; font-size: 1rem; width: 9rem; max-width: 100%; border: 1px solid var(--codex-border-emphasis); border-radius: var(--codex-radius-sm); background: var(--codex-surface-panel); color: var(--codex-text-primary); }
 .risk-check-list { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--codex-space-2); }
+.risk-check-gaps { margin: var(--codex-space-2) 0 0 0; gap: var(--codex-space-1); }
 .risk-check-section { margin: var(--codex-space-4) 0; }
 .risk-check-summary { margin: 0 0 .3rem 0; font-weight: 700; color: var(--codex-text-primary); overflow-wrap: anywhere; }
 .codex-status-chip + .risk-check-summary { margin-top: var(--codex-space-1); }
