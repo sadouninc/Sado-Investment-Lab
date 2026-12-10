@@ -789,6 +789,9 @@ setTimeout(function () {{
         # 新しい3件に入っていれば、外に足さない。
         self.assertEqual(([0, 1, 2], [3, 4], "ほかの観測 2件（反証 2件、うち崩れる条件に当たるもの 2件を含む）"),
                          layout("icsib"))
+        # ❤️レイ 6275660485 P3-1: 支持と INVALIDATES の反証が両方折りたたまれる。支持は反証の件数に入れない。
+        self.assertEqual(([0, 1, 2, 4], [3, 5], "ほかの観測 2件（反証 1件、うち崩れる条件に当たるもの 1件を含む）"),
+                         layout("ssssii"))
 
     def test_invalidating_observation_is_drawn_outside_the_fold(self):
         rows = [self._obs("contradicting", 9)] + [self._obs("supporting", 8 - i) for i in range(3)] + [
@@ -866,6 +869,143 @@ setTimeout(function () {{
         item = items["hyp-6622-multi-driver-profit"]
         self.assertEqual(shipped["invalidation_conditions"], item["invalidation"])
         self.assertIn("条件が崩れたかどうかは判定していません。", item["evidence"]["text"])
+
+    # ------------------------------------------------------------ #1441 登録されているつながり
+
+    def _rel(self, n: int = 1, **overrides) -> dict:
+        return {"from": "9999", "to": {"type": "COMPANY", "id": f"ACME{n}", "name": f"合成海外企業{n}"},
+                "relation": "PARTNER", "direction": "TO_AFFECTS_FROM", "path_note": f"合成の経路{n}",
+                "source_url": f"https://example.com/rel-{n}", "observed_at": f"2026-12-{20 - n:02d}",
+                "fetched_at": "2026-12-08T00:00:00Z", "freshness": "FRESH", "age_days": n,
+                "confidence": "CONFIRMED", "added_by": "合成", "linked_items": 0, **overrides}
+
+    def _with_rel(self, *rows, indirect=True, **scope) -> dict:
+        index = self._scoped({"status": "CURATED" if rows else "NOT_CURATED", "count": len(rows),
+                              "source_status": "OK", **scope})
+        index["securities"]["9999"]["relations"] = list(rows)
+        if not indirect:
+            index["securities"]["9999"]["indirect"] = []
+        return index
+
+    def test_relations_not_curated_is_unchanged(self):
+        view = self.run_core(self._with_rel(indirect=False), "9999")
+        self.assertIsNone(view["relations"])
+        self.assertEqual(brc.TEXT["no_indirect_not_curated"], view["emptyIndirect"])
+        texts = [n["text"] for n in self.render_texts(self._with_rel(indirect=False), "9999")]
+        self.assertFalse([t for t in texts if t.startswith(("登録されているつながり", "つながりの先"))])
+        # 前からある JSON（relations なし）でも、未整備の銘柄の表示は変わらない。
+        old = self._with_rel()
+        del old["securities"]["9999"]["relations"]
+        self.assertIsNone(self.run_core(old, "9999")["relations"])
+
+    def test_one_relation_with_and_without_evidence_beyond(self):
+        view = self.run_core(self._with_rel(self._rel(linked_items=2)), "9999")["relations"]
+        self.assertEqual("登録されているつながり（1件）", view["title"])
+        (item,) = view["shown"]
+        self.assertEqual("9999 → 提携先 → 合成海外企業1（合成の経路1）", item["path"])
+        self.assertEqual(("確度: 確認済み", "normal", False), (item["confidence"], item["state"], item["unverified"]))
+        self.assertEqual(("2026-12-19", "新しい・1日前", "normal"), (item["observedAt"], item["freshness"], item["freshnessState"]))
+        self.assertEqual("この先で見つかった根拠・予定: 2件（下に表示）", item["linked"])
+        (item,) = self.run_core(self._with_rel(self._rel()), "9999")["relations"]["shown"]
+        self.assertEqual("この先の新しい根拠は登録されていません", item["linked"])
+        (item,) = self.run_core(self._with_rel(self._rel(linked_items=None)), "9999")["relations"]["shown"]
+        self.assertEqual("この先の根拠の件数は確認できません", item["linked"])
+        self.assertNotIn("影響なし", _page())
+
+    def test_relations_fold_after_three_and_name_the_unverified(self):
+        def layout(kinds):
+            confidence = {"c": "CONFIRMED", "s": "SUPPORTING", "u": "UNVERIFIED"}
+            rows = [self._rel(i, confidence=confidence[k]) for i, k in enumerate(kinds, 1)]
+            view = self.run_core(self._with_rel(*rows), "9999")["relations"]
+            return len(view["shown"]), len(view["folded"]), view["foldTitle"]
+
+        self.assertEqual((3, 0, None), layout("ucu"))
+        self.assertEqual((3, 1, "ほかのつながり 1件（うち未確認 0件）"), layout("ucus"))
+        self.assertEqual((3, 3, "ほかのつながり 3件（うち未確認 2件）"), layout("cccuus"))
+
+    def test_relation_confidence_is_told_in_words(self):
+        for value, label, state, unverified in (
+            ("CONFIRMED", "確度: 確認済み", "normal", False), ("SUPPORTING", "確度: 裏付けあり", "normal", False),
+            ("UNVERIFIED", "未確認の経路", "unknown", True), ("toString", "確度: toString", "unknown", False),
+            (None, "確度: 未評価（UNKNOWN）", "unknown", False),
+        ):
+            with self.subTest(value=value):
+                (item,) = self.run_core(self._with_rel(self._rel(confidence=value)), "9999")["relations"]["shown"]
+                self.assertEqual((label, state, unverified), (item["confidence"], item["state"], item["unverified"]))
+
+    def test_relations_that_cannot_be_confirmed_are_never_zero(self):
+        missing = self._with_rel(self._rel())
+        del missing["securities"]["9999"]["relations"]
+        for index, reason in (
+            (missing, "rel_reason_missing"),
+            (copy.deepcopy(INDEX), "rel_reason_missing"),  # 調査範囲もない、さらに古い JSON
+            (self._with_rel(self._rel(), count=2), "rel_reason_mismatch"),
+            (self._with_rel(self._rel(), status="NOT_CURATED", count=0), "rel_reason_mismatch"),
+            (self._with_rel(None), "rel_reason_mismatch"),
+            (self._with_rel({"from": "9999"}), "rel_reason_mismatch"),
+            (self._with_rel(status="UNKNOWN", count=None, reason="ファイルがない"), "rel_reason_scope"),
+        ):
+            with self.subTest(reason=reason):
+                view = self.run_core(index, "9999")["relations"]
+                self.assertEqual(([], []), (view["shown"], view["folded"]))
+                self.assertIn(brc.TEXT[reason], view["message"])
+                self.assertIn("つながりがないという意味ではありません", view["message"])
+                heads = [n["text"] for n in self.render_texts(index, "9999") if n["tag"] in ("h4", "strong")]
+                self.assertIn("登録されているつながり", heads)
+                self.assertIn("確認できません", heads)
+                self.assertFalse([h for h in heads if h.startswith("登録されているつながり（")])
+
+    def test_relations_without_indirect_evidence_do_not_blame_missing_data(self):
+        view = self.run_core(self._with_rel(self._rel(), indirect=False), "9999")
+        self.assertEqual("つながりは登録されていますが、その先の根拠は見つかっていません（リスクがないという意味ではありません）。",
+                         view["emptyIndirect"])
+        # その先で予定だけが見つかったときに、「見つかっていません」とは書かない。
+        view = self.run_core(self._with_rel(self._rel(linked_items=1), indirect=False), "9999")
+        self.assertEqual(brc.TEXT["no_indirect_upcoming_only"], view["emptyIndirect"])
+        self.assertNotIn("関係データが少ない", _page())
+
+    def test_relation_seen_from_the_target_security(self):
+        for direction in ("FROM_AFFECTS_TO", "BOTH", "TO_AFFECTS_FROM"):
+            row = self._rel(**{"from": "8888"}, direction=direction, relation="SUPPLIER",
+                            to={"type": "SECURITY", "id": "9999", "name": "合成テスト工業"})
+            (item,) = self.run_core(self._with_rel(row), "9999")["relations"]["shown"]
+            self.assertEqual("8888 → 仕入先 → 合成テスト工業（合成の経路1）", item["path"])
+
+    def test_relations_are_drawn_on_the_screen(self):
+        rows = [self._rel(1, confidence="UNVERIFIED", path_note="<b>合成</b>"), self._rel(2, linked_items=1),
+                self._rel(2, path_note="同じ相手への別の行", source_url="javascript:alert(1)"), self._rel(4, confidence="UNVERIFIED")]
+        drawn = self.render_texts(self._with_rel(*rows), "9999")
+        texts = [n["text"] for n in drawn]
+        order = ["間接の根拠（関係を1段たどる）（1件）", "登録されているつながり（4件）", "未確認の経路",
+                 "9999 → 提携先 → 合成海外企業1（<b>合成</b>）", "観測日: 2026-12-19", "出典: https://example.com/rel-1",
+                 "この先の新しい根拠は登録されていません", "確度: 確認済み", "9999 → 提携先 → 合成海外企業2（合成の経路2）",
+                 "この先で見つかった根拠・予定: 1件（下に表示）", "9999 → 提携先 → 合成海外企業2（同じ相手への別の行）", "出典: 未設定",
+                 "ほかのつながり 1件（うち未確認 1件）", "9999 → 提携先 → 合成海外企業4（合成の経路4）",
+                 "つながりの先で見つかった根拠（1件）", "合成: 輸出規制の強化"]
+        at = [texts.index(token) for token in order]
+        self.assertEqual(sorted(at), at)
+        # 確度のチップ → 経路の文。未確認の経路は、確認済みと同じ太字にしない。
+        for chip, cls in (("未確認の経路", "risk-check-note"), ("確度: 確認済み", "risk-check-summary")):
+            found = texts.index(chip, texts.index("登録されているつながり（4件）"))
+            self.assertEqual(("p", "codex-status-chip", cls), tuple(
+                [drawn[found]["tag"]] + [drawn[found + 1]["cls"], drawn[found + 2]["cls"]]), chip)
+        self.assertFalse([n for n in drawn if n["tag"] == "a" and "javascript" in n["text"]])
+        (fold,) = [n["text"] for n in drawn if n["tag"] == "details" and n["text"].startswith("ほかのつながり")]
+        self.assertIn("合成海外企業4", fold)
+        self.assertNotIn("合成海外企業2", fold)
+
+    def test_real_relations_reach_the_screen(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "index.json"
+            subprocess.run([sys.executable, "-m", "scripts.risk_check.build_security_risk_index", "--output", str(out)],
+                           cwd=ROOT, check=True, capture_output=True, timeout=60)
+            index = json.loads(out.read_text(encoding="utf-8"))
+        # 件数は実データで変わるので固定しない。登録がある銘柄は全件が出る。
+        for code, sec in index["securities"].items():
+            if sec["research_scope"]["relations"]["status"] == "CURATED":
+                view = self.run_core(index, code)["relations"]
+                self.assertIsNone(view["message"], code)
+                self.assertEqual(sec["research_scope"]["relations"]["count"], len(view["shown"]) + len(view["folded"]), code)
 
 
 class PrivacyContractTest(unittest.TestCase):

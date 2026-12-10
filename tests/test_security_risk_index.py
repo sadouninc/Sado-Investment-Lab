@@ -404,6 +404,68 @@ def test_research_scope_unexpected_relation_status_stays_unknown(index: dict, en
     assert scope["relations"]["source_status"] != "OK"
 
 
+# ---------------------------------------------------------------- #1441 relations per security
+
+def test_relations_list_matches_the_scope_count_and_the_via_fields(index: dict) -> None:
+    for code, row in index["securities"].items():
+        assert len(row["relations"]) == row["research_scope"]["relations"]["count"], code
+    # 1002 is also the target of 1006's row, which brings nothing to 1002.
+    relation, other = sorted(index["securities"]["1002"]["relations"], key=lambda r: r["from"])
+    assert (other["from"], other["linked_items"]) == ("1006", 0)
+    # 2 indirect + 1 upcoming item came through this row.
+    assert relation == {**index["securities"]["1002"]["indirect"][0]["via"], "linked_items": 3}
+    assert "linked_items" not in index["securities"]["1002"]["indirect"][0]["via"]
+    # Nothing beyond the relation: still listed, with 0.
+    assert [r["linked_items"] for r in index["securities"]["1006"]["relations"]] == [0]
+    assert index["securities"]["1005"]["relations"] == []
+
+
+@pytest.mark.parametrize(("direction", "from_side", "to_side"), [
+    ("TO_AFFECTS_FROM", 1, 0), ("FROM_AFFECTS_TO", 0, 2), ("BOTH", 1, 2)])
+def test_linked_items_are_counted_for_the_security_itself(
+        tmp_path: Path, direction: str, from_side: int, to_side: int) -> None:
+    def signal(code: str, n: int) -> dict:
+        return {"signal_id": f"s:{code}:{n}", "title": f"合成 {code} {n}", "summary": "合成。",
+                "related_entities": [{"id": code, "type": "COMPANY"}],
+                "source_refs": [f"https://example.com/{code}/{n}"], "last_observed_at": "2026-12-07T00:00:00+00:00"}
+    # 2001 has two items, 2002 one; neither has any other evidence.
+    rows = [_relation(**{"from": "2001"}, to={"type": "SECURITY", "id": "2002", "name": "合成Z"}, direction=direction)]
+    root = _probe_root(tmp_path, rows, [signal("2001", 1), signal("2001", 2), signal("2002", 1)])
+    securities = risk.build_index(root, AS_OF)["securities"]
+    for code, expected in (("2001", from_side), ("2002", to_side)):
+        (relation,) = securities[code]["relations"]
+        assert (relation["from"], relation["linked_items"]) == ("2001", expected)
+        assert len(securities[code]["indirect"]) == expected
+
+
+def test_rows_to_the_same_target_stay_apart_newest_first(tmp_path: Path) -> None:
+    rows = [
+        _relation(observed_at="2026-11-01", path_note="古い"),
+        # Same calendar day in JST: the order must not depend on the file.
+        _relation(observed_at="2026-12-02", path_note="同日B"),
+        _relation(observed_at="2026-12-01T23:00:00+00:00", path_note="同日A"),
+        _relation(observed_at="2026-12-05", path_note="新しい", to={"type": "THEME", "id": "NOWHERE", "name": "根拠なし"}),
+    ]
+    seen = []
+    for n, order in enumerate((rows, rows[::-1])):
+        got = risk.build_index(_probe_root(tmp_path / str(n), order), AS_OF)["securities"]["1003"]
+        seen.append([(r["path_note"], r["linked_items"]) for r in got["relations"]])
+        assert got["research_scope"]["relations"]["count"] == 4
+        assert len(got["indirect"]) == 3
+    assert seen[0] == seen[1]
+    assert [seen[0][0], seen[0][-1]] == [("新しい", 0), ("古い", 1)]
+    assert set(seen[0][1:3]) == {("同日A", 1), ("同日B", 1)}
+
+
+def test_relations_are_empty_when_the_file_cannot_be_read(tmp_path: Path) -> None:
+    root = tmp_path / "root"
+    shutil.copytree(FIXTURE, root)
+    (root / "data" / "research" / "security-relations.json").write_text("{broken", encoding="utf-8")
+    for row in risk.build_index(root, AS_OF)["securities"].values():
+        assert row["relations"] == []
+        assert row["research_scope"]["relations"]["status"] == "UNKNOWN"
+
+
 # ---------------------------------------------------------------- #1419 hypotheses
 
 HYPOTHESIS_FIXTURE = REPO / "tests" / "fixtures" / "investment_hypotheses"

@@ -9,6 +9,11 @@ For every security code found in the already-supplied data, collect
   reached by following exactly ONE row of ``data/research/security-relations.json``
   (the row is kept in ``via``),
 * ``upcoming`` - dated events on or after ``as_of`` (own, or via one relation),
+* ``relations`` - #1441 (#1395 S6): every valid relation row naming the
+  security, newest ``observed_at`` first. Same fields as ``via`` plus
+  ``linked_items``: how many of this security's ``indirect`` / ``upcoming``
+  items were reached through that row (0 is not "no impact"). Empty when the
+  relations file cannot be read; ``research_scope`` says which it is,
 * ``coverage`` - per source: OK / STALE / MISSING / NOT_APPLICABLE and the
   source's last date (the same for every security: it describes the source),
 * ``research_scope`` - #1411 (#1395 S3b): how far THIS security has been
@@ -680,6 +685,14 @@ def _via(relation: dict[str, Any], as_of: date) -> dict[str, Any]:
     }
 
 
+def _relation_rows(rows: list[tuple[dict[str, Any], int]]) -> list[dict[str, Any]]:
+    """#1441: (via, linked item count) pairs -> newest first, always in the same order."""
+    items = [{**via, "linked_items": linked} for via, linked in rows]
+    items.sort(key=lambda row: json.dumps(row, ensure_ascii=False, sort_keys=True))
+    items.sort(key=lambda row: _parse_day(row["observed_at"]), reverse=True)
+    return items
+
+
 def _edges(relation: dict[str, Any]) -> list[tuple[str, str, str]]:
     """Return (affected security, origin type, origin id) for one relation row."""
     edges = []
@@ -764,25 +777,31 @@ def build_index(root: Path, as_of: date) -> dict[str, Any]:
 
     indirect: dict[str, list[dict[str, Any]]] = {}
     via_upcoming: dict[str, list[dict[str, Any]]] = {}
+    relation_rows: dict[str, list[tuple[dict[str, Any], int]]] = {}
     for relation in relations:
         if relation["to"]["type"] == "SECURITY":
             col.name(relation["to"]["id"], relation["to"]["name"])
         via = _via(relation, as_of)
+        linked: dict[str, int] = {}  # counted per row: rows to the same target are not merged
         for affected, origin_type, origin_id in _edges(relation):
             # Exactly one hop: only the origin's own (direct) evidence is
             # used, never its indirect evidence.
             if origin_type == "SECURITY":
                 origin_items = col.direct.get(origin_id, [])
                 for row in col.upcoming.get(origin_id, []):
+                    linked[affected] = linked.get(affected, 0) + 1
                     via_upcoming.setdefault(affected, []).append(
                         {**row, "via": via, "origin": {"type": origin_type, "id": origin_id}}
                     )
             else:
                 origin_items = col.entity_items.get(_entity_key(origin_type, origin_id), [])
             for row in origin_items:
+                linked[affected] = linked.get(affected, 0) + 1
                 indirect.setdefault(affected, []).append(
                     {**row, "via": via, "origin": {"type": origin_type, "id": origin_id}}
                 )
+        for named in _relation_codes(relation):
+            relation_rows.setdefault(named, []).append((via, linked.get(named, 0)))
 
     codes = set(col.direct) | set(col.upcoming) | set(indirect) | set(via_upcoming) | set(hypotheses)
     relation_counts: dict[str, int] = {}
@@ -803,6 +822,7 @@ def build_index(root: Path, as_of: date) -> dict[str, Any]:
             "direct": sorted(col.direct.get(code, []), key=_sort_key),
             "indirect": sorted(indirect.get(code, []), key=_sort_key),
             "upcoming": sorted(col.upcoming.get(code, []) + via_upcoming.get(code, []), key=_sort_key),
+            "relations": _relation_rows(relation_rows.get(code, [])),
             "coverage": per_security,
             "research_scope": _research_scope(
                 code, coverage, relation_counts, col.direct.get(code, []), col.upcoming.get(code, [])
