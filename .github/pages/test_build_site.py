@@ -311,7 +311,7 @@ class TradeJournalBuildTest(unittest.TestCase):
             "clusters": {"SYN1": 0, "SYN2": 1},
         }
         path = Path(self.temp_dir.name) / "generated" / "ai-semiconductor.json"
-        path.parent.mkdir(parents=True)
+        path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(report, ensure_ascii=False), encoding="utf-8")
         self.addCleanup(setattr, build_site, "MARKET_PHASE_DATA", build_site.MARKET_PHASE_DATA)
         build_site.MARKET_PHASE_DATA = path
@@ -338,6 +338,49 @@ class TradeJournalBuildTest(unittest.TestCase):
         self.assertIn("<div><strong>2</strong><span>分析対象</span></div>", page)
         self.assertIn("SYN1", page)
         self.assertNotEqual(build_site.MARKET_PHASE_DATA, original_data_path)
+
+    def _market_phase_page(self, **quality) -> str:
+        report = self._use_synthetic_market_phase_report()
+        report["data_quality"].update(quality)
+        build_site.MARKET_PHASE_DATA.write_text(
+            json.dumps(report, ensure_ascii=False), encoding="utf-8")
+        build_site.build_market_phase()
+        return (
+            build_site.SITE / "research" / "market-phase"
+            / "ai-semiconductor" / "index.md"
+        ).read_text(encoding="utf-8")
+
+    def test_market_phase_price_steps_are_shown_before_the_chart(self) -> None:
+        steps = [{"code": f"SYN{i}", "date": f"2026-09-0{i}", "ratio": 0.2} for i in (1, 2, 3, 4)]
+        page = self._market_phase_page(price_steps=[*steps, {**steps[0], "date": "2026-08-01"}])
+        alert = page[page.index('<div class="codex-alert"'):page.index("## 正規化比較チャート")]
+        self.assertIn("4銘柄の価格", alert)  # 同じ銘柄の2件は1銘柄と数える
+        # 新しい順に3件まで
+        self.assertEqual(alert.count('<span style="white-space:nowrap">'), 3)
+        text = re.sub(r"</?span[^>]*>", "", alert)
+        self.assertIn("（SYN4 2026-09-04、SYN3 2026-09-03、SYN2 2026-09-02 ほか2件）", text)
+        self.assertIn("株式分割の調整漏れか、本物の値動きかは判定していません", alert)
+        self.assertTrue(alert.endswith("</div>\n\n"))  # 次の見出しが Markdown として残る
+        self.assertIn("\n- 価格の段差: 5件\n", page)
+
+    def test_market_phase_three_price_steps_have_no_remainder(self) -> None:
+        steps = [{"code": f"<{i}>", "date": "2026-09-01", "ratio": 2.0} for i in range(3)]
+        page = self._market_phase_page(price_steps=steps)
+        page = re.sub(r"</?span[^>]*>", "", page)
+        self.assertIn("（&lt;0&gt; 2026-09-01、&lt;1&gt; 2026-09-01、&lt;2&gt; 2026-09-01）", page)
+
+    def test_market_phase_no_price_step_has_no_notice(self) -> None:
+        page = self._market_phase_page(price_steps=[])
+        self.assertNotIn("codex-alert", page)
+        self.assertIn("\n- 価格の段差: なし\n", page)
+
+    def test_market_phase_old_json_does_not_claim_no_price_step(self) -> None:
+        for quality in ({}, {"price_steps": None}):
+            with self.subTest(quality=quality):
+                report = self._market_phase_page(**quality)
+                self.assertNotIn("codex-alert", report)
+                self.assertIn("\n- 価格の段差: 未確認\n", report)
+                self.assertNotIn("価格の段差: なし", report)
 
     def test_synthetic_market_phase_path_is_restored_after_test(self) -> None:
         original_data_path = build_site.MARKET_PHASE_DATA
