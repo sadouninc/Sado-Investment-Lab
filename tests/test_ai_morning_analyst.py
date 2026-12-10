@@ -104,15 +104,21 @@ class AIMorningAnalystTest(unittest.TestCase):
         for phrase in (
             "If source_status marks portfolio as STALE or MISSING, do not name any security "
             "from portfolio.positions in ## 保有株へ影響しそうなテーマ, by code or by name",
-            "not even as a possible impact, a historical note, or because it also appears in "
-            "watchlist or candidates.",
+            "not even as a possible impact or a historical note.",
             "Write once in that section: 「保有データが古いため、保有への影響は判断保留（最終確認 YYYY-MM-DD）」",
             "the portfolio as_of in source_status",
             "「最終確認日は不明」",
-            "When you mention a margin position from watchlist, always add the date in its as_of.",
+            "when you mention a margin position from watchlist, always add the date in its as_of",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, rule)
+
+    def test_margin_positions_may_be_named_with_their_date(self) -> None:
+        # #1465: the 12/1 margin snapshot is newer than the old holdings, so it is not silenced.
+        rule = self._section_rules()["1"]
+        self.assertIn("A margin position in watchlist may still be named, even in that section:", rule)
+        self.assertIn("call it 「信用建玉」, never 「保有」.", rule)
+        self.assertNotIn("because it also appears in", rule)
 
     def test_internal_names_are_not_printed(self) -> None:
         rule = self._section_rules()["2"]
