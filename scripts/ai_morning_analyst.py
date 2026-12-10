@@ -70,12 +70,18 @@ in natural Japanese. The section headings above stay as they are.
 from its selection_reason, plus the date its evidence was last confirmed (evidence_as_of;
 if missing, 「確認日は不明」). Do not print scores or priority points. Do not add reasons
 that are not in selection_reason; if it does not say, write 「データに記載なし」.
-Also write 「公表日」, the disclosed_at dates in its evidence_sources: every date when they
-differ. If there is none, or it is after the dataset's as_of, write 「公表日は不明」. The
+Also write 「公表日」, the disclosed_at dates in its evidence_sources that are on or before
+the dataset's as_of: every such date when they differ. Never write a disclosed_at date that
+is after as_of. Only if there is no date on or before as_of, write 「公表日は不明」. The
 確認日 is the day the Lab checked the evidence, not the day the news came out. For
 evidence whose 公表日 is more than 30 days before as_of, do not use wording that makes it
 sound like a new change, such as 「直近」 or 「新たに」.
 4. Do not write buy or sell instructions, recommendations, or price predictions.
+5. If events.upcoming_omitted_count is present, write once in ## 今日の注目イベント how many
+more upcoming events of each kind there are besides the ones supplied (for example
+「このほかに、これからの経済指標の予定が14件ある」). Never write as if the supplied events were
+all of the upcoming events. If it is not present, write nothing about it. Do not print the
+field name (rule 2).
 """
 
 

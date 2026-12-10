@@ -53,7 +53,7 @@ class AIMorningAnalystTest(unittest.TestCase):
         _, rules = SYSTEM_PROMPT.split("Additional rules for the report text:\n")
         parts = re.split(r"^(\d)\. ", rules, flags=re.MULTILINE)
         self.assertEqual("", parts[0])
-        self.assertEqual(["1", "2", "3", "4"], parts[1::2])
+        self.assertEqual(["1", "2", "3", "4", "5"], parts[1::2])
         return {number: " ".join(body.split()) for number, body in zip(parts[1::2], parts[2::2])}
 
     def test_report_headings_are_unchanged(self) -> None:
@@ -147,14 +147,44 @@ class AIMorningAnalystTest(unittest.TestCase):
         # #1474: evidence confirmed this week may have been published months ago.
         rule = self._section_rules()["3"]
         for phrase in (
-            "Also write 「公表日」, the disclosed_at dates in its evidence_sources: every date when they differ.",
-            "If there is none, or it is after the dataset's as_of, write 「公表日は不明」.",
+            "Also write 「公表日」, the disclosed_at dates in its evidence_sources that are on or before "
+            "the dataset's as_of: every such date when they differ.",
             "The 確認日 is the day the Lab checked the evidence, not the day the news came out.",
             "For evidence whose 公表日 is more than 30 days before as_of, do not use wording that makes it "
             "sound like a new change, such as 「直近」 or 「新たに」.",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, rule)
+
+    def test_publication_dates_after_the_report_day_are_not_written(self) -> None:
+        # #1477: disclosed_at may hold past and future dates; only the past ones are 公表日, as the CLI reads them.
+        rule = self._section_rules()["3"]
+        for phrase in (
+            # past and future dates: write the past ones only
+            "the disclosed_at dates in its evidence_sources that are on or before the dataset's as_of",
+            # future dates only: none of them is written
+            "Never write a disclosed_at date that is after as_of.",
+            # no date on or before as_of (none at all, or future only): 「公表日は不明」
+            "Only if there is no date on or before as_of, write 「公表日は不明」.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, rule)
+        self.assertNotIn("every date when they differ", rule)
+
+    def test_omitted_upcoming_events_are_counted_once(self) -> None:
+        # #1477: the events not passed to the AI must not read as "there are no more events".
+        rule = self._section_rules()["5"]
+        for phrase in (
+            "If events.upcoming_omitted_count is present, write once in ## 今日の注目イベント how many "
+            "more upcoming events of each kind there are besides the ones supplied",
+            "Never write as if the supplied events were all of the upcoming events.",
+            "If it is not present, write nothing about it.",
+            "Do not print the field name (rule 2).",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, rule)
+        # the count is about upcoming events only, in the section for today's events
+        self.assertNotIn("## 注目銘柄", rule)
 
     def test_no_trading_instruction_or_price_prediction(self) -> None:
         self.assertEqual(
