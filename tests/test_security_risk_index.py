@@ -725,6 +725,17 @@ def test_observations_are_newest_first_whatever_the_stance(tmp_path: Path) -> No
     assert [item["stance"][0] for item in items] == ["s", "c", "s", "s", "c"]
 
 
+def test_contradicting_comes_first_on_the_same_instant(tmp_path: Path) -> None:
+    # #1436: publisher, URL and ledger order would all put the supporting one first.
+    same = "2026-12-01T00:00:00+00:00"
+    good, bad = _source("a", same, publisher="A"), _source("z", "2026-12-01T09:00:00+09:00", publisher="Z")
+    both = _source("m", same, publisher="M")
+    edges = [_edge(good["source_id"]), _edge(both["source_id"]), _edge(bad["source_id"], "CHALLENGES"),
+             _edge(both["source_id"], "INVALIDATES")]
+    items = _evidence(tmp_path, _ledger([good, both, bad], edges))["observations"]
+    assert [(item["stance"][0], item["publisher"]) for item in items] == [("c", "M"), ("c", "Z"), ("s", "A"), ("s", "M")]
+
+
 def test_same_article_in_both_stances_keeps_each_note_apart(tmp_path: Path) -> None:
     src = _source("both", "2026-12-01T00:00:00+00:00")
     evidence = _evidence(tmp_path, _ledger([src], [

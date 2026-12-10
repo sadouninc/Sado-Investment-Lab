@@ -54,7 +54,9 @@ S1 の read model（``scripts/risk_check/build_security_risk_index.py`` が作�
 * 新しい 3 件を出し、残りは折りたたむ。反証は 4 件目以降でも、いちばん新しいものを
   折りたたみの外に出す。折りたたみの中にも反証があれば見出しに件数を書く。
 * 件数（支持 N件 / 反証 N件）と中身が合わないときは、中身を出さずにそう書く。
-* 次の確認日が無ければ「未設定」。``observations`` の無い古い JSON では何も足さない。
+* #1436: 「崩れる条件に当たる」（``INVALIDATES``）と分類された反証は呼び分け、いちばん新しい
+  ものを必ず折りたたみの外に出す。仮説が崩れたと画面が判定したわけではない。
+* 次の確認日が無ければ「日付の決まった確認点なし」（ダイヘンのコックピットと同じ言い方）。``observations`` の無い古い JSON では何も足さない。
 """
 
 from __future__ import annotations
@@ -235,6 +237,9 @@ TEXT = {
     "hyp_observations_mismatch": "観測の中身を確認できませんでした（件数と一致しません）。",
     "hyp_observations_more": "ほかの観測 {count}件",
     "hyp_observations_more_contradicting": "（反証 {count}件を含む）",
+    "hyp_observations_more_invalidating": "（反証 {count}件、うち崩れる条件に当たるもの {invalidating}件を含む）",
+    "hyp_observation_invalidating": "反証（崩れる条件に当たると分類）",
+    "hyp_next_check_none": "日付の決まった確認点なし",
     "hyp_observation_date_unknown": "日付不明",
     "hyp_next_check": "次の確認日: {date}",
     "priced_in": "UNKNOWN — 市場がこの根拠をどこまで株価に織り込んだかの観測根拠はまだありません。",
@@ -596,19 +601,26 @@ function riskCheckCore(config) {
       return true;
     });
     var result = { shown: [], folded: [], foldTitle: null, message: null,
-      nextCheck: fill(t.hyp_next_check, { date: formatJst(ev.next_check_date) || t.hyp_not_set }) };
+      nextCheck: fill(t.hyp_next_check, { date: formatJst(ev.next_check_date) || t.hyp_next_check_none }) };
     if (!known || counts.supporting !== ev.supporting || counts.contradicting !== ev.contradicting) {
       result.message = t.hyp_observations_mismatch;
       return result;
     }
+    // #1436: 分類（relations）をそのまま呼び分けるだけ。無い・知らない値だけなら「反証」のまま。
+    function invalidates(o) {
+      return o.stance === 'contradicting' && Array.isArray(o.relations) && o.relations.indexOf('INVALIDATES') !== -1;
+    }
     var firstAgainst = ev.observations.map(function (o) { return o.stance; }).indexOf('contradicting');
+    var firstInvalidating = ev.observations.map(invalidates).indexOf(true);
     var foldedAgainst = 0;
+    var foldedInvalidating = 0;
     ev.observations.forEach(function (o, i) {
-      var folded = i >= config.observationsShown && i !== firstAgainst;
+      var folded = i >= config.observationsShown && i !== firstAgainst && i !== firstInvalidating;
       var against = o.stance === 'contradicting';
       if (folded && against) { foldedAgainst += 1; }
+      if (folded && invalidates(o)) { foldedInvalidating += 1; }
       (folded ? result.folded : result.shown).push({
-        label: config.observationStances[o.stance].label,
+        label: invalidates(o) ? t.hyp_observation_invalidating : config.observationStances[o.stance].label,
         state: config.observationStances[o.stance].state,
         date: formatJst(o.published_date) || t.hyp_observation_date_unknown,
         publisher: o.publisher || t.hyp_not_set,
@@ -618,7 +630,9 @@ function riskCheckCore(config) {
     });
     if (result.folded.length) {
       result.foldTitle = fill(t.hyp_observations_more, { count: result.folded.length }) +
-        (foldedAgainst ? fill(t.hyp_observations_more_contradicting, { count: foldedAgainst }) : '');
+        (foldedInvalidating ? fill(t.hyp_observations_more_invalidating,
+          { count: foldedAgainst, invalidating: foldedInvalidating }) :
+          foldedAgainst ? fill(t.hyp_observations_more_contradicting, { count: foldedAgainst }) : '');
     }
     return result;
   }
@@ -1035,7 +1049,7 @@ STYLE = """
 .risk-check-coverage { overflow-wrap: anywhere; }
 .risk-check-observations { margin: var(--codex-space-1) 0; }
 .risk-check-observations > li { min-width: 0; padding-left: var(--codex-space-2); border-left: 2px solid var(--codex-border-emphasis); }
-.risk-check-note { margin: .15rem 0 0 0; white-space: pre-line; overflow-wrap: anywhere; }
+.risk-check-note { margin: .15rem 0 0 0; color: var(--codex-text-primary); white-space: pre-line; overflow-wrap: anywhere; }
 #risk-check .codex-evidence__meta { margin: .15rem 0; overflow-wrap: anywhere; }
 #risk-check-known .codex-action { min-height: 2.4rem; font-size: .85rem; }
 #risk-check-result { padding: var(--codex-space-1); border-radius: var(--codex-radius-sm); }
