@@ -27,15 +27,16 @@ class YahooFinanceProvider(PriceProvider):
             raise RuntimeError("empty response")
         rows = []
         for stamp, row in frame.iterrows():
-            def number(column):
+            def raw(column):
                 value = row[column]
-                if hasattr(value, "iloc"):
-                    value = value.iloc[0]
-                return float(value)
+                return value.iloc[0] if hasattr(value, "iloc") else value
+
+            def number(column):
+                return float(raw(column))
             rows.append({
                 "Date": stamp.date().isoformat(), "Open": number("Open"),
                 "High": number("High"), "Low": number("Low"), "Close": number("Close"),
-                "AdjustedClose": number("Adj Close"), "Volume": int(number("Volume")),
+                "AdjustedClose": number("Adj Close"), "Volume": volume_or_none(raw("Volume")),
             })
         return rows
 
@@ -59,16 +60,25 @@ def price_of(row: dict, column: str) -> float | None:
     return value if math.isfinite(value) and value > 0 else None
 
 
+def volume_or_none(value) -> int | None:
+    """Whole-share volume, or None unless it is a finite number of 0 or more."""
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return int(number) if math.isfinite(number) and number >= 0 else None
+
+
 def close_of(row: dict) -> float | None:
     return price_of(row, "Close")
 
 
-def invalid_price(row: dict) -> str | None:
-    """Name of the first unusable price column. The report reads AdjustedClose."""
+def invalid_field(row: dict) -> str | None:
+    """Name of the first unusable column. The report reads AdjustedClose."""
     for column, label in (("Close", "終値"), ("AdjustedClose", "調整後終値")):
         if price_of(row, column) is None:
             return label
-    return None
+    return "出来高" if volume_or_none(row.get("Volume")) is None else None
 
 
 def is_step(ratio: float) -> bool:
@@ -120,11 +130,11 @@ def refetch(
     by_date = {row["Date"]: row for row in fetched}
     rows = [by_date[key] for key in sorted(by_date)]
     missing = [row["Date"] for row in existing if row["Date"] not in by_date]
-    invalid = [(row["Date"], label) for row in rows if (label := invalid_price(row))]
+    invalid = [(row["Date"], label) for row in rows if (label := invalid_field(row))]
     if missing or invalid:
         problem = (
             f"既存の日付が {len(missing)} 日欠ける（最初は {missing[0]}）" if missing
-            else f"価格が不正な行が {len(invalid)} 行ある（最初は {invalid[0][0]} の{invalid[0][1]}）"
+            else f"値が不正な行が {len(invalid)} 行ある（最初は {invalid[0][0]} の{invalid[0][1]}）"
         )
         warn(code, f"全期間の取り直しを採用しない（{reason}）: {problem}。ファイルは変更しない")
         return None
@@ -143,6 +153,9 @@ def update_symbol(
             existing = sorted(csv.DictReader(handle), key=lambda row: row["Date"])
     if not existing:
         rows = provider.fetch(code, default_start, end)
+        bad = [row["Date"] for row in rows if volume_or_none(row.get("Volume")) is None]
+        if bad:
+            raise ValueError(f"出来高が不正な行が {len(bad)} 行ある（最初は {bad[0]}）")
         merged = {row["Date"]: row for row in rows}
         if merged:
             write_atomic(path, [merged[key] for key in sorted(merged)])
@@ -165,7 +178,7 @@ def update_symbol(
 
     new = {row["Date"]: row for row in fetched if row["Date"] > existing[-1]["Date"]}
     for key in sorted(new):
-        label = invalid_price(new[key])
+        label = invalid_field(new[key])
         if label:
             warn(code, f"新しい行 {key} の{label}が不正。ファイルは変更しない")
             return

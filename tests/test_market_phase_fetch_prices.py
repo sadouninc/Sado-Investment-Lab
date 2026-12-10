@@ -8,7 +8,8 @@ import csv
 import json
 import subprocess
 import sys
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
 
@@ -170,6 +171,10 @@ BAD_REFETCH = {
     "adjusted_zero": bad_close(0, "AdjustedClose"),
     "adjusted_negative": bad_close(-1, "AdjustedClose"),
     "adjusted_missing": bad_close(None, "AdjustedClose"),
+    "volume_nan": bad_close(float("nan"), "Volume"),
+    "volume_negative": bad_close(-1, "Volume"),
+    "volume_none": bad_close(None, "Volume"),
+    "volume_blank": bad_close("", "Volume"),
     "empty": [],
     "error": RuntimeError("boom\nsecond line 100%"),
 }
@@ -290,3 +295,142 @@ def test_ordinary_fetch_failure_still_fails_the_run(lab):
 def test_import_needs_no_market_data_package():
     code = "import sys, scripts.market_phase.fetch_prices; assert 'yfinance' not in sys.modules"
     subprocess.run([sys.executable, "-c", code], check=True, cwd=fp.Path(__file__).resolve().parents[1])
+
+
+# --- #1423 S3: 出来高の不正 -------------------------------------------------
+
+BAD_VOLUMES = [float("nan"), float("inf"), -1, None, "", "n/a"]
+
+
+def volumes(rows, **by_index):
+    for index, value in by_index.items():
+        rows[int(index[1:])]["Volume"] = value
+    return rows
+
+
+@pytest.mark.parametrize("value", BAD_VOLUMES)
+@pytest.mark.parametrize("position", [0, 1])
+def test_bad_volume_in_a_new_row_leaves_file_untouched(lab, capsys, value, position):
+    before = store(lab, make(OLD))
+    history = volumes(make(OLD + [108, 109]), **{f"i{len(OLD) + position}": value})
+    assert run(lab, Fake(history)) == 0
+    assert csv_path(lab).read_bytes() == before
+    out = capsys.readouterr().out
+    assert out.count("::warning::") == 1
+    assert CODE in out and day(8 + position) in out and "出来高" in out
+    assert run(lab, Fake(make(OLD + [108, 109]))) == 0  # 次の更新で直る
+    assert closes(lab) == [*OLD, 108, 109]
+
+
+@pytest.mark.parametrize("value", BAD_VOLUMES)
+def test_bad_volume_in_a_refetch_is_not_adopted(lab, capsys, value):
+    before = store(lab, make(OLD))
+    assert run(lab, Fake(make(ADJUSTED + AFTER), full=bad_close(value, "Volume"))) == 0
+    assert csv_path(lab).read_bytes() == before
+    out = capsys.readouterr().out
+    assert out.count("::warning::") == 1 and day(2) in out and "出来高" in out
+
+
+def test_zero_volume_is_valid(lab, capsys):
+    store(lab, make(OLD))
+    assert run(lab, Fake(volumes(make(OLD + [108]), i8=0))) == 0
+    assert stored(lab)[-1]["Volume"] == "0"
+    assert run(lab, Fake(volumes(make(ADJUSTED + AFTER), i0=0))) == 0  # 取り直し
+    assert stored(lab)[0]["Volume"] == "0"
+    assert "::warning::" not in capsys.readouterr().out
+
+
+def test_bad_volume_in_the_overlap_is_ignored(lab, capsys):
+    store(lab, make(OLD))
+    history = volumes(make(OLD + [108]), i5=float("nan"), i7=None)
+    assert run(lab, Fake(history)) == 0
+    assert closes(lab) == [*OLD, 108]
+    assert [r["Volume"] for r in stored(lab)] == ["100"] * 9
+    assert "::warning::" not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("value", BAD_VOLUMES)
+def test_bad_volume_for_a_new_symbol_fails_as_before(lab, value):
+    rows = make([100])
+    rows[0]["Date"] = date.today().isoformat()
+    rows[0]["Volume"] = value
+    assert run(lab, Fake(rows)) == 1
+    assert not csv_path(lab).exists()
+
+
+class FakeFrame:
+    """yfinance が返す表の、fetch が使う部分だけ。"""
+
+    def __init__(self, rows):
+        self.rows, self.empty = rows, not rows
+
+    def iterrows(self):
+        for row in self.rows:
+            yield datetime.fromisoformat(row["Date"]), {
+                **{k: row[k] for k in ("Open", "High", "Low", "Close", "Volume")},
+                "Adj Close": row["AdjustedClose"],
+            }
+
+
+@pytest.fixture
+def yahoo(monkeypatch):
+    """銘柄コード -> 行 を差し込んだ yfinance の代わりで動く YahooFinanceProvider。"""
+    frames = {}
+
+    def download(ticker, start, end, **_):
+        rows = frames[ticker.removesuffix(".T")]
+        if isinstance(rows, Exception):
+            raise rows
+        return FakeFrame([r for r in rows if start <= r["Date"] < end])
+
+    monkeypatch.setitem(sys.modules, "yfinance", SimpleNamespace(download=download))
+    return frames
+
+
+class Cell:
+    """複数銘柄形式で返る値（1要素の Series）の代わり。"""
+
+    def __init__(self, value):
+        self.iloc = [value]
+
+
+@pytest.mark.parametrize("wrap", [lambda v: v, Cell])
+@pytest.mark.parametrize("value, expected", [
+    (1234.0, 1234), (0, 0), *[(value, None) for value in BAD_VOLUMES],
+])
+def test_yahoo_returns_a_bad_volume_row_instead_of_raising(yahoo, wrap, value, expected):
+    yahoo[CODE] = [{k: v if k == "Date" else wrap(v) for k, v in row.items()}
+                   for row in volumes(make([100, 101]), i0=value)]
+    rows = fp.YahooFinanceProvider().fetch(CODE, FIRST, FIRST + timedelta(days=9))
+    assert [r["Volume"] for r in rows] == [expected, 100]
+    assert [r["Close"] for r in rows] == [100, 101]
+
+
+def test_yahoo_bad_price_still_raises(yahoo):
+    yahoo[CODE] = make([100])
+    yahoo[CODE][0]["Close"] = "n/a"
+    with pytest.raises(ValueError):
+        fp.YahooFinanceProvider().fetch(CODE, FIRST, FIRST + timedelta(days=9))
+
+
+@pytest.mark.parametrize("value", BAD_VOLUMES)
+@pytest.mark.parametrize("argv", [[], ["--continue-on-error"]])
+def test_one_bad_volume_does_not_stop_the_others(lab, yahoo, capsys, value, argv):
+    universe = lab / "data/market/universes/ai-semiconductor-40.json"
+    universe.write_text(json.dumps({"symbols": [{"code": "1111"}, {"code": CODE}]}))
+    before = store(lab, make(OLD), code="1111")
+    store(lab, make(OLD))
+    yahoo["1111"] = volumes(make(OLD + [108]), i8=value)
+    yahoo[CODE] = make(OLD + [108])
+    fp.main(argv, provider=fp.YahooFinanceProvider(), root=lab)  # 終了コード 0
+    assert csv_path(lab, "1111").read_bytes() == before
+    assert closes(lab) == [*OLD, 108]
+    assert "1111" in capsys.readouterr().out.split("::warning::")[1]
+
+
+@pytest.mark.parametrize("response", [ConnectionError("down"), []])
+def test_yahoo_failure_or_empty_response_still_fails(lab, yahoo, response):
+    before = store(lab, make(OLD))
+    yahoo[CODE] = response
+    assert run(lab, fp.YahooFinanceProvider()) == 1
+    assert csv_path(lab).read_bytes() == before

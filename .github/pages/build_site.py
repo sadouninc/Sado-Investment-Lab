@@ -667,10 +667,11 @@ def market_phase_step_notice(quality: dict) -> tuple[str, str]:
     if not steps:
         return "", "なし"
     newest = sorted(steps, key=lambda row: row["date"], reverse=True)
-    shown = "、".join(  # 銘柄と日付の途中で折り返さない
+    labels = [  # 銘柄と日付の途中で折り返さない
         f'<span style="white-space:nowrap">{html.escape(row["code"])} {html.escape(row["date"])}</span>'
-        for row in newest[:3]
-    )
+        for row in newest
+    ]
+    shown = "、".join(labels[:3])
     if len(steps) > 3:
         shown += f" ほか{len(steps) - 3}件"
     codes = len({row["code"] for row in steps})
@@ -682,7 +683,7 @@ def market_phase_step_notice(quality: dict) -> tuple[str, str]:
         "株式分割の調整漏れか、本物の値動きかは判定していません。"
         "段差の日を含む期間のチャート・相関・クラスタなどの値は、"
         "段差の影響を受けている可能性があります。</p></div>\n\n"
-    ), f"{len(steps)}件"
+    ), f"{len(steps)}件（{'、'.join(labels)}）"
 
 
 def build_market_phase() -> None:
@@ -751,7 +752,7 @@ def build_market_phase() -> None:
         "## データ品質・注意事項\n\n"
         f"- 収録銘柄：{quality['included']} / {report['universe']['requested']}\n"
         f"- 除外銘柄：{len(quality['excluded'])}\n"
-        f"- 価格の段差: {step_status}\n"
+        f"- 価格の段差：{step_status}\n"
         "- 欠損日は前方補完せず、共通する取引日のみで比較します。\n"
         "- 相関やラグ相関は期間によって変化し、因果関係を示しません。\n"
         "- yfinanceはMVP用プロバイダーであり、将来J-Quantsへ交換可能な構成です。\n\n"

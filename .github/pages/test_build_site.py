@@ -361,7 +361,31 @@ class TradeJournalBuildTest(unittest.TestCase):
         self.assertIn("（SYN4 2026-09-04、SYN3 2026-09-03、SYN2 2026-09-02 ほか2件）", text)
         self.assertIn("株式分割の調整漏れか、本物の値動きかは判定していません", alert)
         self.assertTrue(alert.endswith("</div>\n\n"))  # 次の見出しが Markdown として残る
-        self.assertIn("\n- 価格の段差: 5件\n", page)
+        # データ品質欄には全件を新しい順に並べる
+        line = self._step_line(page)
+        self.assertEqual(
+            re.sub(r"</?span[^>]*>", "", line),
+            "- 価格の段差：5件（SYN4 2026-09-04、SYN3 2026-09-03、SYN2 2026-09-02、"
+            "SYN1 2026-09-01、SYN1 2026-08-01）")
+        self.assertEqual(line.count('<span style="white-space:nowrap">'), 5)
+
+    def _step_line(self, page: str) -> str:
+        lines = [line for line in page.splitlines() if line.startswith("- 価格の段差")]
+        self.assertEqual(len(lines), 1)
+        return lines[0]
+
+    def test_market_phase_every_step_is_listed_in_data_quality(self) -> None:
+        steps = [{"code": f"{1000 + i}", "date": "2026-09-29", "ratio": 0.2} for i in range(39)]
+        page = self._market_phase_page(price_steps=[*steps, {"code": "<x>", "date": "2026-09-30", "ratio": 2.0}])
+        alert = page[page.index('<div class="codex-alert"'):page.index("## 正規化比較チャート")]
+        self.assertEqual(alert.count('<span style="white-space:nowrap">'), 3)
+        self.assertIn("ほか37件）", alert)
+        line = self._step_line(page)
+        self.assertIn("：40件（", line)
+        self.assertIn("&lt;x&gt; 2026-09-30", line)
+        self.assertNotIn("<x>", line)
+        for step in steps:
+            self.assertIn(f"{step['code']} 2026-09-29</span>", line)
 
     def test_market_phase_three_price_steps_have_no_remainder(self) -> None:
         steps = [{"code": f"<{i}>", "date": "2026-09-01", "ratio": 2.0} for i in range(3)]
@@ -372,15 +396,15 @@ class TradeJournalBuildTest(unittest.TestCase):
     def test_market_phase_no_price_step_has_no_notice(self) -> None:
         page = self._market_phase_page(price_steps=[])
         self.assertNotIn("codex-alert", page)
-        self.assertIn("\n- 価格の段差: なし\n", page)
+        self.assertIn("\n- 価格の段差：なし\n", page)
 
     def test_market_phase_old_json_does_not_claim_no_price_step(self) -> None:
         for quality in ({}, {"price_steps": None}):
             with self.subTest(quality=quality):
                 report = self._market_phase_page(**quality)
                 self.assertNotIn("codex-alert", report)
-                self.assertIn("\n- 価格の段差: 未確認\n", report)
-                self.assertNotIn("価格の段差: なし", report)
+                self.assertIn("\n- 価格の段差：未確認\n", report)
+                self.assertNotIn("価格の段差：なし", report)
 
     def test_synthetic_market_phase_path_is_restored_after_test(self) -> None:
         original_data_path = build_site.MARKET_PHASE_DATA
