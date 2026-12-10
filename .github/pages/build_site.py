@@ -686,7 +686,55 @@ def market_phase_step_notice(quality: dict) -> tuple[str, str]:
     ), f"{len(steps)}件（{'、'.join(labels)}）"
 
 
-def build_market_phase() -> None:
+def market_phase_price_dates(quality: dict) -> tuple[str | None, str, str]:
+    """価格の最新日と、それより遅れている銘柄（#1423 S4）。
+
+    返り値は（価格の最新日、注意、データ品質欄の1行）。日付が分からない銘柄があるときは
+    「なし」と言わず、未確認とする。休場日や、最新日そのものの古さは判定しない。
+    """
+    from data_date import parse_data_date
+
+    symbols = quality.get("symbols")
+    if not isinstance(symbols, dict) or not symbols:
+        return None, "", "未確認"
+    ends = {
+        code: parse_data_date(row.get("end")) if isinstance(row, dict) else None
+        for code, row in symbols.items()
+    }
+    known = {code: end for code, end in ends.items() if end is not None}
+    if not known:
+        return None, "", "未確認"
+    latest = max(known.values())
+    late = sorted((end, code) for code, end in known.items() if end < latest)
+    unknown = len(ends) - len(known)
+    unknown_text = f"{unknown}銘柄は最新日を確認できません" if unknown else ""
+    if not late:
+        return latest.isoformat(), "", f"未確認（{unknown_text}）" if unknown else "なし"
+    labels = [  # 銘柄と日付の途中で折り返さない
+        f'<span style="white-space:nowrap">{html.escape(code)} {end.isoformat()}</span>'
+        for end, code in late
+    ]
+    shown = "、".join(labels[:3])
+    if len(late) > 3:
+        shown += f" ほか{len(late) - 3}件"
+    notice = (
+        '<div class="codex-alert" data-state="stale">'
+        f"<strong>{len(late)}銘柄の価格の最新日が、ほかの銘柄より遅れています</strong>"
+        f"<p>遅れている銘柄と最新日：{shown}。"
+        "この銘柄を含むチャート・相関の値は、ほかの銘柄と期間がそろっていません。</p></div>\n\n"
+    )
+    status = f"{len(late)}件（{'、'.join(labels)}）"
+    if unknown:
+        status += f"。ほかに{unknown_text}"
+    return latest.isoformat(), notice, status
+
+
+def build_market_phase(generated_on: date | None = None) -> None:
+    # 生成日は main() で1回だけ決めて渡す。省略は単独で呼ぶとき（テスト）だけ。
+    from data_date import render_data_date
+
+    if generated_on is None:
+        generated_on = _key_person_today()
     url = "/research/market-phase/ai-semiconductor/"
     page = front_matter(
         "SMPA — AI半導体40銘柄",
@@ -711,14 +759,17 @@ def build_market_phase() -> None:
     report = json.loads(MARKET_PHASE_DATA.read_text(encoding="utf-8"))
     quality = report["data_quality"]
     step_notice, step_status = market_phase_step_notice(quality)
+    price_latest, late_notice, late_status = market_phase_price_dates(quality)
     page += (
         '<div class="metric-grid">'
         f'<div><strong>{quality["included"]}</strong><span>分析対象</span></div>'
         f'<div><strong>{report["universe"]["requested"]}</strong><span>候補銘柄</span></div>'
         f'<div><strong>{len(set(report["clusters"].values()))}</strong><span>自動クラスタ</span></div>'
-        f'<div><strong>{report["generated_at"][:10]}</strong><span>更新日（UTC）</span></div>'
+        f'<div><strong>{price_latest or "不明"}</strong><span>価格の最新日</span></div>'
+        f'<div><strong>{report["generated_at"][:10]}</strong><span>ページ生成日（UTC）</span></div>'
         "</div>\n\n"
-        f"{step_notice}"
+        f'{render_data_date(price_latest, generated_on, label="価格の最新日")}\n\n'
+        f"{late_notice}{step_notice}"
         "## 正規化比較チャート\n\n"
         '<div class="phase-controls">'
         '<label>期間 <select id="phase-period">'
@@ -753,6 +804,7 @@ def build_market_phase() -> None:
         f"- 収録銘柄：{quality['included']} / {report['universe']['requested']}\n"
         f"- 除外銘柄：{len(quality['excluded'])}\n"
         f"- 価格の段差：{step_status}\n"
+        f"- 最新日が遅れている銘柄：{late_status}\n"
         "- 欠損日は前方補完せず、共通する取引日のみで比較します。\n"
         "- 相関やラグ相関は期間によって変化し、因果関係を示しません。\n"
         "- yfinanceはMVP用プロバイダーであり、将来J-Quantsへ交換可能な構成です。\n\n"
@@ -1347,7 +1399,7 @@ def main() -> None:
     build_themes()
     build_companies()
     build_market_analysis(generated_on)
-    build_market_phase()
+    build_market_phase(generated_on)
     build_key_person_watch(today=generated_on)
     build_trade_journal(generated_on)
     build_trade_analysis_v2(generated_on)
