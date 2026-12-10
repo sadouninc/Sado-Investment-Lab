@@ -185,8 +185,11 @@ def _codes(value: Any) -> list[str]:
 
 
 def _section_breakdown(model: Mapping[str, Any]) -> str:
-    """「一部情報不足」の内訳（D2）: 節ごとの状態・足りないもの・影響する場所。理由は推測しない。"""
-    items = []
+    """「一部情報不足」の内訳（D2）: 節ごとの状態・足りないもの・影響する場所。理由は推測しない。
+
+    理由の記録がない項目は、同じ文を繰り返さず最後に1つにまとめる（#1435 S2）。
+    """
+    items, unexplained = [], []
     for key, name, impact in SECTION_IMPACT_JA:
         section = model.get(key) or {}
         status = str(section.get("status") or "UNKNOWN").upper()
@@ -198,11 +201,18 @@ def _section_breakdown(model: Mapping[str, Any]) -> str:
         elif status == "OK":
             missing = "記録なし"
         else:
-            missing = "理由はデータに記録されていません"
+            unexplained.append(f"<li><strong>{_e(name)}</strong>: {_status(status)}"
+                               f"<br>影響する場所: {_e(impact)}</li>")
+            continue
         items.append(f"<li><strong>{_e(name)}</strong>: {_status(status)}"
                      f"<br>足りないもの: {missing}<br>影響する場所: {_e(impact)}</li>")
-    return ('<div class="cockpit-section-breakdown">\n<p><strong>情報不足の内訳</strong></p>\n<ul>\n'
-            + "\n".join(items) + "\n</ul>\n</div>")
+    parts = ['<div class="cockpit-section-breakdown">', "<p><strong>情報不足の内訳</strong></p>"]
+    if items:
+        parts += ["<ul>", *items, "</ul>"]
+    if unexplained:
+        parts += [f"<p><strong>理由の記録がない項目（{len(unexplained)}件）</strong><br>"
+                  "何が足りないのかは、データに記録されていません。</p>", "<ul>", *unexplained, "</ul>"]
+    return "\n".join([*parts, "</div>"])
 
 
 def _scenario_card(label: str, scenario: Mapping[str, Any]) -> str:
