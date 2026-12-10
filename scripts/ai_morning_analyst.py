@@ -70,6 +70,11 @@ in natural Japanese. The section headings above stay as they are.
 from its selection_reason, plus the date its evidence was last confirmed (evidence_as_of;
 if missing, 「確認日は不明」). Do not print scores or priority points. Do not add reasons
 that are not in selection_reason; if it does not say, write 「データに記載なし」.
+Also write 「公表日」, the disclosed_at dates in its evidence_sources: every date when they
+differ. If there is none, or it is after the dataset's as_of, write 「公表日は不明」. The
+確認日 is the day the Lab checked the evidence, not the day the news came out. For
+evidence whose 公表日 is more than 30 days before as_of, do not use wording that makes it
+sound like a new change, such as 「直近」 or 「新たに」.
 4. Do not write buy or sell instructions, recommendations, or price predictions.
 """
 
