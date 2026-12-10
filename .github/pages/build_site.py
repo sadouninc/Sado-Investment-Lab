@@ -659,6 +659,29 @@ def build_key_person_watch(today: date | None = None) -> None:
     write(SITE / "research" / "ai-key-person-watch" / "index.md", page)
 
 
+def market_phase_step_notice(quality: dict) -> tuple[str, str]:
+    """価格の段差（#1423）の注意と、データ品質欄の1行。項目が無い古い JSON は未確認とする。"""
+    steps = quality.get("price_steps")
+    if not isinstance(steps, list):
+        return "", "未確認"
+    if not steps:
+        return "", "なし"
+    newest = sorted(steps, key=lambda row: row["date"], reverse=True)
+    shown = "、".join(f'{row["code"]} {row["date"]}' for row in newest[:3])
+    if len(steps) > 3:
+        shown += f" ほか{len(steps) - 3}件"
+    codes = len({row["code"] for row in steps})
+    return (
+        '<div class="codex-alert" data-state="challenging">'
+        f"<strong>{codes}銘柄の価格に、大きな段差があります</strong>"
+        "<p>1日で 0.6倍未満、または約1.67倍を超える変化です"
+        f"（{html.escape(shown)}）。"
+        "株式分割の調整漏れか、本物の値動きかは判定していません。"
+        "段差の日を含む期間のチャート・相関・クラスタなどの値は、"
+        "段差の影響を受けている可能性があります。</p></div>\n\n"
+    ), f"{len(steps)}件"
+
+
 def build_market_phase() -> None:
     url = "/research/market-phase/ai-semiconductor/"
     page = front_matter(
@@ -683,6 +706,7 @@ def build_market_phase() -> None:
 
     report = json.loads(MARKET_PHASE_DATA.read_text(encoding="utf-8"))
     quality = report["data_quality"]
+    step_notice, step_status = market_phase_step_notice(quality)
     page += (
         '<div class="metric-grid">'
         f'<div><strong>{quality["included"]}</strong><span>分析対象</span></div>'
@@ -690,6 +714,7 @@ def build_market_phase() -> None:
         f'<div><strong>{len(set(report["clusters"].values()))}</strong><span>自動クラスタ</span></div>'
         f'<div><strong>{report["generated_at"][:10]}</strong><span>更新日（UTC）</span></div>'
         "</div>\n\n"
+        f"{step_notice}"
         "## 正規化比較チャート\n\n"
         '<div class="phase-controls">'
         '<label>期間 <select id="phase-period">'
@@ -723,6 +748,7 @@ def build_market_phase() -> None:
         "## データ品質・注意事項\n\n"
         f"- 収録銘柄：{quality['included']} / {report['universe']['requested']}\n"
         f"- 除外銘柄：{len(quality['excluded'])}\n"
+        f"- 価格の段差: {step_status}\n"
         "- 欠損日は前方補完せず、共通する取引日のみで比較します。\n"
         "- 相関やラグ相関は期間によって変化し、因果関係を示しません。\n"
         "- yfinanceはMVP用プロバイダーであり、将来J-Quantsへ交換可能な構成です。\n\n"

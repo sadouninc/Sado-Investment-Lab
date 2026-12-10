@@ -50,13 +50,29 @@ STEP_LOW = 0.6
 STEP_HIGH = 1 / 0.6
 
 
-def close_of(row: dict) -> float | None:
-    """The row's Close, or None unless it is a finite positive number."""
+def price_of(row: dict, column: str) -> float | None:
+    """The price in the column, or None unless it is a finite positive number."""
     try:
-        value = float(row["Close"])
+        value = float(row[column])
     except (KeyError, TypeError, ValueError):
         return None
     return value if math.isfinite(value) and value > 0 else None
+
+
+def close_of(row: dict) -> float | None:
+    return price_of(row, "Close")
+
+
+def invalid_price(row: dict) -> str | None:
+    """Name of the first unusable price column. The report reads AdjustedClose."""
+    for column, label in (("Close", "終値"), ("AdjustedClose", "調整後終値")):
+        if price_of(row, column) is None:
+            return label
+    return None
+
+
+def is_step(ratio: float) -> bool:
+    return not STEP_LOW <= ratio <= STEP_HIGH
 
 
 def find_step(rows: list[dict]) -> str | None:
@@ -66,7 +82,7 @@ def find_step(rows: list[dict]) -> str | None:
         close = close_of(row)
         if close is None:
             continue
-        if previous is not None and not STEP_LOW <= close / previous <= STEP_HIGH:
+        if previous is not None and is_step(close / previous):
             return row["Date"]
         previous = close
     return None
@@ -104,11 +120,11 @@ def refetch(
     by_date = {row["Date"]: row for row in fetched}
     rows = [by_date[key] for key in sorted(by_date)]
     missing = [row["Date"] for row in existing if row["Date"] not in by_date]
-    invalid = [row["Date"] for row in rows if close_of(row) is None]
+    invalid = [(row["Date"], label) for row in rows if (label := invalid_price(row))]
     if missing or invalid:
         problem = (
             f"既存の日付が {len(missing)} 日欠ける（最初は {missing[0]}）" if missing
-            else f"終値が不正な行が {len(invalid)} 行ある（最初は {invalid[0]}）"
+            else f"価格が不正な行が {len(invalid)} 行ある（最初は {invalid[0][0]} の{invalid[0][1]}）"
         )
         warn(code, f"全期間の取り直しを採用しない（{reason}）: {problem}。ファイルは変更しない")
         return None
@@ -148,6 +164,11 @@ def update_symbol(
         return
 
     new = {row["Date"]: row for row in fetched if row["Date"] > existing[-1]["Date"]}
+    for key in sorted(new):
+        label = invalid_price(new[key])
+        if label:
+            warn(code, f"新しい行 {key} の{label}が不正。ファイルは変更しない")
+            return
     rows = [*existing, *(new[key] for key in sorted(new))]
     write_atomic(path, rows)
     print(f"{code}: {len(new)} new, {len(rows)} total")

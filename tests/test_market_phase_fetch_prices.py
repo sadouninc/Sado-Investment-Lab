@@ -153,9 +153,9 @@ def test_step_boundary(second, step):
     assert bool(fp.find_step(make([100, second]))) is step
 
 
-def bad_close(value):
+def bad_close(value, column="Close"):
     rows = make(ADJUSTED + AFTER)
-    rows[2]["Close"] = value
+    rows[2][column] = value
     return rows
 
 
@@ -165,6 +165,11 @@ BAD_REFETCH = {
     "inf": bad_close(float("inf")),
     "zero": bad_close(0),
     "negative": bad_close(-1),
+    "adjusted_nan": bad_close(float("nan"), "AdjustedClose"),
+    "adjusted_inf": bad_close(float("inf"), "AdjustedClose"),
+    "adjusted_zero": bad_close(0, "AdjustedClose"),
+    "adjusted_negative": bad_close(-1, "AdjustedClose"),
+    "adjusted_missing": bad_close(None, "AdjustedClose"),
     "empty": [],
     "error": RuntimeError("boom\nsecond line 100%"),
 }
@@ -184,11 +189,31 @@ def test_bad_refetch_leaves_file_untouched(lab, capsys, trigger, kind):
         assert "boom%0Asecond line 100%25" in warnings[0]
 
 
-def test_bad_refetch_without_continue_on_error_does_not_stop(lab):
+@pytest.mark.parametrize("column", ["Close", "AdjustedClose"])
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), 0, -1, None])
+@pytest.mark.parametrize("position", [0, 1])
+def test_bad_new_row_leaves_file_untouched(lab, capsys, column, value, position):
+    """追記する行が1つでも不正なら、良い行も含めて足さない。"""
+    before = store(lab, make(OLD))
+    history = make(OLD + [108, 109])
+    history[len(OLD) + position][column] = value
+    assert run(lab, Fake(history)) == 0
+    assert csv_path(lab).read_bytes() == before
+    out = capsys.readouterr().out
+    assert out.count("::warning::") == 1
+    assert CODE in out and day(8 + position) in out
+    # 次の更新で正しい値が返れば、そのまま追記される
+    assert run(lab, Fake(make(OLD + [108, 109]))) == 0
+    assert closes(lab) == [*OLD, 108, 109]
+
+
+def test_bad_refetch_without_continue_on_error_does_not_stop(lab, capsys):
     before = store(lab, make(OLD))
     provider = Fake(make(ADJUSTED), full=RuntimeError("boom"))
     fp.main([], provider=provider, root=lab)
     assert csv_path(lab).read_bytes() == before
+    out = capsys.readouterr().out
+    assert out.count("::warning::") == 1 and CODE in out and "boom" in out
 
 
 def test_one_bad_symbol_does_not_stop_the_others(lab):
