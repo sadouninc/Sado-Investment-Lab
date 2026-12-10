@@ -465,6 +465,47 @@ class CoreLogicTest(unittest.TestCase):
             odd["source_coverage"]["relations"] = entry
             self.assertEqual("UNKNOWN", self.run_core(odd, "1234")["scope"]["relationStatus"], entry)
 
+    # ------------------------------------------------------------ #1447 日程の未確認
+
+    def _unconfirmed(self, status: str, confirmed) -> dict:
+        index = self._scoped({"status": "CURATED", "count": 1, "source_status": "OK"}, {
+            "events:earnings": {"count": 0, "source_status": status},
+            "news_theme": {"count": 1, "source_status": "OK"},
+        })
+        coverage = {"events:earnings": {"status": status, "last_updated": "2026-12-08"},
+                    "news_theme": {"status": "OK", "last_updated": "2026-12-08"}}
+        if confirmed is not None:
+            coverage["events:earnings"]["coverage_confirmed"] = confirmed
+        index["source_coverage"] = index["securities"]["9999"]["coverage"] = coverage
+        return index
+
+    def test_unconfirmed_schedule_is_never_hidden(self):
+        text = brc.TEXT["coverage_unconfirmed"]
+        self.assertEqual("一部の銘柄は日程を確認できていません（この銘柄に予定がないという意味ではありません）", text)
+        for status, confirmed, expected, gap in (
+            ("OK", False, True, True), ("STALE", False, True, True), ("OK", True, False, False),
+            ("OK", None, False, False), ("OK", "false", False, False), ("STALE", True, False, True),
+            ("NOT_APPLICABLE", False, False, False), ("MISSING", False, False, True),
+        ):
+            with self.subTest(status=status, confirmed=confirmed):
+                index = self._unconfirmed(status, confirmed)
+                for code in ("9999", "1234"):  # 根拠データにある銘柄・ない銘柄
+                    # 画面に出る li: 情報源の状態の行と、この銘柄の 0 件の行の 2 か所だけ。
+                    rows = [n["text"] for n in self.render_texts(index, code) if n["tag"] == "li" and text in n["text"]]
+                    self.assertEqual(2 if expected else 0, len(rows), rows)
+                    for row in rows:
+                        self.assertIn(brc.SOURCE_LABELS["events:earnings"], row)
+                        self.assertIn(brc.COVERAGE_STATES[status]["label"], row)  # 新しい状態は作らない
+                view = self.run_core(index, "9999")
+                self.assertEqual(gap, view["coverageGap"])
+                self.assertTrue(view["coverageSummary"].startswith(
+                    brc.TEXT["coverage_gap_title" if gap else "coverage_ok_title"] + "（"))
+
+    def test_unconfirmed_is_not_added_to_rows_with_evidence(self):
+        index = self._unconfirmed("OK", False)
+        index["securities"]["9999"]["research_scope"]["direct_by_source"]["events:earnings"]["count"] = 2
+        rows = {row["key"]: row["text"] for row in self.run_core(index, "9999")["scope"]["sources"]}
+        self.assertEqual("2件", rows["events:earnings"])
 
     # ------------------------------------------------------------ #1424 投資仮説
 
@@ -606,6 +647,7 @@ Node.prototype = {
   appendChild: function (n) { this.kids.push(n); return n; },
   addEventListener: function (k, f) { this.on[k] = f; },
   focus: function () {},
+  scrollIntoView: function () {},
   set textContent(v) { this.own = v; this.kids = []; },
   get textContent() { return this.own + this.kids.map(function (k) { return k.textContent; }).join(''); }
 };
@@ -950,7 +992,10 @@ setTimeout(function () {{
                 self.assertEqual(([], []), (view["shown"], view["folded"]))
                 self.assertIn(brc.TEXT[reason], view["message"])
                 self.assertIn("つながりがないという意味ではありません", view["message"])
-                heads = [n["text"] for n in self.render_texts(index, "9999") if n["tag"] in ("h4", "strong")]
+                drawn = self.render_texts(index, "9999")
+                heads = [n["text"] for n in drawn if n["tag"] in ("h4", "strong")]
+                # ❤️レイ 6277292629 P3-1: 見出しだけでなく、理由の本文も画面に出る。
+                self.assertIn(view["message"], [n["text"] for n in drawn if n["tag"] == "p"])
                 self.assertIn("登録されているつながり", heads)
                 self.assertIn("確認できません", heads)
                 self.assertFalse([h for h in heads if h.startswith("登録されているつながり（")])
@@ -1126,8 +1171,13 @@ class WordingAndDesignContractTest(unittest.TestCase):
         self.assertIn("#risk-check-result { padding: var(--codex-space-1);", brc.STYLE)
         render = brc.SCRIPT[brc.SCRIPT.index("function render(raw)"):brc.SCRIPT.index("function renderKnown()")]
         # 読み込み失敗・入力エラー・根拠なし・根拠ありの 4 つの出口すべてで focus する。
-        self.assertEqual(render.count("return;") + 1, render.count("result.focus();"))
-        self.assertEqual(4, render.count("result.focus();"))
+        self.assertEqual(render.count("return;") + 1, render.count("showResult();"))
+        self.assertEqual(4, render.count("showResult();"))
+        # #1447: focus だけだと縦に長い結果の途中が出る。結果の先頭を固定ヘッダーの下に合わせる。
+        self.assertEqual(1, brc.SCRIPT.count("result.focus("))
+        self.assertRegex(brc.SCRIPT, r"function showResult\(\) \{\s*result\.focus\(\{ preventScroll: true \}\);"
+                                     r"\s*result\.scrollIntoView\(\{ block: 'start' \}\);\s*\}")
+        self.assertRegex(brc.STYLE, r"#risk-check-result \{[^}]*scroll-margin-top: 6rem;")
 
     def test_scope_heading_is_separate_and_relation_status_stays_outside_fold(self):
         # #1411 仕様2: ① の中を「情報源の状態」と「この銘柄の調査範囲」の見出しで分け、
