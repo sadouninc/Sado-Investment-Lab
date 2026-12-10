@@ -171,6 +171,7 @@ TEXT = {
     "scope_zero_event": "この情報源では、この銘柄の今後の予定は見つかっていません",
     "scope_not_applicable": "この情報源は銘柄に結び付く項目を持ちません",
     "scope_source_status": "情報源の状態: {status}",
+    "scope_zero_summary": "（根拠が0件の情報源: {count}）",
     "priced_in": "UNKNOWN — 市場がこの根拠をどこまで株価に織り込んだかの観測根拠はまだありません。",
 }
 
@@ -369,6 +370,7 @@ function riskCheckCore(config) {
       var st = statusText(srcStatus);
       var n = typeof row.count === 'number' ? row.count : null;
       var text;
+      var statusNote = '';
       if (srcStatus === 'NOT_APPLICABLE') {
         text = t.scope_not_applicable;
       } else if (n === null) {
@@ -379,11 +381,14 @@ function riskCheckCore(config) {
       } else {
         text = fill(t.scope_found, { count: n });
       }
-      // 0 件・件数不明で情報源が OK でないときは、その状態を併記する。
-      if ((n === null || n === 0) && st.gap) { text += '（' + fill(t.scope_source_status, { status: st.label }) + '）'; }
+      // 0 件・件数不明で情報源が OK でないときは、その状態を併記する。ただし状態チップを
+      // 出す行では同じ状態の二重表示になるので、併記はチップの無い表示経路だけで使う
+      // （#1413、⭐️ミナ Design Gate P3-1）。scopeRowText を参照。
+      if ((n === null || n === 0) && st.gap) { statusNote = '（' + fill(t.scope_source_status, { status: st.label }) + '）'; }
       sources.push({ key: key, label: label(config.sourceLabels, key), count: n, status: srcStatus,
-        statusLabel: st.label, state: st.state, text: text });
+        statusLabel: st.label, state: st.state, text: text, statusNote: statusNote });
     });
+    var zeroSources = sources.filter(function (row) { return row.count === 0 && row.status !== 'NOT_APPLICABLE'; }).length;
     return {
       relationStatus: status,
       relationCount: count,
@@ -391,8 +396,15 @@ function riskCheckCore(config) {
       relationState: srcGap && status !== 'UNKNOWN' ? 'stale' : relState.state,
       relationMessage: message,
       sources: sources,
-      zeroSources: sources.filter(function (row) { return row.count === 0 && row.status !== 'NOT_APPLICABLE'; }).length
+      zeroSources: zeroSources,
+      zeroSummary: fill(t.scope_zero_summary, { count: zeroSources })
     };
+  }
+
+  // #1413: 調査範囲の1行の本文。状態チップを出す行では「（情報源の状態: …）」を省き、
+  // チップの無い表示経路だけ従来どおり併記する（状態を落とさない）。
+  function scopeRowText(row, hasChip) {
+    return row.text + (hasChip ? '' : (row.statusNote || ''));
   }
 
   function emptyIndirectText(scope) {
@@ -526,7 +538,8 @@ function riskCheckCore(config) {
     });
   }
 
-  return { normalizeCode: normalizeCode, formatJst: formatJst, view: view, knownSecurities: knownSecurities };
+  return { normalizeCode: normalizeCode, formatJst: formatJst, view: view, knownSecurities: knownSecurities,
+    scopeRowText: scopeRowText };
 }
 
 if (typeof document !== 'undefined') {
@@ -644,13 +657,14 @@ if (typeof document !== 'undefined') {
       wrap.appendChild(el('h4', null, config.text.scope_title));
       wrap.appendChild(alertBox(scope.relationState, scope.relationTitle, scope.relationMessage));
       var details = el('details', { 'class': 'codex-disclosure risk-check-coverage-details' });
-      details.appendChild(el('summary', null, config.text.scope_details + '（0件の情報源 ' + scope.zeroSources + '）'));
+      details.appendChild(el('summary', null, config.text.scope_details + scope.zeroSummary));
       var body = el('div', { 'class': 'codex-disclosure__body' });
       var list = el('ul', { 'class': 'risk-check-list' });
       scope.sources.forEach(function (row) {
         var li = el('li', { 'class': 'risk-check-coverage' });
-        li.appendChild(chip(row.state, row.statusLabel));
-        li.appendChild(document.createTextNode(' ' + row.label + ' — ' + row.text));
+        var hasChip = !!row.statusLabel;
+        if (hasChip) { li.appendChild(chip(row.state, row.statusLabel)); }
+        li.appendChild(document.createTextNode((hasChip ? ' ' : '') + row.label + ' — ' + core.scopeRowText(row, hasChip)));
         list.appendChild(li);
       });
       body.appendChild(list);

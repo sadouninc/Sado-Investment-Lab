@@ -426,6 +426,31 @@ class HypothesisStatusSectionTests(unittest.TestCase):
         self.assertIn("支持 0件 / 反証 2件", section)
         self.assertNotIn("支持 3件 / 反証 2件", section)
 
+    def test_label_column_has_the_same_fixed_width_in_every_table(self):
+        # #1413（⭐️ミナ P3-1）: 長い仮説ID・未設定5項目の表と短い表で、行見出し列の幅が揃う
+        long_missing = ["discovery.why_now", "discovery.must_happen", "discovery.invalidation",
+                        "discovery.time_horizon", "discovery.watch_triggers"]
+        rows = [_hyp_row(hypothesis_id="hyp-6622-a"),
+                _hyp_row(hypothesis_id="hyp-6622-" + "very-long-hypothesis-identifier-" * 3,
+                         incomplete_fields=long_missing)]
+        section = self._section4(_hyp_status(rows))
+        tables = re.findall(r"<table>(.*?)</table>", section, flags=re.S)
+        self.assertEqual(len(tables), 2)
+        colgroups = [re.search(r"<colgroup>.*?</colgroup>", table, flags=re.S) for table in tables]
+        self.assertTrue(all(colgroups), tables)
+        expected = '<colgroup><col style="width: 7em"><col></colgroup>'
+        self.assertEqual([m.group(0) for m in colgroups], [expected, expected])
+        for table in tables:
+            # colgroup は caption の後、tbody の前（HTML の内容モデル）
+            self.assertLess(table.index("</caption>"), table.index("<colgroup>"))
+            self.assertLess(table.index("</colgroup>"), table.index("<tbody>"))
+
+    def test_note_names_the_hypothesis_status_table_as_subject(self):
+        # #1413（⭐️ミナ P3-2）: 注記の主語は「仮説の状態の表は」
+        section = self._section4(_hyp_status([_hyp_row()]))
+        self.assertIn("仮説の状態の表は、人や Research が分類済みの観測を仮説ごとに並べたものです。", section)
+        self.assertNotIn("この表は", section)
+
     def test_status_not_ok_shows_reason_and_page_still_builds(self):
         section = self._section4(_hyp_status(None, status="UNKNOWN", reason="ledger payload invalid"))
         # ⭐️ミナ P3-1: 読めたが判定できない UNKNOWN は「確認できませんでした」、読み込み失敗 ERROR とは分ける

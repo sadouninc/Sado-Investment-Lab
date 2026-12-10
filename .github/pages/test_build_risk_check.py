@@ -397,22 +397,49 @@ class CoreLogicTest(unittest.TestCase):
         self.assertNotIn("relations", by_key)
         self.assertEqual("1件", by_key["news_theme"]["text"])
         self.assertEqual("この情報源では、この銘柄の根拠は見つかっていません", by_key["developing_signals"]["text"])
-        self.assertEqual(
-            "この情報源では、この銘柄の根拠は見つかっていません（情報源の状態: 見られなかった（MISSING））",
-            by_key["earnings_change"]["text"],
-        )
+        self.assertEqual("", by_key["developing_signals"]["statusNote"])
+        # #1413（⭐️ミナ P3-1）: 状態はチップで出すので本文には括弧を入れず、statusNote に分ける。
+        self.assertEqual("この情報源では、この銘柄の根拠は見つかっていません", by_key["earnings_change"]["text"])
+        self.assertEqual("（情報源の状態: 見られなかった（MISSING））", by_key["earnings_change"]["statusNote"])
+        self.assertEqual("見られなかった（MISSING）", by_key["earnings_change"]["statusLabel"])
         self.assertEqual("unavailable", by_key["earnings_change"]["state"])
-        self.assertEqual(
-            "この情報源では、この銘柄の根拠は見つかっていません（情報源の状態: 古い（STALE））",
-            by_key["research_notes"]["text"],
-        )
+        self.assertEqual("この情報源では、この銘柄の根拠は見つかっていません", by_key["research_notes"]["text"])
+        self.assertEqual("（情報源の状態: 古い（STALE））", by_key["research_notes"]["statusNote"])
         self.assertEqual("この情報源は銘柄に結び付く項目を持ちません", by_key["events:policy"]["text"])
         # ❤️レイ 6261196423 P3: イベント系は今後の予定だけを数えるので、そう書く。
         self.assertEqual("この情報源では、この銘柄の今後の予定は見つかっていません", by_key["events:earnings"]["text"])
         self.assertEqual(4, scope["zeroSources"])
+        # #1413（⭐️ミナ P3-2）: 折りたたみの見出しの件数表記
+        self.assertEqual("（根拠が0件の情報源: 4）", scope["zeroSummary"])
         for row in scope["sources"]:
             for word in ("問題なし", "該当なし", "リスクなし", "安全"):
                 self.assertNotIn(word, row["text"])
+
+    def test_status_in_parentheses_only_on_rows_without_chip(self):
+        # #1413（⭐️ミナ P3-1）: チップがある行は「（情報源の状態: …）」を出さず、
+        # チップの無い表示経路だけ従来どおり併記する（状態を落とさない）。
+        rows = self.run_js(
+            "(function () {"
+            " var v = core.view(" + json.dumps(self._scoped({"status": "CURATED", "count": 1, "source_status": "OK"}),
+                                               ensure_ascii=False) + ", '9999');"
+            " return v.scope.sources.map(function (row) {"
+            "   return { key: row.key, chip: core.scopeRowText(row, true), plain: core.scopeRowText(row, false) }; });"
+            "})()"
+        )
+        by_key = {row["key"]: row for row in rows}
+        for row in rows:
+            self.assertNotIn("（情報源の状態:", row["chip"], row)
+        self.assertEqual(
+            "この情報源では、この銘柄の根拠は見つかっていません（情報源の状態: 見られなかった（MISSING））",
+            by_key["earnings_change"]["plain"],
+        )
+        self.assertEqual(
+            "この情報源では、この銘柄の根拠は見つかっていません（情報源の状態: 古い（STALE））",
+            by_key["research_notes"]["plain"],
+        )
+        # 情報源が OK の行はチップの有無に関わらず括弧なし
+        self.assertEqual(by_key["developing_signals"]["chip"], by_key["developing_signals"]["plain"])
+        self.assertEqual("1件", by_key["news_theme"]["plain"])
 
     def test_not_found_scope_is_built_from_source_status(self):
         scope = self.run_core(INDEX, "1234")["scope"]
@@ -423,7 +450,9 @@ class CoreLogicTest(unittest.TestCase):
         by_key = {row["key"]: row for row in scope["sources"]}
         self.assertEqual({"news_theme", "earnings_change"}, set(by_key))
         self.assertEqual(0, by_key["news_theme"]["count"])
-        self.assertIn("見られなかった（MISSING）", by_key["earnings_change"]["text"])
+        # #1413: 状態はチップ（statusLabel）と、チップの無い経路用の statusNote に出る。
+        self.assertEqual("見られなかった（MISSING）", by_key["earnings_change"]["statusLabel"])
+        self.assertIn("見られなかった（MISSING）", by_key["earnings_change"]["statusNote"])
         missing = copy.deepcopy(INDEX)
         missing["source_coverage"]["relations"] = {"status": "MISSING", "note": "ファイルがない"}
         scope = self.run_core(missing, "1234")["scope"]
@@ -548,6 +577,15 @@ class WordingAndDesignContractTest(unittest.TestCase):
         self.assertLess(node.index("alertBox(scope.relationState"), node.index("el('details'"))
         self.assertEqual("情報源の状態", brc.TEXT["source_status_title"])
         self.assertEqual("この銘柄の調査範囲", brc.TEXT["scope_title"])
+
+    def test_scope_rows_use_chip_aware_text_and_new_fold_heading(self):
+        # #1413: 画面の描画は scopeRowText 経由（チップの有無で括弧を出し分け）、見出しは新しい文言。
+        node = brc.SCRIPT[brc.SCRIPT.index("function scopeNode(scope)"):brc.SCRIPT.index("function render(raw)")]
+        self.assertIn("core.scopeRowText(row, hasChip)", node)
+        self.assertNotIn("row.text", node)
+        self.assertIn("config.text.scope_details + scope.zeroSummary", node)
+        self.assertNotIn("0件の情報源 ", brc.SCRIPT)
+        self.assertEqual("（根拠が0件の情報源: {count}）", brc.TEXT["scope_zero_summary"])
 
     def test_not_applicable_chip_is_short(self):
         self.assertEqual("対象外", brc.COVERAGE_STATES["NOT_APPLICABLE"]["label"])

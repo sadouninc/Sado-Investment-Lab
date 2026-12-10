@@ -559,6 +559,11 @@ def _ja_code(table: Mapping[str, str], value: Any) -> str:
     return f"{_e(table.get(text, text))} <code>{_e(text)}</code>"
 
 
+# 仮説の状態の表の行見出し列の幅（#1413、⭐️ミナ P3-1）。最長の見出し「支持・反証の件数」が
+# スマートフォン幅でも2行に収まり、値の列を圧迫しない幅。
+HYPOTHESIS_LABEL_COL_WIDTH = "7em"
+
+
 def _hypothesis_table(row: Mapping[str, Any]) -> str:
     """仮説1件 = 「項目 | 値」の2列の表（⭐️ミナ P2-1: スマートフォン幅で7列の表が1文字ずつ折れるため）。"""
     supporting, contradicting = row.get("supporting") or 0, row.get("contradicting") or 0
@@ -582,8 +587,10 @@ def _hypothesis_table(row: Mapping[str, Any]) -> str:
     ]
     body = "\n".join(f'<tr><th scope="row">{label}</th><td>{value}</td></tr>' for label, value in items)
     caption = f"仮説 <code>{_e(row.get('hypothesis_id'))}</code> 第{_e(row.get('version'))}版"
+    # #1413（⭐️ミナ P3-1）: 行見出し列を固定幅にし、仮説ごとの表で列幅が揃うようにする。
     return f"""<div class="table-scroll"><table>
 <caption>{caption}</caption>
+<colgroup><col style="width: {HYPOTHESIS_LABEL_COL_WIDTH}"><col></colgroup>
 <tbody>
 {body}
 </tbody></table></div>"""
@@ -591,7 +598,7 @@ def _hypothesis_table(row: Mapping[str, Any]) -> str:
 
 def _hypothesis_status_html(status: Mapping[str, Any]) -> str:
     """4節「仮説の状態（台帳）」。仮説ごとに1つの表で、合算・相殺しない（#130 H-B2）。"""
-    note = ("<p class=\"muted\">この表は、人や Research が分類済みの観測を仮説ごとに並べたものです。"
+    note = ("<p class=\"muted\">仮説の状態の表は、人や Research が分類済みの観測を仮説ごとに並べたものです。"
             "仮説が正しいかどうかは判定せず、投資推奨でもありません。"
             f"集計の基準: {_e(str(status.get('as_of') or '不明')[:10])}（日本時間）の終わりまでに記録された観測。</p>")
     if status.get("status") != "OK":
