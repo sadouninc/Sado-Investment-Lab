@@ -761,6 +761,8 @@ def build_market_phase(generated_on: date | None = None) -> None:
     step_notice, step_status = market_phase_step_notice(quality)
     price_latest, late_notice, late_status = market_phase_price_dates(quality)
     page += (
+        # 見出しを語の途中で折り返さない（狭い幅では見出しごと次の行に送る）。
+        "<style>.metric-grid span { display: inline-block; }</style>\n\n"
         '<div class="metric-grid">'
         f'<div><strong>{quality["included"]}</strong><span>分析対象</span></div>'
         f'<div><strong>{report["universe"]["requested"]}</strong><span>候補銘柄</span></div>'

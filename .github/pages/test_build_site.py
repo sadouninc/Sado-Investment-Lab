@@ -438,6 +438,8 @@ class TradeJournalBuildTest(unittest.TestCase):
                 self.assertNotIn("2099-01-31", shown)  # 合成レポートの generated_at
                 self.assertEqual(shown.count("生成日"), 1)
                 self.assertIn("生成日 2026-12-03 時点", shown)
+                # 見出しは語の途中で折り返さない。
+                self.assertIn("<style>.metric-grid span { display: inline-block; }</style>\n\n<div", shown)
                 grid = shown.split('<div class="metric-grid">', 1)[1].split("</div>\n\n", 1)[0]
                 self.assertEqual(
                     re.findall(r"<span>(.*?)</span>", grid), ["分析対象", "候補銘柄", "自動クラスタ", "価格の最新日"])
