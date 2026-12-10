@@ -93,7 +93,7 @@ class DaihenCockpitPageTests(unittest.TestCase):
         self.assertIn("Scenario: Base維持", page)
         self.assertIn("業績見通し", page)
         self.assertIn("Valuation余地", page)
-        self.assertIn("Previous / Current の詳細値", page)
+        self.assertIn("前回と今回の記録の詳細値", page)
         self.assertIn("progressive-disclosure", page)
         self.assertIn("delta-indicator", page)
 
@@ -540,6 +540,187 @@ class HypothesisStatusSectionTests(unittest.TestCase):
         self.assertEqual(seen[0].date(), date(2026, 12, 3))
         self.assertEqual(seen[0].utcoffset().total_seconds(), 9 * 3600)
         self.assertIn("集計の基準: 2026-12-03（日本時間）", page)
+
+
+class FixedRecordDisplayTests(unittest.TestCase):
+    """#1435（#1336 D2・D3）: 固定の記録を今の状態に見せない。"""
+
+    def _page(self, model=None, hyp=None):
+        return MODULE.page_content(model or MODULE.load_model(), GENERATED_ON, hyp or _hyp_status([_hyp_row()]))
+
+    def _basis(self, model=None, hyp=None):
+        page = self._page(model, hyp)
+        self.assertEqual(page.count("cockpit-record-basis"), 1)
+        return page.split('<div class="notice-card cockpit-record-basis">', 1)[1].split("</div>", 1)[0]
+
+    # 仕様1
+    def test_record_basis_is_once_near_the_top(self):
+        page = self._page()
+        self.assertEqual(page.count("自動では更新されません"), 1)
+        self.assertLess(page.index("codex-data-date"), page.index("cockpit-record-basis"))
+        self.assertLess(page.index("cockpit-record-basis"), page.index("30秒で分かる判断材料"))
+        self.assertIn("株価の日付: 2026-10-30 / 前回の判断の日付: 2026-08-09", self._basis())
+
+    def test_record_basis_without_dates_says_unknown(self):
+        model = MODULE.load_model()
+        model["valuation"].pop("price_as_of")
+        model["decision_history"].pop("previous_snapshot")
+        self.assertIn("株価の日付: 日付不明 / 前回の判断の日付: 日付不明", self._basis(model))
+
+    # 仕様2
+    def test_comparison_table_has_dates_from_data_and_japanese_rows(self):
+        model = MODULE.load_model()
+        model["valuation"].update(price_as_of="2026-11-13", target_fiscal_year="FY2099")
+        model["decision_history"]["previous_snapshot"]["as_of"] = "2026-07-07"
+        table = MODULE._scenario_delta_html(model)
+        self.assertIn("<th>前回（2026-07-07 の判断）</th><th>今回の記録（株価 2026-11-13）</th>", table)
+        for row in ("シナリオ", "EPS（FY2099）", "予想PER"):
+            self.assertIn(f"<tr><th>{row}</th>", table)
+        self.assertIn("今回は最新の株価ではありません", table)
+        for word in ("Previous", "Current", "Forward PER"):
+            self.assertNotIn(word, table)
+
+    def test_comparison_table_without_dates_says_unknown(self):
+        model = MODULE.load_model()
+        model["valuation"].update(price_as_of=None, target_fiscal_year=None)
+        model["decision_history"]["previous_snapshot"]["as_of"] = "2026-02-30"  # 存在しない日
+        table = MODULE._scenario_delta_html(model)
+        self.assertIn("<th>前回（日付不明 の判断）</th><th>今回の記録（株価 日付不明）</th>", table)
+        self.assertIn("EPS（対象年度不明）", table)
+
+    # 仕様3
+    def _item(self, html_text, name):
+        return re.search(rf"<li><strong>{name}</strong>.*?</li>", html_text, flags=re.S).group(0)
+
+    def test_breakdown_lists_status_missing_and_impact_per_section(self):
+        out = MODULE._section_breakdown(MODULE.load_model())
+        self.assertEqual(out.count("<li>"), len(MODULE.SECTION_IMPACT_JA))
+        self.assertEqual(out.count("足りないもの: "), len(MODULE.SECTION_IMPACT_JA))
+        self.assertEqual(out.count("影響する場所: "), len(MODULE.SECTION_IMPACT_JA))
+        item = self._item(out, "利益予想")
+        self.assertIn("一部情報不足 <code>PARTIAL</code>", item)
+        self.assertIn("事業別の根拠の一部", item)
+        self.assertNotIn("DRIVER_COVERAGE_PARTIAL", item)
+        self.assertIn("検討中の売買の条件", self._item(out, "保有資産への影響"))
+        self.assertIn("情報不足の内訳", self._page())
+
+    def test_breakdown_reads_all_three_fields_and_dedupes(self):
+        model = MODULE.load_model()
+        model["valuation"].update(warnings=["PRICE_STALE_FOR_E2E"], reason_codes=["PRICE_STALE_FOR_E2E", "NEW_<CODE>"],
+                                  unknown_dimensions="dim_x")
+        item = self._item(MODULE._section_breakdown(model), "予想PER")
+        self.assertEqual(item.count("新しい株価"), 1)
+        self.assertIn("その他（<code>NEW_&lt;CODE&gt;</code>）", item)
+        self.assertIn("その他（<code>dim_x</code>）", item)  # 文字列1つでも1文字ずつに割らない
+
+    def test_breakdown_without_reason_does_not_guess(self):
+        model = MODULE.load_model()
+        model["hypothesis"].update(status="PARTIAL")
+        model["decision_history"].update(status="OK")
+        model.pop("review_context")
+        out = MODULE._section_breakdown(model)
+        self.assertIn("理由はデータに記録されていません", self._item(out, "投資仮説"))
+        self.assertIn("足りないもの: 記録なし", self._item(out, "前回の判断"))
+        missing = self._item(out, "今日見る理由")
+        self.assertIn("<code>UNKNOWN</code>", missing)
+        self.assertIn("理由はデータに記録されていません", missing)
+
+    # 仕様4
+    def test_fixed_current_is_not_shown_as_todays_state(self):
+        model = MODULE.load_model()
+        model["freshness"]["overall"] = "CURRENT"
+        page = self._page(model)
+        self.assertNotIn("現在確認できる情報", page)
+        section2 = page.split("## 2. ", 1)[1].split("## 3.", 1)[0]
+        self.assertIn("鮮度: 株価は 2026-10-30 時点の記録", section2)
+        self.assertNotIn("CURRENT", section2)
+        codes = page.split('<details class="cockpit-attention-codes">', 1)[1].split("</details>", 1)[0]
+        self.assertIn("記録上の鮮度 全体: CURRENT", codes)
+        self.assertIn("記録上の鮮度 valuation: CURRENT", codes)
+        self.assertNotIn("CURRENT", page.replace(codes, ""))
+
+    def test_not_current_freshness_is_still_visible(self):
+        model = MODULE.load_model()
+        for code, label in (("STALE", "情報が古いため再確認が必要"), ("UNKNOWN", "鮮度を確認できません"),
+                            (None, "鮮度を確認できません")):
+            with self.subTest(code=code):
+                model["valuation"]["freshness"] = code
+                section2 = self._page(model).split("## 2. ", 1)[1].split("## 3.", 1)[0]
+                self.assertIn(label, section2)
+
+    def test_raw_codes_stay_available_when_nothing_needs_attention(self):
+        model = MODULE.load_model()
+        model["overall_status"] = "OK"
+        model["freshness"] = {"overall": "CURRENT", "stale_components": [], "unknown_components": []}
+        for name in ("earnings_driver", "valuation", "expectations"):
+            model[name]["warnings"] = []
+        self.assertIn("記録上の鮮度 全体: CURRENT", MODULE._attention_summary(model))
+
+    # 仕様5
+    def test_next_check_comes_from_refs_and_does_not_assert_publication(self):
+        model = MODULE.load_model()
+        model["review_context"]["next_checkpoint_refs"] = ["company-research:6622:FY2031-Q3"]
+        model["hypothesis"]["next_checkpoint_refs"] = ["company-research:6622:FY2031-Q3", "event:<x>"]
+        for text in (MODULE._judgment_summary(model), MODULE._decision_history_summary(model)):
+            self.assertIn("記録上の確認点: FY2031 Q3 の決算、<code>event:&lt;x&gt;</code>", text)
+            self.assertIn("公表済みかどうかは、このページのデータでは分かりません", text)
+            self.assertNotIn("FY2027", text)
+            self.assertNotIn("利益転換、最新株価", text)
+
+    def test_next_check_without_refs_says_no_record(self):
+        model = MODULE.load_model()
+        model["review_context"].pop("next_checkpoint_refs")
+        model["hypothesis"]["next_checkpoint_refs"] = []
+        self.assertIn("<strong>次に確認すること:</strong> 記録なし", MODULE._judgment_summary(model))
+
+    # 仕様6
+    def test_observation_after_the_price_date_is_announced_with_link(self):
+        hyp = _hyp_status([_hyp_row(supporting=1, latest_observation_date="2026-11-05"),
+                           _hyp_row(hypothesis_id="hyp-6622-b", supporting=1, latest_observation_date="2026-11-20"),
+                           _hyp_row(hypothesis_id="hyp-6622-c")])
+        page = self._page(hyp=hyp)
+        basis = self._basis(hyp=hyp)
+        self.assertIn("仮説の観測があります（最新 2026-11-20）", basis)
+        self.assertIn("ページの数値には反映されていません", basis)
+        self.assertIn('href="#hypothesis-status"', basis)
+        self.assertEqual(page.count('id="hypothesis-status"'), 1)
+        self.assertLess(page.index('id="hypothesis-status"'), page.index("### 仮説の状態（台帳）"))
+        self.assertGreater(page.index('id="hypothesis-status"'), page.index("## 4. "))
+
+    def test_no_later_observation_adds_nothing(self):
+        for latest in (None, "2026-10-29", "2026-10-30"):  # 同じ日は「後」ではない
+            with self.subTest(latest=latest):
+                basis = self._basis(hyp=_hyp_status([_hyp_row(latest_observation_date=latest)]))
+                self.assertNotIn("観測", basis)
+        self.assertNotIn("観測", self._basis(hyp=_hyp_status(None)))  # 仮説の登録なし
+
+    def test_unreadable_ledger_is_distinct_from_zero(self):
+        for status in ("ERROR", "UNKNOWN"):
+            basis = self._basis(hyp=_hyp_status(None, status=status, reason="x"))
+            self.assertIn("確認できませんでした", basis)
+            self.assertNotIn("観測があります", basis)
+
+    def test_uncomparable_dates_are_not_read_as_zero(self):
+        self.assertIn("確認できませんでした",
+                      self._basis(hyp=_hyp_status([_hyp_row(latest_observation_date="2026/11/05")])))
+        model = MODULE.load_model()
+        model["valuation"]["price_as_of"] = None
+        self.assertIn("確認できませんでした",
+                      self._basis(model, _hyp_status([_hyp_row(latest_observation_date="2026-11-05")])))
+
+    # 仕様7
+    def test_health_is_shown_as_a_recorded_value(self):
+        page = self._page()
+        self.assertIn("INTACT（記録上の値・判定日の記録なし）", page)
+        card = page.split("cockpit-thesis-summary", 1)[1].split("</div>", 1)[0]
+        self.assertIn('今の観測の状況は<a href="#hypothesis-status">第4節</a>', card)
+
+    def test_missing_health_is_not_labelled_as_recorded(self):
+        model = MODULE.load_model()
+        model["hypothesis"]["health"] = None
+        page = self._page(model)
+        self.assertIn("Health: <code>取得できません</code>", page)
+        self.assertNotIn("記録上の値・判定日", page)
 
 
 if __name__ == "__main__":
