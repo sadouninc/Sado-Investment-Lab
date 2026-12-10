@@ -786,6 +786,12 @@ def build_market_phase(generated_on: date | None = None) -> None:
         "</select></label></div>\n"
         '<div class="phase-chart-wrap"><svg id="phase-chart" viewBox="0 0 1000 460" '
         'role="img" aria-label="開始日を100とした株価比較チャート"></svg></div>\n'
+        # #1458: 見たい銘柄だけに絞る操作。対象は、いまの「表示」の分類に含まれる銘柄。
+        '<div class="codex-action-row">'
+        '<button type="button" class="codex-action codex-action--secondary" id="phase-select-none">すべて外す</button>'
+        '<button type="button" class="codex-action codex-action--secondary" id="phase-select-all">すべて選ぶ</button>'
+        "</div>\n"
+        '<p id="phase-selection-count" role="status"></p>\n'
         '<div id="phase-legend" class="phase-legend"></div>\n\n'
         "## 相関ヒートマップ\n\n"
         "<p>日次対数リターンのPearson相関です。セルを選ぶと銘柄ペアを確認できます。</p>\n"
