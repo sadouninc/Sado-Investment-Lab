@@ -21,8 +21,9 @@ For every security code found in the already-supplied data, collect
 * ``hypotheses`` - #1419 (#1395 S5a): the investment hypotheses naming the
   security, one entry per hypothesis and never netted. The conditions
   (``must_happen`` / ``invalidation_conditions``) are copied from the file and
-  ``evidence`` is the existing status row of ``scripts.investment_hypotheses``;
-  whether a hypothesis has failed is NOT judged here. Top-level
+  ``evidence`` is the existing status row of ``scripts.investment_hypotheses``
+  plus ``observations`` (#1431: exactly the observations it counted, newest
+  first, with stance, source and note); whether a hypothesis has failed is NOT judged here. Top-level
   ``hypotheses_source`` says whether the files could be read, so that
   "could not read" is never taken for "no hypothesis". With a past
   ``--as-of`` only ``evidence`` is point-in-time: the texts are always the
@@ -63,7 +64,9 @@ from typing import Any
 # research date / title rules stay identical. tests/test_security_risk_index.py
 # imports this module, so a rename there fails CI instead of passing silently.
 from scripts.candidate_selector_sources import _research_date, _title_from_markdown, explicit_subject_securities
+from scripts.evidence_provenance import ProvenanceLedger
 from scripts.investment_hypotheses import HypothesisValidationError, build_hypothesis_status, load_hypotheses
+from scripts.thesis_evidence_delta import CONTRADICTING, SUPPORTING, build_thesis_evidence_delta
 
 SCHEMA_VERSION = 1
 JST = timezone(timedelta(hours=9))
@@ -529,6 +532,60 @@ def _load_failure_reason(exc: Exception) -> str:
     return f"{text}。詳細: {_failure_reason(exc)}"
 
 
+STANCE_RELATIONS = {"supporting": SUPPORTING, "contradicting": CONTRADICTING}
+
+
+def _hypothesis_observations(
+    ledger: dict[str, Any], hypothesis_ids: list[str], instant: datetime
+) -> dict[str, list[dict[str, Any]]]:
+    """#1431: the observations behind the counts, newest first, per hypothesis id.
+
+    Which observations count is decided only by ``build_thesis_evidence_delta``,
+    the same call the status row makes; here each of them is given its note.
+    """
+    if not hypothesis_ids:
+        return {}
+    delta = build_thesis_evidence_delta(ledger, hypothesis_ids=sorted(hypothesis_ids), as_of=instant.isoformat())
+    registry = ProvenanceLedger()
+    registry.ingest(**{key: ledger[key] for key in ("sources", "facts", "edges")})
+    data = registry.to_dict()
+    fact_source = {fact["fact_id"]: fact["source_id"] for fact in data["facts"]}
+    notes: dict[tuple[str, str, str], list[tuple[str, str]]] = {}
+    for edge in data["edges"]:
+        created = datetime.fromisoformat(edge["created_at"])
+        if edge["note"] is None or created > instant:
+            continue
+        source_id = fact_source.get(edge["from"], edge["from"])
+        key = (edge["to"], edge["relation"], source_id)
+        notes.setdefault(key, []).append((edge["created_at"], edge["note"]))
+
+    result: dict[str, list[dict[str, Any]]] = {}
+    for row in delta["hypotheses"]:
+        hid, items = row["hypothesis_id"], []
+        for stance, relations in STANCE_RELATIONS.items():
+            for item in row[stance]:
+                found = sorted(
+                    note
+                    for source_id in item["source_ids"]
+                    for relation in relations
+                    for note in notes.get((hid, relation, source_id), [])
+                )
+                items.append((datetime.fromisoformat(item["published_at"]), {
+                    "stance": stance,
+                    "relations": item["relations"],
+                    "publisher": item["publisher"],
+                    "published_date": _parse_day(item["published_at"]).isoformat(),
+                    "url": item["canonical_ref"],
+                    # Every note on this article and stance, one per line.
+                    "note": "\n".join(dict.fromkeys(text for _, text in found)) or None,
+                }))
+        # Newest first; on the same instant a contradicting one is not left behind.
+        items.sort(key=lambda pair: (
+            -pair[0].timestamp(), pair[1]["stance"], pair[1]["publisher"], pair[1]["url"]))
+        result[hid] = [item for _, item in items]
+    return result
+
+
 def _hypothesis_evidence(
     root: Path, hypotheses: dict[str, dict[str, Any]], as_of: date
 ) -> tuple[dict[str, dict[str, Any]], str | None]:
@@ -540,11 +597,20 @@ def _hypothesis_evidence(
         status = build_hypothesis_status(ledger, hypotheses, as_of=instant)
         if status["status"] != "OK":
             return {}, f"仮説の台帳の状態が {status['status']}（{status['reason']}）"[:REASON_MAX_CHARS]
-        return {
-            row["hypothesis_id"]: {key: row[key] for key in HYPOTHESIS_EVIDENCE_KEYS}
-            for rows in status["securities"].values()
-            for row in rows
-        }, None
+        observations = _hypothesis_observations(ledger, list(hypotheses), instant)
+        evidence = {}
+        for rows in status["securities"].values():
+            for row in rows:
+                listed = observations[row["hypothesis_id"]]
+                for stance in STANCE_RELATIONS:
+                    if sum(item["stance"] == stance for item in listed) != row[stance]:
+                        raise ValueError("observations do not match the counts")
+                evidence[row["hypothesis_id"]] = {
+                    **{key: row[key] for key in HYPOTHESIS_EVIDENCE_KEYS}, "observations": listed,
+                }
+        # A lone surrogate in a note must cost the ledger only, not the hypotheses.
+        json.dumps(evidence, ensure_ascii=False).encode("utf-8")
+        return evidence, None
     except Exception as exc:  # noqa: BLE001 - one bad ledger must not stop the whole index
         return {}, f"仮説の台帳を読み込めない（詳細: {_failure_reason(exc)}）"
 
