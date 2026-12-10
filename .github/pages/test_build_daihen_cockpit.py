@@ -592,10 +592,44 @@ class FixedRecordDisplayTests(unittest.TestCase):
     def _item(self, html_text, name):
         return re.search(rf"<li><strong>{name}</strong>.*?</li>", html_text, flags=re.S).group(0)
 
+    def _groups(self, out):
+        """（理由がある項目の名前, 「理由の記録がない項目」の名前）。"""
+        head, _, tail = out.partition("<p><strong>理由の記録がない項目")
+        return tuple(re.findall(r"<li><strong>(.*?)</strong>", part) for part in (head, tail))
+
+    def test_breakdown_puts_items_without_a_reason_together_at_the_end(self):
+        names = [name for _, name, _ in MODULE.SECTION_IMPACT_JA]
+
+        def build(with_reason):
+            model = MODULE.load_model()
+            for key, name, _ in MODULE.SECTION_IMPACT_JA:
+                model[key].update(status="PARTIAL", warnings=["SECONDARY_SOURCE"] if name in with_reason else [],
+                                  reason_codes=[], unknown_dimensions=[])
+            return MODULE._section_breakdown(model)
+
+        for with_reason in ([], names[:1], ["投資仮説", "前回の判断"], names[1:], names):
+            with self.subTest(with_reason=with_reason):
+                out = build(with_reason)
+                without = [name for name in names if name not in with_reason]
+                # 元の順のまま、どの項目もどちらか一方に1回だけ出る。
+                self.assertEqual(self._groups(out), (with_reason, without))
+                for _, name, impact in MODULE.SECTION_IMPACT_JA:
+                    item = self._item(out, name)
+                    self.assertIn("一部情報不足 <code>PARTIAL</code>", item)
+                    self.assertIn(f"影響する場所: {html.escape(impact)}", item)
+                    self.assertEqual("足りないもの: " in item, name in with_reason)
+                # 「記録されていません」の文は、理由のない項目があるときだけ1回。
+                self.assertEqual(out.count("データに記録されていません"), 1 if without else 0)
+                self.assertEqual(f"理由の記録がない項目（{len(without)}件）" in out, bool(without))
+                self.assertNotIn("<ul>\n</ul>", out)
+                self.assertEqual(out.count("<ul>"), out.count("</ul>"))
+
     def test_breakdown_lists_status_missing_and_impact_per_section(self):
         out = MODULE._section_breakdown(MODULE.load_model())
         self.assertEqual(out.count("<li>"), len(MODULE.SECTION_IMPACT_JA))
-        self.assertEqual(out.count("足りないもの: "), len(MODULE.SECTION_IMPACT_JA))
+        reasons, unexplained = self._groups(out)
+        self.assertEqual(out.count("足りないもの: "), len(reasons))
+        self.assertTrue(reasons and unexplained)  # 実データは理由あり・なしの混在
         self.assertEqual(out.count("影響する場所: "), len(MODULE.SECTION_IMPACT_JA))
         item = self._item(out, "利益予想")
         self.assertIn("一部情報不足 <code>PARTIAL</code>", item)
@@ -619,11 +653,13 @@ class FixedRecordDisplayTests(unittest.TestCase):
         model["decision_history"].update(status="OK")
         model.pop("review_context")
         out = MODULE._section_breakdown(model)
-        self.assertIn("理由はデータに記録されていません", self._item(out, "投資仮説"))
+        reasons, unexplained = self._groups(out)
+        self.assertIn("投資仮説", unexplained)
+        self.assertIn("前回の判断", reasons)  # OK は「理由の記録がない」に入れない
         self.assertIn("足りないもの: 記録なし", self._item(out, "前回の判断"))
         missing = self._item(out, "今日見る理由")
         self.assertIn("<code>UNKNOWN</code>", missing)
-        self.assertIn("理由はデータに記録されていません", missing)
+        self.assertIn("今日見る理由", unexplained)
 
     # 仕様4
     def test_fixed_current_is_not_shown_as_todays_state(self):

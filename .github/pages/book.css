@@ -331,6 +331,8 @@ main.book-shell li {
 .watch-person-nav { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1rem 0 2rem; }
 .watch-person-nav a, .watch-person-nav span { padding: .35rem .65rem; border: 1px solid var(--line); border-radius: 999px; font-size: .8rem; text-decoration: none; }
 .watch-person { scroll-margin-top: 6rem; }
+/* ダイヘンのコックピット: 飛び先の見出しが固定ヘッダーに隠れないようにする（#1435 S2）。 */
+#hypothesis-status, #market-expectations { scroll-margin-top: 6rem; }
 /* 日付の折りたたみ: スマホで押しやすい 44px。list-item のままにして開閉の矢印を残し、上下同じ余白で中央に置く（#1199 D）。 */
 .watch-toc summary { display: list-item; min-height: 44px; padding-block: .5rem; cursor: pointer; }
 /* ダーク表示のカード内リンクだけ少し明るく。全体の --accent は変えない（#1199 D）。 */
