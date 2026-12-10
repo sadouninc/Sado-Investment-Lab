@@ -48,6 +48,15 @@ S1 の read model（``scripts/risk_check/build_security_risk_index.py`` が作�
 * 崩れたかどうかは判定しない。観測が 0 件でも問題なしに見せない。
 * ``INVALIDATED`` / ``RETIRED`` は「過去の仮説」として、現在の仮説の後に分けて置く。
 
+#1441（#1395 S6）登録されているつながり:
+
+* 「間接の根拠」の先頭に、その銘柄が出てくる関係データ（``relations``）を全件出す。
+  先に根拠が見つかっていないつながりも、経路そのものを読めるようにする。
+* 確度を経路の文より前に文字で出す。「未確認」は「未確認の経路」とし、太字にしない。
+* 新しい順に3件を外に出し、残りは件数と「未確認」の件数を見出しに書いて折りたたむ。
+* ``relations`` がない・件数が ``research_scope`` と合わないときは「確認できません」。
+  先の根拠が 0 件でも「影響なし」とは書かない。
+
 #1431（#1395 S5d）観測の中身:
 
 * 「観測の状況」の下に、観測を新しい順に出す（支持／反証・日付・発行元・出典・note）。
@@ -187,12 +196,19 @@ OBSERVATION_STANCES = {
 # 折りたたまずに出す観測の件数（新しい順）。
 OBSERVATIONS_SHOWN = 3
 
+# #1441: つながりの確度 → Design System の data-state（言葉は CONFIDENCE_LABELS）。
+# ここに無い値は unknown。
+RELATION_CONFIDENCE_STATES = {"CONFIRMED": "normal", "SUPPORTING": "normal"}
+# 折りたたまずに出すつながりの件数（新しい順）。
+RELATIONS_SHOWN = 3
+
 TEXT = {
     "not_found": "この銘柄の根拠はまだありません（リスクがないという意味ではありません）。",
     "invalid_code": "銘柄コードは4桁（例: 6622、285A）で入力してください。",
     "load_failed": "根拠データを読み込めませんでした。表示できるものがないだけで、リスクがないという意味ではありません。",
     "no_direct": "この銘柄を直接名指しした根拠は見つかっていません（リスクがないという意味ではありません）。",
-    "no_indirect": "関係をたどった間接の根拠は見つかっていません（関係データが少ないためで、リスクがないという意味ではありません）。",
+    "no_indirect": "つながりは登録されていますが、その先の根拠は見つかっていません（リスクがないという意味ではありません）。",
+    "no_indirect_upcoming_only": "つながりは登録されていますが、その先で見つかったのは下の「次に決まること」の予定だけです（リスクがないという意味ではありません）。",
     "no_indirect_not_curated": "この銘柄の関係データはまだ整備されていないため、間接の根拠は出ていません（リスクがないという意味ではありません）。",
     "no_indirect_unknown": "関係データを確認できなかったため、間接の根拠を出せていません（リスクがないという意味ではありません）。",
     "no_upcoming": "日付つきの予定は見つかっていません（予定がないという意味ではありません）。",
@@ -215,6 +231,20 @@ TEXT = {
     "scope_not_applicable": "この情報源は銘柄に結び付く項目を持ちません",
     "scope_source_status": "情報源の状態: {status}",
     "scope_zero_summary": "（根拠が0件の情報源: {count}）",
+    "rel_title": "登録されているつながり（{count}件）",
+    "rel_unavailable_heading": "登録されているつながり",
+    "rel_unavailable_title": "確認できません",
+    "rel_unavailable": "登録されているつながりを確認できませんでした（{reason}）。つながりがないという意味ではありません。",
+    "rel_reason_missing": "根拠データにつながりの一覧がありません",
+    "rel_reason_mismatch": "関係データの件数と一致しません",
+    "rel_reason_scope": "関係データを確認できないため",
+    "rel_unverified": "未確認の経路",
+    "rel_confidence": "確度: {confidence}",
+    "rel_linked": "この先で見つかった根拠・予定: {count}件（下に表示）",
+    "rel_linked_none": "この先の新しい根拠は登録されていません",
+    "rel_linked_unknown": "この先の根拠の件数は確認できません",
+    "rel_more": "ほかのつながり {count}件（うち未確認 {unverified}件）",
+    "rel_beyond": "つながりの先で見つかった根拠（{count}件）",
     "hyp_title": "投資仮説と、崩れる条件",
     "hyp_unavailable_title": "確認できません",
     "hyp_unavailable": "仮説を確認できませんでした（{reason}）。仮説があるかどうかも分かりません。",
@@ -294,6 +324,8 @@ def _config_json() -> str:
         "hypothesisEvidenceStates": HYPOTHESIS_EVIDENCE_STATES,
         "observationStances": OBSERVATION_STANCES,
         "observationsShown": OBSERVATIONS_SHOWN,
+        "relationConfidenceStates": RELATION_CONFIDENCE_STATES,
+        "relationsShown": RELATIONS_SHOWN,
         "text": TEXT,
     }
     # "</" を含めない（<script> を途中で閉じさせない）。
@@ -483,9 +515,10 @@ function riskCheckCore(config) {
     return row.text + (hasChip ? '' : (row.statusNote || ''));
   }
 
-  function emptyIndirectText(scope) {
+  function emptyIndirectText(scope, rel) {
     if (scope.relationStatus === 'NOT_CURATED') { return config.text.no_indirect_not_curated; }
     if (scope.relationStatus === 'UNKNOWN') { return config.text.no_indirect_unknown; }
+    if (rel && rel.upcomingOnly) { return config.text.no_indirect_upcoming_only; }
     return config.text.no_indirect;
   }
 
@@ -521,6 +554,59 @@ function riskCheckCore(config) {
     if (!known) { return { label: config.viaFreshnessUnknown, state: 'unknown', ageDays: null }; }
     var fresh = config.freshnessStates[via.freshness];
     return { label: fresh.label, state: fresh.state, ageDays: typeof via.age_days === 'number' ? via.age_days : null };
+  }
+
+  function relationItem(row) {
+    var t = config.text;
+    var confidence = typeof row.confidence === 'string' ? row.confidence : 'UNKNOWN';
+    var fresh = viaFreshness(row);
+    var unverified = confidence === 'UNVERIFIED';
+    var n = row.linked_items;
+    return {
+      unverified: unverified,
+      confidence: unverified ? t.rel_unverified : fill(t.rel_confidence, { confidence: label(config.confidenceLabels, confidence) }),
+      state: own(config.relationConfidenceStates, confidence) ? config.relationConfidenceStates[confidence] : 'unknown',
+      path: viaText(row),
+      observedAt: formatJst(row.observed_at) || '不明',
+      freshness: fresh.label + (fresh.ageDays != null ? '・' + fresh.ageDays + '日前' : ''),
+      freshnessState: fresh.state,
+      link: typeof row.source_url === 'string' && /^https?:\/\//.test(row.source_url) ? row.source_url : null,
+      linked: typeof n !== 'number' ? t.rel_linked_unknown : n > 0 ? fill(t.rel_linked, { count: n }) : t.rel_linked_none
+    };
+  }
+
+  // #1441: 登録されているつながり。関係データが未整備の銘柄は null（今までの表示のまま）。
+  // 一覧がない・調査範囲の件数と合わないときは「確認できません」とし、0 件と書かない。
+  function relationsView(sec, scope) {
+    var t = config.text;
+    var rows = sec.relations;
+    var listed = Array.isArray(rows);
+    var reason = null;
+    if (scope.relationStatus === 'NOT_CURATED' && (!listed || !rows.length)) { return null; }
+    if (!listed) {
+      reason = t.rel_reason_missing;
+    } else if (scope.relationStatus === 'UNKNOWN') {
+      reason = t.rel_reason_scope;
+    } else if (rows.length !== scope.relationCount ||
+        !rows.every(function (row) { return row && typeof row === 'object' && viaText(row); })) {
+      reason = t.rel_reason_mismatch;
+    }
+    if (reason) {
+      return { title: t.rel_unavailable_heading, alertTitle: t.rel_unavailable_title,
+        message: fill(t.rel_unavailable, { reason: reason }), shown: [], folded: [], foldTitle: null, upcomingOnly: false };
+    }
+    var items = rows.map(relationItem);
+    var folded = items.slice(config.relationsShown);
+    return {
+      title: fill(t.rel_title, { count: items.length }),
+      alertTitle: null,
+      message: null,
+      shown: items.slice(0, config.relationsShown),
+      folded: folded,
+      foldTitle: folded.length ? fill(t.rel_more, { count: folded.length,
+        unverified: folded.filter(function (item) { return item.unverified; }).length }) : null,
+      upcomingOnly: !(sec.indirect || []).length && rows.some(function (row) { return row.linked_items > 0; })
+    };
   }
 
   // 根拠の発生元。FROM_AFFECTS_TO（経路の向きと影響の向きが逆）の行と、
@@ -725,6 +811,7 @@ function riskCheckCore(config) {
     var sec = securities[code] || {};
     var cov = coverageRows(sec.coverage);
     var scope = scopeView(sec.research_scope, sec.coverage, false);
+    var relations = relationsView(sec, scope);
     var hypotheses = hypothesesView(index, sec);
     var toView = function (item) { return itemView(item, securities); };
     return {
@@ -740,10 +827,11 @@ function riskCheckCore(config) {
       hypotheses: hypotheses,
       hypothesisNotice: hypothesisNotice(hypotheses, sec),
       direct: (sec.direct || []).map(toView),
+      relations: relations,
       indirect: (sec.indirect || []).map(toView),
       upcoming: (sec.upcoming || []).map(toView),
       emptyDirect: config.text.no_direct,
-      emptyIndirect: emptyIndirectText(scope),
+      emptyIndirect: emptyIndirectText(scope, relations),
       emptyUpcoming: config.text.no_upcoming,
       pricedIn: config.text.priced_in
     };
@@ -833,9 +921,49 @@ if (typeof document !== 'undefined') {
       return card;
     }
 
-    function section(title, items, emptyText) {
+    function relationList(items) {
+      var list = el('ul', { 'class': 'risk-check-list' });
+      items.forEach(function (item) {
+        var card = el('li', { 'class': 'codex-evidence' });
+        // 確度が先。未確認の経路は太字にせず、確認済みと同じ重さに読ませない。
+        var head = el('p', { 'class': 'codex-evidence__meta' });
+        head.appendChild(chip(item.state, item.confidence));
+        card.appendChild(head);
+        card.appendChild(el('p', { 'class': item.unverified ? 'risk-check-note' : 'risk-check-summary' }, item.path));
+        var meta = el('p', { 'class': 'codex-evidence__meta' });
+        meta.appendChild(el('span', { 'class': 'risk-check-date' }, '観測日: ' + item.observedAt));
+        meta.appendChild(document.createTextNode(' · '));
+        meta.appendChild(chip(item.freshnessState, item.freshness));
+        card.appendChild(meta);
+        var source = el('p', { 'class': 'codex-evidence__meta' }, '出典: ' + (item.link ? '' : config.text.hyp_not_set));
+        if (item.link) { source.appendChild(link(item.link, item.link)); }
+        card.appendChild(source);
+        card.appendChild(el('p', { 'class': 'codex-evidence__meta' }, item.linked));
+        list.appendChild(card);
+      });
+      return list;
+    }
+
+    // #1441: 登録されているつながり。残りは折りたたむが、未確認の件数は見出しで分かる。
+    function relationsNode(sec, rel, count) {
+      sec.appendChild(el('h4', null, rel.title));
+      if (rel.message) { sec.appendChild(alertBox('unavailable', rel.alertTitle, rel.message)); }
+      if (rel.shown.length) { sec.appendChild(relationList(rel.shown)); }
+      if (rel.folded.length) {
+        var details = el('details', { 'class': 'codex-disclosure risk-check-coverage-details' });
+        details.appendChild(el('summary', null, rel.foldTitle));
+        var body = el('div', { 'class': 'codex-disclosure__body' });
+        body.appendChild(relationList(rel.folded));
+        details.appendChild(body);
+        sec.appendChild(details);
+      }
+      sec.appendChild(el('h4', null, config.text.rel_beyond.replace('{count}', count)));
+    }
+
+    function section(title, items, emptyText, rel) {
       var sec = el('section', { 'class': 'risk-check-section' });
       sec.appendChild(el('h3', null, title + '（' + items.length + '件）'));
+      if (rel) { relationsNode(sec, rel, items.length); }
       if (!items.length) {
         sec.appendChild(alertBox('unknown', '0件', emptyText));
         return sec;
@@ -1001,7 +1129,7 @@ if (typeof document !== 'undefined') {
       if (v.hypothesisNotice) { result.appendChild(alertBox('unknown', v.hypothesisNotice.title, v.hypothesisNotice.message)); }
       result.appendChild(coverageNode(v));
       result.appendChild(section('直接の根拠', v.direct, v.emptyDirect));
-      result.appendChild(section('間接の根拠（関係を1段たどる）', v.indirect, v.emptyIndirect));
+      result.appendChild(section('間接の根拠（関係を1段たどる）', v.indirect, v.emptyIndirect, v.relations));
       result.appendChild(hypothesesNode(v.hypotheses));
       result.appendChild(section('次に決まること', v.upcoming, v.emptyUpcoming));
       var priced = el('section', { 'class': 'risk-check-section' });
@@ -1041,7 +1169,7 @@ STYLE = """
 .risk-check-form input { min-height: 2.75rem; padding: .4rem .7rem; font-size: 1rem; width: 9rem; max-width: 100%; border: 1px solid var(--codex-border-emphasis); border-radius: var(--codex-radius-sm); background: var(--codex-surface-panel); color: var(--codex-text-primary); }
 .risk-check-list { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--codex-space-2); }
 .risk-check-section { margin: var(--codex-space-4) 0; }
-.risk-check-summary { margin: 0 0 .3rem 0; font-weight: 700; overflow-wrap: anywhere; }
+.risk-check-summary { margin: 0 0 .3rem 0; font-weight: 700; color: var(--codex-text-primary); overflow-wrap: anywhere; }
 .codex-status-chip + .risk-check-summary { margin-top: var(--codex-space-1); }
 .risk-check-date { white-space: nowrap; }
 .risk-check-label { margin: var(--codex-space-2) 0 0 0; font-weight: 700; }
