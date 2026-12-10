@@ -49,10 +49,10 @@ _PATH_RE = re.compile(
 )
 _CODE = r"[0-9][0-9A-Z][0-9][0-9A-Z]"
 # Units of a number. A unit after a space may also start a company name (「3110 日東紡」).
-_NOT_CODE_AFTER = (
-    r"(?![0-9A-Za-z]|[-/.,][0-9]|年|社|人|万|千[円人株台]|百万|\s?(?:円|億|兆|件|倍|[%％]|株(?!式)))"
-)
-_CODE_RE = re.compile(rf"(?<![0-9A-Za-z.,/-])({_CODE}){_NOT_CODE_AFTER}")
+_UNIT = r"年|社|人|万|千[円人株台]|百万|\s?(?:円|億|兆|件|倍|[%％])"
+# A date (2026/12/01), a decimal (1234.5) or an amount (1234,567) is not a code; 3110/4111 is two codes.
+_NOT_CODE_AFTER = rf"(?![0-9A-Za-z_]|[-.][0-9]|/[0-9]{{1,2}}(?![0-9A-Za-z])|,[0-9]{{3}}(?![0-9A-Za-z])|{_UNIT}|\s?株(?!式))"
+_CODE_RE = re.compile(rf"(?<![0-9A-Za-z_.-])({_CODE}){_NOT_CODE_AFTER}")
 _MARKER_RE = re.compile(r"^(?:[-*+・•]\s+|#{3,6}\s+|\d{1,2}[.)）]\s*|[①-⑩]\s*|(?:Rank|順位)\s*\d{1,2}\s*[:：.)]?\s*|\d{1,2}位\s*[:：]?\s*|\*\*|__|`)+")
 _DATE_RE = re.compile(
     r"(?<![0-9])(?:(\d{4})\s*[-/年]\s*)?(\d{1,2})\s*[-/月]\s*(\d{1,2})日?(?![0-9])"
@@ -62,7 +62,9 @@ _CHANGED_LIKE = re.compile(r"変わった|変化")
 _UNCONFIRMED_LIKE = re.compile(r"確認できて(?:い)?ない|未確認")
 _DATE_TEXT = r"(?:\d{4}\s*[-/年]\s*)?\d{1,2}\s*[-/月]\s*\d{1,2}"
 _CONFIRMED_RE = re.compile(
-    rf"(?:確認日|最終確認)[^\n。、]{{0,12}}?(?:{_DATE_TEXT}|不明)|{_DATE_TEXT}日?\s*(?:に|時点で)?確認(?!でき|予定|待ち|を|が)"
+    rf"(?:確認日|最終確認)[^\n。、]{{0,12}}?(?P<after>{_DATE_TEXT}|不明)"
+    rf"|(?P<before>{_DATE_TEXT})日?\s*(?:に|時点で)?確認(?=済|した(?!い)|$|[\s)）。、,.・/／|])",
+    flags=re.MULTILINE,
 )
 _HOLD_SENTENCE = "保有への影響は判断保留"
 _NO_FOCUS_RE = re.compile(r"今日の検証済み注目銘柄は未確定|データ不足のため判断保留")
@@ -165,6 +167,7 @@ def _at(line: Line, text: str) -> str:
 
 def _codes(text: str) -> list[str]:
     """Security codes in a text. A year is not read as a code."""
+    text = unicodedata.normalize("NFKC", _PATH_RE.sub(" ", text))
     return [code for code in _CODE_RE.findall(text) if not re.fullmatch(r"(?:19|20)\d\d", code)]
 
 
@@ -173,6 +176,23 @@ def _has_date(text: str, expected: date) -> bool:
         (not year or int(year) == expected.year) and (int(month), int(day)) == (expected.month, expected.day)
         for year, month, day in _DATE_RE.findall(text)
     )
+
+
+def _has_confirmed_date(text: str, today: date | None) -> bool:
+    """The evidence has a date of confirmation. A date still to come is a plan, not a confirmation."""
+    for match in _CONFIRMED_RE.finditer(text):
+        if "次" in text[max(0, match.start() - 4) : match.start()] or "予定" in match.group():
+            continue
+        if match.group("after") == "不明":
+            return True
+        year, month, day = _DATE_RE.search(match.group("after") or match.group("before")).groups()
+        try:
+            confirmed = date(int(year) if year else today.year, int(month), int(day)) if today else None
+        except ValueError:
+            continue
+        if confirmed and confirmed <= today:
+            return True
+    return False
 
 
 # ── items that need only the report ──
@@ -213,7 +233,7 @@ def check_words(report: Report) -> Result:
         return Result(BROKEN, f"{len(words)}語・{sum(map(len, words.values()))}件", details)
     if not report.complete:
         return Result(UNKNOWN, "ある部分には出ていないが、レポートが途中で切れている可能性がある", details)
-    return Result(KEPT, "0件", details)
+    return Result(KEPT, "項目名と STALE・PARTIAL・MISSING は0件。ほかの英語の値は数えていない", details)
 
 
 def _focus_head(line: Line) -> list[str]:
@@ -286,7 +306,7 @@ def check_focus(report: Report, data: Data | None = None) -> Result:
             if label not in text:
                 # Another wording may mean the same; a person has to read it.
                 (maybe if like.search(text) else lacks).append(f"「{label}」")
-        if not _CONFIRMED_RE.search(text):
+        if not _has_confirmed_date(text, report.date):
             (maybe if _DATE_RE.search(text) else lacks).append("確認日")
         name = "・".join(dict.fromkeys(codes))
         other = f"{'・'.join(maybe)} は、別の書き方かもしれない。要確認"
@@ -357,10 +377,12 @@ class Data:
 
 def _mention(line: Line, code: str, names: set[str]) -> str | None:
     """"certain" / "maybe" when the line names the security, else None."""
-    text = _normalize(line.text)
+    text = _normalize(_PATH_RE.sub(" ", line.text))
     if code in _CODE_RE.findall(text):
         return "maybe" if re.fullmatch(r"(?:19|20)\d\d", code) else "certain"
-    result = None
+    # The same characters in a place where a number is as likely (「3110株」「3110-4111」).
+    loose = rf"(?<![0-9A-Z_.]){re.escape(code)}(?![0-9A-Z_]|\.[0-9]|{_UNIT})"
+    result = "maybe" if re.search(loose, text) else None
     for name in names:
         # A short name may be an ordinary word or part of another name.
         if len(name) >= 5 and name in text:

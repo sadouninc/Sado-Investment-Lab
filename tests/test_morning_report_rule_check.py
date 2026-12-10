@@ -166,6 +166,14 @@ class FocusTest(Base):
         self.focus(UNKNOWN, FOCUS.replace("何が変わったか", "変化した点"), "「何が変わったか」 は、別の書き方")
         self.focus(UNKNOWN, FOCUS.replace("まだ確認できていないこと", "未確認の点"), "「まだ確認できていないこと」 は")
         self.focus(UNKNOWN, FOCUS.replace("確認日", "根拠"), "確認日 は、別の書き方")
+        # A date still to come, or a plan, is not a date of confirmation.
+        for text in ("12月15日に確認する", "12/15に確認したい", "12/15時点で確認する", "12/15 確認", "次回確認日は12/15", "次の確認日: 2026-12-15",
+                     "次回の確認日: 2026-12-04", "確認日（予定）2026-12-04", "確認日 2026-12-11", "12/4に確認したい", "確認日 2026-13-40"):
+            self.focus(UNKNOWN, FOCUS.replace("確認日 2026-12-04", text), "確認日 は、別の書き方")
+        self.focus(BROKEN, FOCUS.replace("確認日 2026-12-04", "次回確認日は不明"), "確認日 がない")
+        for text in ("確認日 2026-12-10", "12/4に確認した", "12/4確認済み", "（12/4 確認）"):
+            self.focus(KEPT, FOCUS.replace("確認日 2026-12-04", text))
+        self.expect(UNKNOWN, 3, report_text(day="x"), name="report.md", detail="確認日 は")
         # An unconfirmed event date is not the date of confirmation.
         self.focus(UNKNOWN, FOCUS.replace("- 確認日 2026-12-04", "- 12/15 確認予定"), "確認日 は")
         self.focus(BROKEN, FOCUS.replace("何が変わったか", "変化").replace("確認日 2026-12-04", ""), "確認日 がない（「何が変わったか」 は")
@@ -173,6 +181,8 @@ class FocusTest(Base):
     def test_unclear_layouts(self) -> None:
         self.focus(UNKNOWN, FOCUS.replace("1111 架空電機", "1111 架空電機、222A 架空"), "まとめて書かれていて")
         self.focus(UNKNOWN, FOCUS + "- 参考として（222A）も見る".replace("（222A）", " 222A "), "222A が候補として")
+        self.focus(UNKNOWN, FOCUS + "- 参考 222A/333A\n", "333A が候補として")
+        self.focus(UNKNOWN, FOCUS + "- 参考 ２２２Ａ\n", "222A が候補として")
         self.focus(UNKNOWN, FOCUS.replace("受注への寄与", "222A 架空との関係"), "222A が候補として")
         self.focus(UNKNOWN, "| 銘柄 | 何が変わったか |\n|---|---|\n| 1111 | x |", "表やコード")
         self.focus(UNKNOWN, FOCUS + "| 銘柄 |\n|---|\n| 222A |", "表やコード")
@@ -281,6 +291,10 @@ class HoldingNameTest(Base):
         text = report_text(holdings="- 2222 に追い風").split("## リスク要因")[0]
         self.expect(BROKEN, 5, text, dataset())
 
+    def test_codes_written_side_by_side(self) -> None:
+        for text in ("2222/3333 は影響", "3333/2222", "3333,2222", "2222,3333", "278A/2222/3333", "2222,278A", "3333／2222", "3333・2222"):
+            self.check(BROKEN, text, detail="2222")
+
     def test_margin_is_excluded(self) -> None:
         self.check(KEPT, "- 3333 架空マージン製作所")
 
@@ -296,8 +310,11 @@ class HoldingNameTest(Base):
         self.check(UNKNOWN, "- 2222", watch, "候補などとしても")
 
     def test_numbers_are_not_codes(self) -> None:
-        for text in ("2222円", "2,222", "12222", "2222-01", "2222億円", "1.2222"):
+        for text in ("2222円", "2,222", "12222", "2222億円", "1.2222", "2222.5", "data/2222_x.md", "data/2222.md"):
             self.check(KEPT, text)
+        # Cannot be told apart from a number: a person has to read it.
+        for text in ("2222株", "2222-01", "2222-3333", "2222/12/01", "2222,000"):
+            self.check(UNKNOWN, text, detail="別の語かもしれない")
         year = dataset(portfolio={"positions": [{"security_code": "2026", "security_name": "架空イヤー商事"}]})
         self.check(UNKNOWN, "2026 の見通し", year, "別の語かもしれない")
 
@@ -329,6 +346,9 @@ class MarginDateTest(Base):
             self.check(KEPT, f"- 3333 の信用建玉（{day} 時点）", detail="1か所")
         for day in ("2026-12-02", "2025-12-01", "11/1", "112/1", ""):
             self.check(BROKEN, f"- 3333 の信用建玉（{day}）", detail="2026-12-01")
+        for codes in ("3333/6504", "6504/3333", "6504,3333"):
+            self.check(BROKEN, f"- {codes} の信用建玉", detail="3333")
+            self.check(KEPT, f"- {codes} の信用建玉（2026-12-01 時点）", detail="1か所")
         self.check(BROKEN, "- 信用建玉（2026-12-01）\n  - 架空マージン製作所", detail="3333")
         self.check(KEPT, "- 3333 の信用建玉（2026-12-01）", dataset("OK"))  # any morning
 
