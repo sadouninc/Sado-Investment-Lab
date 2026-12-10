@@ -21,11 +21,55 @@ SPEC.loader.exec_module(MODULE)
 
 from scripts.cockpit_ref_resolver import resolve_cockpit_ref  # noqa: E402
 
+# 表示のテストに使う固定の記録（#1435 S3）。本物の記録（MODULE.load_model()）は株価・前回の判断・
+# 足りない理由などが埋まれば変わるので、値や状態を決め打ちする検査はこちらで行う。
+_SECTION = {"status": "PARTIAL", "freshness": "CURRENT", "source_refs": ["company-research:6622:2026-08-09"]}
+SYNTHETIC_RECORD = {
+    "security_code": "6622",
+    "company_name": "ダイヘン",
+    "review_context": {**_SECTION, "why_now": ["合成: 今日見る理由"], "last_material_change_at": "2026-10-29T15:00:00+09:00",
+                       "next_checkpoint_refs": ["company-research:6622:FY2027-Q2"]},
+    "earnings_driver": {**_SECTION, "base_profit": {"value": 17000, "unit": "million_jpy", "target_fiscal_year": "FY2027"},
+                        "base_eps": {"value": 144.02, "unit": "jpy", "target_fiscal_year": "FY2027"},
+                        "company_guidance": {"net_income_million_jpy": 20000, "target_fiscal_year": "FY2027"},
+                        "explanation_coverage": "PARTIAL", "driver_refs": ["company-research:6622:earnings-engine"],
+                        "warnings": ["DRIVER_COVERAGE_PARTIAL"]},
+    "valuation": {**_SECTION, "price_as_of": "2026-10-30", "target_fiscal_year": "FY2027", "reference_price": 2402,
+                  "share_basis": {"diluted_shares": 118039880, "as_of": "2026-06-30", "split_adjustment": {
+                      "ratio": 5, "effective_date": "2026-10-01", "source_ref": "https://example.com/split.pdf"}},
+                  "bear": {"eps": 114.37, "forward_per": 21},
+                  "base": {"eps": 144.02, "forward_per": 16.68, "implied_price_per20": 2880.38},
+                  "bull": {"eps": 169.43, "forward_per": 14.18}, "warnings": [], "reason_codes": []},
+    "expectations": {**_SECTION, "metric": "EPS", "unit": "JPY", "consensus_value": 161.2, "analyst_count": 5,
+                     "consensus_low": 144.87, "consensus_high": 178.27, "company_guidance_value": 169.42,
+                     "sado_base_value": 144.02, "company_vs_consensus_pct": 0.0508684864,
+                     "sado_vs_consensus_pct": -0.1065756824, "direction": "UP",
+                     "warnings": ["SECONDARY_SOURCE", "CONSENSUS_IS_PROXY_NOT_TRUTH"]},
+    "hypothesis": {**_SECTION, "health": "INTACT", "supporting_evidence_refs": ["company-research:6622:FY2027-Q1"],
+                   "challenging_evidence_refs": [], "must_happen": ["合成: 成り立つ条件"],
+                   "invalidation_conditions": ["合成: 崩れる条件"],
+                   "next_checkpoint_refs": ["company-research:6622:FY2027-Q2"]},
+    "portfolio_preflight": {"status": "NOT_RUN", "freshness": "UNKNOWN", "latest_snapshot_ref": None,
+                            "unknown_dimensions": ["trade_intent_not_supplied"], "unset_limits": [], "source_refs": []},
+    "decision_history": {**_SECTION, "latest_decision_ref": "decision:6622:latest",
+                         "latest_episode_ref": "episode:6622:current",
+                         "comparison_ref": "decision-comparison:6622:current-vs-latest",
+                         "historical_snapshot_ref": "decision-snapshot:6622:latest:immutable",
+                         "previous_snapshot": {"ref": "decision-snapshot:6622:latest:immutable", "scenario": "Base",
+                                               "as_of": "2026-08-09", "basis": "split_adjusted_2026-10-01",
+                                               "eps": 144.02, "price": 2380, "forward_per": 16.53}},
+}
+
+
+def _model():
+    """SYNTHETIC_RECORD を、本物の記録と同じ read model に通す（呼ぶたびに別のコピー）。"""
+    return MODULE.build_daihen_operational_read_model(copy.deepcopy(SYNTHETIC_RECORD), generated_at=MODULE.GENERATED_AT)
+
 
 class DaihenCockpitPageTests(unittest.TestCase):
     def test_model_preserves_partial_current_expectation_and_portfolio_not_run(self):
-        model = MODULE.load_model()
-        self.assertEqual(model["security_code"], "6622")
+        self.assertEqual(MODULE.load_model()["security_code"], "6622")
+        model = _model()
         self.assertEqual(model["overall_status"], "PARTIAL")
         self.assertEqual(model["valuation"]["freshness"], "CURRENT")
         self.assertEqual(model["expectations"]["status"], "PARTIAL")
@@ -54,7 +98,7 @@ class DaihenCockpitPageTests(unittest.TestCase):
         self.assertIn("株価基準日:", page)
 
     def test_partial_expectation_proxy_is_visible_and_not_presented_as_truth(self):
-        page = MODULE.page_content(MODULE.load_model())
+        page = MODULE.page_content(_model())
         self.assertIn("161.20円", page)
         self.assertIn("一部情報不足 <code>PARTIAL</code>", page)
         self.assertIn("二次データによる観測可能なproxy", page)
@@ -70,15 +114,20 @@ class DaihenCockpitPageTests(unittest.TestCase):
         self.assertNotIn("売り推奨", page)
 
     def test_page_uses_canonical_values_without_recalculation(self):
-        model = MODULE.load_model()
-        page = MODULE.page_content(model)
+        page = MODULE.page_content(_model())
         self.assertIn("144.02円", page)
         self.assertIn("16.68倍", page)
         self.assertIn("21.00倍", page)
         self.assertIn("14.18倍", page)
+        # 本物の記録も、記録された値がそのまま出る。
+        model = MODULE.load_model()
+        page = MODULE.page_content(model)
+        for scenario in ("bear", "base", "bull"):
+            self.assertIn(f"{model['valuation'][scenario]['forward_per']:,.2f}倍", page)
+        self.assertIn(f"{model['valuation']['base']['eps']:,.2f}円", page)
 
     def test_scenario_delta_is_in_first_view_and_reuses_read_model(self):
-        model = MODULE.load_model()
+        model = _model()
         delta = MODULE._scenario_delta(model)
         page = MODULE.page_content(model)
         self.assertEqual(delta.current.eps, 144.02)
@@ -98,7 +147,7 @@ class DaihenCockpitPageTests(unittest.TestCase):
         self.assertIn("delta-indicator", page)
 
     def test_incompatible_previous_snapshot_basis_fails_closed(self):
-        model = copy.deepcopy(MODULE.load_model())
+        model = copy.deepcopy(_model())
         model["decision_history"]["previous_snapshot"].update({
             "basis": "pre_split",
             "eps": 720.10,
@@ -114,7 +163,7 @@ class DaihenCockpitPageTests(unittest.TestCase):
         self.assertEqual(delta.valuation_direction, "UNKNOWN")
 
     def test_missing_previous_snapshot_fails_closed_instead_of_reconstructing_history(self):
-        model = MODULE.load_model()
+        model = _model()
         model["decision_history"].pop("previous_snapshot")
         delta = MODULE._scenario_delta(model)
         self.assertEqual(delta.previous.scenario, "UNKNOWN")
@@ -155,7 +204,7 @@ class DaihenCockpitDataDateTests(unittest.TestCase):
         self.assertEqual(between, "")  # 直後（間に他の要素なし）
 
     def test_shows_price_as_of_and_days_from_generated_on(self):
-        model = MODULE.load_model()
+        model = _model()
         self.assertEqual(model["valuation"]["price_as_of"], "2026-10-30")
         page = MODULE.page_content(model, GENERATED_ON)
         part = page.split('<p class="codex-data-date">', 1)[1].split("</p>", 1)[0]
@@ -186,7 +235,7 @@ class DaihenCockpitDataDateTests(unittest.TestCase):
         self.assertIn("生成日より2日後（要確認）", page)
 
     def test_no_judgment_words_added_and_existing_rows_kept(self):
-        model = MODULE.load_model()
+        model = _model()
         # 4節「仮説の状態（台帳）」は生成日を集計の基準にする（#130 H-B2）ので、ここでは同じ read model を渡して固定する
         hyp = MODULE.load_hypothesis_status(GENERATED_ON)
         before = MODULE.page_content(model, GENERATED_ON, hyp)
@@ -209,7 +258,7 @@ class DaihenCockpitDataDateTests(unittest.TestCase):
         site = Path(tmp) / "site-src"
         site.mkdir()
         (site / "index.md").write_text("home\n", encoding="utf-8")
-        with mock.patch.object(MODULE, "SITE", site):
+        with mock.patch.object(MODULE, "SITE", site), mock.patch.object(MODULE, "load_model", _model):
             if generated_on is None:
                 MODULE.build()
             else:
@@ -368,9 +417,16 @@ class HypothesisStatusSectionTests(unittest.TestCase):
     def test_repo_ledger_row_for_6622_is_shown_in_section4(self):
         section = self._section4()  # 実際の台帳・仮説ファイルを読む
         self.assertIn("### 仮説の状態（台帳）", section)
-        self.assertIn("<caption>仮説 <code>hyp-6622-multi-driver-profit</code> 第2版</caption>", section)
-        self.assertIn('<tr><th scope="row">状態</th><td>監視中 <code>ACTIVE</code></td></tr>', section)
-        self.assertIn("未設定: 今見る理由（discovery.why_now）", section)
+        # 版・状態は記録の更新で変わるので、読んだ値がそのまま出ることを見る（#1435 S3）。
+        rows = MODULE.load_hypothesis_status(GENERATED_ON)["securities"]["6622"]
+        self.assertIn("hyp-6622-multi-driver-profit", [row["hypothesis_id"] for row in rows])
+        for row in rows:
+            self.assertIn(f"<caption>仮説 <code>{row['hypothesis_id']}</code> 第{row['version']}版</caption>", section)
+            self.assertRegex(section, rf'<tr><th scope="row">状態</th><td>[^<]* <code>{row["status"]}</code></td></tr>')
+        fixed = self._section4(_hyp_status([_hyp_row()]))
+        self.assertIn("<caption>仮説 <code>hyp-6622-multi-driver-profit</code> 第2版</caption>", fixed)
+        self.assertIn('<tr><th scope="row">状態</th><td>監視中 <code>ACTIVE</code></td></tr>', fixed)
+        self.assertIn("未設定: 今見る理由（discovery.why_now）", fixed)
         for header in ("状態", "支持・反証の件数", "最新の観測日", "根拠の古さ", "次の確認日", "未設定の項目"):
             self.assertIn(f'<th scope="row">{header}</th>', section)
 
@@ -546,7 +602,7 @@ class FixedRecordDisplayTests(unittest.TestCase):
     """#1435（#1336 D2・D3）: 固定の記録を今の状態に見せない。"""
 
     def _page(self, model=None, hyp=None):
-        return MODULE.page_content(model or MODULE.load_model(), GENERATED_ON, hyp or _hyp_status([_hyp_row()]))
+        return MODULE.page_content(model or _model(), GENERATED_ON, hyp or _hyp_status([_hyp_row()]))
 
     def _basis(self, model=None, hyp=None):
         page = self._page(model, hyp)
@@ -562,14 +618,14 @@ class FixedRecordDisplayTests(unittest.TestCase):
         self.assertIn("株価の日付: 2026-10-30 / 前回の判断の日付: 2026-08-09", self._basis())
 
     def test_record_basis_without_dates_says_unknown(self):
-        model = MODULE.load_model()
+        model = _model()
         model["valuation"].pop("price_as_of")
         model["decision_history"].pop("previous_snapshot")
         self.assertIn("株価の日付: 日付不明 / 前回の判断の日付: 日付不明", self._basis(model))
 
     # 仕様2
     def test_comparison_table_has_dates_from_data_and_japanese_rows(self):
-        model = MODULE.load_model()
+        model = _model()
         model["valuation"].update(price_as_of="2026-11-13", target_fiscal_year="FY2099")
         model["decision_history"]["previous_snapshot"]["as_of"] = "2026-07-07"
         table = MODULE._scenario_delta_html(model)
@@ -581,7 +637,7 @@ class FixedRecordDisplayTests(unittest.TestCase):
             self.assertNotIn(word, table)
 
     def test_comparison_table_without_dates_says_unknown(self):
-        model = MODULE.load_model()
+        model = _model()
         model["valuation"].update(price_as_of=None, target_fiscal_year=None)
         model["decision_history"]["previous_snapshot"]["as_of"] = "2026-02-30"  # 存在しない日
         table = MODULE._scenario_delta_html(model)
@@ -625,12 +681,17 @@ class FixedRecordDisplayTests(unittest.TestCase):
                 self.assertEqual(out.count("<ul>"), out.count("</ul>"))
 
     def test_breakdown_lists_status_missing_and_impact_per_section(self):
-        out = MODULE._section_breakdown(MODULE.load_model())
-        self.assertEqual(out.count("<li>"), len(MODULE.SECTION_IMPACT_JA))
-        reasons, unexplained = self._groups(out)
-        self.assertEqual(out.count("足りないもの: "), len(reasons))
-        self.assertTrue(reasons and unexplained)  # 実データは理由あり・なしの混在
-        self.assertEqual(out.count("影響する場所: "), len(MODULE.SECTION_IMPACT_JA))
+        names = [name for _, name, _ in MODULE.SECTION_IMPACT_JA]
+        # 本物の記録は、理由が全部埋まっても・全部なくなっても正しい。全項目が1回だけ出ることを見る（#1435 S3）。
+        for label, model in (("本物の記録", MODULE.load_model()), ("合成の記録", _model())):
+            with self.subTest(label):
+                out = MODULE._section_breakdown(model)
+                self.assertEqual(out.count("<li>"), len(names))
+                reasons, unexplained = self._groups(out)
+                self.assertEqual(sorted(reasons + unexplained), sorted(names))
+                self.assertEqual(out.count("足りないもの: "), len(reasons))
+                self.assertEqual(out.count("影響する場所: "), len(names))
+        self.assertTrue(reasons and unexplained)  # 合成の記録は理由あり・なしの混在
         item = self._item(out, "利益予想")
         self.assertIn("一部情報不足 <code>PARTIAL</code>", item)
         self.assertIn("事業別の根拠の一部", item)
@@ -639,7 +700,7 @@ class FixedRecordDisplayTests(unittest.TestCase):
         self.assertIn("情報不足の内訳", self._page())
 
     def test_breakdown_reads_all_three_fields_and_dedupes(self):
-        model = MODULE.load_model()
+        model = _model()
         model["valuation"].update(warnings=["PRICE_STALE_FOR_E2E"], reason_codes=["PRICE_STALE_FOR_E2E", "NEW_<CODE>"],
                                   unknown_dimensions="dim_x")
         item = self._item(MODULE._section_breakdown(model), "予想PER")
@@ -648,7 +709,7 @@ class FixedRecordDisplayTests(unittest.TestCase):
         self.assertIn("その他（<code>dim_x</code>）", item)  # 文字列1つでも1文字ずつに割らない
 
     def test_breakdown_without_reason_does_not_guess(self):
-        model = MODULE.load_model()
+        model = _model()
         model["hypothesis"].update(status="PARTIAL")
         model["decision_history"].update(status="OK")
         model.pop("review_context")
@@ -663,7 +724,7 @@ class FixedRecordDisplayTests(unittest.TestCase):
 
     # 仕様4
     def test_fixed_current_is_not_shown_as_todays_state(self):
-        model = MODULE.load_model()
+        model = _model()
         model["freshness"]["overall"] = "CURRENT"
         page = self._page(model)
         self.assertNotIn("現在確認できる情報", page)
@@ -676,7 +737,7 @@ class FixedRecordDisplayTests(unittest.TestCase):
         self.assertNotIn("CURRENT", page.replace(codes, ""))
 
     def test_not_current_freshness_is_still_visible(self):
-        model = MODULE.load_model()
+        model = _model()
         for code, label in (("STALE", "情報が古いため再確認が必要"), ("UNKNOWN", "鮮度を確認できません"),
                             (None, "鮮度を確認できません")):
             with self.subTest(code=code):
@@ -685,7 +746,7 @@ class FixedRecordDisplayTests(unittest.TestCase):
                 self.assertIn(label, section2)
 
     def test_raw_codes_stay_available_when_nothing_needs_attention(self):
-        model = MODULE.load_model()
+        model = _model()
         model["overall_status"] = "OK"
         model["freshness"] = {"overall": "CURRENT", "stale_components": [], "unknown_components": []}
         for name in ("earnings_driver", "valuation", "expectations"):
@@ -694,7 +755,7 @@ class FixedRecordDisplayTests(unittest.TestCase):
 
     # 仕様5
     def test_next_check_comes_from_refs_and_does_not_assert_publication(self):
-        model = MODULE.load_model()
+        model = _model()
         model["review_context"]["next_checkpoint_refs"] = ["company-research:6622:FY2031-Q3"]
         model["hypothesis"]["next_checkpoint_refs"] = ["company-research:6622:FY2031-Q3", "event:<x>"]
         for text in (MODULE._judgment_summary(model), MODULE._decision_history_summary(model)):
@@ -704,7 +765,7 @@ class FixedRecordDisplayTests(unittest.TestCase):
             self.assertNotIn("利益転換、最新株価", text)
 
     def test_next_check_without_refs_says_no_record(self):
-        model = MODULE.load_model()
+        model = _model()
         model["review_context"].pop("next_checkpoint_refs")
         model["hypothesis"]["next_checkpoint_refs"] = []
         self.assertIn("<strong>次に確認すること:</strong> 記録なし", MODULE._judgment_summary(model))
@@ -739,7 +800,7 @@ class FixedRecordDisplayTests(unittest.TestCase):
     def test_uncomparable_dates_are_not_read_as_zero(self):
         self.assertIn("確認できませんでした",
                       self._basis(hyp=_hyp_status([_hyp_row(latest_observation_date="2026/11/05")])))
-        model = MODULE.load_model()
+        model = _model()
         model["valuation"]["price_as_of"] = None
         self.assertIn("確認できませんでした",
                       self._basis(model, _hyp_status([_hyp_row(latest_observation_date="2026-11-05")])))
@@ -752,7 +813,7 @@ class FixedRecordDisplayTests(unittest.TestCase):
         self.assertIn('今の観測の状況は<a href="#hypothesis-status">第4節</a>', card)
 
     def test_missing_health_is_not_labelled_as_recorded(self):
-        model = MODULE.load_model()
+        model = _model()
         model["hypothesis"]["health"] = None
         page = self._page(model)
         self.assertIn("Health: <code>取得できません</code>", page)
