@@ -66,6 +66,13 @@ S1 の read model（``scripts/risk_check/build_security_risk_index.py`` が作�
 * #1436: 「崩れる条件に当たる」（``INVALIDATES``）と分類された反証は呼び分け、いちばん新しい
   ものを必ず折りたたみの外に出す。仮説が崩れたと画面が判定したわけではない。
 * 次の確認日が無ければ「日付の決まった確認点なし」（ダイヘンのコックピットと同じ言い方）。``observations`` の無い古い JSON では何も足さない。
+
+#1447 結果の先頭から読めるようにし、未確認を隠さない:
+
+* 結果を出したら、結果欄へフォーカスを移し、その先頭を固定ヘッダーの下に合わせる。
+* 情報源が ``coverage_confirmed: false``（OK / STALE のとき）なら、その行と、この銘柄の
+  0 件の行に「一部の銘柄は日程を確認できていません」と出し、要約も欠けている側にする。
+  どの銘柄が未確認かは read model に無いので、この銘柄が未確認だとは言わない。
 """
 
 from __future__ import annotations
@@ -228,6 +235,7 @@ TEXT = {
     "scope_found": "{count}件",
     "scope_zero": "この情報源では、この銘柄の根拠は見つかっていません",
     "scope_zero_event": "この情報源では、この銘柄の今後の予定は見つかっていません",
+    "coverage_unconfirmed": "一部の銘柄は日程を確認できていません（この銘柄に予定がないという意味ではありません）",
     "scope_not_applicable": "この情報源は銘柄に結び付く項目を持ちません",
     "scope_source_status": "情報源の状態: {status}",
     "scope_zero_summary": "（根拠が0件の情報源: {count}）",
@@ -382,6 +390,11 @@ function riskCheckCore(config) {
       ' ' + pad2(jst.getUTCHours()) + ':' + pad2(jst.getUTCMinutes()) + ' JST';
   }
 
+  // #1447: 読めてはいるが、日程を確認できていない銘柄が残る情報源。
+  function unconfirmed(row) {
+    return !!row && row.coverage_confirmed === false && (row.status === 'OK' || row.status === 'STALE');
+  }
+
   function coverageRows(coverage) {
     var rows = [];
     var gap = false;
@@ -390,7 +403,7 @@ function riskCheckCore(config) {
       var row = coverage[key] || {};
       var status = typeof row.status === 'string' ? row.status : 'UNKNOWN';
       var known = Object.prototype.hasOwnProperty.call(config.coverageStates, status) ? config.coverageStates[status] : null;
-      if (status === 'STALE' || status === 'MISSING' || !known) { gap = true; }
+      if (status === 'STALE' || status === 'MISSING' || !known || unconfirmed(row)) { gap = true; }
       var bucket = known ? status : 'UNKNOWN';
       counts[bucket] = (counts[bucket] || 0) + 1;
       rows.push({
@@ -400,7 +413,8 @@ function riskCheckCore(config) {
         statusLabel: known ? known.label : '状態不明（' + status + '）',
         state: known ? known.state : 'unknown',
         lastUpdated: formatJst(row.last_updated),
-        note: row.note || null
+        note: row.note || null,
+        unconfirmed: unconfirmed(row) ? config.text.coverage_unconfirmed : null
       });
     });
     if (!rows.length) { gap = true; }
@@ -485,6 +499,7 @@ function riskCheckCore(config) {
       } else if (n === 0) {
         // イベント系は「今後の予定」だけを数えている（❤️レイ 6261196423 P3）。
         text = key.indexOf('events:') === 0 ? t.scope_zero_event : t.scope_zero;
+        if (unconfirmed((coverage || {})[key])) { text += '。' + t.coverage_unconfirmed; }
       } else {
         text = fill(t.scope_found, { count: n });
       }
@@ -1069,7 +1084,8 @@ if (typeof document !== 'undefined') {
       v.coverage.forEach(function (row) {
         var li = el('li', { 'class': 'risk-check-coverage' });
         li.appendChild(chip(row.state, row.statusLabel));
-        li.appendChild(document.createTextNode(' ' + row.label + ' — 最終更新: ' + (row.lastUpdated || '不明') + (row.note ? '（' + row.note + '）' : '')));
+        li.appendChild(document.createTextNode(' ' + row.label + ' — 最終更新: ' + (row.lastUpdated || '不明') + (row.note ? '（' + row.note + '）' : '') +
+          (row.unconfirmed ? '。' + row.unconfirmed : '')));
         list.appendChild(li);
       });
       body.appendChild(list);
@@ -1101,17 +1117,24 @@ if (typeof document !== 'undefined') {
       return wrap;
     }
 
+    // #1447: フォーカスを移し、結果の先頭から読めるようにする（focus だけだと、縦に長い
+    // 結果の途中が画面に出る）。
+    function showResult() {
+      result.focus({ preventScroll: true });
+      result.scrollIntoView({ block: 'start' });
+    }
+
     function render(raw) {
       result.textContent = '';
       if (loadError || !index) {
         result.appendChild(alertBox('unavailable', '読み込めません', config.text.load_failed));
-        result.focus();
+        showResult();
         return;
       }
       var v = core.view(index, raw);
       if (v.status === 'invalid') {
         result.appendChild(alertBox('unknown', '入力を確認してください', v.message));
-        result.focus();
+        showResult();
         return;
       }
       var head = el('div', { 'class': 'codex-summary-card' });
@@ -1123,7 +1146,7 @@ if (typeof document !== 'undefined') {
         result.appendChild(coverageNode(v));
         result.appendChild(hypothesesNode(v.hypotheses));
         // 根拠なしでも結果へフォーカスを移す（根拠ありと同じ読み上げにする）。
-        result.focus();
+        showResult();
         return;
       }
       if (v.hypothesisNotice) { result.appendChild(alertBox('unknown', v.hypothesisNotice.title, v.hypothesisNotice.message)); }
@@ -1136,7 +1159,7 @@ if (typeof document !== 'undefined') {
       priced.appendChild(el('h3', null, '織り込み'));
       priced.appendChild(alertBox('unknown', 'UNKNOWN', v.pricedIn));
       result.appendChild(priced);
-      result.focus();
+      showResult();
     }
 
     function renderKnown() {
@@ -1180,7 +1203,7 @@ STYLE = """
 .risk-check-note { margin: .15rem 0 0 0; color: var(--codex-text-primary); white-space: pre-line; overflow-wrap: anywhere; }
 #risk-check .codex-evidence__meta { margin: .15rem 0; overflow-wrap: anywhere; }
 #risk-check-known .codex-action { min-height: 2.4rem; font-size: .85rem; }
-#risk-check-result { padding: var(--codex-space-1); border-radius: var(--codex-radius-sm); }
+#risk-check-result { padding: var(--codex-space-1); border-radius: var(--codex-radius-sm); scroll-margin-top: 6rem; }
 #risk-check-result:focus { outline: 3px solid var(--codex-accent-brass); outline-offset: 3px; }
 .risk-check-coverage-details { margin: var(--codex-space-2) 0 0 0; }
 .risk-check-section h4 { margin: var(--codex-space-3) 0 var(--codex-space-1) 0; }
