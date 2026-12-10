@@ -1,9 +1,10 @@
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 import html
 import importlib.util
 import json
+import math
 from pathlib import Path
 import re
 
@@ -11,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SITE = ROOT / "site-src"
 REPORT_DIR = ROOT / "05_Daily_Reports" / "Morning"
 DIAG_DIR = ROOT / "data" / "generated" / "diagnostics" / "openai"
+MORNING_DATASET = ROOT / "data" / "generated" / "public" / "morning-dataset.json"
 DEVELOPING_SIGNALS_BUILDER = Path(__file__).with_name("build_developing_signals.py")
 JST = timezone(timedelta(hours=9))
 
@@ -191,16 +193,162 @@ def watch_section_notice(diagnostics: object, pairs: tuple[VerifiedPair, ...]) -
     return f"> **{DATED_UNVERIFIED_FOCUS_LABEL}。** {memo}（理由: {detail}）\n\n"
 
 
-def annotate_watch_section(text: str, diagnostics: object, day: str) -> str:
+# ── #1461: why each candidate is worth a look, taken from the dataset as written ──
+
+CANDIDATE_REASONS_TITLE = "候補と見る理由（データから）"
+CANDIDATE_REASONS_LEAD = "調べる順の目安です。買い候補の順位でも、今の保有でもありません。"
+MAX_CANDIDATE_REASONS = 5
+SIGNAL_LABELS = {
+    "investment_relevance": "見る理由",
+    "change_signal": "変わったこと",
+    "theme_relevance": "テーマ",
+    "valuation_interest": "割安さ",
+    "research_gap": "調べ足りない点",
+}
+# A signal starts only at the beginning or right after "; ", and is followed by its
+# score and then its text, the next signal or the end (candidate_selector.selection_reason).
+_SIGNAL_RE = re.compile(
+    r"(?:^|; )(" + "|".join(SIGNAL_LABELS) + r") -?\d+(?:\.\d+)?(?:e[+-]?\d+)?(?: — |(?=; )|$)"
+)
+_ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+# The page is read by Liquid and Markdown before it becomes HTML.
+_MARKUP_ENTITIES = str.maketrans({char: f"&#{ord(char)};" for char in "{}|*_`[]\\~"})
+
+
+def _safe(value: str) -> str:
+    """One line of outside text that HTML, Liquid and Markdown all leave as it is."""
+    return html.escape(" ".join(value.split())).translate(_MARKUP_ENTITIES)
+
+
+def _iso_date(value: object) -> date | None:
+    if not isinstance(value, str) or not _ISO_DATE_RE.fullmatch(value):
+        return None
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        return None
+
+
+def _finite(value: object) -> bool:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        return False
+
+
+def _dict_rows(value: object) -> list[dict]:
+    return [row for row in value if isinstance(row, dict)] if isinstance(value, list) else []
+
+
+def load_morning_dataset() -> dict:
+    """The candidate section is optional: a missing or broken file must not stop the build."""
+    try:
+        payload = json.loads(MORNING_DATASET.read_text(encoding="utf-8"))
+    except (OSError, ValueError, RecursionError):
+        return {}
+    return payload if isinstance(payload, dict) else {}
+
+
+def split_selection_reason(value: object) -> list[tuple[str, str]]:
+    """Split into (Japanese label, text as written). An unknown shape stays in one piece."""
+    text = value.strip() if isinstance(value, str) else ""
+    if not text:
+        return [(SIGNAL_LABELS["investment_relevance"], "理由の記録がありません")]
+    matches = list(_SIGNAL_RE.finditer(text))
+    if not matches or matches[0].start() != 0:
+        return [(SIGNAL_LABELS["investment_relevance"], text)]
+    ends = [match.start() for match in matches[1:]] + [len(text)]
+    return [
+        (SIGNAL_LABELS[match.group(1)], text[match.end() : end].strip() or "説明の記録がありません")
+        for match, end in zip(matches, ends)
+    ]
+
+
+def ranked_candidates(dataset: dict) -> list[dict]:
+    statuses = [
+        row.get("status") for row in _dict_rows(dataset.get("source_status")) if row.get("name") == "candidates"
+    ]
+    if not statuses or any(status != "OK" for status in statuses):
+        return []
+    rows = [
+        row
+        for row in _dict_rows(dataset.get("candidates"))
+        if isinstance(row.get("security_code"), str)
+        and SECURITY_CODE_RE.fullmatch(row["security_code"])
+        and _finite(row.get("total_priority"))
+        and _finite(row.get("rank"))
+        and row["rank"] > 0
+        and row["rank"] == int(row["rank"])
+    ]
+    return sorted(rows, key=lambda row: row["rank"])[:MAX_CANDIDATE_REASONS]
+
+
+def evidence_label(row: dict, as_of: date) -> str:
+    confirmed = _iso_date(row.get("evidence_as_of"))
+    if confirmed is None or confirmed > as_of:
+        label = "確認日は不明"
+    else:
+        days = (as_of - confirmed).days
+        label = f"{confirmed.isoformat()}（{f'{days}日前' if days else '当日'}）"
+    return label + ("。日付のない根拠を含む" if row.get("evidence_has_undated") is True else "")
+
+
+def upcoming_earnings(dataset: dict, code: str, as_of: date) -> list[str]:
+    events = dataset.get("events")
+    found: list[tuple[date, str]] = []
+    for row in _dict_rows(events.get("earnings") if isinstance(events, dict) else None):
+        day, title = _iso_date(row.get("date")), row.get("title")
+        if row.get("security_code") != code or day is None or day < as_of:
+            continue
+        if isinstance(title, str) and title.strip():
+            found.append((day, title))
+    return [f"{day.isoformat()} {title}" for day, title in sorted(found)]
+
+
+def candidate_reasons_section(dataset: object, day: str) -> str:
+    """Why to look at each candidate, only on the page for the dataset's own day."""
+    if not isinstance(dataset, dict) or dataset.get("as_of") != day:
+        return ""
+    as_of = _iso_date(day)
+    if as_of is None:
+        return ""
+    cards: list[str] = []
+    for row in ranked_candidates(dataset):
+        code, name = row["security_code"], row.get("company_name")
+        heading = f"{code} {name}" if isinstance(name, str) and name.strip() not in ("", code) else code
+        items = split_selection_reason(row.get("selection_reason"))
+        items.append(("根拠の確認日", evidence_label(row, as_of)))
+        items += [("決算の予定", text) for text in upcoming_earnings(dataset, code, as_of)]
+        cards.append(
+            f'<article class="watch-card"><h4>{_safe(heading)}</h4><dl>'
+            + "".join(f"<dt>{label}</dt><dd>{_safe(text)}</dd>" for label, text in items)
+            + "</dl></article>"
+        )
+    if not cards:
+        return ""
+    # tex2jax_ignore / mathjax_ignore: a "$" in the text must not be read as a formula.
+    return (
+        '<section class="tex2jax_ignore mathjax_ignore" aria-labelledby="morning-candidate-reasons">\n'
+        f'<h3 id="morning-candidate-reasons">{CANDIDATE_REASONS_TITLE}</h3>\n'
+        f"<p>{CANDIDATE_REASONS_LEAD}</p>\n"
+        '<div class="watch-grid">\n' + "\n".join(cards) + "\n</div>\n</section>\n\n"
+    )
+
+
+def annotate_watch_section(text: str, diagnostics: object, day: str, dataset: object = None) -> str:
     """Always label the AI watch section as an unverified memo (display only).
 
     The source report is not rewritten. When canonical verified pairs exist for
-    this report day they are shown separately above the memo.
+    this report day they are shown separately above the memo. The reasons to look at
+    each candidate come first, from ``dataset`` when it is for the same day.
     """
     match = _WATCH_HEADING_RE.search(text)
     if not match:
         return text
-    notice = watch_section_notice(diagnostics, verified_candidates(diagnostics, day))
+    notice = candidate_reasons_section(dataset, day)
+    notice += watch_section_notice(diagnostics, verified_candidates(diagnostics, day))
     insert_at = match.end() + 1
     return text[:insert_at] + "\n" + notice + text[insert_at:].lstrip("\n")
 
@@ -251,6 +399,7 @@ def latest_report_card(
 
 def build() -> None:
     sources = sorted(REPORT_DIR.glob("*.md"), reverse=True) if REPORT_DIR.exists() else []
+    dataset = load_morning_dataset()
     cards: list[str] = []
     latest: tuple[str, str, dict[str, str], object, object, tuple[VerifiedPair, ...]] | None = None
     for source in sources:
@@ -283,7 +432,7 @@ def build() -> None:
             '<p class="breadcrumb"><a href="{{ \'/reports/morning/\' | relative_url }}">'
             f"朝の市場レポート</a> / {day}</p>\n\n"
         )
-        page += annotate_watch_section(strip_source_front_matter(report_text), diagnostics, day)
+        page += annotate_watch_section(strip_source_front_matter(report_text), diagnostics, day, dataset)
         if diagnostics:
             page += (
                 "\n\n## API Diagnostics\n\n"
