@@ -50,8 +50,10 @@ _WORD_RE = re.compile(
 # such as 「Monetary Policy Meeting」, is not a kind name.
 EVENT_KINDS = ("earnings", "economic", "policy", "market_calendar", "company")
 _KIND_RE = re.compile(rf"(?<![A-Za-z0-9_])(?:{'|'.join(EVENT_KINDS)})(?![A-Za-z0-9_])", flags=re.IGNORECASE)
-# A count line says how many events there are: a number of 件, in half- or full-width digits (「14件」「１４件」).
-_COUNT_RE = re.compile(r"[0-9０-９]+\s?件")
+# A count line says how many events there are: a number of 件, in half- or full-width digits (「14件」「１４件」)
+# or in kanji numerals (「十四件」「二十件」), with any spaces before 件 (「14  件」「14　件」, #1514). A count
+# written another way would let a kind name on that line go unseen, so the count line is read broadly.
+_COUNT_RE = re.compile(r"(?:[0-9０-９]+|[〇一二三四五六七八九十百千]+)\s*件")
 _PATH_RE = re.compile(
     r"https?://[!-~]+|[A-Za-z0-9_./-]+\.(?:json|md|py|csv|db|ya?ml|html|js|txt)(?![A-Za-z0-9_])"
 )

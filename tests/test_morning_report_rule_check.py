@@ -177,6 +177,27 @@ class EventKindTest(Base):
             with self.subTest(count=count):
                 self.expect(BROKEN, 2, self.events(f"- このほかに economic の予定が{count}ある"), detail="economic: 1件")
 
+    def test_kanji_counts_are_count_lines(self) -> None:
+        # #1514: a count in kanji numerals is still a count line.
+        for count in ("十四件", "二十件", "三 件", "百二十件"):
+            with self.subTest(count=count):
+                self.expect(BROKEN, 2, self.events(f"- このほかに economic の予定が{count}ある"), detail="economic: 1件")
+
+    def test_counts_with_more_spaces_are_count_lines(self) -> None:
+        # #1514: two or more spaces, or a full-width space, before 件.
+        for count in ("14  件", "14　件", "１４　　件", "十四  件"):
+            with self.subTest(count=count):
+                self.expect(BROKEN, 2, self.events(f"- このほかに policy の予定が{count}ある"), detail="policy: 1件")
+
+    def test_lines_without_a_count_stay_kept(self) -> None:
+        # #1514 widens what a count line is; a line with no count is still not checked.
+        kept = self.expect(KEPT, 2, self.events(
+            "- 12/18 日銀 金融政策決定会合（Monetary Policy Meeting）\n"
+            "- 12/19 Company Day、Earnings Call\n"
+            "- このほかに、これからの経済指標の予定が十四件ある"
+        ))
+        self.assertIn("件数の行", kept["reason"])
+
     def test_market_calendar_is_counted_once(self) -> None:
         found = self.expect(BROKEN, 2, self.events("- このほかに market_calendar が2件"))
         self.assertEqual("1語・1件", found["reason"])
