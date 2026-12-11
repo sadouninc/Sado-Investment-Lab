@@ -1,5 +1,7 @@
 """#1461: 朝のレポートの日別ページに、候補を見る理由をデータのまま日本語の見出しで出す。
 
+#1480: 確認日（Lab）と公表日を分け、断り書きを直し、「変わったこと」「テーマ」を折りたたむ。
+
 担当: 🪐ソラ
 """
 from __future__ import annotations
@@ -24,7 +26,7 @@ SPEC.loader.exec_module(PAGES)
 
 DAY = "2026-12-10"
 TITLE = "候補と見る理由（データから）"
-LEAD = "調べる順の目安です。買い候補の順位でも、今の保有でもありません。"
+LEAD = "調べる順の目安です。買い候補の順位ではありません。保有の記述は記録した時点のもので、今の保有は確かめていません。"
 UNVERIFIED = "当日時点の検証済み注目銘柄は未確定"
 REPORT = "# AI Morning Report\n\n## 市場概況\n- 横ばい\n\n## 注目銘柄\n- AIのメモ\n\n## 次回確認時に見る条件\n- 決算\n"
 REASON = (
@@ -62,12 +64,28 @@ def _section(dataset, day=DAY):
     return PAGES.candidate_reasons_section(dataset, day)
 
 
+def _text(markup):
+    """Text as the reader sees it: tags (for example the no-wrap date span) removed."""
+    return html.unescape(re.sub(r"<[^>]+>", "", markup))
+
+
+def _pairs(body):
+    return [(dt, _text(dd)) for dt, dd in re.findall(r"<dt>(.*?)</dt><dd>(.*?)</dd>", body)]
+
+
 def _items(section):
-    """[(heading, [(label, text), ...]), ...] as the reader sees them."""
-    return [
-        (html.unescape(heading), [(dt, html.unescape(dd)) for dt, dd in re.findall(r"<dt>(.*?)</dt><dd>(.*?)</dd>", body)])
-        for heading, body in re.findall(r"<article[^>]*><h4>(.*?)</h4><dl>(.*?)</dl></article>", section)
-    ]
+    """[(heading, [(label, text), ...]), ...] as the reader sees them, open items first, then folded ones."""
+    return [(_text(heading), _pairs(body)) for heading, body in re.findall(r"<article[^>]*><h4>(.*?)</h4>(.*?)</article>", section)]
+
+
+def _cards(section):
+    """[(open pairs, folded pairs, summary or None), ...] (#1480)."""
+    out = []
+    for body in re.findall(r"<article[^>]*>(.*?)</article>", section):
+        opened, _, folded = body.partition('<details class="codex-disclosure">')
+        summary = re.search(r"<summary>(.*?)</summary>", folded)
+        out.append((_pairs(opened), _pairs(folded), summary.group(1) if summary else None))
+    return out
 
 
 def _build(dataset_text, days=(DAY,)):
@@ -185,7 +203,9 @@ class SelectionTests(unittest.TestCase):
 
 class ReasonTests(unittest.TestCase):
     def _reason(self, text):
-        return _items(_section(_dataset(_row(selection_reason=text))))[0][1][:-1]  # without the evidence date
+        # Only the signal labels (#1480: the date rows sit between the open and the folded reasons).
+        signals = set(PAGES.SIGNAL_LABELS.values())
+        return [item for item in _items(_section(_dataset(_row(selection_reason=text))))[0][1] if item[0] in signals]
 
     def test_split_by_signal_without_changing_the_text(self):
         self.assertEqual(
@@ -253,8 +273,10 @@ class ReasonTests(unittest.TestCase):
         shown = " ".join(hostile.split())
         cards = _items(section)
         self.assertEqual([f"6232 {shown}", f"7011 {shown}"], [heading for heading, _ in cards])
-        self.assertEqual(("変わったこと", shown), cards[0][1][0])
-        self.assertEqual(("決算の予定", f"{DAY} {shown}"), cards[0][1][-1])
+        # #1480: "変わったこと" is folded after the open items, so look it up by label.
+        opened, folded, _ = _cards(section)[0]
+        self.assertEqual([("変わったこと", shown)], folded)
+        self.assertEqual(("決算の予定", f"{DAY} {shown}"), opened[-1])
         for char in "{}|*`[]\\~":
             self.assertNotIn(char, section)
         self.assertNotIn("<script", section)
@@ -282,7 +304,7 @@ class EvidenceAndEarningsTests(unittest.TestCase):
         ):
             with self.subTest(value=value, undated=undated):
                 row = _row(evidence_as_of=value, evidence_has_undated=undated)
-                self.assertEqual(expected, self._last(_dataset(row))["根拠の確認日"])
+                self.assertEqual(expected, self._last(_dataset(row))["確認日（Lab）"])
 
     def test_upcoming_earnings_of_the_same_code(self):
         event = {"security_code": "6232", "date": "2026-12-15", "title": "第3四半期決算発表"}
@@ -305,6 +327,179 @@ class EvidenceAndEarningsTests(unittest.TestCase):
             dataset = copy.deepcopy(_dataset(_row()))
             dataset["events"] = events
             self.assertNotIn("予定", _section(dataset))
+
+
+class DisclosedDateTests(unittest.TestCase):
+    """#1480 仕様1: 公表日はページの日以前で最も新しい disclosed_at だけ。"""
+
+    def _shown(self, *dates, extra_sources=()):
+        sources = [{"source": "NEWS_THEME", "dates": {"disclosed_at": d, "updated_at": "2026-12-04"}} for d in dates]
+        row = _row(evidence_sources=sources + list(extra_sources))
+        return dict(_items(_section(_dataset(row)))[0][1])
+
+    def test_past_only(self):
+        self.assertEqual("2026-11-13", self._shown("2026-07-30", "2026-11-13", "2026-10-01")["公表日"])
+
+    def test_past_and_future(self):
+        self.assertEqual("2026-11-13", self._shown("2026-12-11", "2026-11-13", "2027-01-05")["公表日"])
+
+    def test_page_day_itself_counts(self):
+        self.assertEqual(DAY, self._shown(DAY, "2026-11-13")["公表日"])
+
+    def test_future_only(self):
+        self.assertEqual("公表日は不明", self._shown("2026-12-11", "2027-02-10")["公表日"])
+
+    def test_none(self):
+        self.assertEqual("公表日は不明", self._shown()["公表日"])
+        undated = {"source": "OWNER_PICK", "observed_at": None, "date_state": "UNDATED", "dates": {}}
+        self.assertEqual("公表日は不明", self._shown(extra_sources=[undated])["公表日"])
+        for sources in (None, "x", [], {}, ["x", 1, None], [{"dates": None}], [{"dates": ["2026-11-13"]}]):
+            with self.subTest(sources=sources):
+                self.assertEqual("公表日は不明", dict(_items(_section(_dataset(_row(evidence_sources=sources))))[0][1])["公表日"])
+        self.assertEqual("公表日は不明", dict(_items(_section(_dataset(_row())))[0][1])["公表日"])
+
+    def test_broken_date_shapes_are_ignored(self):
+        broken = ("2026-02-30", "2026-11-13T00:00:00Z", "2026/11/13", "20261113", "", None, 20261113, True)
+        self.assertEqual("公表日は不明", self._shown(*broken)["公表日"])
+        self.assertEqual("2026-07-30", self._shown(*broken, "2026-07-30")["公表日"])
+
+    def test_other_dates_are_not_a_disclosure(self):
+        other = {"source": "RESEARCH_INDEX", "dates": {"last_researched_at": "2026-12-01", "updated_at": "2026-12-09"}}
+        self.assertEqual("公表日は不明", self._shown(extra_sources=[other])["公表日"])
+
+    def test_only_one_date_and_no_count(self):
+        section = _section(_dataset(_row(evidence_sources=[
+            {"dates": {"disclosed_at": "2026-11-13"}},
+            {"dates": {"disclosed_at": "2026-11-06"}},
+        ])))
+        self.assertEqual(1, section.count("<dt>公表日</dt>"))
+        self.assertNotIn("2026-11-06", section)
+        self.assertNotIn("件", section)
+
+    def test_confirmed_and_disclosed_are_separate_rows(self):
+        items = _items(_section(_dataset(_row(evidence_sources=[{"dates": {"disclosed_at": "2026-07-30"}}]))))[0][1]
+        labels = [label for label, _ in items]
+        self.assertNotIn("根拠の確認日", labels)
+        self.assertEqual(labels.index("確認日（Lab）") + 1, labels.index("公表日"))
+        self.assertEqual("2026-12-04（6日前）", dict(items)["確認日（Lab）"])
+        self.assertEqual("2026-07-30", dict(items)["公表日"])
+
+    def test_published_dataset_shows_the_newest_past_disclosure(self):
+        """今の実データで、上位5件の公表日が evidence_sources の disclosed_at と一致する。"""
+        dataset = PAGES.load_morning_dataset()
+        day = dataset.get("as_of")
+        section = _section(dataset, day)
+        if not section:
+            self.skipTest("published dataset has no candidate section today")
+        as_of = PAGES._iso_date(day)
+        for row, (heading, items) in zip(PAGES.ranked_candidates(dataset), _items(section)):
+            with self.subTest(code=row["security_code"]):
+                self.assertTrue(heading.startswith(row["security_code"]))
+                dates = [
+                    s["dates"]["disclosed_at"]
+                    for s in row.get("evidence_sources") or []
+                    if isinstance(s, dict) and isinstance(s.get("dates"), dict)
+                    and PAGES._iso_date(s["dates"].get("disclosed_at")) not in (None,)
+                    and PAGES._iso_date(s["dates"]["disclosed_at"]) <= as_of
+                ]
+                self.assertEqual(max(dates) if dates else "公表日は不明", dict(items)["公表日"])
+
+
+class LeadAndFoldTests(unittest.TestCase):
+    """#1480 仕様2・3。"""
+
+    def test_lead_no_longer_contradicts_holding_text(self):
+        section = _section(_dataset(_row()))
+        self.assertIn(f"<p>{LEAD}</p>", section)
+        self.assertNotIn("今の保有でもありません", section)
+
+    def test_only_change_and_theme_are_folded(self):
+        reason = (
+            "investment_relevance 85 — 見る。; change_signal 70 — 変化。; theme_relevance 100 — 防衛; "
+            "valuation_interest 40 — 割安。; research_gap 30 — 未確認。"
+        )
+        event = {"security_code": "6232", "date": "2026-12-15", "title": "決算"}
+        dataset = _dataset(_row(selection_reason=reason, evidence_sources=[{"dates": {"disclosed_at": "2026-11-13"}}]),
+                           earnings=[event])
+        opened, folded, summary = _cards(_section(dataset))[0]
+        self.assertEqual([("変わったこと", "変化。"), ("テーマ", "防衛")], folded)
+        self.assertEqual(
+            ["見る理由", "割安さ", "調べ足りない点", "確認日（Lab）", "公表日", "決算の予定"], [label for label, _ in opened]
+        )
+        self.assertEqual("変わったこと・テーマ", summary)
+
+    def test_disclosure_is_closed_and_uses_the_existing_part(self):
+        section = _section(_dataset(_row()))
+        self.assertEqual(1, section.count('<details class="codex-disclosure">'))
+        self.assertNotIn("<details open", section)
+        self.assertNotIn(" open", section.split("<details")[1].split(">")[0])
+        self.assertIn('<div class="codex-disclosure__body">', section)
+        # The section itself is not folded.
+        self.assertTrue(section.startswith("<section"))
+        self.assertLess(section.index("<h3"), section.index("<details"))
+
+    def test_one_disclosure_per_card(self):
+        rows = [_row(f"100{n}", f"会社{n}", rank=n) for n in (1, 2, 3)]
+        section = _section(_dataset(*rows))
+        for body in re.findall(r"<article[^>]*>(.*?)</article>", section):
+            self.assertEqual(1, body.count("<details"))
+
+    def test_summary_names_only_what_is_inside(self):
+        self.assertEqual("テーマ", _cards(_section(_dataset(_row(selection_reason="theme_relevance 5 — T"))))[0][2])
+        self.assertEqual("変わったこと", _cards(_section(_dataset(_row(selection_reason="change_signal 5 — C"))))[0][2])
+
+    def test_no_disclosure_without_change_or_theme(self):
+        for text in ("investment_relevance 85 — A", "RESEARCH_INDEX: Company Research exists", None):
+            with self.subTest(text=text):
+                section = _section(_dataset(_row(selection_reason=text)))
+                self.assertNotIn("<details", section)
+
+    def test_text_is_not_changed_by_folding(self):
+        opened, folded, _ = _cards(_section(_dataset(_row())))[0]
+        self.assertEqual(
+            [
+                ("見る理由", "受注が続いている。ただし売上に結び付くかは未確認。"),
+                ("変わったこと", "売上高 2,294百万円（+84.0%）; 営業利益は赤字。"),
+                ("テーマ", "防衛ドローン"),
+            ],
+            [opened[0]] + folded,
+        )
+
+
+class DateWrapTests(unittest.TestCase):
+    """#1480 仕様4: 日付は既存の .codex-data-date__fact（inline-block）で囲み、CSS は足さない。
+
+    ``.codex-data-date time`` は ``.codex-data-date`` の中でしか効かず、``.watch-card time`` が
+    日付を小さなアクセント表示に変えるため、``<time>`` は使わない。
+    """
+
+    WRAPPED = '<span class="codex-data-date__fact">{0}</span>'
+
+    def test_dates_in_rows_and_text_are_kept_whole(self):
+        reason = "investment_relevance 85 — 2026-11-13 に開示。; change_signal 5 — 前回 2026-08-08 から変化"
+        event = {"security_code": "6232", "date": "2026-12-15", "title": "決算 2026-12-15 予定"}
+        section = _section(_dataset(_row(selection_reason=reason, evidence_sources=[{"dates": {"disclosed_at": "2026-07-30"}}]),
+                                    earnings=[event]))
+        for day in ("2026-12-04", "2026-07-30", "2026-12-15", "2026-11-13", "2026-08-08"):
+            self.assertIn(self.WRAPPED.format(day), section)
+        self.assertEqual(2, section.count(self.WRAPPED.format("2026-12-15")))
+
+    def test_no_time_element_inside_the_card(self):
+        # .watch-card time (book.css) would turn the date into a small accent label.
+        section = _section(_dataset(_row(selection_reason="investment_relevance 85 — 2026-02-30 と記録")))
+        self.assertIn('<span class="codex-data-date__fact">2026-02-30</span>', section)
+        self.assertNotIn("<time", section)
+
+    def test_longer_digit_runs_are_not_dates(self):
+        section = _section(_dataset(_row(selection_reason="investment_relevance 85 — 12026-11-130 は番号")))
+        self.assertIn("12026-11-130 は番号", section)
+        self.assertNotIn("codex-data-date__fact\">12026", section)
+        self.assertEqual(1, section.count("codex-data-date__fact"))  # only the confirmation date
+
+    def test_existing_class_is_inline_block_and_no_css_is_added(self):
+        css = (ROOT / ".github" / "pages" / "design-system.css").read_text(encoding="utf-8")
+        self.assertIn(".codex-data-date__fact { display: inline-block; }", css)
+        self.assertNotIn("<style", _section(_dataset(_row())))
 
 
 if __name__ == "__main__":

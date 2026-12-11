@@ -196,7 +196,10 @@ def watch_section_notice(diagnostics: object, pairs: tuple[VerifiedPair, ...]) -
 # ── #1461: why each candidate is worth a look, taken from the dataset as written ──
 
 CANDIDATE_REASONS_TITLE = "候補と見る理由（データから）"
-CANDIDATE_REASONS_LEAD = "調べる順の目安です。買い候補の順位でも、今の保有でもありません。"
+CANDIDATE_REASONS_LEAD = (
+    "調べる順の目安です。買い候補の順位ではありません。"
+    "保有の記述は記録した時点のもので、今の保有は確かめていません。"
+)
 MAX_CANDIDATE_REASONS = 5
 SIGNAL_LABELS = {
     "investment_relevance": "見る理由",
@@ -205,12 +208,17 @@ SIGNAL_LABELS = {
     "valuation_interest": "割安さ",
     "research_gap": "調べ足りない点",
 }
+# #1480: these two are long, so each card keeps them in a closed disclosure.
+FOLDED_LABELS = ("変わったこと", "テーマ")
+CONFIRMED_LABEL = "確認日（Lab）"
+DISCLOSED_LABEL = "公表日"
 # A signal starts only at the beginning or right after "; ", and is followed by its
 # score and then its text, the next signal or the end (candidate_selector.selection_reason).
 _SIGNAL_RE = re.compile(
     r"(?:^|; )(" + "|".join(SIGNAL_LABELS) + r") -?\d+(?:\.\d+)?(?:e[+-]?\d+)?(?: — |(?=; )|$)"
 )
 _ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+_DATE_IN_TEXT_RE = re.compile(r"(?<![0-9])\d{4}-\d{2}-\d{2}(?![0-9])")
 # The page is read by Liquid and Markdown before it becomes HTML.
 _MARKUP_ENTITIES = str.maketrans({char: f"&#{ord(char)};" for char in "{}|*_`[]\\~"})
 
@@ -295,6 +303,35 @@ def evidence_label(row: dict, as_of: date) -> str:
     return label + ("。日付のない根拠を含む" if row.get("evidence_has_undated") is True else "")
 
 
+def disclosed_label(row: dict, as_of: date) -> str:
+    """The newest disclosure date of the evidence up to the page's day (#1480).
+
+    A date after the page's day is never used; how many sources there were is not shown.
+    """
+    found = [
+        day
+        for source in _dict_rows(row.get("evidence_sources"))
+        if isinstance(source.get("dates"), dict)
+        and (day := _iso_date(source["dates"].get("disclosed_at"))) is not None
+        and day <= as_of
+    ]
+    return max(found).isoformat() if found else "公表日は不明"
+
+
+def _keep_dates_whole(escaped: str) -> str:
+    """Keep each YYYY-MM-DD on one line with the existing Design System part (no new CSS).
+
+    ``.codex-data-date__fact`` is ``inline-block``, so ``overflow-wrap: anywhere`` of the
+    card cannot break inside the date. ``<time>`` is not used: ``.watch-card time`` would
+    restyle the date as a small accent label.
+    """
+    return _DATE_IN_TEXT_RE.sub(lambda match: f'<span class="codex-data-date__fact">{match.group(0)}</span>', escaped)
+
+
+def _dl(items: list[tuple[str, str]]) -> str:
+    return "<dl>" + "".join(f"<dt>{label}</dt><dd>{_keep_dates_whole(_safe(text))}</dd>" for label, text in items) + "</dl>"
+
+
 def upcoming_earnings(dataset: dict, code: str, as_of: date) -> list[str]:
     events = dataset.get("events")
     found: list[tuple[date, str]] = []
@@ -318,14 +355,20 @@ def candidate_reasons_section(dataset: object, day: str) -> str:
     for row in ranked_candidates(dataset):
         code, name = row["security_code"], row.get("company_name")
         heading = f"{code} {name}" if isinstance(name, str) and name.strip() not in ("", code) else code
-        items = split_selection_reason(row.get("selection_reason"))
-        items.append(("根拠の確認日", evidence_label(row, as_of)))
+        reasons = split_selection_reason(row.get("selection_reason"))
+        folded = [item for item in reasons if item[0] in FOLDED_LABELS]
+        items = [item for item in reasons if item[0] not in FOLDED_LABELS]
+        items.append((CONFIRMED_LABEL, evidence_label(row, as_of)))
+        items.append((DISCLOSED_LABEL, disclosed_label(row, as_of)))
         items += [("決算の予定", text) for text in upcoming_earnings(dataset, code, as_of)]
-        cards.append(
-            f'<article class="watch-card"><h4>{_safe(heading)}</h4><dl>'
-            + "".join(f"<dt>{label}</dt><dd>{_safe(text)}</dd>" for label, text in items)
-            + "</dl></article>"
-        )
+        disclosure = ""
+        if folded:
+            summary = "・".join(label for label in FOLDED_LABELS if any(item[0] == label for item in folded))
+            disclosure = (
+                f'<details class="codex-disclosure"><summary>{summary}</summary>'
+                f'<div class="codex-disclosure__body">{_dl(folded)}</div></details>'
+            )
+        cards.append(f'<article class="watch-card"><h4>{_safe(heading)}</h4>{_dl(items)}{disclosure}</article>')
     if not cards:
         return ""
     # tex2jax_ignore / mathjax_ignore: a "$" in the text must not be read as a formula.
