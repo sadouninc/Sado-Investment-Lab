@@ -307,15 +307,21 @@ def disclosed_label(row: dict, as_of: date) -> str:
     """The newest disclosure date of the evidence up to the page's day (#1480).
 
     A date after the page's day is never used; how many sources there were is not shown.
+    #1484: when some evidence has no usable disclosure date (no ``dates`` dict, no or a
+    broken ``disclosed_at``, or one after the page's day), the date is marked as the newest
+    among the dated evidence, so it is not read as the date of all of it.
     """
-    found = [
-        day
+    days = [
+        day if isinstance(dates := source.get("dates"), dict)
+        and (day := _iso_date(dates.get("disclosed_at"))) is not None
+        and day <= as_of else None
         for source in _dict_rows(row.get("evidence_sources"))
-        if isinstance(source.get("dates"), dict)
-        and (day := _iso_date(source["dates"].get("disclosed_at"))) is not None
-        and day <= as_of
     ]
-    return max(found).isoformat() if found else "公表日は不明"
+    found = [day for day in days if day is not None]
+    if not found:
+        return "公表日は不明"
+    newest = max(found).isoformat()
+    return f"{newest}。日付のある根拠のうち最新" if len(found) < len(days) else newest
 
 
 def _keep_dates_whole(escaped: str) -> str:

@@ -26,6 +26,7 @@ SPEC.loader.exec_module(PAGES)
 
 DAY = "2026-12-10"
 TITLE = "候補と見る理由（データから）"
+PARTIAL = "。日付のある根拠のうち最新"  # #1484
 LEAD = "調べる順の目安です。買い候補の順位ではありません。保有の記述は記録した時点のもので、今の保有は確かめていません。"
 UNVERIFIED = "当日時点の検証済み注目銘柄は未確定"
 REPORT = "# AI Morning Report\n\n## 市場概況\n- 横ばい\n\n## 注目銘柄\n- AIのメモ\n\n## 次回確認時に見る条件\n- 決算\n"
@@ -341,7 +342,8 @@ class DisclosedDateTests(unittest.TestCase):
         self.assertEqual("2026-11-13", self._shown("2026-07-30", "2026-11-13", "2026-10-01")["公表日"])
 
     def test_past_and_future(self):
-        self.assertEqual("2026-11-13", self._shown("2026-12-11", "2026-11-13", "2027-01-05")["公表日"])
+        # #1484 仕様1: 未来の日付は使えない根拠なので、添え書きが付く（以前は日付だけ）。
+        self.assertEqual(f"2026-11-13{PARTIAL}", self._shown("2026-12-11", "2026-11-13", "2027-01-05")["公表日"])
 
     def test_page_day_itself_counts(self):
         self.assertEqual(DAY, self._shown(DAY, "2026-11-13")["公表日"])
@@ -361,7 +363,8 @@ class DisclosedDateTests(unittest.TestCase):
     def test_broken_date_shapes_are_ignored(self):
         broken = ("2026-02-30", "2026-11-13T00:00:00Z", "2026/11/13", "20261113", "", None, 20261113, True)
         self.assertEqual("公表日は不明", self._shown(*broken)["公表日"])
-        self.assertEqual("2026-07-30", self._shown(*broken, "2026-07-30")["公表日"])
+        # #1484 仕様1: 壊れた形の根拠が残るので、添え書きが付く（以前は日付だけ）。
+        self.assertEqual(f"2026-07-30{PARTIAL}", self._shown(*broken, "2026-07-30")["公表日"])
 
     def test_other_dates_are_not_a_disclosure(self):
         other = {"source": "RESEARCH_INDEX", "dates": {"last_researched_at": "2026-12-01", "updated_at": "2026-12-09"}}
@@ -402,8 +405,74 @@ class DisclosedDateTests(unittest.TestCase):
                     and PAGES._iso_date(s["dates"].get("disclosed_at")) not in (None,)
                     and PAGES._iso_date(s["dates"]["disclosed_at"]) <= as_of
                 ]
-                self.assertEqual(max(dates) if dates else "公表日は不明", dict(items)["公表日"])
+                # #1484: 日付の使えない根拠が残るときだけ添え書きが付く。
+                sources = [s for s in row.get("evidence_sources") or [] if isinstance(s, dict)]
+                suffix = PARTIAL if dates and len(dates) < len(sources) else ""
+                self.assertEqual(max(dates) + suffix if dates else "公表日は不明", dict(items)["公表日"])
 
+
+
+class PartialDisclosureTests(unittest.TestCase):
+    """#1484: 公表日の分からない根拠を黙って除かず、日付のある根拠のうち最新だと添える。"""
+
+    def _shown(self, *sources):
+        return dict(_items(_section(_dataset(_row(evidence_sources=list(sources)))))[0][1])["公表日"]
+
+    @staticmethod
+    def _dated(day):
+        return {"source": "NEWS_THEME", "dates": {"disclosed_at": day, "updated_at": "2026-12-04"}}
+
+    def test_all_dated_is_just_the_date(self):
+        self.assertEqual("2026-11-13", self._shown(self._dated("2026-07-30"), self._dated("2026-11-13")))
+        self.assertEqual(DAY, self._shown(self._dated(DAY)))
+
+    def test_some_without_a_date(self):
+        for undated in (
+            {"source": "OWNER_PICK", "observed_at": None, "date_state": "UNDATED", "dates": {}},
+            {"source": "OWNER_PICK"},
+            {"source": "OWNER_PICK", "dates": None},
+            {"source": "OWNER_PICK", "dates": ["2026-11-13"]},
+            {"source": "OWNER_PICK", "dates": "2026-11-13"},
+            {"source": "RESEARCH_INDEX", "dates": {"last_researched_at": "2026-12-01", "updated_at": "2026-12-09"}},
+        ):
+            with self.subTest(undated=undated):
+                self.assertEqual(f"2026-11-13{PARTIAL}", self._shown(self._dated("2026-11-13"), undated))
+                self.assertEqual(f"2026-11-13{PARTIAL}", self._shown(undated, self._dated("2026-11-13")))
+
+    def test_some_in_the_future(self):
+        self.assertEqual(f"2026-11-13{PARTIAL}", self._shown(self._dated("2026-11-13"), self._dated("2026-12-11")))
+        self.assertEqual(f"2026-11-13{PARTIAL}", self._shown(self._dated("2027-01-05"), self._dated("2026-11-13")))
+
+    def test_some_with_a_broken_shape(self):
+        for broken in ("2026-02-30", "2026-11-13T00:00:00Z", "2026/11/13", "20261113", "", None, 20261113, True):
+            with self.subTest(broken=broken):
+                self.assertEqual(f"2026-11-13{PARTIAL}", self._shown(self._dated("2026-11-13"), self._dated(broken)))
+
+    def test_none_usable_stays_unknown(self):
+        self.assertEqual("公表日は不明", self._shown(self._dated("2026-12-11"), {"source": "OWNER_PICK", "dates": {}}))
+        self.assertEqual("公表日は不明", self._shown(self._dated("2026-02-30")))
+        self.assertEqual("公表日は不明", self._shown())
+        for sources in (None, "x", {}, 1):
+            with self.subTest(sources=sources):
+                row = _row(evidence_sources=sources)
+                self.assertEqual("公表日は不明", dict(_items(_section(_dataset(row)))[0][1])["公表日"])
+
+    def test_entries_that_are_not_sources_do_not_count(self):
+        # list の中の dict でない値は根拠として扱わない（今の読み方 `_dict_rows` のまま）。
+        row = _row(evidence_sources=["x", 1, None, self._dated("2026-11-13")])
+        self.assertEqual("2026-11-13", dict(_items(_section(_dataset(row)))[0][1])["公表日"])
+
+    def test_no_count_and_the_date_is_kept_whole(self):
+        section = _section(_dataset(_row(evidence_sources=[
+            self._dated("2026-11-13"), self._dated("2026-11-06"), {"source": "OWNER_PICK", "dates": {}},
+        ])))
+        self.assertEqual(1, section.count("<dt>公表日</dt>"))
+        self.assertNotIn("2026-11-06", section)
+        self.assertNotIn("件", section)
+        self.assertIn(
+            '<dt>公表日</dt><dd><span class="codex-data-date__fact">2026-11-13</span>。日付のある根拠のうち最新</dd>',
+            section,
+        )
 
 class LeadAndFoldTests(unittest.TestCase):
     """#1480 仕様2・3。"""
