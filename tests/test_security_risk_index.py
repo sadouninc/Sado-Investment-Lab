@@ -387,6 +387,60 @@ def test_schema_and_loader_agree_on_new_rules(overrides: dict) -> None:
     assert row_validator.is_valid(row) == (risk._validate_relation(row) is None)
 
 
+# ---------------------------------------------------------------- #1487 from_name
+
+def test_from_name_names_a_security_known_only_from_relations(tmp_path: Path) -> None:
+    # 1006 has no candidate company_name; only the relation row can name it.
+    row = _relation(**{"from": "1006", "from_name": "合成F"})
+    result = risk.build_index(_probe_root(tmp_path, [row]), AS_OF)
+    assert result["relations"]["loaded"] == 1
+    assert result["securities"]["1006"]["name"] == "合成F"
+
+
+def test_candidate_company_name_wins_over_from_name(tmp_path: Path) -> None:
+    # 1003 is named 合成C by the news-theme candidate, which is read first.
+    row = _relation(from_name="別名C")
+    result = risk.build_index(_probe_root(tmp_path, [row]), AS_OF)
+    assert result["securities"]["1003"]["name"] == "合成C"
+
+
+@pytest.mark.parametrize("value", ["", "   ", 123, None, ["合成F"]])
+def test_unusable_from_name_keeps_the_row_without_a_name(tmp_path: Path, value) -> None:
+    row = _relation(**{"from": "1006", "from_name": value})
+    assert risk._validate_relation(row) is None
+    result = risk.build_index(_probe_root(tmp_path, [row]), AS_OF)
+    assert result["relations"]["loaded"] == 1
+    assert all(count == 0 for count in result["relations"]["excluded"].values())
+    assert result["securities"]["1006"]["name"] is None
+    assert len(result["securities"]["1006"]["relations"]) == 1
+
+
+def test_from_name_is_not_copied_into_the_relation_rows(tmp_path: Path) -> None:
+    row = _relation(**{"from": "1006", "from_name": "合成F"})
+    result = risk.build_index(_probe_root(tmp_path, [row]), AS_OF)
+    assert "from_name" not in result["securities"]["1006"]["relations"][0]
+
+
+@pytest.mark.parametrize(("value", "valid"), [("合成F", True), ("", False), ("   ", False), (123, False)])
+def test_schema_accepts_only_a_non_blank_from_name(value, valid: bool) -> None:
+    schema = json.loads(SCHEMA.read_text(encoding="utf-8"))
+    row_validator = jsonschema.Draft202012Validator(
+        {**schema["$defs"]["relation"], "$defs": schema["$defs"]},
+        format_checker=jsonschema.FormatChecker(),
+    )
+    assert row_validator.is_valid(_relation(from_name=value)) is valid
+    # from_name stays optional.
+    assert row_validator.is_valid(_relation())
+
+
+def test_real_relations_name_285a() -> None:
+    result = risk.build_index(REPO, AS_OF)
+    assert result["securities"]["285A"]["name"] == "キオクシアホールディングス"
+    universe = json.loads((REPO / "data" / "market" / "universes" / "ai-semiconductor-40.json").read_text(encoding="utf-8"))
+    names = {row["code"]: row["name"] for row in universe["symbols"]}
+    assert result["securities"]["285A"]["name"] == names["285A"]
+
+
 # ---------------------------------------------------------------- #1411 research_scope
 
 def test_research_scope_curated_counts_rows_naming_the_security(index: dict) -> None:
