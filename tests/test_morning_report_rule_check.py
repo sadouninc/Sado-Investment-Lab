@@ -147,11 +147,35 @@ class EventKindTest(Base):
         for word in ("economic", "Economic", "EARNINGS", "policy", "company", "market_calendar", "Market_Calendar"):
             with self.subTest(word=word):
                 self.expect(BROKEN, 2, self.events(f"- このほかに、これからの {word} の予定が14件ある"), detail=f"{word}: 1件")
-        text = self.events("- このほかに economic が14件、earnings が3件\n- economic の予定は省略")
+        text = self.events("- このほかに economic が14件、earnings が3件\n- economic の予定は2件省略")
         found = self.expect(BROKEN, 2, text)
         line = text.split("\n").index("- このほかに economic が14件、earnings が3件") + 1
         self.assertEqual("2語・3件", found["reason"])
         self.assertEqual([f"economic: 2件（{line}・{line + 1}行目）", f"earnings: 1件（{line}行目）"], found["details"])
+
+    def test_only_count_lines_are_checked(self) -> None:
+        # #1512: an event's own title or note may be English; only the count lines carry kind names.
+        text = self.events(
+            "- 12/18 日銀 金融政策決定会合（Monetary Policy Meeting）\n"
+            "- 12/19 Company Day（会社説明会）\n"
+            "- このほかに policy が2件\n"
+            "- policy の予定は省略"
+        )
+        found = self.expect(BROKEN, 2, text)
+        line = text.split("\n").index("- このほかに policy が2件") + 1
+        self.assertEqual("1語・1件", found["reason"])
+        self.assertEqual([f"policy: 1件（{line}行目）"], found["details"])
+        kept = self.expect(KEPT, 2, self.events(
+            "- 12/18 日銀 金融政策決定会合（Monetary Policy Meeting）\n"
+            "- 12/19 Company Day、Earnings Call\n"
+            "- このほかに、これからの経済指標の予定が14件ある"
+        ))
+        self.assertIn("件数の行", kept["reason"])
+
+    def test_full_width_counts_are_count_lines(self) -> None:
+        for count in ("１４件", "１４ 件", "3 件"):
+            with self.subTest(count=count):
+                self.expect(BROKEN, 2, self.events(f"- このほかに economic の予定が{count}ある"), detail="economic: 1件")
 
     def test_market_calendar_is_counted_once(self) -> None:
         found = self.expect(BROKEN, 2, self.events("- このほかに market_calendar が2件"))
