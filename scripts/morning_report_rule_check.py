@@ -68,9 +68,12 @@ _CONFIRMED_RE = re.compile(
 )
 _PUBLISHED_DATE = rf"(?<![0-9]){_DATE_TEXT}日?(?![0-9])"
 # 「公表日・確認日 …」 does not tell which date is which, so the gap must not reach another label.
+# A range such as 「2026-11-13〜2026-11-20」 is read with both of its dates.
 _PUBLISHED_RE = re.compile(
-    rf"公表日[^\n。、確]{{0,12}}?(?P<value>{_PUBLISHED_DATE}(?:(?:\s*(?:[、,・／]|と|および|及び)\s*|\s+/\s+){_PUBLISHED_DATE})*|不明)"
+    rf"公表日[^\n。、確]{{0,12}}?(?P<value>{_PUBLISHED_DATE}(?:(?:\s*(?:[、,・／〜～~]|と|から|および|及び)\s*|\s+/\s+){_PUBLISHED_DATE})*|不明)"
 )
+# 「公表日は2026-11-13以降の予定」: the word that makes it a plan may come after the date.
+_PLAN_AFTER_RE = re.compile(r"[^\n。、,]{0,6}?予定")
 _PUBLISHED_LIKE = re.compile(r"公表|開示|発表")
 _BOTH_DATES_RE = re.compile(r"確認日[^\n。、]{0,4}公表日")
 _HOLD_SENTENCE = "保有への影響は判断保留"
@@ -185,12 +188,30 @@ def _has_date(text: str, expected: date) -> bool:
     )
 
 
+def _shared_dates(text: str) -> list[tuple[int, int]]:
+    """Where a date is written once for both labels, as in 「公表日 2026-11-13 確認済み」.
+
+    Like 「公表日・確認日 …」, which date it is cannot be told, so it counts as neither.
+    """
+    published = [match.span("value") for match in _PUBLISHED_RE.finditer(text)]
+    return [
+        (start, end)
+        for match in _CONFIRMED_RE.finditer(text)
+        if match.group("before")
+        for start, end in published
+        if start <= match.start("before") < end
+    ]
+
+
 def _has_confirmed_date(text: str, today: date | None) -> bool:
     """The evidence has a date of confirmation. A date still to come is a plan, not a confirmation."""
+    shared = _shared_dates(text)
     for match in _CONFIRMED_RE.finditer(text):
         if "次" in text[max(0, match.start() - 4) : match.start()] or "予定" in match.group():
             continue
         if "公表" in match.group():  # 「確認日・公表日 …」: which date it is cannot be told
+            continue
+        if match.group("before") and any(start <= match.start("before") < end for start, end in shared):
             continue
         if match.group("after") == "不明":
             return True
@@ -212,8 +233,13 @@ def _published_dates(text: str, today: date | None, known: set[date]) -> set[dat
     """
     found = False
     dates: set[date] = set()
+    shared = _shared_dates(text)
     for match in _PUBLISHED_RE.finditer(text):
         if "次" in text[max(0, match.start() - 4) : match.start()] or "予定" in match.group():
+            continue
+        if _PLAN_AFTER_RE.match(text, match.end()):
+            continue
+        if match.span("value") in shared:
             continue
         found = True
         for year, month, day in _DATE_RE.findall(match.group("value")):
@@ -361,7 +387,7 @@ def check_focus(report: Report, data: Data | None = None) -> Result:
                 (maybe if like.search(text) else lacks).append(f"「{label}」")
         if not _has_confirmed_date(text, report.date):
             rest = _PUBLISHED_RE.sub(" ", text)
-            (maybe if _DATE_RE.search(rest) or _BOTH_DATES_RE.search(text) else lacks).append("確認日")
+            (maybe if _DATE_RE.search(rest) or _BOTH_DATES_RE.search(text) or _shared_dates(text) else lacks).append("確認日")
         known = _published_in_data(codes[0], report, data) if use_data else None
         published = _published_dates(text, report.date, known or set())
         if published is None:

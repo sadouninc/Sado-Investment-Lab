@@ -247,6 +247,39 @@ class FocusTest(Base):
         for evidence in ([{"dates": None}], [{"dates": "x"}], [{}]):
             self.publish(UNKNOWN, "公表日 2026-11-13", "データ（不明）", dataset(candidates=[{"security_code": "1111", "evidence_sources": evidence}]))
 
+    # ── #1477: three ways of writing that were read as kept ──
+
+    def test_plan_word_after_the_date(self) -> None:
+        for data in ("none", dataset()):
+            for text in ("公表日は2026-11-13以降の予定", "公表日 11/13 予定", "公表日 2026-11-13（予定）"):
+                self.publish(UNKNOWN, text, "公表日 は、別の書き方", data)
+        # A plan after the end of the sentence or the clause is another matter.
+        for text in ("公表日 2026-11-13、次回の決算は予定どおり", "公表日 2026-11-13。次の決算発表の予定は 2027-02-10"):
+            self.publish(KEPT, text, data=dataset())
+
+    def test_one_date_is_not_both_dates(self) -> None:
+        without = FOCUS.replace("  - 確認日 2026-12-04\n", "")
+        for text in ("公表日 2026-11-13 確認済み", "公表日 11/13確認済み", "公表日 2026-11-13 に確認した"):
+            for data in ("none", dataset()):
+                with self.subTest(text=text, data=data):
+                    found = self.focus(UNKNOWN, without.replace("公表日 2026-11-13", text), "確認日・公表日 は、別の書き方", data)
+                    self.assertNotIn("確認日 がない", "\n".join(found["details"]))
+        # Two dates, each with its own label, stay kept.
+        for text in ("公表日 2026-11-13、確認日 2026-12-04", "公表日 2026-11-13 確認日 2026-12-04", "公表日 2026-11-13。12/4 確認済み"):
+            self.focus(KEPT, without.replace("公表日 2026-11-13", text), data=dataset())
+        # 「・」 may list a second 公表日, so the date before 確認済み cannot be told either.
+        self.focus(UNKNOWN, without.replace("公表日 2026-11-13", "公表日 2026-11-13・12/4 確認済み"), "確認日・公表日 は、別の書き方")
+
+    def test_both_ends_of_a_range_are_read(self) -> None:
+        def data(*days):
+            return dataset(candidates=[{"security_code": "1111", "evidence_sources": published(*days)}])
+
+        for text in ("公表日 2026-11-13〜2026-11-20", "公表日 11/13～11/20", "公表日 11/13~11/20", "公表日 2026-11-13から2026-11-20"):
+            self.publish(UNKNOWN, text, "1111 の公表日（2026-11-13・2026-11-20）が、データ（2026-11-13）と違う", data("2026-11-13"))
+            self.publish(KEPT, text, data=data("2026-11-13", "2026-11-20"))
+        # An end after the report is not a publication date.
+        self.publish(UNKNOWN, "公表日 2026-11-13〜2026-12-11", "公表日 は、別の書き方", data("2026-11-13"))
+
     def test_unclear_layouts(self) -> None:
         self.focus(UNKNOWN, FOCUS.replace("1111 架空電機", "1111 架空電機、222A 架空"), "まとめて書かれていて")
         self.focus(UNKNOWN, FOCUS + "- 参考として（222A）も見る".replace("（222A）", " 222A "), "222A が候補として")
