@@ -98,6 +98,42 @@ def _assert_update_safe(existing: dict[str, Any], incoming: dict[str, Any]) -> N
         raise ValueError("terminal signal is immutable in the canonical store")
 
 
+def _entity_key(entity: dict[str, Any]) -> tuple[str, str]:
+    return (str(entity.get("type", "")).strip().upper(), str(entity.get("id", "")).strip().upper())
+
+
+def _has_name(entity: dict[str, Any]) -> bool:
+    name = entity.get("name")
+    return isinstance(name, str) and bool(name.strip())
+
+
+def _inherit_entity_names(existing: dict[str, Any], incoming: dict[str, Any]) -> dict[str, Any]:
+    """Carry an existing entity ``name`` over when the incoming entity has none.
+
+    #1497: identity is compared on ``type``/``id`` only, so an update whose
+    entities lack ``name`` (e.g. adapter-normalized entities) must not silently
+    drop the stored display name. A non-empty incoming ``name`` always wins so
+    an explicit correction is still possible.
+    """
+    known_names: dict[tuple[str, str], str] = {}
+    for entity in existing.get("related_entities", []):
+        if isinstance(entity, dict) and _has_name(entity):
+            known_names.setdefault(_entity_key(entity), entity["name"])
+    if not known_names:
+        return incoming
+
+    merged_entities: list[Any] = []
+    changed = False
+    for entity in incoming.get("related_entities", []):
+        if isinstance(entity, dict) and not _has_name(entity) and _entity_key(entity) in known_names:
+            entity = {**entity, "name": known_names[_entity_key(entity)]}
+            changed = True
+        merged_entities.append(entity)
+    if not changed:
+        return incoming
+    return {**incoming, "related_entities": merged_entities}
+
+
 def write_signal(signal: dict[str, Any], path: Path = CANONICAL_SIGNAL_STORE) -> bool:
     """Persist one validated Signal. Returns True only when the store changed."""
     incoming = validate_signal(signal)
@@ -111,6 +147,9 @@ def write_signal(signal: dict[str, Any], path: Path = CANONICAL_SIGNAL_STORE) ->
         if _canonical_payload(existing) == _canonical_payload(incoming):
             return False
         _assert_update_safe(existing, incoming)
+        incoming = _inherit_entity_names(existing, incoming)
+        if _canonical_payload(existing) == _canonical_payload(incoming):
+            return False
 
     by_id[incoming["signal_id"]] = incoming
     ordered = _ordered(list(by_id.values()))

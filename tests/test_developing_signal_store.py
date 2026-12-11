@@ -153,3 +153,104 @@ def test_canonical_hormuz_signal_names_3291_without_changing_its_id():
     assert signal["signal_id"] == "signal:hormuz-supply-chain-cost-transmission:2026-08-12:1727cb0d6c1c"
     company = next(entity for entity in signal["related_entities"] if entity["id"] == "3291")
     assert company == {"id": "3291", "name": "飯田グループホールディングス", "type": "COMPANY"}
+
+
+def _named_company_signal(path):
+    observed_at = "2026-08-13T09:00:00+09:00"
+    signal = make_signal("named-update", observed_at)
+    signal["related_entities"] = [
+        {"type": "COMPANY", "id": "1001", "name": "合成A"},
+        {"type": "THEME", "id": "AI_DATA_CENTER"},
+    ]
+    signal["signal_id"] = deterministic_signal_id("named-update", observed_at, signal["related_entities"])
+    assert write_signal(signal, path) is True
+    return read_store(path).signals[0]
+
+
+def _with_second_observation(signal):
+    updated = append_observation(signal, {
+        "observed_at": "2026-08-14T09:00:00+09:00",
+        "source_ref": "source:second",
+        "observation": "追加観測",
+        "interpretation": None,
+        "effect": "STRENGTHENS",
+        "actor": "REI",
+    })
+    updated["source_refs"].append("source:second")
+    return updated
+
+
+def test_update_without_entity_name_keeps_the_stored_name(tmp_path):
+    # #1497 (a): an update whose entities carry only type/id must not drop the name.
+    path = tmp_path / "signals.jsonl"
+    stored = _named_company_signal(path)
+    updated = _with_second_observation(stored)
+    updated["related_entities"] = [{"type": "COMPANY", "id": "1001"}, {"type": "THEME", "id": "AI_DATA_CENTER"}]
+    assert write_signal(updated, path) is True
+
+    final = read_store(path).signals[0]
+    assert len(final["observations"]) == 2
+    company = next(entity for entity in final["related_entities"] if entity["id"] == "1001")
+    assert company["name"] == "合成A"
+    assert final["signal_id"] == stored["signal_id"]
+
+
+def test_update_with_blank_entity_name_keeps_the_stored_name(tmp_path):
+    path = tmp_path / "signals.jsonl"
+    stored = _named_company_signal(path)
+    updated = _with_second_observation(stored)
+    updated["related_entities"] = [{"type": "company", "id": "1001", "name": "  "}, {"type": "THEME", "id": "AI_DATA_CENTER"}]
+    assert write_signal(updated, path) is True
+    company = next(entity for entity in read_store(path).signals[0]["related_entities"] if entity["id"] == "1001")
+    assert company["name"] == "合成A"
+
+
+def test_update_with_a_different_entity_name_uses_the_incoming_name(tmp_path):
+    # #1497 (b): an explicit, non-empty incoming name is a correction and wins.
+    path = tmp_path / "signals.jsonl"
+    stored = _named_company_signal(path)
+    updated = _with_second_observation(stored)
+    updated["related_entities"] = [{"type": "COMPANY", "id": "1001", "name": "合成B"}, {"type": "THEME", "id": "AI_DATA_CENTER"}]
+    assert write_signal(updated, path) is True
+    company = next(entity for entity in read_store(path).signals[0]["related_entities"] if entity["id"] == "1001")
+    assert company["name"] == "合成B"
+
+
+def test_name_only_omission_is_not_a_change(tmp_path):
+    # Dropping only the name is treated as "no change", not as a write.
+    path = tmp_path / "signals.jsonl"
+    stored = _named_company_signal(path)
+    before = path.read_text(encoding="utf-8")
+    same = deepcopy(stored)
+    same["related_entities"] = [{"type": "COMPANY", "id": "1001"}, {"type": "THEME", "id": "AI_DATA_CENTER"}]
+    assert write_signal(same, path) is False
+    assert path.read_text(encoding="utf-8") == before
+
+
+def test_name_inheritance_keeps_append_only_identity_and_terminal_rules(tmp_path):
+    # #1497 (c): existing safety rules still apply to updates without a name.
+    path = tmp_path / "signals.jsonl"
+    stored = _named_company_signal(path)
+    plain_entities = [{"type": "COMPANY", "id": "1001"}, {"type": "THEME", "id": "AI_DATA_CENTER"}]
+
+    rewritten = deepcopy(stored)
+    rewritten["related_entities"] = plain_entities
+    rewritten["observations"] = []
+    with pytest.raises(ValueError, match="append-only"):
+        write_signal(rewritten, path)
+
+    other_entity = deepcopy(stored)
+    other_entity["related_entities"] = [{"type": "COMPANY", "id": "1002"}, {"type": "THEME", "id": "AI_DATA_CENTER"}]
+    with pytest.raises(ValueError):
+        write_signal(other_entity, path)
+
+    terminal = transition_signal(stored, "DISMISSED", at="2026-08-15T09:00:00+09:00", reason="反証優勢")
+    assert write_signal(terminal, path) is True
+    after_terminal = read_store(path).signals[0]
+    changed = deepcopy(after_terminal)
+    changed["related_entities"] = plain_entities
+    changed["summary"] = "終了後の書き換え"
+    with pytest.raises(ValueError, match="terminal"):
+        write_signal(changed, path)
+    company = next(entity for entity in read_store(path).signals[0]["related_entities"] if entity["id"] == "1001")
+    assert company["name"] == "合成A"
