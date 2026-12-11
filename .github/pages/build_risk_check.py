@@ -75,6 +75,8 @@ S1 の read model（``scripts/risk_check/build_security_risk_index.py`` が作�
   どの銘柄が未確認かは read model に無いので、この銘柄が未確認だとは言わない。
 * S2: 欠けている情報源の名前を、理由ごとに1行で折りたたみの外に出す。未確認の文は、
   予定（``events:``）の情報源とそれ以外で分ける。
+* S3: その行の日付は途中で折り返さない。根拠データに無い銘柄で、情報源に欠けが無いときは、
+  「欠けている情報源があります」ではなく「根拠データに無い銘柄です」と出す（注意の見た目は残す）。
 """
 
 from __future__ import annotations
@@ -234,6 +236,8 @@ TEXT = {
     "coverage_note": "確認できた情報源の範囲だけを表示しています。項目がないことは「リスクなし」を意味しません。",
     "coverage_gap_title": "欠けている情報源があります",
     "coverage_ok_title": "確認できた情報源",
+    "coverage_not_found_title": "根拠データに無い銘柄です",
+    "coverage_not_found": "この銘柄は根拠データに含まれていません。項目がないことは「リスクなし」を意味しません。",
     "coverage_details": "情報源ごとの明細",
     "source_status_title": "情報源の状態",
     "scope_title": "この銘柄の調査範囲",
@@ -852,10 +856,12 @@ function riskCheckCore(config) {
       var global = coverageRows(index && index.source_coverage);
       return {
         status: 'not_found', code: code, asOf: asOf, message: config.text.not_found,
-        coverage: global.rows, coverageGap: true, coverageMessage: global.gapMessage, coverageGaps: global.gaps,
+        coverage: global.rows, coverageGap: true, coverageGaps: global.gaps,
+        // #1447 S3: 情報源に欠けが無ければ、欠けではなく「この銘柄が無い」ことを言う。
+        coverageMessage: global.gap ? global.gapMessage : config.text.coverage_not_found,
         scope: scopeView(null, index && index.source_coverage, true),
         hypotheses: hypothesesView(index, null),
-        coverageSummary: global.summary.replace(config.text.coverage_ok_title, config.text.coverage_gap_title)
+        coverageSummary: global.summary.replace(config.text.coverage_ok_title, config.text.coverage_not_found_title)
       };
     }
     var sec = securities[code] || {};
@@ -1116,7 +1122,14 @@ if (typeof document !== 'undefined') {
       // #1447 S2: 何が欠けているかは、開かなくても読めるようにする。
       if (v.coverageGaps.length) {
         var gaps = el('ul', { 'class': 'risk-check-list risk-check-gaps' });
-        v.coverageGaps.forEach(function (line) { gaps.appendChild(el('li', { 'class': 'risk-check-coverage' }, line)); });
+        v.coverageGaps.forEach(function (line) {
+          var li = el('li', { 'class': 'risk-check-coverage' });
+          // #1447 S3: 日付（時刻つきを含む）は途中で折り返さない。奇数番目が日付。
+          line.split(/(\d{4}-\d{2}-\d{2}(?: \d{2}:\d{2} JST)?)/).forEach(function (part, i) {
+            if (part) { li.appendChild(i % 2 ? el('span', { 'class': 'risk-check-date' }, part) : document.createTextNode(part)); }
+          });
+          gaps.appendChild(li);
+        });
         sec.appendChild(gaps);
       }
       var details = el('details', { 'class': 'codex-disclosure risk-check-coverage-details' });
