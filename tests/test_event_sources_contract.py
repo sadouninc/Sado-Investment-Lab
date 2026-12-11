@@ -10,6 +10,7 @@ date, timezone and check timestamp. Nothing is fetched here.
 from __future__ import annotations
 
 import json
+import re
 from datetime import date, datetime
 from pathlib import Path
 from urllib.parse import urlparse
@@ -84,7 +85,9 @@ def _check_event_fields(event: dict) -> None:
     ZoneInfo(event["timezone"])  # valid IANA zone
     assert event["country"] in COUNTRIES
     url = urlparse(event["source_url"])
-    assert url.scheme == "https" and url.netloc in OFFICIAL_HOSTS, event["source_url"]
+    # Two separate checks (same condition as before) so a failure names its reason (#1508).
+    assert url.scheme == "https", f"https required: {event['source_url']}"
+    assert url.netloc in OFFICIAL_HOSTS, f"source host not allowed: {event['source_url']}"
     checked = datetime.fromisoformat(event["source_checked_at"].replace("Z", "+00:00"))
     assert checked.utcoffset() is not None
     assert event["status"] == "SCHEDULED"
@@ -92,10 +95,11 @@ def _check_event_fields(event: dict) -> None:
 
 def _check_country_matches_source(event: dict) -> None:
     host = urlparse(event["source_url"]).netloc
+    mismatch = f"country/timezone must match source host: {host} {event['country']} {event['timezone']}"
     if host in US_HOSTS:
-        assert event["country"] == "US" and event["timezone"] == "America/New_York"
+        assert event["country"] == "US" and event["timezone"] == "America/New_York", mismatch
     else:
-        assert event["country"] == "JP" and event["timezone"] == "Asia/Tokyo"
+        assert event["country"] == "JP" and event["timezone"] == "Asia/Tokyo", mismatch
 
 
 @pytest.mark.parametrize("category", CATEGORIES)
@@ -141,19 +145,25 @@ def test_stat_go_jp_is_an_official_jp_source():
     ],
 )
 def test_stat_go_jp_must_be_jp_and_asia_tokyo(overrides):
-    with pytest.raises(AssertionError):
-        _check_country_matches_source(_synthetic_event(**overrides))
+    event = _synthetic_event(**overrides)
+    # Only the country/timezone pair is wrong: the rest of the event still passes.
+    _check_event_fields(event)
+    with pytest.raises(AssertionError, match=re.escape("country/timezone must match source host: www.stat.go.jp")):
+        _check_country_matches_source(event)
 
 
 def test_stat_go_jp_still_requires_https():
-    with pytest.raises(AssertionError):
-        _check_event_fields(_synthetic_event(source_url="http://www.stat.go.jp/data/cpi/"))
+    url = "http://www.stat.go.jp/data/cpi/"
+    with pytest.raises(AssertionError, match=re.escape(f"https required: {url}")):
+        _check_event_fields(_synthetic_event(source_url=url))
 
 
-def test_unlisted_statistics_hosts_are_still_rejected():
-    for url in ("https://www.e-stat.go.jp/", "https://www.esri.cao.go.jp/", "https://stat.go.jp/data/cpi/"):
-        with pytest.raises(AssertionError):
-            _check_event_fields(_synthetic_event(source_url=url))
+@pytest.mark.parametrize(
+    "url", ["https://www.e-stat.go.jp/", "https://www.esri.cao.go.jp/", "https://stat.go.jp/data/cpi/"]
+)
+def test_unlisted_statistics_hosts_are_still_rejected(url):
+    with pytest.raises(AssertionError, match=re.escape(f"source host not allowed: {url}")):
+        _check_event_fields(_synthetic_event(source_url=url))
 
 
 @pytest.mark.parametrize("value", ["2026-12-01", "2027-03-31", "2027-04-01", "2027-06-30"])
@@ -163,7 +173,8 @@ def test_e1_period_accepts_dates_within_bounds(value):
 
 @pytest.mark.parametrize("value", ["2026-11-30", "2027-07-01"])
 def test_e1_period_rejects_dates_outside_bounds(value):
-    with pytest.raises(AssertionError, match="outside the E1 period 2026-12-01..2027-06-30"):
+    period = f"outside the E1 period {E1_PERIOD_START.isoformat()}..{E1_PERIOD_END.isoformat()}: {value}"
+    with pytest.raises(AssertionError, match=re.escape(period)):
         _check_event_fields(_synthetic_event(date=value))
 
 
