@@ -3,6 +3,7 @@ from __future__ import annotations
 import copy
 import html
 import importlib.util
+import json
 import re
 import sys
 import tempfile
@@ -818,6 +819,106 @@ class FixedRecordDisplayTests(unittest.TestCase):
         page = self._page(model)
         self.assertIn("Health: <code>取得できません</code>", page)
         self.assertNotIn("記録上の値・判定日", page)
+
+
+# #1501: 「次に確認すること」に添える、最新の決算開示・次回の決算日・購入前リスクチェックへの導線。
+# 合成データ（一時ディレクトリ）だけで検査し、本番データに依存させない。
+_CHANGE_ROW = {
+    "security_code": "6622",
+    "company_name": "ダイヘン",
+    "reason": "合成: 理由の文言（出してはいけない）",
+    "signals": {"investment_relevance": 55},
+    "signal_reasons": {"investment_relevance": "合成: 保有に触れる文言（出してはいけない）"},
+    "source_url": "https://example.com/tanshin-6622.pdf",
+    "source_checked_at": "2026-12-01T14:20:00Z",
+    "disclosed_at": "2026-11-05",
+}
+
+
+class NextCheckSourcesTests(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self._tmp.name)
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def _write(self, name, payload):
+        path = self.dir / name
+        path.write_text(payload if isinstance(payload, str) else json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+        return path
+
+    def _context(self, change=None, events=None):
+        change_path = self._write("change.json", {"candidates": [_CHANGE_ROW]} if change is None else change)
+        events_path = self._write("events.json", {"events": []} if events is None else events)
+        return MODULE.load_earnings_context(change_path, events_path)
+
+    def _both(self, context):
+        model = _model()
+        return (MODULE._judgment_summary(model, context), MODULE._decision_history_summary(model, context))
+
+    # (a)
+    def test_disclosure_row_shows_date_source_and_checked_date_only(self):
+        for text in self._both(self._context()):
+            self.assertIn("最新の決算開示（業績の変化データ）:</strong> 公表日 2026-11-05", text)
+            self.assertIn('<a href="https://example.com/tanshin-6622.pdf">出典を開く</a>', text)
+            self.assertIn("確認日 2026-12-01", text)
+            self.assertNotIn("出してはいけない", text)
+            self.assertNotIn("investment_relevance", text)
+            # 確認点の文言・断定しない注記はそのまま、開示とは結び付けない
+            self.assertIn("記録上の確認点: FY2027 Q2 の決算（公表済みかどうかは、このページのデータでは分かりません）", text)
+            self.assertIn("結び付けていません", text)
+
+    def test_unlinkable_source_url_is_not_a_link(self):
+        row = {**_CHANGE_ROW, "source_url": "javascript:alert(1)"}
+        text = MODULE._judgment_summary(_model(), self._context(change={"candidates": [row]}))
+        self.assertNotIn("javascript:", text)
+        self.assertIn("出典リンクなし", text)
+
+    # (b)
+    def test_no_row_for_6622_says_no_record(self):
+        other = {**_CHANGE_ROW, "security_code": "7203"}
+        for text in self._both(self._context(change={"candidates": [other]})):
+            self.assertIn("業績の変化データに記録なし", text)
+            self.assertNotIn("公表日", text)
+
+    # (c)
+    def test_broken_files_do_not_stop_page_generation(self):
+        context = self._context(change="{not json", events={"no_events": True})
+        for text in self._both(context):
+            self.assertIn("業績の変化データを読み込めませんでした（JSONDecodeError: change.json）", text)
+            self.assertIn("決算予定データを読み込めませんでした（ValueError", text)
+        page = MODULE.page_content(_model(), GENERATED_ON, _hyp_status([_hyp_row()]), context)
+        self.assertIn("## 7. 次に確認する場所", page)
+        self.assertNotIn(str(self.dir), page)  # 絶対パスは出さない
+
+    def test_missing_file_is_reported_as_unreadable(self):
+        context = MODULE.load_earnings_context(self.dir / "none.json", self.dir / "none2.json")
+        text = MODULE._judgment_summary(_model(), context)
+        self.assertIn("業績の変化データを読み込めませんでした（FileNotFoundError: none.json）", text)
+        self.assertIn("決算予定データを読み込めませんでした（FileNotFoundError: none2.json）", text)
+
+    # (d)
+    def test_next_earnings_date_with_and_without_schedule(self):
+        for text in self._both(self._context(events={"events": [{"security_code": "278A", "date": "2026-12-15"}]})):
+            self.assertIn("次回の決算日:</strong> 決算予定データに記録なし（未確認）", text)
+            self.assertNotIn("2026-12-15", text)
+        scheduled = {"events": [{"security_code": "6622", "date": "2027-02-04"}]}
+        for text in self._both(self._context(events=scheduled)):
+            self.assertIn("次回の決算日:</strong> 2027-02-04（決算予定データの記録）", text)
+            self.assertNotIn("未確認", text)
+
+    # (e)
+    def test_risk_check_link_has_no_query_or_hash(self):
+        for text in self._both(self._context()):
+            links = re.findall(r'<a href="([^"]*risk-check[^"]*)"', text)
+            self.assertEqual(links, ["{{ '/risk-check/' | relative_url }}"])
+            self.assertIn("6622 を入れると、直接の根拠を確認できます", text)
+
+    def test_page_uses_one_context_for_both_places(self):
+        page = MODULE.page_content(_model(), GENERATED_ON, _hyp_status([_hyp_row()]), self._context())
+        self.assertEqual(page.count('class="cockpit-next-check-sources"'), 2)
+        self.assertEqual(page.count("公表日 2026-11-05"), 2)
 
 
 if __name__ == "__main__":
