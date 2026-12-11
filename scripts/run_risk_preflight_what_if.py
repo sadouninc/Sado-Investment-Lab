@@ -64,6 +64,16 @@ def build_runtime_result(
     }
 
     try:
+        if portfolio_path.resolve() == DEFAULT_PORTFOLIO.resolve() and not any(
+            isinstance(row, dict) and row.get("position_type") in {"margin_long", "margin_short"}
+            for row in portfolio.get("positions", [])
+        ):
+            return {
+                "state": "UNKNOWN", "ephemeral": True, "is_order": False,
+                "intent": intent,
+                "message": "確認済みの信用建玉を取得できないため、リスクは未確認です（ゼロとはみなしません）",
+                "risk_preflight": None, "canonical_mutations": [], "runtime": runtime,
+            }
         result = preview_what_if(
             portfolio,
             intent,
