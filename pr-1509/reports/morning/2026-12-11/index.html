@@ -1,0 +1,629 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#11100d">
+  <meta name="description" content="Morning Datasetを分析した朝の市場・投資チェック">
+  <title>朝の市場レポート 2026-12-11 — Sado Investment Lab</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;600;700&family=Noto+Serif+JP:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/sadouninc/Sado-Investment-Lab/pages-previews/pr-1509/assets/book.css">
+  <link rel="stylesheet" href="/sadouninc/Sado-Investment-Lab/pages-previews/pr-1509/assets/design-system.css">
+  <script>
+    window.MathJax = {
+      tex: {
+        inlineMath: [['\\(', '\\)']],
+        displayMath: [['$', '$'], ['\\[', '\\]']]
+      },
+      options: {
+        skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code']
+      }
+    };
+  </script>
+  <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+<div id="sado-pr-preview-banner" role="status" aria-label="Pull request preview">
+  <strong>PR PREVIEW · #1509 · NOT PRODUCTION</strong>
+  <span>Head 5e00e9d5f37a · Built 2026-12-11T17:15:47Z</span>
+</div>
+<style>
+  #sado-pr-preview-banner {
+    box-sizing: border-box; position: relative; z-index: 2147483647;
+    display: flex; flex-wrap: wrap; justify-content: center; gap: .4rem 1rem;
+    width: 100%; padding: .55rem 1rem; color: #fff; background: #8b1e2d;
+    font: 600 .82rem/1.4 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    text-align: center;
+  }
+  #sado-pr-preview-banner span { font-weight: 400; overflow-wrap: anywhere; }
+  @media (max-width: 640px) { #sado-pr-preview-banner { align-items: center; flex-direction: column; gap: .15rem; } }
+</style>
+
+  <div class="reading-progress" aria-hidden="true"><span id="progress"></span></div>
+  <button class="theme-toggle" id="theme-toggle" type="button" aria-label="表示テーマを切り替える">◐</button>
+  <header class="codex-global-header">
+    <div class="codex-global-header__brand-row">
+      <a class="codex-global-brand" href="/sadouninc/Sado-Investment-Lab/pages-previews/pr-1509/index.html">SADO INVESTMENT CODEX</a>
+      <span class="codex-global-context" id="codex-global-context" aria-live="polite">現在地を確認中</span>
+    </div>
+    <nav class="codex-global-nav" aria-label="投資目的ナビゲーション">
+      
+      <a class="codex-nav-item" data-nav-group="home" href="/sadouninc/Sado-Investment-Lab/pages-previews/pr-1509/index.html">
+        <svg class="codex-instrument-icon codex-nav-item__icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/sadouninc/Sado-Investment-Lab/pages-previews/pr-1509/assets/instruments.svg#home"></use></svg>
+        <span class="codex-nav-item__label">Home</span>
+      </a>
+      
+      <a class="codex-nav-item" data-nav-group="discover" href="/sadouninc/Sado-Investment-Lab/pages-previews/pr-1509/research/market-phase/ai-semiconductor/index.html">
+        <svg class="codex-instrument-icon codex-nav-item__icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/sadouninc/Sado-Investment-Lab/pages-previews/pr-1509/assets/instruments.svg#discover"></use></svg>
+        <span class="codex-nav-item__label">銘柄を探す</span>
+      </a>
+      
+      <a class="codex-nav-item" data-nav-group="understand" href="/sadouninc/Sado-Investment-Lab/pages-previews/pr-1509/companies/index.html">
+        <svg class="codex-instrument-icon codex-nav-item__icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/sadouninc/Sado-Investment-Lab/pages-previews/pr-1509/assets/instruments.svg#understand"></use></svg>
+        <span class="codex-nav-item__label">企業を理解する</span>
+      </a>
+      
+      <a class="codex-nav-item" data-nav-group="decide" href="/sadouninc/Sado-Investment-Lab/pages-previews/pr-1509/decision-cockpit/daihen/index.html">
+        <svg class="codex-instrument-icon codex-nav-item__icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/sadouninc/Sado-Investment-Lab/pages-previews/pr-1509/assets/instruments.svg#decide"></use></svg>
+        <span class="codex-nav-item__label">判断する</span>
+      </a>
+      
+      <a class="codex-nav-item" data-nav-group="record" href="/sadouninc/Sado-Investment-Lab/pages-previews/pr-1509/trade-journal/index.html">
+        <svg class="codex-instrument-icon codex-nav-item__icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/sadouninc/Sado-Investment-Lab/pages-previews/pr-1509/assets/instruments.svg#record"></use></svg>
+        <span class="codex-nav-item__label">記録する</span>
+      </a>
+      
+      <a class="codex-nav-item" data-nav-group="review" href="/sadouninc/Sado-Investment-Lab/pages-previews/pr-1509/trade-analysis/index.html">
+        <svg class="codex-instrument-icon codex-nav-item__icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/sadouninc/Sado-Investment-Lab/pages-previews/pr-1509/assets/instruments.svg#review"></use></svg>
+        <span class="codex-nav-item__label">振り返る</span>
+      </a>
+      
+    </nav>
+  </header>
+  <nav class="breadcrumb codex-global-breadcrumb" id="codex-global-breadcrumb" aria-label="現在地" hidden></nav>
+  <script>
+    (() => {
+      const navigation = {"schema_version":"1.0","model_note_ja":"9-stageは投資プロセスの意味モデル、6-purposeは日常移動のNavigation group。NavigationはOS Mapを置換しない。","navigation_groups":[{"id":"home","label_ja":"Home","primary_destination":"/","icon_ja":"羅"},{"id":"discover","label_ja":"銘柄を探す","primary_destination":"/research/market-phase/ai-semiconductor/","icon_ja":"望"},{"id":"understand","label_ja":"企業を理解する","primary_destination":"/companies/","icon_ja":"顕"},{"id":"decide","label_ja":"判断する","primary_destination":"/decision-cockpit/daihen/","icon_ja":"衡"},{"id":"record","label_ja":"記録する","primary_destination":"/trade-journal/","icon_ja":"帳"},{"id":"review","label_ja":"振り返る","primary_destination":"/trade-analysis/","icon_ja":"筆"}],"os_stage_to_navigation":{"observe":{"primary":"home","secondary":[]},"discover":{"primary":"discover","secondary":[]},"understand":{"primary":"understand","secondary":[]},"hypothesize":{"primary":"understand","secondary":["decide"]},"decide":{"primary":"decide","secondary":[]},"pretrade":{"primary":"decide","secondary":["record"]},"record":{"primary":"record","secondary":[]},"learn":{"primary":"review","secondary":[]},"observe_next":{"primary":"home","secondary":[]}},"routes":[{"route":"/","primary_journey_stage":"home","secondary_journey_stages":[],"user_facing_label_ja":"Home","parent_route":null,"canonical_destination":"/","legacy_aliases":[],"concept_route":null,"availability":"AVAILABLE"},{"route":"/reports/morning/","primary_journey_stage":"home","secondary_journey_stages":["discover"],"user_facing_label_ja":"朝の市場レポート","parent_route":"/","canonical_destination":"/reports/morning/","legacy_aliases":[],"concept_route":null,"availability":"AVAILABLE"},{"route":"/market/intraday/","primary_journey_stage":"home","secondary_journey_stages":["discover"],"user_facing_label_ja":"場中の市場変化","parent_route":"/","canonical_destination":"/market/intraday/","legacy_aliases":[],"concept_route":null,"availability":"AVAILABLE"},{"route":"/research/market-phase/ai-semiconductor/","primary_journey_stage":"discover","secondary_journey_stages":[],"user_facing_label_ja":"市場フェーズ","parent_route":"/","canonical_destination":"/research/market-phase/ai-semiconductor/","legacy_aliases":[],"concept_route":null,"availability":"AVAILABLE"},{"route":"/companies/","primary_journey_stage":"understand","secondary_journey_stages":[],"user_facing_label_ja":"企業研究","parent_route":"/","canonical_destination":"/companies/","legacy_aliases":[],"concept_route":null,"availability":"AVAILABLE"},{"route":"/framework/","primary_journey_stage":"understand","secondary_journey_stages":["decide"],"user_facing_label_ja":"投資Framework","parent_route":"/","canonical_destination":"/framework/","legacy_aliases":[],"concept_route":null,"availability":"AVAILABLE"},{"route":"/decision-cockpit/daihen/","primary_journey_stage":"decide","secondary_journey_stages":[],"user_facing_label_ja":"投資判断コックピット / ダイヘン","breadcrumb_segments_ja":["投資判断コックピット","ダイヘン"],"parent_route":"/","canonical_destination":"/decision-cockpit/daihen/","legacy_aliases":[],"concept_route":"/concepts/investment-decision-cockpit/","availability":"AVAILABLE"},{"route":"/risk-preflight/","primary_journey_stage":"decide","secondary_journey_stages":["record"],"user_facing_label_ja":"売買前のポートフォリオ確認","parent_route":"/","canonical_destination":"/risk-preflight/","legacy_aliases":[],"concept_route":null,"availability":"AVAILABLE"},{"route":"/risk-check/","primary_journey_stage":"decide","secondary_journey_stages":[],"user_facing_label_ja":"購入前リスクチェック","parent_route":"/","canonical_destination":"/risk-check/","legacy_aliases":[],"concept_route":null,"availability":"AVAILABLE"},{"route":null,"feature_id":"portfolio-current","primary_journey_stage":"record","secondary_journey_stages":[],"user_facing_label_ja":"現在の保有","parent_route":"/","canonical_destination":null,"legacy_aliases":[],"concept_route":null,"availability":"UNMAPPED"},{"route":"/trade-journal/","primary_journey_stage":"record","secondary_journey_stages":["review"],"user_facing_label_ja":"売買・判断の記録","parent_route":"/","canonical_destination":"/trade-journal/","legacy_aliases":[],"concept_route":null,"availability":"AVAILABLE"},{"route":"/trade-analysis/","primary_journey_stage":"review","secondary_journey_stages":[],"user_facing_label_ja":"取引分析","parent_route":"/","canonical_destination":"/trade-analysis/","legacy_aliases":[],"concept_route":null,"availability":"AVAILABLE"},{"route":"/research/investor-dna/","primary_journey_stage":"review","secondary_journey_stages":["discover"],"user_facing_label_ja":"Investor DNA","parent_route":"/","canonical_destination":"/research/investor-dna/","legacy_aliases":[],"concept_route":null,"availability":"AVAILABLE"},{"route":"/market-analysis/","primary_journey_stage":"home","secondary_journey_stages":["review"],"user_facing_label_ja":"市場分析","parent_route":"/","canonical_destination":"/market-analysis/","legacy_aliases":[],"concept_route":null,"availability":"AVAILABLE"},{"route":"/concepts/investment-decision-cockpit/","primary_journey_stage":"decide","secondary_journey_stages":[],"user_facing_label_ja":"投資判断コックピットの使い方","parent_route":"/decision-cockpit/daihen/","canonical_destination":"/concepts/investment-decision-cockpit/","legacy_aliases":[],"concept_route":null,"availability":"AVAILABLE"}]};
+      const baseUrl = "/Sado-Investment-Lab" || '';
+      let currentPath = window.location.pathname;
+      if (baseUrl && currentPath.startsWith(baseUrl)) currentPath = currentPath.slice(baseUrl.length) || '/';
+      if (!currentPath.startsWith('/')) currentPath = '/' + currentPath;
+      if (!currentPath.endsWith('/')) currentPath += '/';
+
+      const candidates = (navigation.routes || [])
+        .filter((route) => route.availability === 'AVAILABLE' && route.route)
+        .filter((route) => route.route === '/' ? currentPath === '/' : currentPath.startsWith(route.route))
+        .sort((left, right) => right.route.length - left.route.length);
+      const matchedRoute = candidates[0] || null;
+      const currentGroup = matchedRoute?.primary_journey_stage || null;
+      const group = (navigation.navigation_groups || []).find((item) => item.id === currentGroup);
+      const context = document.getElementById('codex-global-context');
+      if (context) context.textContent = group ? `現在地: ${group.label_ja}` : '現在地: 未分類';
+
+      document.querySelectorAll('.codex-nav-item').forEach((item) => {
+        const active = currentGroup && item.dataset.navGroup === currentGroup;
+        item.toggleAttribute('data-current', Boolean(active));
+        if (active) item.setAttribute('aria-current', 'location');
+        else item.removeAttribute('aria-current');
+      });
+
+      const breadcrumb = document.getElementById('codex-global-breadcrumb');
+      if (!breadcrumb || currentPath === '/') return;
+      const pageTitle = document.querySelector('main.book-shell h1')?.textContent?.trim()
+        || document.title.replace(/\s+[—-]\s+Sado Investment Lab$/, '').trim();
+      const items = [{ label: 'Home', route: '/' }];
+      if (group && group.id !== 'home') {
+        items.push({ label: group.label_ja, route: group.primary_destination });
+      } else if (!group) {
+        items.push({ label: '未分類', route: null });
+      }
+
+      if (matchedRoute) {
+        const routeSegments = Array.isArray(matchedRoute.breadcrumb_segments_ja)
+          ? matchedRoute.breadcrumb_segments_ja
+          : [matchedRoute.user_facing_label_ja];
+        for (const label of routeSegments.filter(Boolean)) {
+          if (items.some((item) => item.label === label)) continue;
+          items.push({ label, route: matchedRoute.route });
+        }
+        if (currentPath !== matchedRoute.route && pageTitle && !items.some((item) => item.label === pageTitle)) {
+          items.push({ label: pageTitle, route: null });
+        }
+      } else if (pageTitle) {
+        items.push({ label: pageTitle, route: null });
+      }
+
+      const fragment = document.createDocumentFragment();
+      items.forEach((item, index) => {
+        if (index) fragment.append(' / ');
+        const isLast = index === items.length - 1;
+        if (item.route && !isLast) {
+          const link = document.createElement('a');
+          link.href = `${baseUrl}${item.route}`.replace(/\/+/g, '/');
+          link.textContent = item.label;
+          fragment.append(link);
+        } else {
+          const span = document.createElement('span');
+          span.textContent = item.label;
+          if (isLast) span.setAttribute('aria-current', 'page');
+          fragment.append(span);
+        }
+      });
+      breadcrumb.replaceChildren(fragment);
+      breadcrumb.hidden = false;
+    })();
+  </script>
+  <main class="book-shell">
+    <p class="breadcrumb"><a href="/sadouninc/Sado-Investment-Lab/pages-previews/pr-1509/reports/morning/index.html">朝の市場レポート</a> / 2026-12-11</p>
+
+<h1 id="ai-morning-report">AI Morning Report</h1>
+<h2 id="データ品質">データ品質</h2>
+<ul>
+  <li>全体: 部分的（3/8）。不確実性あり。</li>
+  <li>市況データ: 良好（主要指数は取得済み）。一部日本の指数は「終値未確認」フラグあり。</li>
+  <li>候補データ: 良好（最新 2026-12-11）。</li>
+  <li>イベント: 部分的（網羅性は未保証）。</li>
+  <li>ポートフォリオ: 古い（最終確認 2026-08-08）。</li>
+  <li>資本情報: 欠落（現金・余力など未取得）。</li>
+  <li>投資家DNA: 古い（最終確認 2026-08-06）。</li>
+  <li>ウォッチリスト: 古い（信用建玉は 2026-12-01、保有は 2026-08-08）。</li>
+</ul>
+
+<h2 id="市場概況">市場概況</h2>
+<ul>
+  <li>事実
+    <ul>
+      <li>日本: 日経平均 59,814.04（+0.77%）、TOPIX 409.8（+0.79%）、グロース250代理 2516.T 550.0（+1.95%）。日本側は終値未確認フラグあり。</li>
+      <li>米国: S&amp;P500 7,046.57（-2.91%）、NASDAQ 23,334.34（-3.03%）、DOW 49,148.59（-3.13%）、SOX 8,794.95（-4.69%）、VIX 26.23（+26.5%）。</li>
+    </ul>
+  </li>
+  <li>解釈
+    <ul>
+      <li>米国はボラ上昇とハイテク・半導体中心のリスクオフのシグナル。日本はグロースが相対堅調だが、米株急落の波及に注意。</li>
+    </ul>
+  </li>
+</ul>
+
+<h2 id="前日の重要ポイント">前日の重要ポイント</h2>
+<ul>
+  <li>事実
+    <ul>
+      <li>米主要指数が大幅安、半導体指数は特に弱含み。VIXは20台後半へ上昇。</li>
+      <li>日本は主要指数が上昇（ただし終値未確認フラグ）。</li>
+      <li>政策イベント: FOMC（12/8–9）開催日程の到来（結果は本データ未収載）。</li>
+      <li>経済指標: 米CPI（11月）公表予定日（12/10、結果は未収載）。</li>
+    </ul>
+  </li>
+  <li>解釈
+    <ul>
+      <li>イベント通過前後の不確実性が価格変動を増幅している可能性。</li>
+    </ul>
+  </li>
+</ul>
+
+<h2 id="今日の注目イベント">今日の注目イベント</h2>
+<ul>
+  <li>本日（2026-12-11）の確定イベントはデータ上、記載なし（イベントカバレッジは部分的）。</li>
+  <li>近接スケジュール（事実）
+    <ul>
+      <li>12/14 日本銀行 短観（2026年12月調査）</li>
+      <li>12/15 Terra Drone 2027年1月期 3Q 決算発表</li>
+      <li>12/15 米PPI（11月）</li>
+      <li>12/17 日銀 資金循環統計（速報）</li>
+      <li>12/17 米輸入・輸出物価（11月）</li>
+      <li>12/18 日銀 金融政策決定会合（最終日）</li>
+    </ul>
+  </li>
+</ul>
+
+<h2 id="保有株へ影響しそうなテーマ">保有株へ影響しそうなテーマ</h2>
+<ul>
+  <li>保有データが古いため、保有への影響は判断保留（最終確認 2026-08-08）</li>
+  <li>参考：信用建玉（2026-12-01 時点）
+    <ul>
+      <li>278A Terra Drone: 防衛装備庁向け量産・納品の会社公表（数量・金額は未開示）。12/15決算の開示内容に注目（事実）。</li>
+      <li>7011 三菱重工業: 2026年度見通しを上方修正し、成長投資領域に防衛・発電・データセンターを明記（11/6 公表、事実）。</li>
+      <li>6504 富士電機: 海外DC需要対応の生産体制強化を開示（7/30、公表は古め）。受注・受注残の一次資料記載はなし（事実）。</li>
+      <li>4204 積水化学工業: フィルム型ペロブスカイト普及協定（12/1）。量産は2027年予定、支援額は資料上不明（事実）。</li>
+      <li>6622 ダイヘン: 増益見通し（11/5）。直近予想の修正なし（事実）。</li>
+      <li>6376 日機装: 増収増益傾向、通期予想は据え置き（11/13、事実）。</li>
+    </ul>
+  </li>
+</ul>
+
+<h2 id="リスク要因">リスク要因</h2>
+<ul>
+  <li>マーケット
+    <ul>
+      <li>米株の急落とVIX上昇（事実）。イベント前後で価格ギャップ拡大のリスク（解釈）。</li>
+      <li>SOXの大幅下落に伴う半導体関連のセンチメント悪化（事実→解釈）。</li>
+    </ul>
+  </li>
+  <li>データ
+    <ul>
+      <li>ポートフォリオ・資本の基礎データが古い/欠落のため、実エクスポージャーや余力の把握に不確実性（事実）。</li>
+      <li>イベント情報は網羅性に欠ける可能性（事実）。</li>
+    </ul>
+  </li>
+  <li>プロセス（投資家DNA）
+    <ul>
+      <li>複数銘柄で「勝率は高いが一部の大損が利益を相殺」パターンが顕在（例: 6232 ACSL 等、事実）。損失集中回避の運用上リスク（解釈）。</li>
+    </ul>
+  </li>
+</ul>
+
+<h2 id="今日の戦略">今日の戦略</h2>
+<ul>
+  <li>方針メモ（助言ではありません）
+    <ul>
+      <li>高ボラ環境を前提に、イベント結果の確認を優先し、情報確度が上がるまでの判断遅延・分散の徹底を意識（解釈）。</li>
+      <li>半導体・グロースの振れ大に備え、米発ショックの日本株への時差波及を注視（解釈）。</li>
+      <li>データ欠落（資本/保有）を踏まえ、内部残高の再確認をタスク化（事実→解釈）。</li>
+    </ul>
+  </li>
+</ul>
+
+<h2 id="注目銘柄">注目銘柄</h2>
+
+<section class="tex2jax_ignore mathjax_ignore" aria-labelledby="morning-candidate-reasons">
+<h3 id="morning-candidate-reasons">候補と見る理由（データから）</h3>
+<p>調べる順の目安です。買い候補の順位ではありません。保有の記述は記録した時点のもので、今の保有は確かめていません。</p>
+<div class="watch-grid">
+<article class="watch-card"><h4>6232 ACSL</h4><dl><dt>見る理由</dt><dd>政府の研究開発支援（K Program・SBIR）と防衛分野の入札受注が同じ会社で続いており、政策 → 調達 → 受注 → 売上の転換を検証する価値が高い。ただし 2026年1〜9月の「防衛・安全保障」売上は 252,073千円で前年同期 444,260千円から減っており、受注が売上・利益に結び付くかは未確認。</dd><dt>確認日（Lab）</dt><dd><span class="codex-data-date__fact">2026-12-04</span>（7日前）。日付のない根拠を含む</dd><dt>公表日</dt><dd><span class="codex-data-date__fact">2026-11-13</span>。日付のある根拠のうち最新</dd></dl><details class="codex-disclosure"><summary>変わったこと・テーマ</summary><div class="codex-disclosure__body"><dl><dt>変わったこと</dt><dd>1〜9月累計: 売上高 2,294百万円（+84.0%）・営業利益 △456百万円・経常利益 △559百万円・純利益 △196百万円。通期予想: 売上高 4,000百万円（+53.9%）・営業利益 △1,360百万円・経常利益 △950百万円・純利益 △600百万円、「直近に公表されている業績予想からの修正の有無：無」。</dd><dt>テーマ</dt><dd>#259 Small / Mass / Counter-UAS / Domestic Procurement Theme の canonical INCLUDE 銘柄。K Program は「小型無人機の自律制御・分散制御技術」（再委託先 Preferred Networks）。</dd></dl></div></details></article>
+<article class="watch-card"><h4>278A Terra Drone</h4><dl><dt>見る理由</dt><dd>防衛ドローン政策が「予算要求 → 実証 → 量産調達契約 → 納品」まで進んだ実例で、保有銘柄でもある。ただし迎撃ドローンの数量・金額は防衛装備庁・会社のどちらの公表にも記載がなく、売上・利益への寄与と次の調達は未確認。</dd><dt>確認日（Lab）</dt><dd><span class="codex-data-date__fact">2026-12-10</span>（1日前）。日付のない根拠を含む</dd><dt>公表日</dt><dd><span class="codex-data-date__fact">2026-11-26</span>。日付のある根拠のうち最新</dd><dt>決算の予定</dt><dd><span class="codex-data-date__fact">2026-12-15</span> Terra Drone 2027年1月期 第3四半期決算発表</dd></dl><details class="codex-disclosure"><summary>変わったこと・テーマ</summary><div class="codex-disclosure__body"><dl><dt>変わったこと</dt><dd>会社発表 <span class="codex-data-date__fact">2026-11-26</span>: 防衛装備庁向け Terra B1 の生産・納品を完了（量産調達契約の締結から約3カ月。機体のほか制御用ソフト・地上管制用PC・通信機器を含む装備一式。数量・金額・業績影響の記載なし）。契約は防衛装備庁 <span class="codex-data-date__fact">2026-08-25</span> の公表で確認（7/15〜8/6 に海上自衛隊が4機種を実証した結果）。別件のモジュール型UAV（汎用型）教育用 300式・115,434,000円（<span class="codex-data-date__fact">2026-05-08</span> 会社発表、納期 <span class="codex-data-date__fact">2026-09-30</span>）は、会社が <span class="codex-data-date__fact">2026-10-05</span> に製造と防衛装備庁の監査を完了し出荷準備まで進んだと発表（納品完了の記載はない）。防衛省の令和9年度概算要求では迎撃UAVの取得 76億円＋事項要求（要求段階で予算確定ではない）。</dd><dt>テーマ</dt><dd>防衛ドローン・国産化テーマの中核（迎撃ドローン・カウンターUAS）。政府の量産調達契約の相手方として一次資料に社名が出ている。</dd></dl></div></details></article>
+<article class="watch-card"><h4>7011 三菱重工業</h4><dl><dt>見る理由</dt><dd>保有の信用建玉銘柄（公開投影 <span class="codex-data-date__fact">2026-12-01</span>）で、通期見通しの修正幅が大きい。</dd><dt>確認日（Lab）</dt><dd><span class="codex-data-date__fact">2026-12-10</span>（1日前）</dd><dt>公表日</dt><dd><span class="codex-data-date__fact">2026-11-06</span></dd></dl><details class="codex-disclosure"><summary>変わったこと・テーマ</summary><div class="codex-disclosure__body"><dl><dt>変わったこと</dt><dd>会社公表の2026年度見通し: 受注高 80,000億円・売上収益 60,000億円・事業利益 6,000億円・当期利益 4,400億円（8/4 公表時点は 70,000・54,000・5,400・3,800億円）。上期の当期利益は 2,032億円（前年同期比 +883億円）。</dd><dt>テーマ</dt><dd>同資料の成長投資の一覧に、防衛装備品・GTCC高温部品・データセンター向け発電用エンジンの生産能力増強を明記。</dd></dl></div></details></article>
+<article class="watch-card"><h4>6504 富士電機</h4><dl><dt>見る理由</dt><dd>データセンター・電力向けの需要が会社の開示に明記された保有銘柄で、テーマ（AI・データセンター・電力）との接続を検証する価値がある。ただし同短信の本文には受注高・受注残の記載がなく、施設・電源システム分野は前年同期の国内データセンター向け大口案件の反動で減収と記載。データセンター需要がどこまで受注・売上に結び付いているかは一次資料で未確認。政府の予算・調達との直接の結び付きも未確認（政策起点ではなく民間設備投資起点のテーマ関連）。</dd><dt>確認日（Lab）</dt><dd><span class="codex-data-date__fact">2026-12-07</span>（4日前）</dd><dt>公表日</dt><dd><span class="codex-data-date__fact">2026-07-30</span></dd></dl><details class="codex-disclosure"><summary>テーマ</summary><div class="codex-disclosure__body"><dl><dt>テーマ</dt><dd>第1四半期決算短信（<span class="codex-data-date__fact">2026-07-30</span> 開示）の概況に「海外のデータセンター需要の拡大に対応した生産体制強化」、変圧器・開閉装置、電機盤・電源盤の生産能力増強、SiC パワー半導体の設備投資計画の推進を記載。</dd></dl></div></details></article>
+<article class="watch-card"><h4>6622 ダイヘン</h4><dl><dt>見る理由</dt><dd>保有の信用建玉銘柄（公開投影 <span class="codex-data-date__fact">2026-12-01</span>）で、通期予想の増益率が大きい。</dd><dt>確認日（Lab）</dt><dd><span class="codex-data-date__fact">2026-12-01</span>（10日前）。日付のない根拠を含む</dd><dt>公表日</dt><dd><span class="codex-data-date__fact">2026-11-05</span>。日付のある根拠のうち最新</dd></dl><details class="codex-disclosure"><summary>変わったこと</summary><div class="codex-disclosure__body"><dl><dt>変わったこと</dt><dd>中間期: 売上高 126,089百万円（+19.8%）・営業利益 11,089百万円（+60.0%）・経常利益 11,575百万円（+46.6%）・純利益 7,369百万円（+42.5%）。通期予想: 売上高 300,000百万円（+26.2%）・営業利益 30,000百万円（+59.8%）・経常利益 30,500百万円（+51.7%）・純利益 20,000百万円（+41.8%）。短信上「直近に公表されている業績予想からの修正の有無：無」。</dd></dl></div></details></article>
+</div>
+</section>
+
+<blockquote>
+  <p><strong>当日時点の検証済み注目銘柄は未確定。</strong> 以下はAIが候補データから書いたメモで、銘柄ごとの照合はしていません。当日の推奨・新しい材料・現在の保有を示すものではありません。（理由: 優先度のある候補の根拠がすべて古いか、日付・銘柄コード・会社名を確認できません）</p>
+</blockquote>
+
+<ul>
+  <li>6232 ACSL
+    <ul>
+      <li>状態: 調査未着手。順位: 第1位。最終リサーチ: 不明。確認日: 2026-12-04。公表日: 2026-11-13。</li>
+      <li>何が変わったか: 1〜9月 売上+84.0%（2,294百万円）。通期予想公表（修正なし）（データに基づく事実）。</li>
+      <li>まだ確認できていないこと: 政策→調達→受注が売上・利益に結実するか未確認。防衛・安全保障売上が前年同期比で減少しており収益化の確認が未了（データに基づく事実）。</li>
+    </ul>
+  </li>
+  <li>278A Terra Drone
+    <ul>
+      <li>状態: 調査未着手。順位: 第2位。最終リサーチ: 不明。確認日: 2026-12-10。公表日: 2026-11-26。</li>
+      <li>何が変わったか: 防衛装備庁向けTerra B1の生産・納品を会社が公表（量産調達契約後約3カ月）。別件で教育用UAVの製造・監査完了も公表（データに基づく事実）。</li>
+      <li>まだ確認できていないこと: 数量・金額・業績影響の記載なし。売上・利益への寄与と次の調達は未確認（データに基づく事実）。</li>
+    </ul>
+  </li>
+  <li>7011 三菱重工業
+    <ul>
+      <li>状態: 調査未着手。順位: 第3位。最終リサーチ: 不明。確認日: 2026-12-10。公表日: 2026-11-06。</li>
+      <li>何が変わったか: 2026年度見通しを上方修正（受注・売上・事業利益・当期利益を引き上げ）。上期当期利益+883億円（データに基づく事実）。</li>
+      <li>まだ確認できていないこと: データに記載なし。</li>
+    </ul>
+  </li>
+  <li>6504 富士電機
+    <ul>
+      <li>状態: 調査未着手。順位: 第4位。最終リサーチ: 不明。確認日: 2026-12-07。公表日: 2026-07-30（古い）。</li>
+      <li>何が変わったか: 海外データセンター需要対応の生産体制強化やSiC投資計画を会社が記載（データに基づく事実）。</li>
+      <li>まだ確認できていないこと: 受注・受注残の一次資料記載がなく、需要が受注・売上に結び付いた確認は未了。政府の予算・調達との直接の結び付きも未確認（データに基づく事実）。</li>
+    </ul>
+  </li>
+  <li>4204 積水化学工業
+    <ul>
+      <li>状態: 調査未着手。順位: 第7位。最終リサーチ: 不明。確認日: 2026-12-07。公表日: 2026-12-01。</li>
+      <li>何が変わったか: フィルム型ペロブスカイトの普及協定（TEPCO等と締結）。販売・導入の経路づくりが一次資料で確認（データに基づく事実）。</li>
+      <li>まだ確認できていないこと: 協定に数量・金額・導入目標の記載なし。受注・売上への寄与は未確認。支援額も不明。量産開始は2027年予定（データに基づく事実）。</li>
+    </ul>
+  </li>
+  <li>7806 MTG
+    <ul>
+      <li>状態: 調査未着手。順位: 第6位。最終リサーチ: 不明。確認日: 2026-12-01。公表日: 2026-11-11。</li>
+      <li>何が変わったか: 2026年9月期で大幅増収増益、2027年9月期も増益予想と配当計画を公表（データに基づく事実）。</li>
+      <li>まだ確認できていないこと: データに記載なし。</li>
+    </ul>
+  </li>
+  <li>6622 ダイヘン
+    <ul>
+      <li>状態: 情報が古い。順位: 第5位。最終リサーチ: 2026-08-08。確認日: 2026-12-01。公表日: 2026-11-05。</li>
+      <li>何が変わったか: 中間期の大幅増収増益と通期の高い増益予想を会社が公表（直近予想の修正なし）（データに基づく事実）。</li>
+      <li>まだ確認できていないこと: データに記載なし。</li>
+    </ul>
+  </li>
+  <li>6376 日機装
+    <ul>
+      <li>状態: 調査未着手。順位: 第8位。最終リサーチ: 不明。確認日: 2026-12-01。公表日: 2026-11-13。</li>
+      <li>何が変わったか: 1〜9月で増収増益、通期予想・配当計画を会社が提示（データに基づく事実）。</li>
+      <li>まだ確認できていないこと: データに記載なし。</li>
+    </ul>
+  </li>
+</ul>
+
+<p>（注）各銘柄の「確認日」はラボが根拠を確認した日付であり、「公表日」は一次資料の開示日。新鮮なデータ源の存在は、個別企業の情報鮮度を保証するものではありません。これは投資助言ではありません。</p>
+
+<h2 id="次回確認時に見る条件">次回確認時に見る条件</h2>
+<ul>
+  <li>マクロ/市場
+    <ul>
+      <li>VIXが25前後で高止まりか低下するか。</li>
+      <li>SOXの下落継続か否か（反発の有無）。</li>
+      <li>12/14 短観の結果（見出しDIの方向）。</li>
+      <li>12/15 米PPI（11月）のインフレ方向。</li>
+    </ul>
+  </li>
+  <li>企業・テーマ
+    <ul>
+      <li>Terra Drone（12/15）決算に数量・金額・インパクトの記載が出るか。</li>
+      <li>ACSL: 政策→調達→受注の連鎖が売上・利益に反映した一次資料の有無。</li>
+      <li>積水化学: 普及協定のKPI（数量・価格・導入目標）提示の有無と量産計画の進捗。</li>
+      <li>富士電機: 受注・受注残の一次資料開示の有無（DC/電力向けの反映確認）。</li>
+      <li>三菱重工業: 受注/バックログと成長投資の進捗アップデートの有無。</li>
+    </ul>
+  </li>
+  <li>プロセス/リスク
+    <ul>
+      <li>投資家DNAの尾部損失パターン改善状況（損失集中度の低下）。</li>
+    </ul>
+  </li>
+</ul>
+
+<h2 id="api-diagnostics">API Diagnostics</h2>
+
+<ul>
+  <li>Model: <code class="language-plaintext highlighter-rouge">gpt-5-2025-08-07</code></li>
+  <li>Dataset status: <code class="language-plaintext highlighter-rouge">PARTIAL</code></li>
+  <li>Input tokens: <code class="language-plaintext highlighter-rouge">12652</code></li>
+  <li>Output tokens: <code class="language-plaintext highlighter-rouge">9475</code></li>
+  <li>Total tokens: <code class="language-plaintext highlighter-rouge">22127</code></li>
+  <li>Execution: <code class="language-plaintext highlighter-rouge">56.243 sec</code></li>
+  <li>Estimated cost USD: <code class="language-plaintext highlighter-rouge">None</code> (pricing_not_configured)</li>
+</ul>
+
+  </main>
+  <a class="back-to-top" href="#" aria-label="ページ上部へ戻る">↑</a>
+  <script>
+    const root = document.documentElement;
+    const savedTheme = localStorage.getItem('book-theme');
+    if (savedTheme) root.dataset.theme = savedTheme;
+    document.getElementById('theme-toggle').addEventListener('click', () => {
+      const next = root.dataset.theme === 'dark' ? 'light' : 'dark';
+      root.dataset.theme = next;
+      localStorage.setItem('book-theme', next);
+    });
+    const progress = document.getElementById('progress');
+    const updateProgress = () => {
+      const max = document.documentElement.scrollHeight - window.innerHeight;
+      progress.style.width = (max > 0 ? window.scrollY / max * 100 : 0) + '%';
+    };
+    addEventListener('scroll', updateProgress, { passive: true });
+    updateProgress();
+
+    (() => {
+      const normalizedPath = window.location.pathname.replace(/\/+$/, '');
+      if (!normalizedPath.endsWith('/research/ai-key-person-watch')) return;
+      const main = document.querySelector('main.book-shell');
+      const title = main?.querySelector('h1');
+      if (!main || !title) return;
+
+      const panel = document.createElement('section');
+      panel.className = 'notice-card';
+      panel.setAttribute('aria-live', 'polite');
+      panel.innerHTML = '<strong>Monitoring status</strong><p>Heartbeatを確認中...</p>';
+      title.insertAdjacentElement('afterend', panel);
+
+      const issueCommentsBaseUrl = 'https://api.github.com/repos/sadouninc/Sado-Investment-Lab/issues/124/comments?per_page=100';
+      const trustedAuditAuthors = new Set(['sadouninc']);
+      const statusUrl = 'https://raw.githubusercontent.com/sadouninc/Sado-Investment-Lab/main/Ops/Monitoring/AI_Key_Person_Watch/status.json';
+      const staleAfterMinutes = 150;
+      const maxFutureSkewMinutes = 5;
+      const escapeHtml = (value) => String(value ?? '')
+        .replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;').replaceAll("'", '&#039;');
+      const renderTime = (value) => value
+        ? new Date(value).toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo' }) + ' JST'
+        : '未記録';
+
+      // AI_WATCH_CONTRACT_START
+      const validRunStatuses = new Set(['OK', 'ERROR', 'UNKNOWN']);
+      const validPersistenceStatuses = new Set(['COMPLETED', 'PENDING_PERSIST', 'NOT_REQUIRED']);
+      const parseJst = (value) => {
+        if (!value) return null;
+        const normalized = value.trim().replace(/\s*JST$/i, '').replace(' ', 'T');
+        const withOffset = /(?:Z|[+-]\d{2}:?\d{2})$/.test(normalized) ? normalized : `${normalized}+09:00`;
+        const parsed = new Date(withOffset);
+        return Number.isNaN(parsed.getTime()) ? null : parsed;
+      };
+      const isTooFarFuture = (date) => date && date.getTime() > Date.now() + maxFutureSkewMinutes * 60000;
+      const validateFields = ({ status, newsDelta, newsPersisted, persistenceStatus }) => {
+        if (!validRunStatuses.has(status)) return 'statusが正規enumではありません。';
+        if (!Number.isInteger(newsDelta) || newsDelta < 0) return 'news_deltaが非負整数ではありません。';
+        if (typeof newsPersisted !== 'boolean') return 'news_persistedがbooleanではありません。';
+        if (!validPersistenceStatuses.has(persistenceStatus)) return 'persistence_statusが正規enumではありません。';
+        if (newsDelta === 0 && (newsPersisted || persistenceStatus !== 'NOT_REQUIRED')) {
+          return '差分0件と保存状態が矛盾しています。';
+        }
+        if (newsDelta > 0) {
+          const completed = newsPersisted && persistenceStatus === 'COMPLETED';
+          const pending = !newsPersisted && persistenceStatus === 'PENDING_PERSIST';
+          if (!completed && !pending) return 'ニュース差分と保存状態が矛盾しています。';
+        }
+        return null;
+      };
+      const parseAuditComment = (comment) => {
+        const author = String(comment?.user?.login || '').toLowerCase();
+        if (!trustedAuditAuthors.has(author)) return null;
+        const body = comment?.body;
+        if (!body || !body.includes('Operational Heartbeat / Run Audit')) return null;
+        const field = (name) => {
+          const match = body.match(new RegExp(`^${name}:\\s*(.+)$`, 'mi'));
+          return match ? match[1].trim() : null;
+        };
+        const runAt = parseJst(field('run_at_jst'));
+        const status = String(field('status') || '').toUpperCase();
+        const deltaText = field('news_delta');
+        const persistedText = String(field('news_persisted') || '').toLowerCase();
+        if (!runAt || !status) return null;
+        return {
+          runAt,
+          status,
+          newsDelta: deltaText !== null && /^\d+$/.test(deltaText) ? Number(deltaText) : Number.NaN,
+          newsPersisted: persistedText === 'true' ? true : persistedText === 'false' ? false : null,
+          persistenceStatus: String(field('persistence_status') || '').toUpperCase()
+        };
+      };
+      const classifyAudit = (audit) => {
+        const invalid = validateFields(audit);
+        if (invalid) return { state: 'DEGRADED', reason: invalid };
+        if (isTooFarFuture(audit.runAt)) {
+          return { state: 'DEGRADED', reason: `直近run時刻が現在より${maxFutureSkewMinutes}分超先です。` };
+        }
+        if (audit.status === 'ERROR') return { state: 'DEGRADED', reason: '直近runがERRORです。' };
+        if (audit.status === 'UNKNOWN') return { state: 'DEGRADED', reason: '直近runがUNKNOWNです。' };
+        if (audit.persistenceStatus === 'PENDING_PERSIST') return { state: 'DEGRADED', reason: 'ニュース保存がPENDING_PERSISTです。' };
+        const ageMinutes = (Date.now() - audit.runAt.getTime()) / 60000;
+        if (ageMinutes > staleAfterMinutes) {
+          return { state: 'STALE', reason: `最終runから約${Math.floor(ageMinutes)}分経過しています。` };
+        }
+        return { state: 'HEALTHY', reason: 'Issue #124の直近Run Auditは監視閾値内です。' };
+      };
+      const classifyStatusFile = (payload) => {
+        const lastRun = payload?.last_run_at ? new Date(payload.last_run_at) : null;
+        const lastSuccess = payload?.last_success_at ? new Date(payload.last_success_at) : null;
+        const lastNewsDelta = payload?.last_news_delta_at ? new Date(payload.last_news_delta_at) : null;
+        if (!lastRun || Number.isNaN(lastRun.getTime())) return { state: 'UNKNOWN', reason: 'last_run_atが無効です。' };
+        if (!lastSuccess || Number.isNaN(lastSuccess.getTime())) return { state: 'UNKNOWN', reason: '成功runを確認できません。' };
+        if (lastNewsDelta && Number.isNaN(lastNewsDelta.getTime())) return { state: 'DEGRADED', reason: 'last_news_delta_atが無効です。' };
+        const status = String(payload.last_status || '').toUpperCase();
+        const persistenceStatus = String(payload.persistence_status || '').toUpperCase();
+        const invalid = validateFields({
+          status,
+          newsDelta: payload.news_delta,
+          newsPersisted: payload.news_persisted,
+          persistenceStatus
+        });
+        if (invalid) return { state: 'DEGRADED', reason: invalid };
+        const staleAfter = Number(payload.stale_after_minutes);
+        if (!Number.isFinite(staleAfter) || staleAfter <= 0) return { state: 'DEGRADED', reason: 'stale_after_minutesが無効です。' };
+        if (isTooFarFuture(lastRun) || isTooFarFuture(lastSuccess) || isTooFarFuture(lastNewsDelta)) {
+          return { state: 'DEGRADED', reason: `Heartbeat timestampが現在より${maxFutureSkewMinutes}分超先です。` };
+        }
+        if (lastSuccess.getTime() > lastRun.getTime()) return { state: 'DEGRADED', reason: 'last_success_atがlast_run_atより後です。' };
+        if (lastNewsDelta && lastNewsDelta.getTime() > lastRun.getTime()) {
+          return { state: 'DEGRADED', reason: 'last_news_delta_atがlast_run_atより後です。' };
+        }
+        if (status === 'ERROR') return { state: 'DEGRADED', reason: '直近runがERRORです。' };
+        if (status === 'UNKNOWN') return { state: 'DEGRADED', reason: '直近runがUNKNOWNです。' };
+        if (persistenceStatus === 'PENDING_PERSIST') return { state: 'DEGRADED', reason: 'ニュース保存がPENDING_PERSISTです。' };
+        const ageMinutes = (Date.now() - lastSuccess.getTime()) / 60000;
+        if (ageMinutes > staleAfter) return { state: 'STALE', reason: `最終成功runから約${Math.floor(ageMinutes)}分経過しています。` };
+        return { state: 'HEALTHY', reason: 'status.jsonの直近成功runは監視閾値内です。' };
+      };
+      const stateRank = { DEGRADED: 3, UNKNOWN: 2, STALE: 1, HEALTHY: 0 };
+      const selectMonitoringSource = (audit, statusPayload) => {
+        const candidates = [];
+        if (audit) candidates.push({
+          kind: 'audit',
+          observedAt: audit.runAt,
+          data: audit,
+          health: classifyAudit(audit)
+        });
+        if (statusPayload) {
+          const observedAt = statusPayload.last_run_at ? new Date(statusPayload.last_run_at) : null;
+          candidates.push({
+            kind: 'status',
+            observedAt,
+            data: statusPayload,
+            health: classifyStatusFile(statusPayload)
+          });
+        }
+        return candidates.sort((a, b) => {
+          const aTime = a.observedAt && !Number.isNaN(a.observedAt.getTime()) ? a.observedAt.getTime() : -Infinity;
+          const bTime = b.observedAt && !Number.isNaN(b.observedAt.getTime()) ? b.observedAt.getTime() : -Infinity;
+          return bTime - aTime || (stateRank[b.health.state] || 0) - (stateRank[a.health.state] || 0);
+        })[0] || null;
+      };
+      // AI_WATCH_CONTRACT_END
+
+      const renderAudit = (audit, health) => {
+        panel.innerHTML = `<strong>Monitoring status: ${escapeHtml(health.state)}</strong><dl>`
+          + `<dt>直近run</dt><dd>${escapeHtml(renderTime(audit.runAt.toISOString()))}</dd>`
+          + `<dt>ニュース差分</dt><dd>${escapeHtml(audit.newsDelta)}</dd>`
+          + `<dt>Persistence</dt><dd>${escapeHtml(audit.persistenceStatus)}</dd>`
+          + '<dt>監視ソース</dt><dd>Issue #124 Run Audit (freshest validated)</dd>'
+          + `<dt>状態理由</dt><dd>${escapeHtml(health.reason)}</dd></dl>`;
+      };
+      const renderStatusFile = (payload, health) => {
+        panel.innerHTML = `<strong>Monitoring status: ${escapeHtml(health.state)}</strong><dl>`
+          + `<dt>最終監視成功</dt><dd>${escapeHtml(renderTime(payload.last_success_at))}</dd>`
+          + `<dt>最終ニュース差分</dt><dd>${escapeHtml(renderTime(payload.last_news_delta_at))}</dd>`
+          + `<dt>直近run</dt><dd>${escapeHtml(renderTime(payload.last_run_at))}</dd>`
+          + '<dt>監視ソース</dt><dd>status.json (freshest validated)</dd>'
+          + `<dt>状態理由</dt><dd>${escapeHtml(health.reason)}</dd></dl>`;
+      };
+
+      const linkedPage = (header, rel) => {
+        for (const part of String(header || '').split(',')) {
+          if (!part.includes(`rel="${rel}"`)) continue;
+          const url = part.match(/<([^>]+)>/)?.[1];
+          if (!url) continue;
+          const page = new URL(url).searchParams.get('page');
+          if (page && /^\d+$/.test(page)) return Number(page);
+        }
+        return null;
+      };
+      const fetchIssuePage = (page) => fetch(`${issueCommentsBaseUrl}&page=${page}`, {
+        cache: 'no-store',
+        headers: { Accept: 'application/vnd.github+json' }
+      }).then((response) => {
+        if (!response.ok) throw new Error(`Issue API HTTP ${response.status}`);
+        return response.json().then((comments) => ({
+          comments,
+          link: response.headers.get('link')
+        }));
+      });
+      const latestTrustedAudit = (comments) => {
+        const audits = comments.map(parseAuditComment).filter(Boolean);
+        audits.sort((a, b) => b.runAt.getTime() - a.runAt.getTime());
+        return audits[0] || null;
+      };
+      const findLatestTrustedAudit = (page) => fetchIssuePage(page).then(({ comments }) => {
+        const audit = latestTrustedAudit(comments);
+        if (audit) return audit;
+        if (page <= 1) throw new Error('Issue #124に信頼済みRun Auditがありません');
+        return findLatestTrustedAudit(page - 1);
+      });
+      const loadLatestIssueAudit = () => fetchIssuePage(1).then(({ comments, link }) => {
+        const lastPage = linkedPage(link, 'last') || linkedPage(link, 'next') || 1;
+        if (lastPage === 1) {
+          const audit = latestTrustedAudit(comments);
+          if (!audit) throw new Error('Issue #124に信頼済みRun Auditがありません');
+          return audit;
+        }
+        return findLatestTrustedAudit(lastPage);
+      });
+      const loadStatusFile = () => fetch(`${statusUrl}?t=${Date.now()}`, { cache: 'no-store' })
+        .then((response) => {
+          if (!response.ok) throw new Error(`status.json HTTP ${response.status}`);
+          return response.json();
+        });
+
+      Promise.allSettled([loadLatestIssueAudit(), loadStatusFile()]).then(([auditResult, statusResult]) => {
+        const audit = auditResult.status === 'fulfilled' ? auditResult.value : null;
+        const statusPayload = statusResult.status === 'fulfilled' ? statusResult.value : null;
+        const selected = selectMonitoringSource(audit, statusPayload);
+        if (!selected) {
+          const issueError = auditResult.reason?.message || 'Issue audit unavailable';
+          const statusError = statusResult.reason?.message || 'status.json unavailable';
+          panel.innerHTML = `<strong>Monitoring status: UNKNOWN</strong><p>Heartbeat取得に失敗しました: ${escapeHtml(issueError)} / ${escapeHtml(statusError)}</p>`;
+          return;
+        }
+        if (selected.kind === 'audit') renderAudit(selected.data, selected.health);
+        else renderStatusFile(selected.data, selected.health);
+      });
+    })();
+  </script>
+</body>
+</html>
