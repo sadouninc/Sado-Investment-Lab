@@ -786,6 +786,11 @@ def build_index(root: Path, as_of: date) -> dict[str, Any]:
     for relation in relations:
         if relation["to"]["type"] == "SECURITY":
             col.name(relation["to"]["id"], relation["to"]["name"])
+        # #1487: optional name of the ``from`` security. A candidate's
+        # company_name read earlier wins (col.name never overwrites); a
+        # missing, blank or non-string from_name leaves the name unknown and
+        # keeps the row.
+        col.name(relation["from"], relation.get("from_name"))
         via = _via(relation, as_of)
         linked: dict[str, int] = {}  # counted per row: rows to the same target are not merged
         for affected, origin_type, origin_id in _edges(relation):

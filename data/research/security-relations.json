@@ -5,6 +5,7 @@
   "relations": [
     {
       "from": "285A",
+      "from_name": "キオクシアホールディングス",
       "to": {
         "type": "COMPANY",
         "id": "NVIDIA",
@@ -21,6 +22,7 @@
     },
     {
       "from": "285A",
+      "from_name": "キオクシアホールディングス",
       "to": {
         "type": "COMPANY",
         "id": "NVIDIA",
@@ -37,6 +39,7 @@
     },
     {
       "from": "285A",
+      "from_name": "キオクシアホールディングス",
       "to": {
         "type": "COMPANY",
         "id": "NVIDIA",
@@ -53,6 +56,7 @@
     },
     {
       "from": "285A",
+      "from_name": "キオクシアホールディングス",
       "to": {
         "type": "THEME",
         "id": "SEMICONDUCTOR_SUPPLY_CHAIN",
