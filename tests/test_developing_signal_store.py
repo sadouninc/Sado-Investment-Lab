@@ -127,3 +127,29 @@ def test_canonical_store_contains_representative_existing_signals():
     assert "hormuz-supply-chain-cost-transmission" in by_key
     assert by_key["defense-drone-domestic-mass-production"]["source_refs"][0] == "github:issue:170#comment-5229521986"
     assert by_key["hormuz-supply-chain-cost-transmission"]["source_refs"][0] == "github:issue:447"
+
+
+def test_company_entity_name_is_kept_and_does_not_change_the_signal_id(tmp_path):
+    # #1495: an optional ``name`` on a related entity is stored as written and
+    # is not part of the deterministic identity (type:id only).
+    observed_at = "2026-08-13T09:00:00+09:00"
+    plain = [{"type": "COMPANY", "id": "1001"}]
+    named = [{"type": "COMPANY", "id": "1001", "name": "合成A"}]
+    assert deterministic_signal_id("named", observed_at, named) == deterministic_signal_id("named", observed_at, plain)
+
+    path = tmp_path / "signals.jsonl"
+    signal = make_signal("named", observed_at)
+    signal["related_entities"] = named
+    signal["signal_id"] = deterministic_signal_id("named", observed_at, plain)
+    assert write_signal(signal, path) is True
+    stored = read_store(path)
+    assert stored.status == "OK"
+    assert stored.signals[0]["related_entities"] == named
+
+
+def test_canonical_hormuz_signal_names_3291_without_changing_its_id():
+    result = read_store(CANONICAL_SIGNAL_STORE)
+    signal = next(item for item in result.signals if item["signal_key"] == "hormuz-supply-chain-cost-transmission")
+    assert signal["signal_id"] == "signal:hormuz-supply-chain-cost-transmission:2026-08-12:1727cb0d6c1c"
+    company = next(entity for entity in signal["related_entities"] if entity["id"] == "3291")
+    assert company == {"id": "3291", "name": "飯田グループホールディングス", "type": "COMPANY"}
