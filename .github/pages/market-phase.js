@@ -21,6 +21,8 @@
   };
   const correlationDirection = value => value >= 0 ? "同方向" : "逆方向";
   const formatDay = day => String(day).replace(/^(\d{4})-(\d{2})-(\d{2}).*$/, "$1/$2/$3");
+  // 0銘柄のとき（#1458）。空のグラフや0件の表を、値のように見せない。
+  const NOTHING_SELECTED = "銘柄を選んでください";
   let selectedCodes = new Set();
 
   function currentGroupCodes() {
@@ -30,8 +32,7 @@
 
   function ensureSelectionForGroup() {
     const available = new Set(currentGroupCodes());
-    const retained = [...selectedCodes].filter(code => available.has(code));
-    selectedCodes = new Set(retained.length ? retained : available);
+    selectedCodes = new Set([...selectedCodes].filter(code => available.has(code)));
   }
 
   function selectedSeries(period) {
@@ -48,6 +49,8 @@
   function renderSelectionLegend() {
     const legend = document.getElementById("phase-legend");
     const codes = currentGroupCodes();
+    const count = document.getElementById("phase-selection-count");
+    if (count) count.textContent = `${selectedCodes.size} / ${codes.length} 銘柄を表示中`;
     legend.innerHTML = codes.map(code => {
       const item = symbols[code];
       const index = data.symbols.findIndex(candidate => candidate.code === code);
@@ -60,11 +63,10 @@
         const code = event.currentTarget.dataset.phaseCode;
         if (event.currentTarget.checked) selectedCodes.add(code);
         else selectedCodes.delete(code);
-        if (!selectedCodes.size) {
-          selectedCodes.add(code);
-          event.currentTarget.checked = true;
-        }
         renderAllSelectionViews();
+        // チェック欄は描き直されるので、続けてキーボードで選べるように戻す。
+        [...legend.querySelectorAll("input[data-phase-code]")]
+          .find(choice => choice.dataset.phaseCode === code)?.focus({preventScroll: true});
       });
     });
   }
@@ -107,10 +109,24 @@
     ];
   }
 
+  function chartNote(svg) {
+    const range = document.getElementById("phase-range") || document.createElement("p");
+    range.id = "phase-range";
+    range.className = "phase-date-range";
+    if (!range.isConnected) svg.before(range);
+    return range;
+  }
+
   function renderChart() {
     const svg = document.getElementById("phase-chart");
     const period = Number(document.getElementById("phase-period").value);
     const series = selectedSeries(period);
+    if (!selectedCodes.size) {
+      svg.innerHTML = "";
+      chartNote(svg).textContent = NOTHING_SELECTED;
+      renderSelectionLegend();
+      return;
+    }
     const values = series.flatMap(row => row.points.map(point => point[1]));
     const min = Math.min(...values, 90), max = Math.max(...values, 110);
     const plotRight = series.length > 18 ? 690 : 820;
@@ -145,11 +161,8 @@
         content += `<line x1="${px}" y1="430" x2="${px}" y2="436" class="chart-tick"/>`;
         content += `<text x="${px}" y="452" text-anchor="middle" class="phase-date-tick">${esc(formatDay(days[index]))}</text>`;
       });
-      const range = document.getElementById("phase-range") || document.createElement("p");
-      range.id = "phase-range";
-      range.className = "phase-date-range";
+      const range = chartNote(svg);
       range.textContent = `表示期間: ${formatDay(days[0])} — ${formatDay(days[days.length - 1])}`;
-      if (!range.isConnected) svg.before(range);
     }
     content += `<text x="8" y="${y(max) + 5}">${max.toFixed(0)}</text><text x="8" y="${y(min) + 5}">${min.toFixed(0)}</text>`;
     svg.innerHTML = content;
@@ -177,7 +190,8 @@
     const codes = [...selectedCodes];
     const target = document.getElementById("phase-heatmap");
     if (!codes.length) {
-      target.innerHTML = "<p>相関を比較する銘柄が選択されていません。</p>";
+      target.innerHTML = `<p>${NOTHING_SELECTED}</p>`;
+      renderSelectedPairSummary([]);
       return;
     }
     if (codes.length === 1) {
@@ -214,7 +228,9 @@
           ["方向", row => correlationDirection(row.correlation)],
           ["相関", row => row.correlation.toFixed(3)]
         ])
-      : "<p>比較できる相関データがありません。データ不足を0相関として扱いません。</p>");
+      : selectedCodes.size
+        ? "<p>比較できる相関データがありません。データ不足を0相関として扱いません。</p>"
+        : `<p>${NOTHING_SELECTED}</p>`);
   }
 
   function relatedRows(code) {
@@ -240,7 +256,7 @@
         ["関連候補", row => symbolLabel(row.code)],
         ["方向", row => correlationDirection(row.correlation)],
         ["相関", row => row.correlation.toFixed(3)]
-      ]) : "<p>利用可能な関連銘柄データがありません。</p>");
+      ]) : `<p>${selectedCodes.size ? "利用可能な関連銘柄データがありません。" : NOTHING_SELECTED}</p>`);
   }
 
   function selectedCorrelationRows(code) {
@@ -316,6 +332,15 @@
   ]);
   document.getElementById("phase-period").addEventListener("change", renderAllSelectionViews);
   document.getElementById("phase-group").addEventListener("change", () => {
+    selectedCodes = new Set(currentGroupCodes());
+    renderAllSelectionViews();
+  });
+  // 古いページがブラウザに残っていても、ここで止まらないように ?. にする。
+  document.getElementById("phase-select-none")?.addEventListener("click", () => {
+    selectedCodes = new Set();
+    renderAllSelectionViews();
+  });
+  document.getElementById("phase-select-all")?.addEventListener("click", () => {
     selectedCodes = new Set(currentGroupCodes());
     renderAllSelectionViews();
   });
