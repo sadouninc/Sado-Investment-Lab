@@ -108,7 +108,7 @@ for (const [kind, value] of STEPS) {
     labels: [...nodes['phase-chart'].innerHTML.matchAll(/<text[^>]*data-phase-code="([^"]*)"/g)].map(m => m[1]).sort(),
     chart: nodes['phase-chart'].innerHTML, note: nodes['phase-range'].textContent,
     heatmap: nodes['phase-heatmap'].innerHTML, pairs: nodes['phase-selected-pairs'].innerHTML,
-    related: nodes['phase-related-discovery'].innerHTML, focused
+    related: nodes['phase-related-discovery'].innerHTML, legend: nodes['phase-legend'].innerHTML, focused
   });
 }
 process.stdout.write(JSON.stringify(out));
@@ -126,11 +126,11 @@ class SelectionTests(unittest.TestCase):
         cls.page = _page()
         cls.source = (HERE / "market-phase.js").read_text(encoding="utf-8")
 
-    def run_steps(self, *steps, drop_ids: tuple[str, ...] = ()) -> list[dict]:
+    def run_steps(self, *steps, drop_ids: tuple[str, ...] = (), report: dict | None = None) -> list[dict]:
         shown = re.sub(r"(<script[^>]*>).*?</script>", r"\1</script>", self.page, flags=re.S)
         ids = [i for i in re.findall(r'\bid="([^"]+)"', shown) if i not in drop_ids]
         harness = (
-            f"const IDS = {json.dumps(ids)}, DATA = {json.dumps(_report(), ensure_ascii=False)}, STEPS = {json.dumps(steps)};\n"
+            f"const IDS = {json.dumps(ids)}, DATA = {json.dumps(report or _report(), ensure_ascii=False)}, STEPS = {json.dumps(steps)};\n"
             + DOM + self.source + "\n" + STEPS
         )
         with tempfile.TemporaryDirectory() as temporary:
@@ -216,6 +216,114 @@ class SelectionTests(unittest.TestCase):
         # 押しやすい高さ（44px = 2.75rem）は Design System の部品が持つ。
         css = (HERE / "design-system.css").read_text(encoding="utf-8")
         self.assertRegex(css, r"(?m)^\.codex-action \{[^}]*min-height: 2\.75rem;")
+
+
+UNIVERSE = HERE.parents[1] / "data/market/universes/ai-semiconductor-40.json"
+PALETTE = 10
+
+
+def _universe_report() -> dict:
+    """#1479: 実際の40銘柄の並び・分類のまま、値だけ合成したデータ。"""
+    symbols = [
+        {"code": s["code"], "name": s["name"], "group": s["group"], "cluster": 1}
+        for s in json.loads(UNIVERSE.read_text(encoding="utf-8"))["symbols"]
+    ]
+    codes = [s["code"] for s in symbols]
+    clusters = {code: 1 for code in codes}
+    return {
+        "universe": {"requested": len(codes)},
+        "data_quality": {"included": len(codes), "excluded": []},
+        "symbols": symbols,
+        "clusters": clusters,
+        "clusters_by_period": {period: clusters for period in ("3m", "6m", "1y")},
+        "normalized": {c: {d: 100 + i * (n % 7 + 1) for i, d in enumerate(DAYS)} for n, c in enumerate(codes, 1)},
+        "correlation": {"pearson": {left: {right: 1.0 if left == right else 0.5 for right in codes} for left in codes}},
+        "top_positive_pairs": [], "top_negative_pairs": [], "lead_lag": [],
+    }
+
+
+def _colors(state: dict) -> dict[str, dict[str, str]]:
+    """銘柄ごとに、チェック欄の印・線・端の点・引き出し線の色。"""
+    names = {s["name"]: s["code"] for s in _universe_report()["symbols"]}
+    out: dict[str, dict[str, str]] = {}
+    for code, color in re.findall(r'data-phase-code="([^"]*)"[^>]*><i style="background:([^"]+)"></i>', state["legend"]):
+        out.setdefault(code, {})["mark"] = color
+    for color, name in re.findall(r'<polyline [^>]*stroke="([^"]+)"[^>]*><title>([^<]*)</title>', state["chart"]):
+        out.setdefault(names[name], {})["line"] = color
+    for color, code, leader in re.findall(
+        r'<circle [^>]*fill="([^"]+)"[^>]*><title>[^<]*\(([^)]+)\)</title></circle><line [^>]*stroke="([^"]+)"', state["chart"]
+    ):
+        out.setdefault(code, {}).update(point=color, leader=leader)
+    return out
+
+
+@unittest.skipUnless(NODE, "node is required to execute market-phase.js")
+class ColorTests(unittest.TestCase):
+    """#1479: 選んだ銘柄どうしで色が重ならず、印・線・端の点・引き出し線で一致する。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.page = _page()
+        cls.source = (HERE / "market-phase.js").read_text(encoding="utf-8")
+
+    run_steps = SelectionTests.run_steps
+
+    def picked(self, *codes, group: str = "all") -> dict:
+        steps = [("phase-group", group), NONE] + [("toggle", code) for code in codes]
+        return self.run_steps(*steps, report=_universe_report())[-1]
+
+    def assert_distinct_and_matching(self, state: dict, codes: list[str]) -> None:
+        colors = _colors(state)
+        self.assertEqual(sorted(codes), sorted(code for code, parts in colors.items() if "line" in parts))
+        for code in codes:
+            parts = colors[code]
+            self.assertEqual({"mark", "line", "point", "leader"}, set(parts), code)
+            self.assertEqual(1, len(set(parts.values())), f"{code}: {parts}")
+        chosen = [colors[code]["line"] for code in codes]
+        self.assertEqual(len(codes), len(set(chosen)), chosen)
+
+    def test_electronics_and_communications_do_not_share_a_color(self):
+        group = "電子部品・高速通信"
+        for codes in (["5801", "6762"], ["5801", "6762", "6981"], ["6981", "6976", "6762", "5801"]):
+            with self.subTest(codes=codes):
+                self.assert_distinct_and_matching(self.picked(*codes, group=group), codes)
+                self.assert_distinct_and_matching(self.picked(*codes), codes)
+
+    def test_two_to_ten_symbols_that_shared_a_color_before(self):
+        # 全体の並びで10個おき（以前は同じ色）の銘柄を混ぜて、2〜10銘柄を選ぶ。
+        symbols = [s["code"] for s in _universe_report()["symbols"]]
+        pool = ["5801", "6762", "6981"] + [symbols[i] for i in (0, 10, 20, 30, 9, 19, 29)]
+        for size in range(2, PALETTE + 1):
+            codes = pool[:size]
+            with self.subTest(size=size):
+                self.assert_distinct_and_matching(self.picked(*codes), codes)
+
+    def test_colors_follow_the_order_shown_not_the_click_order(self):
+        first = _colors(self.picked("5801", "6981"))
+        second = _colors(self.picked("6981", "5801"))
+        self.assertEqual(first["6981"]["line"], second["6981"]["line"])
+        self.assertEqual(first["5801"]["line"], second["5801"]["line"])
+
+    def test_unselected_marks_keep_the_overall_order_color(self):
+        state = self.picked("5801")
+        symbols = [s["code"] for s in _universe_report()["symbols"]]
+        colors = _colors(state)
+        self.assertEqual(40, len(colors))
+        palette = re.search(r"const colors = \[([^\]]*)\]", self.source).group(1)
+        palette = re.findall(r'"(#[0-9a-f]{6})"', palette)
+        self.assertEqual(PALETTE, len(palette))  # 新しい色は作らない
+        for index, code in enumerate(symbols):
+            if code != "5801":
+                self.assertEqual(palette[index % PALETTE], colors[code]["mark"], code)
+        self.assertEqual(palette[0], colors["5801"]["mark"])
+        self.assertEqual(palette[0], colors["5801"]["line"])
+
+    def test_mark_is_visible_in_the_css(self):
+        css = (HERE / "book.css").read_text(encoding="utf-8")
+        rule = re.search(r"(?m)^\.phase-legend i \{([^}]*)\}", css).group(1)
+        self.assertIn("display: inline-block;", rule)
+        self.assertIn("flex: none;", rule)
+        self.assertIn("width: .65rem;", rule)
 
 
 if __name__ == "__main__":

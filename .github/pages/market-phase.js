@@ -35,6 +35,16 @@
     selectedCodes = new Set([...selectedCodes].filter(code => available.has(code)));
   }
 
+  // #1479: 選ばれている銘柄には、表示中の分類の中での並び順で色を割り当てる。
+  // チェック欄の印・線・端の点・引き出し線で同じ割り当てを使い、10銘柄までは色が重ならない。
+  // 選ばれていない銘柄の印は、これまでどおり全体の並び順の色。
+  function seriesColors() {
+    const order = currentGroupCodes().filter(code => selectedCodes.has(code));
+    const assigned = new Map(order.map((code, index) => [code, colors[index % colors.length]]));
+    return code => assigned.get(code) ??
+      colors[Math.max(0, data.symbols.findIndex(candidate => candidate.code === code)) % colors.length];
+  }
+
   function selectedSeries(period) {
     ensureSelectionForGroup();
     return data.symbols.filter(item => selectedCodes.has(item.code)).map(item => {
@@ -51,12 +61,12 @@
     const codes = currentGroupCodes();
     const count = document.getElementById("phase-selection-count");
     if (count) count.textContent = `${selectedCodes.size} / ${codes.length} 銘柄を表示中`;
+    const colorOf = seriesColors();
     legend.innerHTML = codes.map(code => {
       const item = symbols[code];
-      const index = data.symbols.findIndex(candidate => candidate.code === code);
       const checked = selectedCodes.has(code) ? " checked" : "";
       return `<label class="phase-series-choice"><input type="checkbox" data-phase-code="${esc(code)}"${checked}>` +
-        `<i style="background:${colors[index % colors.length]}"></i>${esc(code)} ${esc(item.name)}</label>`;
+        `<i style="background:${colorOf(code)}"></i>${esc(code)} ${esc(item.name)}</label>`;
     }).join("");
     legend.querySelectorAll("input[data-phase-code]").forEach(input => {
       input.addEventListener("change", event => {
@@ -132,19 +142,18 @@
     const plotRight = series.length > 18 ? 690 : 820;
     const x = (index, length) => 60 + index / Math.max(1, length - 1) * (plotRight - 60);
     const y = value => 425 - (value - min) / Math.max(1, max - min) * 380;
+    const colorOf = seriesColors();
     let content = `<line x1="60" y1="${y(100)}" x2="${plotRight}" y2="${y(100)}" class="chart-baseline"/>`;
 
     series.forEach(row => {
-      const globalIndex = data.symbols.findIndex(candidate => candidate.code === row.item.code);
-      const color = colors[globalIndex % colors.length];
+      const color = colorOf(row.item.code);
       const points = row.points.map((point, i) => `${x(i, row.points.length)},${y(point[1])}`).join(" ");
       content += `<polyline points="${points}" fill="none" stroke="${color}" stroke-width="2" opacity="${series.length > 20 ? .45 : .8}"><title>${esc(row.item.name)}</title></polyline>`;
     });
 
     layoutEndpointLabels(series, y).forEach(row => {
       const last = row.points[row.points.length - 1];
-      const globalIndex = data.symbols.findIndex(candidate => candidate.code === row.item.code);
-      const color = colors[globalIndex % colors.length];
+      const color = colorOf(row.item.code);
       const endpointX = x(row.points.length - 1, row.points.length);
       const endpointY = y(last[1]);
       const leaderEndX = row.labelX - 6;
