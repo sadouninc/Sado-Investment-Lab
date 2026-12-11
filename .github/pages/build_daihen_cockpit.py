@@ -198,7 +198,7 @@ def _checked_date_text(value: Any) -> str:
         return _date_text(value)
     if isinstance(value, str) and value.strip():
         try:
-            parsed = datetime.fromisoformat(value.strip())
+            parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
         except ValueError:
             return "日付不明"
         if parsed.tzinfo is not None:
@@ -215,29 +215,36 @@ def _latest_disclosure_text(change: Mapping[str, Any]) -> str:
     dated = [row for row in rows if parse_data_date(row.get("disclosed_at"))]
     row = max(dated, key=lambda r: parse_data_date(r.get("disclosed_at"))) if dated else rows[0]
     url = str(row.get("source_url") or "")
-    source = (f'<a href="{_e(url)}">出典を開く</a>' if url and _is_linkable_href(url) and not url.startswith("/")
+    # https の URL も Liquid の中を通るので、波括弧・% を含むものはリンクにしない（❤️レイ P3）。
+    linkable = url and _is_linkable_href(url) and not url.startswith("/") and not re.search(r"[{}%]", url)
+    source = (f'<a href="{_e(url)}">出典を開く</a>' if linkable
               else '<span class="muted">出典リンクなし</span>')
     return (f"公表日 {_date_text(row.get('disclosed_at'))} / {source} / 確認日 {_checked_date_text(row.get('source_checked_at'))}"
             '<span class="muted">（上の確認点を済ませたかどうかは、このページでは結び付けていません）</span>')
 
 
-def _next_earnings_text(events: Mapping[str, Any]) -> str:
+def _next_earnings_text(events: Mapping[str, Any], today: date) -> str:
+    """生成日（JST）以降の日付だけを「次回」とする。過去の予定しかなければ今後の記録なしと書く（❤️レイ P2）。"""
     if events.get("status") != "OK":
         return f"決算予定データを読み込めませんでした（{_e(events.get('reason') or '理由不明')}）"
     dates = sorted({parsed for row in (events.get("rows") or []) if (parsed := parse_data_date(row.get("date")))})
     if not dates:
         return "決算予定データに記録なし（未確認）"
-    return "、".join(value.isoformat() for value in dates) + "（決算予定データの記録）"
+    upcoming = [value for value in dates if value >= today]
+    if not upcoming:
+        return "決算予定データに今後の記録なし（未確認）"
+    return "、".join(value.isoformat() for value in upcoming) + "（決算予定データの記録）"
 
 
 def _next_check_sources(earnings: Mapping[str, Any] | None) -> str:
     """「次に確認すること」の下に添える3行（最新の決算開示・次回の決算日・購入前リスクチェックへの導線）。"""
     if earnings is None:
         earnings = load_earnings_context()
+    today = earnings.get("generated_on") or _today_jst()
     risk_href = f"{{{{ '{RISK_CHECK_PATH}' | relative_url }}}}"
     return ('<ul class="cockpit-next-check-sources">'
             f"<li><strong>最新の決算開示（業績の変化データ）:</strong> {_latest_disclosure_text(earnings.get('change') or {})}</li>"
-            f"<li><strong>次回の決算日:</strong> {_next_earnings_text(earnings.get('events') or {})}</li>"
+            f"<li><strong>次回の決算日:</strong> {_next_earnings_text(earnings.get('events') or {}, today)}</li>"
             f'<li><a href="{risk_href}">購入前リスクチェック</a>で 6622 を入れると、直接の根拠を確認できます</li>'
             "</ul>")
 
@@ -890,6 +897,7 @@ def page_content(
     warning_count = len(warnings)
     if earnings_context is None:
         earnings_context = load_earnings_context()
+    earnings_context = {**earnings_context, "generated_on": generated_on}
     judgment_summary_html = _judgment_summary(model, earnings_context)
     decision_history_html = _decision_history_summary(model, earnings_context)
     # #1189 I4: 事実（株価基準日と生成日からの日数）だけ。upstream_status は渡さない

@@ -851,7 +851,7 @@ class NextCheckSourcesTests(unittest.TestCase):
     def _context(self, change=None, events=None):
         change_path = self._write("change.json", {"candidates": [_CHANGE_ROW]} if change is None else change)
         events_path = self._write("events.json", {"events": []} if events is None else events)
-        return MODULE.load_earnings_context(change_path, events_path)
+        return {**MODULE.load_earnings_context(change_path, events_path), "generated_on": GENERATED_ON}
 
     def _both(self, context):
         model = _model()
@@ -907,6 +907,28 @@ class NextCheckSourcesTests(unittest.TestCase):
         for text in self._both(self._context(events=scheduled)):
             self.assertIn("次回の決算日:</strong> 2027-02-04（決算予定データの記録）", text)
             self.assertNotIn("未確認", text)
+
+    def test_past_schedule_is_not_shown_as_next(self):
+        # 生成日 2026-12-03 より前の予定は「次回」にしない（❤️レイ P2）。同じ日は残す。
+        mixed = {"events": [{"security_code": "6622", "date": "2025-11-05"},
+                            {"security_code": "6622", "date": "2026-12-03"},
+                            {"security_code": "6622", "date": "2027-02-05"}]}
+        for text in self._both(self._context(events=mixed)):
+            self.assertIn("次回の決算日:</strong> 2026-12-03、2027-02-05（決算予定データの記録）", text)
+            self.assertNotIn("2025-11-05", text)
+        past = {"events": [{"security_code": "6622", "date": "2026-11-05"}]}
+        for text in self._both(self._context(events=past)):
+            self.assertIn("次回の決算日:</strong> 決算予定データに今後の記録なし（未確認）", text)
+        page = MODULE.page_content(_model(), date(2027, 3, 1), _hyp_status([_hyp_row()]),
+                                   self._context(events=mixed))
+        self.assertIn("決算予定データに今後の記録なし（未確認）", page)
+
+    def test_source_url_with_liquid_braces_is_not_a_link(self):
+        for url in ("https://example.com/{{ site.x }}.pdf", "https://example.com/{% raw %}.pdf"):
+            row = {**_CHANGE_ROW, "source_url": url}
+            text = MODULE._judgment_summary(_model(), self._context(change={"candidates": [row]}))
+            self.assertNotIn("example.com", text)
+            self.assertIn("出典リンクなし", text)
 
     # (e)
     def test_risk_check_link_has_no_query_or_hash(self):
