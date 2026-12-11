@@ -552,8 +552,8 @@ class CoreLogicTest(unittest.TestCase):
                     index = self._gap_index(**rows)
                     view = self.run_core(index, code)
                     self.assertEqual(lines, view["coverageGaps"])
-                    # 欠けなしの found は従来の文、not_found は「根拠データに無い」の文（S3）。
-                    expected = message or brc.TEXT["coverage_not_found" if code == "1234" else "coverage_note"]
+                    # 欠けなしは found・not_found とも情報源の範囲の文（#1488: not_found で「根拠なし」と同じことを繰り返さない）。
+                    expected = message or brc.TEXT["coverage_note"]
                     self.assertEqual(expected, view["coverageMessage"])
                     self.assertIn("項目がないことは「リスクなし」を意味しません。", view["coverageMessage"])
                     # 実際に描かれる場所: 要約（alert）のすぐ後、折りたたみ（details）より前。
@@ -588,7 +588,8 @@ class CoreLogicTest(unittest.TestCase):
         self.assertIn(".risk-check-date { white-space: nowrap; }", brc.STYLE)
 
     def test_security_without_evidence_is_not_called_a_source_gap(self):
-        title, text = "根拠データに無い銘柄です", "この銘柄は根拠データに含まれていません。項目がないことは「リスクなし」を意味しません。"
+        # #1488: not_found で欠けなしなら、見出しは「情報源の状態」、文は情報源の範囲の説明だけ。
+        title, text = "情報源の状態", brc.TEXT["coverage_note"]
         ok = {"status": "OK", "last_updated": "2026-12-08"}
         na = {"status": "NOT_APPLICABLE", "last_updated": None}
         stale = {"status": "STALE", "last_updated": "2026-12-01"}
@@ -1124,6 +1125,76 @@ setTimeout(function () {{
                 self.assertIn("登録されているつながり", heads)
                 self.assertIn("確認できません", heads)
                 self.assertFalse([h for h in heads if h.startswith("登録されているつながり（")])
+
+    # ------------------------------------------------------------ #1488 先頭の要約
+
+    def _head_texts(self, index: dict, code: str) -> list[str]:
+        drawn = self.render_texts(index, code)
+        at = next(i for i, n in enumerate(drawn) if n["cls"] == "codex-summary-card")
+        end = next((i for i, n in enumerate(drawn) if i > at and n["cls"] == "codex-alert"), len(drawn))
+        end = min([end] + [i for i, n in enumerate(drawn) if i > at and n["tag"] == "section"])
+        return [n["text"] for n in drawn[at + 1:end] if n["tag"] == "p"]
+
+    def test_summary_counts_own_evidence_and_relations_like_the_sections(self):
+        kinds = {"c": "CONFIRMED", "s": "SUPPORTING", "u": "UNVERIFIED"}
+        for pattern in ("c", "u", "cus", "ucuus"):
+            with self.subTest(pattern=pattern):
+                rows = [self._rel(i, confidence=kinds[k]) for i, k in enumerate(pattern, 1)]
+                index = self._with_rel(*rows)
+                view = self.run_core(index, "9999")
+                rel = view["relations"]
+                items = rel["shown"] + rel["folded"]
+                n, m, k = len(view["direct"]), len(items), sum(1 for item in items if item["unverified"])
+                self.assertEqual((m, k), (len(pattern), pattern.count("u")))
+                expected = (f"この銘柄そのものの根拠: {n}件。登録されているつながり: {m}件（うち未確認 {k}件）。"
+                            "つながりは関係の記録で、この銘柄への影響を確かめたものではありません。")
+                self.assertEqual(expected, view["relationSummary"])
+                self.assertEqual(rel["title"], f"登録されているつながり（{m}件）")
+                # 画面では銘柄名と基準日のカードの中、基準日の次に1回だけ出る。
+                head = self._head_texts(index, "9999")
+                self.assertEqual(["根拠データの基準日: 2026-12-09", expected], head)
+                texts = [node["text"] for node in self.render_texts(index, "9999")]
+                self.assertEqual(1, texts.count(expected))
+
+    def test_summary_uses_zero_own_evidence_when_only_relations_exist(self):
+        index = self._with_rel(self._rel(confidence="UNVERIFIED"), indirect=False)
+        index["securities"]["9999"]["direct"] = []
+        view = self.run_core(index, "9999")
+        self.assertTrue(view["relationSummary"].startswith(
+            "この銘柄そのものの根拠: 0件。登録されているつながり: 1件（うち未確認 1件）。"))
+
+    def test_summary_is_not_shown_without_confirmed_relations(self):
+        missing = self._with_rel(self._rel())
+        del missing["securities"]["9999"]["relations"]
+        for label, index, code in (
+            ("つながり0件（未整備）", self._with_rel(indirect=False), "9999"),
+            ("一覧なし", missing, "9999"),
+            ("件数が合わない", self._with_rel(self._rel(), count=2), "9999"),
+            ("調査範囲を確認できない", self._with_rel(status="UNKNOWN", count=None, reason="ファイルがない"), "9999"),
+            ("調査範囲のない古い JSON", copy.deepcopy(INDEX), "9999"),
+            ("根拠データに無い銘柄", self._with_rel(self._rel()), "1234"),
+        ):
+            with self.subTest(label):
+                view = self.run_core(index, code)
+                self.assertIsNone(view.get("relationSummary"))
+                self.assertEqual(["根拠データの基準日: 2026-12-09"], self._head_texts(index, code))
+
+    def test_not_found_does_not_repeat_that_the_security_is_missing(self):
+        ok = {"status": "OK", "last_updated": "2026-12-08"}
+        stale = {"status": "STALE", "last_updated": "2026-12-01"}
+        no_gap = self._gap_index(news_theme=ok, research_notes=ok)
+        texts = [n["text"] for n in self.render_texts(no_gap, "1234") if n["tag"] in ("p", "strong", "#text")]
+        self.assertEqual(1, sum("根拠データに無い" in t or "根拠データに含まれていません" in t or "根拠はまだありません" in t
+                                for t in texts), texts)
+        view = self.run_core(no_gap, "1234")
+        self.assertEqual(("情報源の状態（確認できた 2）", brc.TEXT["coverage_note"]),
+                         (view["coverageSummary"], view["coverageMessage"]))
+        self.assertTrue(view["coverageGap"])  # 見た目（stale）の規則は変えない
+        # 欠けがあれば、今の欠けの注意をそのまま出す。
+        gap = self.run_core(self._gap_index(news_theme=stale, research_notes=ok), "1234")
+        self.assertEqual(("欠けている情報源があります（古い 1 / 確認できた 1）", brc.TEXT["coverage_gap"]),
+                         (gap["coverageSummary"], gap["coverageMessage"]))
+        self.assertTrue(gap["coverageGap"])
 
     def test_relations_without_indirect_evidence_do_not_blame_missing_data(self):
         view = self.run_core(self._with_rel(self._rel(), indirect=False), "9999")

@@ -236,8 +236,6 @@ TEXT = {
     "coverage_note": "確認できた情報源の範囲だけを表示しています。項目がないことは「リスクなし」を意味しません。",
     "coverage_gap_title": "欠けている情報源があります",
     "coverage_ok_title": "確認できた情報源",
-    "coverage_not_found_title": "根拠データに無い銘柄です",
-    "coverage_not_found": "この銘柄は根拠データに含まれていません。項目がないことは「リスクなし」を意味しません。",
     "coverage_details": "情報源ごとの明細",
     "source_status_title": "情報源の状態",
     "scope_title": "この銘柄の調査範囲",
@@ -257,6 +255,7 @@ TEXT = {
     "scope_source_status": "情報源の状態: {status}",
     "scope_zero_summary": "（根拠が0件の情報源: {count}）",
     "rel_title": "登録されているつながり（{count}件）",
+    "summary_relations": "この銘柄そのものの根拠: {direct}件。登録されているつながり: {relations}件（うち未確認 {unverified}件）。つながりは関係の記録で、この銘柄への影響を確かめたものではありません。",
     "rel_unavailable_heading": "登録されているつながり",
     "rel_unavailable_title": "確認できません",
     "rel_unavailable": "登録されているつながりを確認できませんでした（{reason}）。つながりがないという意味ではありません。",
@@ -845,6 +844,20 @@ function riskCheckCore(config) {
     return { title: fill(config.text.hyp_with_no_evidence_title, { count: count }), message: config.text.hyp_with_no_evidence };
   }
 
+  // #1488: 先頭の要約に「この銘柄そのものの根拠」と「登録されたつながり」の件数を並べる。
+  // 件数は各欄と同じもの（直接の根拠の件数、つながりの一覧とその中の未確認）を使い、
+  // つながりを確認できない・0 件のときは出さない。
+  function relationSummary(sec, relations) {
+    if (!relations || relations.alertTitle) { return null; }
+    var items = relations.shown.concat(relations.folded);
+    if (!items.length) { return null; }
+    return fill(config.text.summary_relations, {
+      direct: (sec.direct || []).length,
+      relations: items.length,
+      unverified: items.filter(function (item) { return item.unverified; }).length
+    });
+  }
+
   function view(index, raw) {
     var code = normalizeCode(raw);
     if (!CODE_RE.test(code)) {
@@ -857,11 +870,12 @@ function riskCheckCore(config) {
       return {
         status: 'not_found', code: code, asOf: asOf, message: config.text.not_found,
         coverage: global.rows, coverageGap: true, coverageGaps: global.gaps,
-        // #1447 S3: 情報源に欠けが無ければ、欠けではなく「この銘柄が無い」ことを言う。
-        coverageMessage: global.gap ? global.gapMessage : config.text.coverage_not_found,
+        // #1488: 「根拠なし」の枠で銘柄が無いことは言っているので、欠けが無ければ
+        // ここでは繰り返さず、情報源の範囲の説明だけにする（欠けがあれば欠けの注意を優先）。
+        coverageMessage: global.gap ? global.gapMessage : config.text.coverage_note,
         scope: scopeView(null, index && index.source_coverage, true),
         hypotheses: hypothesesView(index, null),
-        coverageSummary: global.summary.replace(config.text.coverage_ok_title, config.text.coverage_not_found_title)
+        coverageSummary: global.summary.replace(config.text.coverage_ok_title, config.text.source_status_title)
       };
     }
     var sec = securities[code] || {};
@@ -872,6 +886,7 @@ function riskCheckCore(config) {
     var toView = function (item) { return itemView(item, securities); };
     return {
       status: 'found',
+      relationSummary: relationSummary(sec, relations),
       code: code,
       name: sec.name || null,
       asOf: asOf,
@@ -1195,6 +1210,7 @@ if (typeof document !== 'undefined') {
       var head = el('div', { 'class': 'codex-summary-card' });
       head.appendChild(el('h2', null, v.code + ' ' + (v.name || '（銘柄名は根拠データにありません）')));
       head.appendChild(el('p', { 'class': 'codex-card-question' }, '根拠データの基準日: ' + (v.asOf || '不明')));
+      if (v.relationSummary) { head.appendChild(el('p', { 'class': 'codex-card-question' }, v.relationSummary)); }
       result.appendChild(head);
       if (v.status === 'not_found') {
         result.appendChild(alertBox('unknown', '根拠なし', v.message));
