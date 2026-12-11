@@ -204,8 +204,12 @@ EVIDENCE_REVIEW_LABELS = {
     "CONFIRMED": "確認済み",
     "SUPPORTING": "裏付けあり",
     "UNVERIFIED": "未確認",
-    "UNKNOWN": "未評価（このページでは評価していません）",
+    "UNKNOWN": "未評価",
 }
+# 辞書に無い値は生の値を出さず「不明」（日程の状態と同じ読み方。❤️レイ P3-1 / ⭐️ミナ N2）。
+EVIDENCE_REVIEW_UNKNOWN = "不明"
+# 「見出し: 値」の後ろに付ける補足。長いので折れない単位の外に置く（⭐️ミナ B1）。
+EVIDENCE_REVIEW_NOTES = {"UNKNOWN": "（このページでは評価していません）"}
 
 # #1504: 予定日の状態（供給ファイルの status）。英語の生の値は画面に出さない。
 # ここに無い値・欠落は「日程の状態: 不明」（別の状態に上げない）。
@@ -366,6 +370,8 @@ def _config_json() -> str:
         "confidenceLabels": CONFIDENCE_LABELS,
         "evidenceReviewLabel": EVIDENCE_REVIEW_LABEL,
         "evidenceReviewLabels": EVIDENCE_REVIEW_LABELS,
+        "evidenceReviewUnknown": EVIDENCE_REVIEW_UNKNOWN,
+        "evidenceReviewNotes": EVIDENCE_REVIEW_NOTES,
         "eventStatusLabels": EVENT_STATUS_LABELS,
         "eventStatusUnknown": EVENT_STATUS_UNKNOWN,
         "coverageSummaryOrder": [list(pair) for pair in COVERAGE_SUMMARY_ORDER],
@@ -718,9 +724,19 @@ function riskCheckCore(config) {
   }
 
   // #1504: 根拠の中身の評価。値は read model のまま（UNKNOWN を別の状態に上げない）。
+  function evidenceReviewKey(item) {
+    return typeof item.confidence === 'string' ? item.confidence : 'UNKNOWN';
+  }
+
   function evidenceReviewText(item) {
-    var key = typeof item.confidence === 'string' ? item.confidence : 'UNKNOWN';
-    return config.evidenceReviewLabel + ': ' + label(config.evidenceReviewLabels, key);
+    var key = evidenceReviewKey(item);
+    return config.evidenceReviewLabel + ': ' +
+      (own(config.evidenceReviewLabels, key) ? config.evidenceReviewLabels[key] : config.evidenceReviewUnknown);
+  }
+
+  function evidenceReviewNote(item) {
+    var key = evidenceReviewKey(item);
+    return own(config.evidenceReviewNotes, key) ? config.evidenceReviewNotes[key] : null;
   }
 
   function itemView(item, securities) {
@@ -736,6 +752,7 @@ function riskCheckCore(config) {
       eventStatus: item.event_status || null,
       eventStatusText: eventStatusText(item),
       evidenceReview: evidenceReviewText(item),
+      evidenceReviewNote: evidenceReviewNote(item),
       freshness: fresh.label,
       freshnessState: fresh.state,
       ageDays: typeof item.age_days === 'number' ? item.age_days : null,
@@ -1028,7 +1045,15 @@ if (typeof document !== 'undefined') {
       if (item.fetchedAt) { meta.push('取得日時: ' + item.fetchedAt); }
       if (!item.occurredAt && !item.fetchedAt && !item.eventDate) { meta.push('日付: 不明'); }
       meta.push(item.evidenceReview);
-      var metaNode = el('p', { 'class': 'codex-evidence__meta' }, meta.join(' · ') + ' · ');
+      // ⭐️ミナ B1: 項目ごとに折れない単位（.risk-check-date）にし、折れるのは区切りの「 · 」だけ。
+      // 「内容の評価」の補足は長いので単位の外（折れてよい）。鮮度のチップの前に区切りは付けない（N1）。
+      var metaNode = el('p', { 'class': 'codex-evidence__meta' });
+      meta.forEach(function (part, i) {
+        if (i) { metaNode.appendChild(document.createTextNode(' · ')); }
+        metaNode.appendChild(el('span', { 'class': 'risk-check-date' }, part));
+      });
+      if (item.evidenceReviewNote) { metaNode.appendChild(document.createTextNode(item.evidenceReviewNote)); }
+      metaNode.appendChild(document.createTextNode(' '));
       metaNode.appendChild(chip(item.freshnessState, item.freshness + (item.ageDays != null ? '・' + item.ageDays + '日前' : '')));
       card.appendChild(metaNode);
       var links = el('p', { 'class': 'codex-evidence__meta' }, '根拠: ');

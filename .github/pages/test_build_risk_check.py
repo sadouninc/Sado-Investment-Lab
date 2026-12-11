@@ -826,7 +826,8 @@ setTimeout(function () {{
 
     def test_revision_date_does_not_break_in_the_middle(self):
         drawn = self.render_texts(self._with_hyp(self._hyp()), "9999")
-        dates = [node for node in drawn if node["cls"] == "risk-check-date"]
+        # #1504 以降は根拠カードの補足行も同じ折れない単位を使うので、改訂日の単位だけを見る。
+        dates = [node for node in drawn if node["cls"] == "risk-check-date" and "改訂日" in node["text"]]
         self.assertEqual(["改訂日: 2026-12-09"], [node["text"] for node in dates])
         self.assertIn("期間: FY2027-FY2028 · 版: 第2版 · 改訂日: 2026-12-09", [node["text"] for node in drawn])
         self.assertIn(".risk-check-date { white-space: nowrap; }", brc.STYLE)
@@ -1284,11 +1285,17 @@ setTimeout(function () {{
         # 根拠カードの確度は「内容の評価」。UNKNOWN は未評価のまま（推測で埋めない）。
         view = self.run_core(INDEX, "9999")
         for item in view["direct"] + view["indirect"] + view["upcoming"]:
-            self.assertEqual("内容の評価: 未評価（このページでは評価していません）", item["evidenceReview"])
-        for value, text in (("CONFIRMED", "確認済み"), ("UNVERIFIED", "未確認"), (None, "未評価（このページでは評価していません）")):
+            self.assertEqual("内容の評価: 未評価", item["evidenceReview"])
+            self.assertEqual("（このページでは評価していません）", item["evidenceReviewNote"])
+        # 辞書に無い値は生の値を出さず「不明」（❤️レイ P3-1 / ⭐️ミナ N2）。
+        for value, text, note in (
+            ("CONFIRMED", "確認済み", None), ("UNVERIFIED", "未確認", None),
+            (None, "未評価", "（このページでは評価していません）"),
+            ("HIGH", "不明", None), ("toString", "不明", None),
+        ):
             with self.subTest(value=value):
                 (item,) = self.run_core(self._upcoming(confidence=value), "9999")["upcoming"]
-                self.assertEqual("内容の評価: " + text, item["evidenceReview"])
+                self.assertEqual(("内容の評価: " + text, note), (item["evidenceReview"], item["evidenceReviewNote"]))
 
     def test_schedule_and_review_are_drawn_on_one_line_without_raw_status(self):
         # (b) 英語の生の CONFIRMED が予定日の行に出ない。日程の確定と内容の評価は同じ行・同じ形。
@@ -1298,15 +1305,39 @@ setTimeout(function () {{
         drawn = self.render_texts(index, "9999")
         texts = [node["text"] for node in drawn]
         (line,) = [text for text in texts if text.startswith("予定 · 予定日: ")]
-        self.assertIn("予定日: 2026-12-15 · 日程: 会社発表で確定 · ", line)
-        self.assertIn(" · 内容の評価: 未評価（このページでは評価していません） · ", line)
+        self.assertEqual(
+            "予定 · 予定日: 2026-12-15 · 日程: 会社発表で確定 · 取得日時: 2026-12-07 17:45 JST"
+            " · 内容の評価: 未評価（このページでは評価していません） 新しい・2日前", line)
         self.assertNotIn("CONFIRMED", line)
-        self.assertNotIn("確度: 未評価", line)
         self.assertFalse([text for text in texts if "（CONFIRMED）" in text])
         self.assertFalse([text for text in texts if text.startswith("確度: 未評価") or " · 確度: 未評価" in text])
         self.assertIn("確度: 確認済み", texts)
         self.assertIn("未確認の経路", texts)
         self.assertTrue([text for text in texts if text.startswith("関係の確度: 裏付けあり · ")])
+
+    def test_evidence_meta_items_do_not_break_in_the_middle(self):
+        # ⭐️ミナ B1: 補足行の項目は1つずつ折れない単位。折れるのは区切りの「 · 」と、単位の外の補足だけ。
+        drawn = self.render_texts(INDEX, "9999")
+        at = next(i for i, node in enumerate(drawn) if node["text"].startswith("予定 · 予定日: "))
+        line = drawn[at]
+        self.assertEqual(("p", "codex-evidence__meta"), (line["tag"], line["cls"]))
+        kids = []
+        i = at + 1
+        while i < len(drawn) and drawn[i]["cls"] != "codex-status-chip":
+            kids.append(drawn[i])
+            i += 1
+        units = [node["text"] for node in kids if node["cls"] == "risk-check-date"]
+        self.assertEqual(["予定", "予定日: 2026-12-15", "日程: 会社発表で確定", "取得日時: 2026-12-07 17:45 JST",
+                          "内容の評価: 未評価"], units)
+        loose = [node["text"] for node in kids if node["tag"] == "#text"]
+        self.assertEqual([" · "] * 4 + ["（このページでは評価していません）", " "], loose)
+        # 日程の状態が不明・未確定でも同じ単位になる。
+        for status, text in (("SCHEDULED", "日程: 予定（未確定）"), (None, "日程の状態: 不明")):
+            with self.subTest(status=status):
+                texts = [n["text"] for n in self.render_texts(self._upcoming(event_status=status), "9999")
+                         if n["cls"] == "risk-check-date"]
+                self.assertIn(text, texts)
+        self.assertIn(".risk-check-date { white-space: nowrap; }", brc.STYLE)
 
 
 class PrivacyContractTest(unittest.TestCase):
