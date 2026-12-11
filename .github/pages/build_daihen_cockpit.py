@@ -206,6 +206,17 @@ def _checked_date_text(value: Any) -> str:
     return "日付不明"
 
 
+def _nowrap_date(label: str, text: str) -> str:
+    """ラベルと日付をひとまとまりにし、スマートフォン幅でも途中で折らない（⭐️ミナ B1、#1447 と同じ扱い）。
+
+    日付として読めるときだけ ``<time datetime>`` を付ける。ページ専用の CSS が無いので style 属性で指定する。
+    """
+    parsed = parse_data_date(text)
+    value = f'<time datetime="{parsed.isoformat()}">{parsed.isoformat()}</time>' if parsed else _e(text)
+    prefix = f"{_e(label)} " if label else ""
+    return f'<span class="cockpit-date" style="white-space: nowrap">{prefix}{value}</span>'
+
+
 def _latest_disclosure_text(change: Mapping[str, Any]) -> str:
     if change.get("status") != "OK":
         return f"業績の変化データを読み込めませんでした（{_e(change.get('reason') or '理由不明')}）"
@@ -219,7 +230,8 @@ def _latest_disclosure_text(change: Mapping[str, Any]) -> str:
     linkable = url and _is_linkable_href(url) and not url.startswith("/") and not re.search(r"[{}%]", url)
     source = (f'<a href="{_e(url)}">出典を開く</a>' if linkable
               else '<span class="muted">出典リンクなし</span>')
-    return (f"公表日 {_date_text(row.get('disclosed_at'))} / {source} / 確認日 {_checked_date_text(row.get('source_checked_at'))}"
+    return (f"{_nowrap_date('公表日', _date_text(row.get('disclosed_at')))} / {source} / "
+            f"{_nowrap_date('確認日', _checked_date_text(row.get('source_checked_at')))}"
             '<span class="muted">（上の確認点を済ませたかどうかは、このページでは結び付けていません）</span>')
 
 
@@ -233,7 +245,7 @@ def _next_earnings_text(events: Mapping[str, Any], today: date) -> str:
     upcoming = [value for value in dates if value >= today]
     if not upcoming:
         return "決算予定データに今後の記録なし（未確認）"
-    return "、".join(value.isoformat() for value in upcoming) + "（決算予定データの記録）"
+    return "、".join(_nowrap_date("", value.isoformat()) for value in upcoming) + "（決算予定データの記録）"
 
 
 def _next_check_sources(earnings: Mapping[str, Any] | None) -> str:

@@ -835,6 +835,10 @@ _CHANGE_ROW = {
 }
 
 
+def _plain(text):
+    return re.sub(r"<[^>]+>", "", text)
+
+
 class NextCheckSourcesTests(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
@@ -860,9 +864,9 @@ class NextCheckSourcesTests(unittest.TestCase):
     # (a)
     def test_disclosure_row_shows_date_source_and_checked_date_only(self):
         for text in self._both(self._context()):
-            self.assertIn("最新の決算開示（業績の変化データ）:</strong> 公表日 2026-11-05", text)
+            self.assertIn("最新の決算開示（業績の変化データ）: 公表日 2026-11-05", _plain(text))
             self.assertIn('<a href="https://example.com/tanshin-6622.pdf">出典を開く</a>', text)
-            self.assertIn("確認日 2026-12-01", text)
+            self.assertIn("確認日 2026-12-01", _plain(text))
             self.assertNotIn("出してはいけない", text)
             self.assertNotIn("investment_relevance", text)
             # 確認点の文言・断定しない注記はそのまま、開示とは結び付けない
@@ -905,7 +909,7 @@ class NextCheckSourcesTests(unittest.TestCase):
             self.assertNotIn("2026-12-15", text)
         scheduled = {"events": [{"security_code": "6622", "date": "2027-02-04"}]}
         for text in self._both(self._context(events=scheduled)):
-            self.assertIn("次回の決算日:</strong> 2027-02-04（決算予定データの記録）", text)
+            self.assertIn("次回の決算日: 2027-02-04（決算予定データの記録）", _plain(text))
             self.assertNotIn("未確認", text)
 
     def test_past_schedule_is_not_shown_as_next(self):
@@ -914,7 +918,7 @@ class NextCheckSourcesTests(unittest.TestCase):
                             {"security_code": "6622", "date": "2026-12-03"},
                             {"security_code": "6622", "date": "2027-02-05"}]}
         for text in self._both(self._context(events=mixed)):
-            self.assertIn("次回の決算日:</strong> 2026-12-03、2027-02-05（決算予定データの記録）", text)
+            self.assertIn("次回の決算日: 2026-12-03、2027-02-05（決算予定データの記録）", _plain(text))
             self.assertNotIn("2025-11-05", text)
         past = {"events": [{"security_code": "6622", "date": "2026-11-05"}]}
         for text in self._both(self._context(events=past)):
@@ -930,6 +934,18 @@ class NextCheckSourcesTests(unittest.TestCase):
             self.assertNotIn("example.com", text)
             self.assertIn("出典リンクなし", text)
 
+    def test_dates_and_labels_do_not_wrap_in_the_middle(self):
+        # ⭐️ミナ B1: ラベルと日付をひとまとまりにし、スマートフォン幅でも途中で折らない。
+        nowrap = '<span class="cockpit-date" style="white-space: nowrap">'
+        scheduled = {"events": [{"security_code": "6622", "date": "2027-02-04"}]}
+        for text in self._both(self._context(events=scheduled)):
+            self.assertIn(f'{nowrap}公表日 <time datetime="2026-11-05">2026-11-05</time></span>', text)
+            self.assertIn(f'{nowrap}確認日 <time datetime="2026-12-01">2026-12-01</time></span>', text)
+            self.assertIn(f'{nowrap}<time datetime="2027-02-04">2027-02-04</time></span>', text)
+        row = {**_CHANGE_ROW, "source_checked_at": "not-a-date"}
+        text = MODULE._judgment_summary(_model(), self._context(change={"candidates": [row]}))
+        self.assertIn(f"{nowrap}確認日 日付不明</span>", text)
+
     # (e)
     def test_risk_check_link_has_no_query_or_hash(self):
         for text in self._both(self._context()):
@@ -940,7 +956,7 @@ class NextCheckSourcesTests(unittest.TestCase):
     def test_page_uses_one_context_for_both_places(self):
         page = MODULE.page_content(_model(), GENERATED_ON, _hyp_status([_hyp_row()]), self._context())
         self.assertEqual(page.count('class="cockpit-next-check-sources"'), 2)
-        self.assertEqual(page.count("公表日 2026-11-05"), 2)
+        self.assertEqual(_plain(page).count("公表日 2026-11-05"), 2)
 
 
 if __name__ == "__main__":
