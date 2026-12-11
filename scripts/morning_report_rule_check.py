@@ -45,10 +45,13 @@ _WORD_RE = re.compile(
     r"(?<![A-Za-z0-9_])(?:[a-z][a-z0-9]*(?:_[a-z0-9]+)+|[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+|STALE|PARTIAL|MISSING)"
     r"(?![A-Za-z0-9_])"
 )
-# The English kinds of events (#1510, rule 5). Counted only in the events section, in any case,
-# because an ordinary English word elsewhere in the report is not a kind name.
+# The English kinds of events (#1510, rule 5). Counted only on the count lines of the events section
+# (#1512), in any case: an ordinary English word elsewhere in the report, or in an event's own title
+# such as 「Monetary Policy Meeting」, is not a kind name.
 EVENT_KINDS = ("earnings", "economic", "policy", "market_calendar", "company")
 _KIND_RE = re.compile(rf"(?<![A-Za-z0-9_])(?:{'|'.join(EVENT_KINDS)})(?![A-Za-z0-9_])", flags=re.IGNORECASE)
+# A count line says how many events there are: a number of 件, in half- or full-width digits (「14件」「１４件」).
+_COUNT_RE = re.compile(r"[0-9０-９]+\s?件")
 _PATH_RE = re.compile(
     r"https?://[!-~]+|[A-Za-z0-9_./-]+\.(?:json|md|py|csv|db|ya?ml|html|js|txt)(?![A-Za-z0-9_])"
 )
@@ -308,7 +311,7 @@ def check_words(report: Report) -> Result:
         for match in _WORD_RE.finditer(text):
             words.setdefault(match.group(), []).append(line.number)
             spans.append(match.span())
-        if line.number not in events:
+        if line.number not in events or not _COUNT_RE.search(text):
             continue
         for match in _KIND_RE.finditer(text):
             # market_calendar is already a field-like word above; one word is counted once.
@@ -327,7 +330,7 @@ def check_words(report: Report) -> Result:
     if not report.complete:
         return Result(UNKNOWN, "ある部分には出ていないが、レポートが途中で切れている可能性がある", details)
     return Result(
-        KEPT, "項目名と STALE・PARTIAL・MISSING、注目イベントの節の予定の種類名は0件。ほかの英語の値は数えていない", details
+        KEPT, "項目名と STALE・PARTIAL・MISSING、注目イベントの節の件数の行の予定の種類名は0件。ほかの英語の値は数えていない", details
     )
 
 
