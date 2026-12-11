@@ -35,7 +35,9 @@ For every security code found in the already-supplied data, collect
   CURRENT revision of the file (``revised_at`` may be later than ``as_of``).
 
 Inputs (closed list): ``SOURCE_PATHS``, ``EVENTS_DIR``, ``HYPOTHESES_DIR`` and
-``HYPOTHESIS_LEDGER_PATH`` below.
+``HYPOTHESIS_LEDGER_PATH`` below. A security's ``name`` is taken only from
+these evidence records (e.g. a developing-signal COMPANY entity's optional
+``name``, #1495), first source read wins.
 
 This is a read model only: nothing is fetched, nothing is collected. It never
 reads the Owner's own positions, executions or amounts (the input list above is
@@ -416,6 +418,11 @@ def _load_signals(root: Path, col: _Collector) -> None:
             )
             entity_type = entity.get("type")
             if entity_type == "COMPANY" and SECURITY_CODE_RE.match(entity["id"]):
+                # #1495: optional company name written on the evidence record
+                # itself. A name read earlier wins (col.name never
+                # overwrites); a missing, blank or non-string name leaves the
+                # name unknown. Other entity types keep ignoring ``name``.
+                col.name(entity["id"], entity.get("name"))
                 col.add(col.direct, entity["id"], row)
             elif isinstance(entity_type, str) and entity_type in TARGET_TYPES - {"SECURITY"}:
                 col.add(col.entity_items, _entity_key(entity_type, entity["id"]), row)

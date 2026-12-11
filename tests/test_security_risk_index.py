@@ -441,6 +441,66 @@ def test_real_relations_name_285a() -> None:
     assert result["securities"]["285A"]["name"] == names["285A"]
 
 
+# ---------------------------------------------------------------- #1495 signal COMPANY name
+
+def _named_signal(code: str, name, entity_type: str = "COMPANY") -> dict:
+    entity = {"id": code, "type": entity_type}
+    if name is not _NO_NAME:
+        entity["name"] = name
+    return {"signal_id": f"s:named-{code}", "title": "名前つきの会社", "summary": "合成。",
+            "related_entities": [entity],
+            "source_refs": ["github:issue:9999#comment-4"], "last_observed_at": "2026-12-07T00:00:00+00:00"}
+
+
+_NO_NAME = object()
+
+
+def test_signal_company_name_names_the_security(tmp_path: Path) -> None:
+    # 1006 has no candidate company_name and no from_name here.
+    result = risk.build_index(_probe_root(tmp_path, [], [_named_signal("1006", "合成F")]), AS_OF)
+    assert result["securities"]["1006"]["name"] == "合成F"
+    assert [row["kind"] for row in result["securities"]["1006"]["direct"]] == ["DEVELOPING_SIGNAL"]
+
+
+@pytest.mark.parametrize("value", [_NO_NAME, "", "   ", 123, None, ["合成F"]])
+def test_unusable_signal_company_name_leaves_the_name_unknown(tmp_path: Path, value) -> None:
+    result = risk.build_index(_probe_root(tmp_path, [], [_named_signal("1006", value)]), AS_OF)
+    assert result["securities"]["1006"]["name"] is None
+    # The evidence itself is kept either way.
+    assert len(result["securities"]["1006"]["direct"]) == 1
+
+
+def test_signal_company_name_does_not_overwrite_an_earlier_name(tmp_path: Path) -> None:
+    # 1003 is named 合成C by the news-theme candidate, which is read first.
+    result = risk.build_index(_probe_root(tmp_path, [], [_named_signal("1003", "別名C")]), AS_OF)
+    assert result["securities"]["1003"]["name"] == "合成C"
+
+
+def test_signal_company_name_is_read_before_from_name(tmp_path: Path) -> None:
+    # Signals are read before relations, so the signal's name wins (first wins).
+    row = _relation(**{"from": "1006", "from_name": "関係の名前"})
+    result = risk.build_index(_probe_root(tmp_path, [row], [_named_signal("1006", "合成F")]), AS_OF)
+    assert result["securities"]["1006"]["name"] == "合成F"
+
+
+def test_name_on_a_non_code_entity_is_ignored(tmp_path: Path) -> None:
+    signals = [_named_signal("NVIDIA", "エヌビディア"), _named_signal("1006", "型違い", entity_type="THEME")]
+    result = risk.build_index(_probe_root(tmp_path, [], signals), AS_OF)
+    assert "NVIDIA" not in result["securities"]
+    assert result["securities"].get("1006", {}).get("name") is None
+
+
+def test_signal_company_name_is_not_copied_into_the_items(tmp_path: Path) -> None:
+    result = risk.build_index(_probe_root(tmp_path, [], [_named_signal("1006", "合成F")]), AS_OF)
+    item = result["securities"]["1006"]["direct"][0]
+    assert "name" not in item and "合成F" not in json.dumps(item, ensure_ascii=False)
+
+
+def test_real_signals_name_3291() -> None:
+    result = risk.build_index(REPO, AS_OF)
+    assert result["securities"]["3291"]["name"] == "飯田グループホールディングス"
+
+
 # ---------------------------------------------------------------- #1411 research_scope
 
 def test_research_scope_curated_counts_rows_naming_the_security(index: dict) -> None:
