@@ -131,6 +131,47 @@ class WordTest(Base):
         self.expect(BROKEN, 2, text + "STALE")
 
 
+class EventKindTest(Base):
+    # #1510: the English kinds of upcoming events (rule 5) in the events section.
+    @staticmethod
+    def events(text: str) -> str:
+        return report_text().replace("## 今日の注目イベント\n- なし", f"## 今日の注目イベント\n{text}")
+
+    def test_kinds_come_from_the_instructions(self) -> None:
+        prompt = " ".join(SYSTEM_PROMPT.split())
+        for kind in checker.EVENT_KINDS:
+            self.assertIn(f"{kind} as 「", prompt)
+        self.assertIn(checker.EVENTS_HEADING, checker.REQUIRED_HEADINGS)
+
+    def test_english_kinds_in_the_section_are_counted(self) -> None:
+        for word in ("economic", "Economic", "EARNINGS", "policy", "company", "market_calendar", "Market_Calendar"):
+            with self.subTest(word=word):
+                self.expect(BROKEN, 2, self.events(f"- このほかに、これからの {word} の予定が14件ある"), detail=f"{word}: 1件")
+        text = self.events("- このほかに economic が14件、earnings が3件\n- economic の予定は省略")
+        found = self.expect(BROKEN, 2, text)
+        line = text.split("\n").index("- このほかに economic が14件、earnings が3件") + 1
+        self.assertEqual("2語・3件", found["reason"])
+        self.assertEqual([f"economic: 2件（{line}・{line + 1}行目）", f"earnings: 1件（{line}行目）"], found["details"])
+
+    def test_market_calendar_is_counted_once(self) -> None:
+        found = self.expect(BROKEN, 2, self.events("- このほかに market_calendar が2件"))
+        self.assertEqual("1語・1件", found["reason"])
+
+    def test_japanese_kinds_are_kept(self) -> None:
+        text = self.events(
+            "- このほかに、これからの経済指標の予定が14件、決算発表が3件、政策が1件、"
+            "市場の予定（休場日・SQ など）が2件、会社の予定が1件ある"
+        )
+        self.assertEqual([], self.expect(KEPT, 2, text)["details"])
+
+    def test_words_outside_the_section_or_inside_other_words_are_not_counted(self) -> None:
+        self.expect(KEPT, 2, report_text(summary="- economic policy と company earnings の話"))
+        self.expect(KEPT, 2, self.events("- economics、policymakers、companywide、EarningsCall は種類名ではない"))
+        self.expect(KEPT, 2, self.events("- 詳細は https://example.com/economic/policy を参照"))
+        # the section ends at the next heading
+        self.expect(KEPT, 2, report_text().replace("## 保有株へ影響しそうなテーマ\n", "## 保有株へ影響しそうなテーマ\n- economic\n"))
+
+
 class FocusTest(Base):
     def focus(self, result: str, focus: str, detail: str = "", data="none") -> dict:
         return self.expect(result, 3, report_text(focus=focus), data, detail)

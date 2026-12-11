@@ -26,6 +26,7 @@ NOTE = "書き方の確認で、内容の正しさは確かめていない"
 KEPT, BROKEN, UNKNOWN = "守られた", "守られていない", "確認できない"
 
 HOLDINGS_HEADING = "## 保有株へ影響しそうなテーマ"
+EVENTS_HEADING = "## 今日の注目イベント"
 FOCUS_HEADING = "## 注目銘柄"
 TITLES = {
     1: "決めた見出しが1回ずつある",
@@ -44,6 +45,10 @@ _WORD_RE = re.compile(
     r"(?<![A-Za-z0-9_])(?:[a-z][a-z0-9]*(?:_[a-z0-9]+)+|[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+|STALE|PARTIAL|MISSING)"
     r"(?![A-Za-z0-9_])"
 )
+# The English kinds of events (#1510, rule 5). Counted only in the events section, in any case,
+# because an ordinary English word elsewhere in the report is not a kind name.
+EVENT_KINDS = ("earnings", "economic", "policy", "market_calendar", "company")
+_KIND_RE = re.compile(rf"(?<![A-Za-z0-9_])(?:{'|'.join(EVENT_KINDS)})(?![A-Za-z0-9_])", flags=re.IGNORECASE)
 _PATH_RE = re.compile(
     r"https?://[!-~]+|[A-Za-z0-9_./-]+\.(?:json|md|py|csv|db|ya?ml|html|js|txt)(?![A-Za-z0-9_])"
 )
@@ -294,11 +299,21 @@ def check_words(report: Report) -> Result:
         return Result(UNKNOWN, report.problem)
     words: dict[str, list[int]] = {}
     paths: dict[str, list[int]] = {}
+    events = _event_lines(report)
     for line in report.lines:
         for match in _PATH_RE.findall(line.text):
             paths.setdefault(match, []).append(line.number)
-        for word in _WORD_RE.findall(_PATH_RE.sub(" ", line.text)):
-            words.setdefault(word, []).append(line.number)
+        text = _PATH_RE.sub(" ", line.text)
+        spans = []
+        for match in _WORD_RE.finditer(text):
+            words.setdefault(match.group(), []).append(line.number)
+            spans.append(match.span())
+        if line.number not in events:
+            continue
+        for match in _KIND_RE.finditer(text):
+            # market_calendar is already a field-like word above; one word is counted once.
+            if not any(start < match.end() and match.start() < end for start, end in spans):
+                words.setdefault(match.group(), []).append(line.number)
 
     def listed(found: dict[str, list[int]], label: str = "") -> list[str]:
         rows = sorted(found.items(), key=lambda item: (-len(item[1]), item[0]))
@@ -311,7 +326,20 @@ def check_words(report: Report) -> Result:
         return Result(BROKEN, f"{len(words)}語・{sum(map(len, words.values()))}件", details)
     if not report.complete:
         return Result(UNKNOWN, "ある部分には出ていないが、レポートが途中で切れている可能性がある", details)
-    return Result(KEPT, "項目名と STALE・PARTIAL・MISSING は0件。ほかの英語の値は数えていない", details)
+    return Result(
+        KEPT, "項目名と STALE・PARTIAL・MISSING、注目イベントの節の予定の種類名は0件。ほかの英語の値は数えていない", details
+    )
+
+
+def _event_lines(report: Report) -> set[int]:
+    """Line numbers under every 「## 今日の注目イベント」 heading, up to the next heading."""
+    numbers: set[int] = set()
+    for position in report.headings(EVENTS_HEADING):
+        for line in report.lines[position + 1 :]:
+            if not line.fenced and re.match(r"##? ", line.text):
+                break
+            numbers.add(line.number)
+    return numbers
 
 
 def _focus_head(line: Line) -> list[str]:

@@ -79,9 +79,11 @@ sound like a new change, such as 「直近」 or 「新たに」.
 4. Do not write buy or sell instructions, recommendations, or price predictions.
 5. If events.upcoming_omitted_count is present, write once in ## 今日の注目イベント how many
 more upcoming events of each kind there are besides the ones supplied (for example
-「このほかに、これからの経済指標の予定が14件ある」). Never write as if the supplied events were
+「このほかに、これからの経済指標の予定が14件ある」). Write each kind in Japanese, never its English
+key: earnings as 「決算発表」, economic as 「経済指標」, policy as 「政策」, market_calendar as
+「市場の予定（休場日・SQ など）」, company as 「会社の予定」. Never write as if the supplied events were
 all of the upcoming events. If it is not present, write nothing about it. Do not print the
-field name (rule 2).
+field name or the English kind names (rule 2).
 """
 
 
