@@ -179,12 +179,26 @@ class AIMorningAnalystTest(unittest.TestCase):
             "more upcoming events of each kind there are besides the ones supplied",
             "Never write as if the supplied events were all of the upcoming events.",
             "If it is not present, write nothing about it.",
-            "Do not print the field name (rule 2).",
+            "Do not print the field name or the English kind names (rule 2).",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, rule)
         # the count is about upcoming events only, in the section for today's events
         self.assertNotIn("## 注目銘柄", rule)
+
+    def test_event_kinds_are_written_in_japanese(self) -> None:
+        # #1510: the counts are keyed by English kinds; the report must name them in Japanese.
+        rule = self._section_rules()["5"]
+        self.assertIn("Write each kind in Japanese, never its English key:", rule)
+        for kind, japanese in (
+            ("earnings", "「決算発表」"),
+            ("economic", "「経済指標」"),
+            ("policy", "「政策」"),
+            ("market_calendar", "「市場の予定（休場日・SQ など）」"),
+            ("company", "「会社の予定」"),
+        ):
+            with self.subTest(kind=kind):
+                self.assertIn(f"{kind} as {japanese}", rule)
 
     def test_no_trading_instruction_or_price_prediction(self) -> None:
         self.assertEqual(
