@@ -37,12 +37,13 @@
 
   // #1479: 選ばれている銘柄には、表示中の分類の中での並び順で色を割り当てる。
   // チェック欄の印・線・端の点・引き出し線で同じ割り当てを使い、10銘柄までは色が重ならない。
-  // 選ばれていない銘柄の印は、これまでどおり全体の並び順の色。
+  // #1483: 選ばれていない銘柄の印はパレットの色を使わず、枠線色（var(--line)）で塗る。
+  // パレットの色は線と対応するものだけにして、選んだ銘柄の線と取り違えないようにする。
+  const UNSELECTED_MARK = "var(--line)";
   function seriesColors() {
     const order = currentGroupCodes().filter(code => selectedCodes.has(code));
     const assigned = new Map(order.map((code, index) => [code, colors[index % colors.length]]));
-    return code => assigned.get(code) ??
-      colors[Math.max(0, data.symbols.findIndex(candidate => candidate.code === code)) % colors.length];
+    return code => assigned.get(code) ?? UNSELECTED_MARK;
   }
 
   function selectedSeries(period) {

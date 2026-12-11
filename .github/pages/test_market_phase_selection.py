@@ -304,19 +304,57 @@ class ColorTests(unittest.TestCase):
         self.assertEqual(first["6981"]["line"], second["6981"]["line"])
         self.assertEqual(first["5801"]["line"], second["5801"]["line"])
 
-    def test_unselected_marks_keep_the_overall_order_color(self):
-        state = self.picked("5801")
-        symbols = [s["code"] for s in _universe_report()["symbols"]]
-        colors = _colors(state)
-        self.assertEqual(40, len(colors))
+    def palette(self) -> list[str]:
         palette = re.search(r"const colors = \[([^\]]*)\]", self.source).group(1)
         palette = re.findall(r'"(#[0-9a-f]{6})"', palette)
         self.assertEqual(PALETTE, len(palette))  # 新しい色は作らない
-        for index, code in enumerate(symbols):
-            if code != "5801":
-                self.assertEqual(palette[index % PALETTE], colors[code]["mark"], code)
-        self.assertEqual(palette[0], colors["5801"]["mark"])
-        self.assertEqual(palette[0], colors["5801"]["line"])
+        return palette
+
+    def assert_marks_only_for_lines(self, state: dict, chosen: list[str], shown: list[str]) -> None:
+        """#1483: 選んだ銘柄の印は線の色、選んでいない銘柄の印は var(--line)（パレットの色を使わない）。"""
+        colors = _colors(state)
+        self.assertEqual(sorted(shown), sorted(code for code, parts in colors.items() if "mark" in parts))
+        palette = self.palette()
+        for code in shown:
+            mark = colors[code]["mark"]
+            if code in chosen:
+                self.assertEqual(colors[code]["line"], mark, code)
+                self.assertIn(mark, palette, code)
+            else:
+                self.assertEqual("var(--line)", mark, code)
+                self.assertNotIn("line", colors[code], code)
+
+    def test_unselected_marks_use_the_line_color_not_the_palette(self):
+        symbols = [s["code"] for s in _universe_report()["symbols"]]
+        state = self.picked("5801")
+        self.assertEqual(40, len(_colors(state)))
+        self.assert_marks_only_for_lines(state, ["5801"], symbols)
+        self.assertEqual(self.palette()[0], _colors(state)["5801"]["line"])
+
+    def test_mina_operation_a_in_a_group_and_in_all(self):
+        # ⭐️ミナの操作A: 「電子部品・高速通信」→ すべて外す → 5801・6762・6981 を選ぶ。
+        group = "電子部品・高速通信"
+        chosen = ["5801", "6762", "6981"]
+        in_group = [s["code"] for s in _universe_report()["symbols"] if s["group"] == group]
+        state = self.picked(*chosen, group=group)
+        self.assert_marks_only_for_lines(state, chosen, in_group)
+        self.assertEqual("var(--line)", _colors(state)["6976"]["mark"])  # 太陽誘電（以前は TDK の線と同じ赤）
+        everything = [s["code"] for s in _universe_report()["symbols"]]
+        self.assert_marks_only_for_lines(self.picked(*chosen), chosen, everything)
+
+    def test_marks_follow_the_selection_after_it_changes(self):
+        group = "電子部品・高速通信"
+        in_group = [s["code"] for s in _universe_report()["symbols"] if s["group"] == group]
+        steps = [("phase-group", group), NONE, ("toggle", "5801"), ("toggle", "6762"), ("toggle", "6981"),
+                 ("toggle", "6762"), ("toggle", "6976")]
+        states = self.run_steps(*steps, report=_universe_report())
+        self.assert_marks_only_for_lines(states[-2], ["5801", "6981"], in_group)  # TDK を外した
+        self.assert_marks_only_for_lines(states[-1], ["5801", "6981", "6976"], in_group)  # 太陽誘電を足した
+        self.assertEqual("var(--line)", _colors(states[-1])["6762"]["mark"])
+        # 「すべて選ぶ」で全部の印が線の色になり、「すべて外す」で全部 var(--line) に戻る。
+        states = self.run_steps(("phase-group", group), ALL, NONE, report=_universe_report())
+        self.assert_marks_only_for_lines(states[1], in_group, in_group)
+        self.assert_marks_only_for_lines(states[2], [], in_group)
 
     def test_mark_is_visible_in_the_css(self):
         css = (HERE / "book.css").read_text(encoding="utf-8")
