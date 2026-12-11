@@ -197,6 +197,24 @@ CONFIDENCE_LABELS = {
     "UNKNOWN": "未評価（UNKNOWN）",
 }
 
+# #1504: 根拠カードの「確度」は、根拠の中身を誰かが評価したかどうか（予定日の確定とは別の軸）。
+# つながり・関係の確度（CONFIDENCE_LABELS）とは言葉を分ける。未評価は推測で埋めない。
+EVIDENCE_REVIEW_LABEL = "内容の評価"
+EVIDENCE_REVIEW_LABELS = {
+    "CONFIRMED": "確認済み",
+    "SUPPORTING": "裏付けあり",
+    "UNVERIFIED": "未確認",
+    "UNKNOWN": "未評価（このページでは評価していません）",
+}
+
+# #1504: 予定日の状態（供給ファイルの status）。英語の生の値は画面に出さない。
+# ここに無い値・欠落は「日程の状態: 不明」（別の状態に上げない）。
+EVENT_STATUS_LABELS = {
+    "CONFIRMED": "日程: 会社発表で確定",
+    "SCHEDULED": "日程: 予定（未確定）",
+}
+EVENT_STATUS_UNKNOWN = "日程の状態: 不明"
+
 # #1424: 仮説の状態・観測の状態の呼び方はダイヘン コックピット（#130 H-B2）と同じ。
 HYPOTHESIS_STATUSES = {
     "ACTIVE": {"label": "監視中（ACTIVE）", "state": "normal"},
@@ -346,6 +364,10 @@ def _config_json() -> str:
         "coverageStates": COVERAGE_STATES,
         "freshnessStates": FRESHNESS_STATES,
         "confidenceLabels": CONFIDENCE_LABELS,
+        "evidenceReviewLabel": EVIDENCE_REVIEW_LABEL,
+        "evidenceReviewLabels": EVIDENCE_REVIEW_LABELS,
+        "eventStatusLabels": EVENT_STATUS_LABELS,
+        "eventStatusUnknown": EVENT_STATUS_UNKNOWN,
         "coverageSummaryOrder": [list(pair) for pair in COVERAGE_SUMMARY_ORDER],
         "coverageGapLines": [list(pair) for pair in COVERAGE_GAP_LINES],
         "scopeRelationStates": SCOPE_RELATION_STATES,
@@ -686,6 +708,21 @@ function riskCheckCore(config) {
     return String(origin.id) + (name ? ' ' + name : '') + '（' + label(config.originTypeLabels, origin.type) + '）';
   }
 
+  // #1504: 予定日の状態を日本語で。予定日も状態も無い根拠（予定以外）は null。
+  // 前後の空白と大文字・小文字だけ揃える（scripts/event_proximity_context.py と同じ）。
+  function eventStatusText(item) {
+    var raw = item.event_status;
+    if (!item.event_date && (raw === undefined || raw === null)) { return null; }
+    var key = typeof raw === 'string' ? raw.trim().toUpperCase() : '';
+    return own(config.eventStatusLabels, key) ? config.eventStatusLabels[key] : config.eventStatusUnknown;
+  }
+
+  // #1504: 根拠の中身の評価。値は read model のまま（UNKNOWN を別の状態に上げない）。
+  function evidenceReviewText(item) {
+    var key = typeof item.confidence === 'string' ? item.confidence : 'UNKNOWN';
+    return config.evidenceReviewLabel + ': ' + label(config.evidenceReviewLabels, key);
+  }
+
   function itemView(item, securities) {
     var fresh = config.freshnessStates[item.freshness] || config.freshnessStates.UNKNOWN;
     var via = item.via || null;
@@ -697,6 +734,8 @@ function riskCheckCore(config) {
       fetchedAt: formatJst(item.fetched_at),
       eventDate: formatJst(item.event_date),
       eventStatus: item.event_status || null,
+      eventStatusText: eventStatusText(item),
+      evidenceReview: evidenceReviewText(item),
       freshness: fresh.label,
       freshnessState: fresh.state,
       ageDays: typeof item.age_days === 'number' ? item.age_days : null,
@@ -982,11 +1021,13 @@ if (typeof document !== 'undefined') {
         card.appendChild(vm);
       }
       var meta = [item.kind];
-      if (item.eventDate) { meta.push('予定日: ' + item.eventDate + (item.eventStatus ? '（' + item.eventStatus + '）' : '')); }
+      // #1504: 予定日の確定と内容の評価は別の軸。どちらも「見出し: 値」の同じ形で並べる。
+      if (item.eventDate) { meta.push('予定日: ' + item.eventDate); }
+      if (item.eventStatusText) { meta.push(item.eventStatusText); }
       if (item.occurredAt) { meta.push('発生日: ' + item.occurredAt); }
       if (item.fetchedAt) { meta.push('取得日時: ' + item.fetchedAt); }
       if (!item.occurredAt && !item.fetchedAt && !item.eventDate) { meta.push('日付: 不明'); }
-      meta.push('確度: ' + item.confidence);
+      meta.push(item.evidenceReview);
       var metaNode = el('p', { 'class': 'codex-evidence__meta' }, meta.join(' · ') + ' · ');
       metaNode.appendChild(chip(item.freshnessState, item.freshness + (item.ageDays != null ? '・' + item.ageDays + '日前' : '')));
       card.appendChild(metaNode);

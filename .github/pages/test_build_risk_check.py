@@ -1248,6 +1248,66 @@ setTimeout(function () {{
                 self.assertIsNone(view["message"], code)
                 self.assertEqual(sec["research_scope"]["relations"]["count"], len(view["shown"]) + len(view["folded"]), code)
 
+    # ------------------------------------------------------------ #1504 日程の確定と内容の評価
+
+    def _upcoming(self, **overrides) -> dict:
+        index = copy.deepcopy(INDEX)
+        row = index["securities"]["9999"]["upcoming"][0]
+        for key, value in overrides.items():
+            if value is None:
+                row.pop(key, None)
+            else:
+                row[key] = value
+        return index
+
+    def test_schedule_status_is_told_in_japanese(self):
+        # (a) CONFIRMED・SCHEDULED・欠落・未知の値で出る言葉。未知の値は別の状態に上げない。
+        for status, text in (
+            ("CONFIRMED", "日程: 会社発表で確定"),
+            ("SCHEDULED", "日程: 予定（未確定）"),
+            (" scheduled ", "日程: 予定（未確定）"),
+            (None, "日程の状態: 不明"),
+            ("TENTATIVE", "日程の状態: 不明"),
+            ("toString", "日程の状態: 不明"),
+            ("", "日程の状態: 不明"),
+            (3, "日程の状態: 不明"),
+        ):
+            with self.subTest(status=status):
+                (item,) = self.run_core(self._upcoming(event_status=status), "9999")["upcoming"]
+                self.assertEqual(text, item["eventStatusText"])
+        # 予定日も状態も無い根拠（決算予定以外）には日程の行を出さない。
+        view = self.run_core(INDEX, "9999")
+        self.assertEqual([None, None], [item["eventStatusText"] for item in view["direct"]])
+        self.assertIsNone(view["indirect"][0]["eventStatusText"])
+
+    def test_evidence_review_is_not_the_schedule(self):
+        # 根拠カードの確度は「内容の評価」。UNKNOWN は未評価のまま（推測で埋めない）。
+        view = self.run_core(INDEX, "9999")
+        for item in view["direct"] + view["indirect"] + view["upcoming"]:
+            self.assertEqual("内容の評価: 未評価（このページでは評価していません）", item["evidenceReview"])
+        for value, text in (("CONFIRMED", "確認済み"), ("UNVERIFIED", "未確認"), (None, "未評価（このページでは評価していません）")):
+            with self.subTest(value=value):
+                (item,) = self.run_core(self._upcoming(confidence=value), "9999")["upcoming"]
+                self.assertEqual("内容の評価: " + text, item["evidenceReview"])
+
+    def test_schedule_and_review_are_drawn_on_one_line_without_raw_status(self):
+        # (b) 英語の生の CONFIRMED が予定日の行に出ない。日程の確定と内容の評価は同じ行・同じ形。
+        # (c) つながり・関係の確度の表示は変わらない。
+        index = self._with_rel(self._rel(1, confidence="CONFIRMED"), self._rel(2, confidence="UNVERIFIED"))
+        index["securities"]["9999"]["upcoming"] = copy.deepcopy(INDEX["securities"]["9999"]["upcoming"])
+        drawn = self.render_texts(index, "9999")
+        texts = [node["text"] for node in drawn]
+        (line,) = [text for text in texts if text.startswith("予定 · 予定日: ")]
+        self.assertIn("予定日: 2026-12-15 · 日程: 会社発表で確定 · ", line)
+        self.assertIn(" · 内容の評価: 未評価（このページでは評価していません） · ", line)
+        self.assertNotIn("CONFIRMED", line)
+        self.assertNotIn("確度: 未評価", line)
+        self.assertFalse([text for text in texts if "（CONFIRMED）" in text])
+        self.assertFalse([text for text in texts if text.startswith("確度: 未評価") or " · 確度: 未評価" in text])
+        self.assertIn("確度: 確認済み", texts)
+        self.assertIn("未確認の経路", texts)
+        self.assertTrue([text for text in texts if text.startswith("関係の確度: 裏付けあり · ")])
+
 
 class PrivacyContractTest(unittest.TestCase):
     """入力を保存・送信しないこと（ストレージ API・通信先の静的確認）。"""
