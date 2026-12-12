@@ -35,7 +35,7 @@ command, and refuses to render when the check fails:
    row per image (route / viewport / theme / HTTP status / render error). A page
    that failed to render stays in the summary with its error; it is never dropped.
 
-Exit status: 0 all pages rendered, 1 some page failed (summary written),
+Exit status: 0 all pages rendered, 1 some page failed or the renderer crashed (summary written),
 2 bad arguments, 3 Playwright/Chromium unavailable, 4 snapshot check failed.
 
 Not here: judging the screenshots, the L5 / L5-R definitions, workflow changes,
@@ -46,6 +46,7 @@ from __future__ import annotations
 import argparse
 import io
 import json
+import os
 import re
 import subprocess
 import sys
@@ -159,8 +160,16 @@ def check_metadata(raw: str | None, expect_sha: str) -> tuple[dict[str, Any], li
 
 # --------------------------------------------------------------------------- git (read-only, local)
 
+# A partial clone (``--filter=blob:none`` etc.) could fetch missing objects on demand from ``git show`` /
+# ``git archive``. ``GIT_NO_LAZY_FETCH`` (git 2.44+) forbids that; older git ignores it, so the docs also say
+# not to use a partial clone (review 6312203789 P3-2).
+_GIT_ENV_OVERRIDES = {"GIT_NO_LAZY_FETCH": "1", "GIT_TERMINAL_PROMPT": "0"}
+
+
 def _git(repo: str | Path, *args: str, binary: bool = False) -> subprocess.CompletedProcess:
-    return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=not binary, check=False)
+    env = {**os.environ, **_GIT_ENV_OVERRIDES}
+    return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=not binary, check=False,
+                          env=env)
 
 
 def resolve_ref(repo: str | Path, ref: str) -> str:
@@ -351,8 +360,16 @@ def run(*, repo: str | Path, ref: str, expect_sha: str, routes: list[str], viewp
                                     pages=[], **common)
             write_summary(out, summary)
             return EXIT_CHECK_FAILED, summary
-        with serve(site, base_path) as origin:
-            pages = render(origin, base_path, routes, viewports, themes, out)
+        try:
+            with serve(site, base_path) as origin:
+                pages = render(origin, base_path, routes, viewports, themes, out)
+        except Exception as exc:  # noqa: BLE001 - a crash must still leave a summary (review 6312203789 P3-1)
+            first = (str(exc).splitlines() or [""])[0][:200]
+            summary = build_summary(ref_commit=ref_commit, meta=meta, status="RENDER_FAILURES",
+                                    problems=[f"描画が途中で止まった（{type(exc).__name__}: {first}）"],
+                                    pages=[], **common)
+            write_summary(out, summary)
+            return EXIT_RENDER_FAILURES, summary
 
     expected = len(routes) * len(viewports) * len(themes)
     problems = [] if len(pages) == expected else [f"描画結果の行数 {len(pages)} が期待 {expected} と合わない"]

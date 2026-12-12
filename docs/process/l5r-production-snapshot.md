@@ -17,6 +17,9 @@ git fetch --no-tags --depth=1 origin \
   +refs/heads/pages-previews:refs/remotes/origin/pages-previews
 ```
 
+partial clone（`--filter=blob:none` などで取った clone）では使いません。足りない blob を `git show` / `git archive` が
+取りに行くことがあるためです（git 2.44 以降はスクリプト側で `GIT_NO_LAZY_FETCH=1` を設定して止めます）。
+
 ## 2. コマンド
 
 ```bash
@@ -41,7 +44,7 @@ python3 scripts/production_snapshot_render.py \
 | コード | 意味 |
 | --- | --- |
 | 0 | すべて描画できた |
-| 1 | 一部のページが描画できなかった（summary に行として残る） |
+| 1 | 一部のページが描画できなかった（summary に行として残る）、または描画が途中で止まった（summary の `problems` に理由） |
 | 2 | 引数の誤り（短すぎる SHA など） |
 | 3 | Playwright / Chromium が使えない |
 | 4 | 照合できない — **描画していない** |
