@@ -616,13 +616,32 @@ class FixedRecordDisplayTests(unittest.TestCase):
         self.assertEqual(page.count("自動では更新されません"), 1)
         self.assertLess(page.index("codex-data-date"), page.index("cockpit-record-basis"))
         self.assertLess(page.index("cockpit-record-basis"), page.index("30秒で分かる判断材料"))
-        self.assertIn("株価の日付: 2026-10-30 / 前回の判断の日付: 2026-08-09", self._basis())
+        # #1520: 日付は単位（span/time）に入ったので、見える文言はタグを除いて比べる（文言は不変）。
+        self.assertIn("株価の日付: 2026-10-30 / 前回の判断の日付: 2026-08-09", re.sub(r"<[^>]+>", "", self._basis()))
 
     def test_record_basis_without_dates_says_unknown(self):
         model = _model()
         model["valuation"].pop("price_as_of")
         model["decision_history"].pop("previous_snapshot")
-        self.assertIn("株価の日付: 日付不明 / 前回の判断の日付: 日付不明", self._basis(model))
+        self.assertIn("株価の日付: 日付不明 / 前回の判断の日付: 日付不明", re.sub(r"<[^>]+>", "", self._basis(model)))
+
+    # #1520: ラベル＋日付を1単位にしてスマホ幅でラベルの途中で折らない。
+    def test_record_basis_dates_are_nowrap_units(self):
+        self.assertIn(
+            '<span class="cockpit-date" style="white-space: nowrap">株価の日付: <time datetime="2026-10-30">2026-10-30</time></span>'
+            ' / '
+            '<span class="cockpit-date" style="white-space: nowrap">前回の判断の日付: <time datetime="2026-08-09">2026-08-09</time></span>',
+            self._basis(),
+        )
+
+    def test_record_basis_unknown_dates_stay_inside_units(self):
+        model = _model()
+        model["valuation"]["price_as_of"] = "not-a-date"
+        model["decision_history"].pop("previous_snapshot")
+        basis = self._basis(model)
+        self.assertIn('<span class="cockpit-date" style="white-space: nowrap">株価の日付: 日付不明</span>', basis)
+        self.assertIn('<span class="cockpit-date" style="white-space: nowrap">前回の判断の日付: 日付不明</span>', basis)
+        self.assertNotIn("not-a-date", basis)
 
     # 仕様2
     def test_comparison_table_has_dates_from_data_and_japanese_rows(self):
