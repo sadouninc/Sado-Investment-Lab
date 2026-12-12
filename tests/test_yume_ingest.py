@@ -302,7 +302,70 @@ def test_correction_requires_target():
     decision = {"schema": "yume-decision-v1", "decision_id": "YD-20261213-02", "type": "CORRECTION"}
     out = yume.ingest([_comment(1, "2026-12-13T00:00:00Z", decision)])
     assert out["rejected"][0]["reason"] == "MISSING_FIELDS"
-    assert out["rejected"][0]["details"] == ["target_decision_id"]
+    assert out["rejected"][0]["details"] == ["corrections", "target_decision_id"]
+
+
+# 契約 §3（PR #1533 HEAD 05aae8d）の START / CANCEL / CORRECTION の項目。
+START = {"schema": "yume-decision-v1", "decision_id": "YD-20261213-01", "type": "START", "initial_cash_jpy": 4000000, "start_date": "2026-12-14"}
+CANCEL = {"schema": "yume-decision-v1", "decision_id": "YD-20261213-03", "type": "CANCEL", "target_decision_id": "YD-20261213-02", "reason": "合成"}
+FIX = {"field": "reasons.size", "before": "a", "after": "b", "reason": "記述の誤り"}
+CORRECTION = {"schema": "yume-decision-v1", "decision_id": "YD-20261213-04", "type": "CORRECTION", "target_decision_id": "YD-20261213-02", "corrections": [FIX]}
+
+
+def test_start_cancel_correction_contract_fields_ok():
+    out = yume.ingest([
+        _comment(1, "2026-12-13T00:00:00Z", START),
+        _comment(2, "2026-12-13T00:01:00Z", _order("YD-20261213-02")),
+        _comment(3, "2026-12-13T00:02:00Z", CANCEL),
+        _comment(4, "2026-12-13T00:03:00Z", CORRECTION),
+        _comment(5, "2026-12-13T00:04:00Z", dict(START, decision_id="YD-20261213-05", start_date="2026-12-13", note="合成")),
+    ])
+    assert [r["status"] for r in out["records"]] == ["OK", "OK", "OK", "OK", "START_DUPLICATE"]
+    assert out["rejected"] == []
+
+
+@pytest.mark.parametrize(
+    ("decision", "reason", "detail"),
+    [
+        ({k: v for k, v in START.items() if k != "initial_cash_jpy"}, "MISSING_FIELDS", "initial_cash_jpy"),
+        (dict(START, initial_cash_jpy=4000000.0), "INVALID_FIELDS", "initial_cash_jpy"),
+        (dict(START, initial_cash_jpy=0), "INVALID_FIELDS", "initial_cash_jpy"),
+        (dict(START, start_date="2026-02-30"), "INVALID_FIELDS", "start_date"),
+        # 2026-12-13T00:00Z は JST 12/13。記録時刻より前の開始日は不可。
+        (dict(START, start_date="2026-12-12"), "INVALID_FIELDS", "start_date"),
+        (dict(START, note=1), "INVALID_FIELDS", "note"),
+        ({k: v for k, v in CANCEL.items() if k != "reason"}, "MISSING_FIELDS", "reason"),
+        (dict(CANCEL, reason=" "), "INVALID_FIELDS", "reason"),
+        (dict(CORRECTION, corrections=[]), "INVALID_FIELDS", "corrections"),
+        (dict(CORRECTION, corrections=[{k: v for k, v in FIX.items() if k != "before"}]), "INVALID_FIELDS", "corrections[0].before"),
+        (dict(CORRECTION, corrections=[dict(FIX, reason="")]), "INVALID_FIELDS", "corrections[0].reason"),
+        (dict(CORRECTION, corrections=[dict(FIX, field="order.limit_price")]), "INVALID_FIELDS", "corrections[0].field"),
+        (dict(CORRECTION, corrections=[dict(FIX, field="order")]), "INVALID_FIELDS", "corrections[0].field"),
+    ],
+)
+def test_start_cancel_correction_contract_fields_rejected(decision, reason, detail):
+    out = yume.ingest([_comment(1, "2026-12-13T00:00:00Z", decision)])
+    assert out["records"] == []
+    assert out["rejected"][0]["reason"] == reason
+    assert detail in out["rejected"][0]["details"]
+    # JSON Schema では表せないもの（取り込み側だけが確かめる）: 記録時刻との比較、
+    # 実在しない日付（pattern のみ）、4000000.0（JSON Schema では integer 扱い）。
+    schema_limits = (
+        decision.get("start_date") in {"2026-12-12", "2026-02-30"}
+        or isinstance(decision.get("initial_cash_jpy"), float)
+    )
+    if not schema_limits:
+        validator = jsonschema.Draft202012Validator(json.loads(SCHEMA.read_text(encoding="utf-8")))
+        assert not validator.is_valid(decision)
+
+
+def test_correction_of_non_order_field_named_like_order_is_allowed():
+    fix = dict(FIX, field="orderly_note")
+    out = yume.ingest([
+        _comment(1, "2026-12-13T00:01:00Z", _order("YD-20261213-02")),
+        _comment(2, "2026-12-13T00:03:00Z", dict(CORRECTION, corrections=[fix])),
+    ])
+    assert [r["status"] for r in out["records"]] == ["OK", "OK"]
 
 
 def test_non_object_block_is_invalid_json():

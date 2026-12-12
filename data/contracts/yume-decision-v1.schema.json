@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "yume-decision-v1.schema.json",
   "title": "💰ユメ 判断記録 v1（#1531 のコメントの yume-decision-v1 ブロック）",
-  "description": "契約の正本は docs/platform/yume-virtual-trading-v1.md §3。取り込みは scripts/yume/ingest_decisions.py（#1530 E1）。判断の時刻はブロックの中ではなく GitHub のコメント作成時刻（§2）。仮想運用であり、実資金・実発注・投資助言ではない。",
+  "description": "契約の正本は docs/platform/yume-virtual-trading-v1.md §3（PR #1533 HEAD 05aae8d）。start_date が START の記録時刻（JST の日付）より前でないことは、時刻がブロックの外にあるため取り込み側で確かめる。取り込みは scripts/yume/ingest_decisions.py（#1530 E1）。判断の時刻はブロックの中ではなく GitHub のコメント作成時刻（§2）。仮想運用であり、実資金・実発注・投資助言ではない。",
   "type": "object",
   "required": ["schema", "decision_id", "type"],
   "properties": {
@@ -16,6 +16,28 @@
     {
       "if": {"properties": {"type": {"enum": ["CANCEL", "POSTMORTEM", "CORRECTION"]}}, "required": ["type"]},
       "then": {"required": ["target_decision_id"]}
+    },
+    {
+      "if": {"properties": {"type": {"const": "START"}}, "required": ["type"]},
+      "then": {
+        "required": ["initial_cash_jpy", "start_date"],
+        "properties": {
+          "initial_cash_jpy": {"type": "integer", "minimum": 1},
+          "start_date": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},
+          "note": {"type": ["string", "null"]}
+        }
+      }
+    },
+    {
+      "if": {"properties": {"type": {"const": "CANCEL"}}, "required": ["type"]},
+      "then": {"required": ["reason"], "properties": {"reason": {"$ref": "#/$defs/non_empty_string"}}}
+    },
+    {
+      "if": {"properties": {"type": {"const": "CORRECTION"}}, "required": ["type"]},
+      "then": {
+        "required": ["corrections"],
+        "properties": {"corrections": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/correction"}}}
+      }
     },
     {
       "if": {"properties": {"type": {"enum": ["ORDER", "SKIP", "HOLD"]}}, "required": ["type"]},
@@ -113,6 +135,15 @@
         "source": {"$ref": "#/$defs/non_empty_string"},
         "as_of": {"$ref": "#/$defs/info_time"},
         "fetched_at": {"$ref": "#/$defs/info_time"}
+      }
+    },
+    "correction": {
+      "description": "注文の中身（order の各項目）は訂正できない（CANCEL と新しい ORDER を使う）。",
+      "type": "object",
+      "required": ["field", "before", "after", "reason"],
+      "properties": {
+        "field": {"type": "string", "pattern": "\\S", "not": {"pattern": "^\\s*order(\\s*$|[.\\[])"}},
+        "reason": {"$ref": "#/$defs/non_empty_string"}
       }
     },
     "order": {

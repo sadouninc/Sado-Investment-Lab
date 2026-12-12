@@ -225,6 +225,21 @@ def _validate(decision: dict[str, Any]) -> tuple[list[str], list[str]]:
     ):
         invalid.append("target_decision_id")
 
+    if kind == "START":
+        cash = decision.get("initial_cash_jpy")
+        if need("initial_cash_jpy") and not (isinstance(cash, int) and not isinstance(cash, bool) and cash > 0):
+            invalid.append("initial_cash_jpy")
+        if need("start_date") and not _is_calendar_date(decision["start_date"]):
+            invalid.append("start_date")
+        if "note" in decision and decision["note"] is not None and not isinstance(decision["note"], str):
+            invalid.append("note")
+
+    if kind == "CANCEL" and need("reason") and not _non_empty_str(decision["reason"]):
+        invalid.append("reason")
+
+    if kind == "CORRECTION" and need("corrections"):
+        _validate_corrections(decision["corrections"], invalid)
+
     if kind in JUDGEMENT_TYPES:
         _validate_judgement(decision, kind, need, missing, invalid)
 
@@ -240,6 +255,29 @@ def _validate(decision: dict[str, Any]) -> tuple[list[str], list[str]]:
     if "information" in decision and kind not in JUDGEMENT_TYPES:
         _validate_information(decision.get("information"), invalid, allow_empty=True)
     return missing, invalid
+
+
+def _validate_corrections(value: Any, invalid: list[str]) -> None:
+    """契約 §3 CORRECTION: ``corrections[]``（field・before・after・reason）。注文の中身は訂正不可。"""
+    if not isinstance(value, list) or not value:
+        invalid.append("corrections")
+        return
+    for index, item in enumerate(value):
+        prefix = f"corrections[{index}]."
+        if not isinstance(item, dict):
+            invalid.append(f"corrections[{index}]")
+            continue
+        field = item.get("field")
+        if not _non_empty_str(field):
+            invalid.append(prefix + "field")
+        elif field.strip() == "order" or field.strip().startswith(("order.", "order[")):
+            # 注文を変えたいときは CANCEL と新しい ORDER を使う（§3）。
+            invalid.append(prefix + "field")
+        for key in ("before", "after"):
+            if key not in item:
+                invalid.append(prefix + key)
+        if not _non_empty_str(item.get("reason")):
+            invalid.append(prefix + "reason")
 
 
 def _validate_information(value: Any, invalid: list[str], *, allow_empty: bool) -> None:
@@ -383,6 +421,13 @@ def _interpret(comment: dict[str, Any]) -> dict[str, Any]:
     missing, invalid = _validate(decision)
     if missing:
         return {"rejected": {**base, "reason": "MISSING_FIELDS", "details": sorted(missing) + sorted(invalid)}}
+    if (
+        decision["type"] == "START"
+        and "start_date" not in invalid
+        and date.fromisoformat(decision["start_date"]) < comment["created_at"].astimezone(JST).date()
+    ):
+        # start_date は START の記録時刻（JST の日付）より前にできない（§3）。
+        invalid.append("start_date")
     if invalid:
         return {"rejected": {**base, "reason": "INVALID_FIELDS", "details": sorted(invalid)}}
     return {
