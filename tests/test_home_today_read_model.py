@@ -1673,3 +1673,56 @@ def test_home_date_lines_keep_read_model_plain():
     before = deepcopy(payload)
     module.render_status_section(payload, expected_as_of=date(2026, 8, 11))
     assert payload == before
+
+
+def _caveat_paragraphs(rendered: str) -> list[str]:
+    return re.findall(r'<p class="home-heatmap-note home-heatmap-caveat">(.*?)</p>', rendered, flags=re.DOTALL)
+
+
+def test_heatmap_states_sector_state_predictive_validity_is_unverified():
+    # #1538 (#1466 S2): say that the link between the state and later price moves
+    # is still under verification, right after the COLD explanation.
+    assert module.SECTOR_STATE_CAVEAT == (
+        "業種の状態は、いまの資金の動きを示す指標です。"
+        "その後の値動きとの関係は検証中で、まだ判断できません（記録の集計と限界: #1466）。"
+    )
+    rendered = module.render_sector_heatmap(dataset())
+    assert _cells(rendered)
+    paragraphs = _caveat_paragraphs(rendered)
+    assert len(paragraphs) == 1
+    assert html.unescape(re.sub(r"<[^>]+>", "", paragraphs[0])) == module.SECTOR_STATE_CAVEAT
+    assert (
+        '<a href="https://github.com/sadouninc/Sado-Investment-Lab/issues/1466">#1466</a>'
+        in paragraphs[0]
+    )
+    # Placed directly after the COLD explanation note and before the status alert.
+    note_at = rendered.index('<p class="home-heatmap-note">')
+    caveat_at = rendered.index('<p class="home-heatmap-note home-heatmap-caveat">')
+    alert_at = rendered.index('<div class="codex-alert"')
+    assert note_at < caveat_at < alert_at
+    between = rendered[note_at:caveat_at]
+    assert between.count("<p") == 1
+    # Existing wording stays.
+    assert module.SECTOR_COLD_EXPLANATION in rendered
+    assert "Homeで独自score・ranking・BUY/SELLは生成しません。" in rendered
+
+
+def test_heatmap_caveat_is_hidden_when_sector_states_are_not_shown():
+    missing = dataset()
+    missing["source_status"][1] = {"name": "sector_rotation", "status": "MISSING"}
+    stale = dataset()
+    stale["source_status"][1]["status"] = "STALE"
+    mismatch = dataset()
+    mismatch["sector_rotation"]["as_of"] = "2026-08-07"
+    for payload, freshness in (
+        (missing, "CURRENT"),
+        (stale, "CURRENT"),
+        (mismatch, "CURRENT"),
+        (dataset(), "NOT_GENERATED_TODAY"),
+        (dataset(), "UNVERIFIED"),
+    ):
+        rendered = module.render_sector_heatmap(payload, dataset_freshness=freshness)
+        assert not _cells(rendered)
+        assert not _caveat_paragraphs(rendered)
+        assert module.SECTOR_STATE_CAVEAT_LEAD not in rendered
+        assert "issues/1466" not in rendered
