@@ -269,7 +269,9 @@ main.book-shell li {
   body { font-size: 16px; line-height: 1.75; }
   .site-header { width: min(100% - 24px, 1120px); align-items: flex-start; flex-direction: column; gap: .4rem; min-height: 0; padding: .55rem 0; }
   .site-nav { width: 100%; padding-bottom: .15rem; }
-  .theme-toggle { top: 108px; right: 12px; }
+  /* #1536: 本文の上に浮かせず、共通ヘッダーのブランド行の右端（design-system.css が padding-right: 2.75rem で空けている場所）に置く。
+     ヘッダー（z-index: 15）より上に出し、進捗バー（20）より下。本文はヘッダーより下を流れるので、見える本文には重ならない。 */
+  .theme-toggle { top: 0; right: 10px; z-index: 16; }
   .book-shell { width: min(100% - 24px, 840px); padding-bottom: 3rem; }
   .book-toc { margin: 2rem 0; padding: 1rem; }
   .book-toc ol { columns: 1; }

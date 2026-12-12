@@ -1,0 +1,107 @@
+"""#1536: スマートフォン幅でテーマ切替ボタンが本文に重ならないことの CSS 契約。
+
+実描画での確認（320 / 390 / 1280 × light / dark、本文の行の矩形との重なり件数）は PR に添付する。
+ここでは、その結果を支える CSS の取り決めが崩れないことだけを固定する。
+"""
+
+from __future__ import annotations
+
+import re
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+BOOK_CSS = ROOT / ".github" / "pages" / "book.css"
+DESIGN_CSS = ROOT / ".github" / "pages" / "design-system.css"
+REM = 16.0
+
+
+def media_block(css: str, query: str, start_at: int = 0) -> str:
+    """`@media (<query>) {`（`print` は `@media print {`）の中身を波括弧の対応で切り出す。"""
+    marker = f"@media {query} {{" if query == "print" else f"@media ({query}) {{"
+    start = css.index(marker, start_at) + len(marker)
+    depth = 1
+    for i in range(start, len(css)):
+        if css[i] == "{":
+            depth += 1
+        elif css[i] == "}":
+            depth -= 1
+            if depth == 0:
+                return css[start:i]
+    raise AssertionError(f"unterminated @media ({query})")
+
+
+def rule(block: str, selector: str) -> str:
+    m = re.search(r"(?m)^\s*" + re.escape(selector) + r"\s*\{([^}]*)\}", block)
+    if not m:
+        raise AssertionError(f"{selector} not found")
+    return m.group(1)
+
+
+def decl(body: str, prop: str) -> str:
+    m = re.search(r"(?:^|;)\s*" + re.escape(prop) + r"\s*:\s*([^;]+)", body)
+    if not m:
+        raise AssertionError(f"{prop} not found in {body!r}")
+    return m.group(1).strip()
+
+
+def px(value: str) -> float:
+    if value.endswith("rem"):
+        return float(value[:-3]) * REM
+    if value.endswith("px"):
+        return float(value[:-2])
+    if value == "0":
+        return 0.0
+    raise AssertionError(f"unsupported length {value!r}")
+
+
+class ThemeToggleMobileTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.book = BOOK_CSS.read_text(encoding="utf-8")
+        cls.design = DESIGN_CSS.read_text(encoding="utf-8")
+        cls.mobile = media_block(cls.book, "max-width: 640px")
+        cls.toggle = rule(cls.mobile, ".theme-toggle")
+
+    def test_mobile_toggle_sits_in_header_row_not_over_body(self):
+        # 本文（main.book-shell）はヘッダーの下を流れる。ボタンを画面上端（ヘッダーのブランド行）に置く。
+        self.assertEqual("0", decl(self.toggle, "top"))
+        self.assertNotIn("108px", self.mobile)
+
+    def test_mobile_toggle_is_above_sticky_header_and_below_progress(self):
+        z = int(decl(self.toggle, "z-index"))
+        header_z = int(decl(rule(self.design, ".codex-global-header"), "z-index"))
+        progress_z = int(decl(rule(self.book, ".reading-progress"), "z-index"))
+        self.assertGreater(z, header_z)
+        self.assertLess(z, progress_z)
+
+    def test_toggle_fits_in_space_reserved_by_shared_header(self):
+        # design-system.css はブランド行の右端をボタン用に空けている（760px 以下）。
+        narrow_header = media_block(self.design, "max-width: 760px")
+        pad_inline = px(decl(rule(narrow_header, ".codex-global-header"), "padding-inline"))
+        later = self.design.index("@media (max-width: 760px) {") + 1
+        reserved = px(decl(rule(media_block(self.design, "max-width: 760px", later), ".codex-global-header__brand-row"), "padding-right"))
+        right = px(decl(self.toggle, "right"))
+        base = rule(self.book, ".theme-toggle, .back-to-top")
+        width = px(decl(base, "width"))
+        self.assertLessEqual(right + width, pad_inline + reserved)
+        # 360px 以下の共通規則（right: 10px、40×40）でも収まる。
+        narrow = media_block(self.book, "max-width: 360px")
+        self.assertIn("right: 10px", narrow)
+        self.assertIn("width: 40px; height: 40px", narrow)
+
+    def test_tap_area_is_at_least_40px(self):
+        base = rule(self.book, ".theme-toggle, .back-to-top")
+        self.assertGreaterEqual(px(decl(base, "width")), 40)
+        self.assertGreaterEqual(px(decl(base, "height")), 40)
+        narrow = media_block(self.book, "max-width: 360px")
+        self.assertIn("width: 40px; height: 40px", narrow)
+
+    def test_desktop_position_and_print_rule_are_unchanged(self):
+        self.assertIn(".theme-toggle { top: 78px; font-size: 1.1rem; }", self.book)
+        self.assertIn("right: 18px", rule(self.book, ".theme-toggle, .back-to-top"))
+        self.assertIn(".theme-toggle, .back-to-top, .reading-progress { display: none; }", media_block(self.book, "print"))
+
+
+if __name__ == "__main__":
+    unittest.main()
