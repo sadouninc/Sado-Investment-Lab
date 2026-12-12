@@ -278,7 +278,8 @@
   .framework-chapter-footer .next { text-align: right; }
   @media (max-width: 640px) {
     .framework-chapter-cards { grid-template-columns: 1fr; }
-    .framework-jump-nav { top: 112px; margin-left: -15px; margin-right: -15px; border-left: 0; border-right: 0; }
+    /* #1528 A: 親 main.book-shell の左右余白は 0 なので負マージンで広げない（広げるとページごと横にはみ出す）。 */
+    .framework-jump-nav { top: 112px; margin-left: 0; margin-right: 0; border-left: 0; border-right: 0; }
     .framework-jump-scroll { padding-right: .5rem; }
     .framework-chapter-footer { grid-template-columns: 1fr 1fr; }
     .framework-chapter-footer .contents { grid-column: 1 / -1; grid-row: 1; text-align: center; }

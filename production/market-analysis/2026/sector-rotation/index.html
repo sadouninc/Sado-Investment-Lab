@@ -337,7 +337,7 @@ TOPIX-17業種の資金の動き（Sector Money Flow）の**最新確定営業�
           + `<td>${num(scores.breadth)}</td>`
           + `<td>${num(scores.heat)}</td>`
           + `<td>${num(scores.acceleration)}</td>`
-          + `<td>${esc(row.as_of)}</td></tr>`;
+          + `<td style="${NOWRAP_STYLE}">${esc(row.as_of)}</td></tr>`; // #1528 C: 基準日の列は1行（表は .table-scroll 内で横スクロール）
       }).join('') + '</tbody></table>';
   }
 
