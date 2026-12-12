@@ -103,7 +103,9 @@ When a PR that changes the public screen is merged and published, ⭐️ミナ c
 - `L5-R PASS / FAIL` — the public URL was not reachable from her environment, but the production publish run was **reproduced** at the same commit with the `publish-site.yml` steps and rendered in the final layout (run ID, commit, viewport, theme). L5-R is never reported as L5 PASS; the remaining public-URL check is stated next to it.
 - `UNKNOWN` — neither was possible (reason stated).
 
-FAIL becomes an Issue routed by 🎐リン. Giving an environment access to the public URL (allowed domains, the Owner's browser) is an Owner decision. 🌊ナギ independently watches that L5 keeps holding afterwards.
+**Close condition (👑Owner decision 2026-12-12, #99 7653106981):** an `L5-R PASS` whose identity with the production publish output was confirmed (⭐️ミナ's `production/` check, #1523 7649410368) counts as development complete and satisfies the Close condition of an Issue that targets L5. L5 and L5-R stay separate in every record and metric. Items L5-R cannot confirm (external data fetching, production-only behavior) are stated as unconfirmed when closing, and tracked as separate Issues when needed. Explicit Owner Acceptance gates still apply. No quality check may be skipped and no criterion relaxed.
+
+FAIL becomes an Issue routed by 🎐リン. Giving an environment access to the public URL (allowed domains, the Owner's browser) is an Owner decision; improving it is ongoing work that must not block other development. 🌊ナギ independently watches that L5 keeps holding afterwards.
 
 ## Weekly Utility Loop
 
