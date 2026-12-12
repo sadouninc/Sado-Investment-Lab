@@ -1,0 +1,133 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "yume-decision-v1.schema.json",
+  "title": "💰ユメ 判断記録 v1（#1531 のコメントの yume-decision-v1 ブロック）",
+  "description": "契約の正本は docs/platform/yume-virtual-trading-v1.md §3。取り込みは scripts/yume/ingest_decisions.py（#1530 E1）。判断の時刻はブロックの中ではなく GitHub のコメント作成時刻（§2）。仮想運用であり、実資金・実発注・投資助言ではない。",
+  "type": "object",
+  "required": ["schema", "decision_id", "type"],
+  "properties": {
+    "schema": {"const": "yume-decision-v1"},
+    "decision_id": {"$ref": "#/$defs/decision_id"},
+    "type": {"enum": ["START", "ORDER", "CANCEL", "SKIP", "HOLD", "POSTMORTEM", "CORRECTION"]},
+    "target_decision_id": {"$ref": "#/$defs/decision_id"},
+    "information": {"type": "array", "items": {"$ref": "#/$defs/information_item"}}
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"type": {"enum": ["CANCEL", "POSTMORTEM", "CORRECTION"]}}, "required": ["type"]},
+      "then": {"required": ["target_decision_id"]}
+    },
+    {
+      "if": {"properties": {"type": {"enum": ["ORDER", "SKIP", "HOLD"]}}, "required": ["type"]},
+      "then": {
+        "required": [
+          "information",
+          "market_context",
+          "reasons",
+          "lab_inputs",
+          "hypothesis",
+          "expectation",
+          "counter_evidence",
+          "uncertainty",
+          "invalidation",
+          "alternatives",
+          "missing_info"
+        ],
+        "properties": {
+          "information": {"type": "array", "minItems": 1},
+          "market_context": {"not": {"type": "null"}},
+          "reasons": {"type": "object", "minProperties": 1},
+          "lab_inputs": {"type": "array"},
+          "hypothesis": {"$ref": "#/$defs/non_empty_string"},
+          "expectation": {
+            "type": "object",
+            "required": ["gain", "loss", "horizon"],
+            "properties": {
+              "gain": {"not": {"type": "null"}},
+              "loss": {"not": {"type": "null"}},
+              "horizon": {"not": {"type": "null"}}
+            }
+          },
+          "counter_evidence": {"type": "array"},
+          "uncertainty": {"$ref": "#/$defs/non_empty_string"},
+          "invalidation": {"type": "array", "minItems": 1},
+          "alternatives": {"type": "array", "minItems": 1},
+          "missing_info": {"type": "array"}
+        }
+      }
+    },
+    {
+      "if": {"properties": {"type": {"const": "ORDER"}}, "required": ["type"]},
+      "then": {
+        "required": ["order"],
+        "properties": {
+          "order": {"$ref": "#/$defs/order"},
+          "reasons": {
+            "type": "object",
+            "required": ["selection", "timing", "size"],
+            "properties": {
+              "selection": {"not": {"type": "null"}},
+              "timing": {"not": {"type": "null"}},
+              "size": {"not": {"type": "null"}}
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {"properties": {"type": {"const": "POSTMORTEM"}}, "required": ["type"]},
+      "then": {
+        "required": [
+          "fill_evidence",
+          "result",
+          "hypothesis_outcome",
+          "decision_quality",
+          "luck_vs_skill",
+          "improvement_requests",
+          "lab_contribution_hypothesis"
+        ],
+        "properties": {
+          "fill_evidence": {"not": {"type": "null"}},
+          "result": {"not": {"type": "null"}},
+          "hypothesis_outcome": {"enum": ["CONFIRMED", "FALSIFIED", "UNRESOLVED"]},
+          "decision_quality": {"not": {"type": "null"}},
+          "luck_vs_skill": {"not": {"type": "null"}},
+          "improvement_requests": {"type": "array"},
+          "lab_contribution_hypothesis": {"not": {"type": "null"}}
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "decision_id": {"type": "string", "pattern": "^YD-[0-9]{8}-[0-9]{2}$"},
+    "non_empty_string": {"type": "string", "pattern": "\\S"},
+    "info_time": {
+      "description": "YYYY-MM-DD（JST の日付）か、タイムゾーン付きの ISO 8601 日時。",
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}([T ][0-9]{2}:[0-9]{2}(:[0-9]{2}(\\.[0-9]+)?)?(Z|[+-][0-9]{2}:?[0-9]{2}))?$"
+    },
+    "information_item": {
+      "type": "object",
+      "required": ["source", "as_of", "fetched_at"],
+      "properties": {
+        "source": {"$ref": "#/$defs/non_empty_string"},
+        "as_of": {"$ref": "#/$defs/info_time"},
+        "fetched_at": {"$ref": "#/$defs/info_time"}
+      }
+    },
+    "order": {
+      "type": "object",
+      "required": ["side", "code", "quantity", "order_type"],
+      "properties": {
+        "side": {"enum": ["BUY", "SELL"]},
+        "code": {"$ref": "#/$defs/non_empty_string"},
+        "quantity": {"type": "integer", "minimum": 1},
+        "order_type": {"enum": ["MARKET_NEXT_OPEN", "LIMIT"]},
+        "limit_price": {"type": "number", "exclusiveMinimum": 0},
+        "valid_until": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"}
+      },
+      "if": {"properties": {"order_type": {"const": "LIMIT"}}, "required": ["order_type"]},
+      "then": {"required": ["limit_price", "valid_until"]}
+    }
+  }
+}

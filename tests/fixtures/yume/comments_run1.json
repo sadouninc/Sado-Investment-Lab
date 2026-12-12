@@ -1,0 +1,202 @@
+[
+  {
+    "id": 1006,
+    "created_at": "2026-12-13T00:13:00Z",
+    "updated_at": "2026-12-13T00:13:00Z",
+    "html_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1531#issuecomment-1006",
+    "body": "From: 💰ユメ [YUME_CHATGPT_SCHEDULED]\n\nJSON が壊れている。\n\n```yume-decision-v1\n{\"schema\": \"yume-decision-v1\", \"decision_id\": \n```\n\n仮想運用であり、実資金・実発注ではない。",
+    "user": {
+      "login": "sadouninc"
+    }
+  },
+  {
+    "id": 1001,
+    "created_at": "2026-12-13T00:00:00Z",
+    "updated_at": "2026-12-13T00:00:00Z",
+    "html_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1531#issuecomment-1001",
+    "body": "From: 🎐リン [RIN_CLAUDE_INTERACTIVE]\n\n運用記録（fixture）。\n\n```yume-decision-v1\n{\n  \"schema\": \"yume-decision-v1\",\n  \"decision_id\": \"YD-20261213-01\",\n  \"type\": \"START\",\n  \"initial_cash\": 4000000,\n  \"start_date\": \"2026-12-14\"\n}\n```",
+    "user": {
+      "login": "sadouninc"
+    }
+  },
+  {
+    "id": 1018,
+    "created_at": "2026-12-13T00:25:00Z",
+    "updated_at": "2026-12-13T00:25:00Z",
+    "html_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1531#issuecomment-1018",
+    "body": "From: 💰ユメ [YUME_CHATGPT_SCHEDULED]\n\n保有継続。\n\n```yume-decision-v1\n{\n  \"schema\": \"yume-decision-v1\",\n  \"decision_id\": \"YD-20261214-01\",\n  \"type\": \"HOLD\",\n  \"information\": [\n    {\n      \"source\": \"pages:/research/developing-signals/\",\n      \"as_of\": \"2026-12-12\",\n      \"fetched_at\": \"2026-12-13T08:30:00+09:00\"\n    }\n  ],\n  \"market_context\": {\n    \"topix\": \"合成の値（fixture）\"\n  },\n  \"reasons\": {\n    \"selection\": \"合成\",\n    \"timing\": \"合成\",\n    \"size\": \"合成\"\n  },\n  \"lab_inputs\": [],\n  \"hypothesis\": \"合成の仮説（fixture）\",\n  \"expectation\": {\n    \"gain\": \"UNKNOWN\",\n    \"loss\": \"-5%\",\n    \"horizon\": \"3か月\"\n  },\n  \"counter_evidence\": [\n    \"合成の反対材料\"\n  ],\n  \"uncertainty\": \"合成の不確実性\",\n  \"invalidation\": [\n    \"合成の反証条件\"\n  ],\n  \"alternatives\": [\n    {\n      \"option\": \"現金のまま待つ\",\n      \"why_not\": \"合成\"\n    }\n  ],\n  \"missing_info\": []\n}\n```\n\n仮想運用であり、実資金・実発注ではない。",
+    "user": {
+      "login": "sadouninc"
+    }
+  },
+  {
+    "id": 1003,
+    "created_at": "2026-12-13T00:10:00Z",
+    "updated_at": "2026-12-13T00:10:00Z",
+    "html_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1531#issuecomment-1003",
+    "body": "From: 💰ユメ [YUME_CHATGPT_SCHEDULED]\n\n指値の買い。\n\n```yume-decision-v1\n{\n  \"schema\": \"yume-decision-v1\",\n  \"decision_id\": \"YD-20261213-02\",\n  \"type\": \"ORDER\",\n  \"information\": [\n    {\n      \"source\": \"pages:/research/developing-signals/\",\n      \"as_of\": \"2026-12-12\",\n      \"fetched_at\": \"2026-12-13T08:30:00+09:00\"\n    }\n  ],\n  \"market_context\": {\n    \"topix\": \"合成の値（fixture）\"\n  },\n  \"reasons\": {\n    \"selection\": \"合成\",\n    \"timing\": \"合成\",\n    \"size\": \"合成\"\n  },\n  \"lab_inputs\": [],\n  \"hypothesis\": \"合成の仮説（fixture）\",\n  \"expectation\": {\n    \"gain\": \"UNKNOWN\",\n    \"loss\": \"-5%\",\n    \"horizon\": \"3か月\"\n  },\n  \"counter_evidence\": [\n    \"合成の反対材料\"\n  ],\n  \"uncertainty\": \"合成の不確実性\",\n  \"invalidation\": [\n    \"合成の反証条件\"\n  ],\n  \"alternatives\": [\n    {\n      \"option\": \"現金のまま待つ\",\n      \"why_not\": \"合成\"\n    }\n  ],\n  \"missing_info\": [],\n  \"order\": {\n    \"side\": \"BUY\",\n    \"code\": \"9999\",\n    \"quantity\": 100,\n    \"order_type\": \"LIMIT\",\n    \"limit_price\": 1234.5,\n    \"valid_until\": \"2026-12-25\"\n  }\n}\n```\n\n仮想運用であり、実資金・実発注ではない。",
+    "user": {
+      "login": "sadouninc"
+    }
+  },
+  {
+    "id": 1010,
+    "created_at": "2026-12-13T00:17:00Z",
+    "updated_at": "2026-12-13T00:17:00Z",
+    "html_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1531#issuecomment-1010",
+    "body": "From: 💰ユメ [YUME_CHATGPT_SCHEDULED]\n\n記録より後の情報。\n\n```yume-decision-v1\n{\n  \"schema\": \"yume-decision-v1\",\n  \"decision_id\": \"YD-20261213-04\",\n  \"type\": \"ORDER\",\n  \"information\": [\n    {\n      \"source\": \"issue#1204 comment 1\",\n      \"as_of\": \"2026-12-14\",\n      \"fetched_at\": \"2026-12-13T09:00:00+09:00\"\n    },\n    {\n      \"source\": \"pages:/market-analysis/\",\n      \"as_of\": \"2026-12-13\",\n      \"fetched_at\": \"2026-12-13T10:30:00+09:00\"\n    }\n  ],\n  \"market_context\": {\n    \"topix\": \"合成の値（fixture）\"\n  },\n  \"reasons\": {\n    \"selection\": \"合成\",\n    \"timing\": \"合成\",\n    \"size\": \"合成\"\n  },\n  \"lab_inputs\": [],\n  \"hypothesis\": \"合成の仮説（fixture）\",\n  \"expectation\": {\n    \"gain\": \"UNKNOWN\",\n    \"loss\": \"-5%\",\n    \"horizon\": \"3か月\"\n  },\n  \"counter_evidence\": [\n    \"合成の反対材料\"\n  ],\n  \"uncertainty\": \"合成の不確実性\",\n  \"invalidation\": [\n    \"合成の反証条件\"\n  ],\n  \"alternatives\": [\n    {\n      \"option\": \"現金のまま待つ\",\n      \"why_not\": \"合成\"\n    }\n  ],\n  \"missing_info\": [],\n  \"order\": {\n    \"side\": \"BUY\",\n    \"code\": \"9998\",\n    \"quantity\": 200,\n    \"order_type\": \"MARKET_NEXT_OPEN\"\n  }\n}\n```\n\n仮想運用であり、実資金・実発注ではない。",
+    "user": {
+      "login": "sadouninc"
+    }
+  },
+  {
+    "id": 1015,
+    "created_at": "2026-12-13T00:22:00Z",
+    "updated_at": "2026-12-13T00:22:00Z",
+    "html_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1531#issuecomment-1015",
+    "body": "From: 💰ユメ [YUME_CHATGPT_SCHEDULED]\n\n見送り（情報の日付が記録と同じ JST 日）。\n\n```yume-decision-v1\n{\n  \"schema\": \"yume-decision-v1\",\n  \"decision_id\": \"YD-20261213-06\",\n  \"type\": \"SKIP\",\n  \"information\": [\n    {\n      \"source\": \"pages:/\",\n      \"as_of\": \"2026-12-13\",\n      \"fetched_at\": \"2026-12-13\"\n    }\n  ],\n  \"market_context\": {\n    \"topix\": \"合成の値（fixture）\"\n  },\n  \"reasons\": {\n    \"selection\": \"合成\",\n    \"timing\": \"合成\",\n    \"size\": \"合成\"\n  },\n  \"lab_inputs\": [],\n  \"hypothesis\": \"合成の仮説（fixture）\",\n  \"expectation\": {\n    \"gain\": \"UNKNOWN\",\n    \"loss\": \"-5%\",\n    \"horizon\": \"3か月\"\n  },\n  \"counter_evidence\": [\n    \"合成の反対材料\"\n  ],\n  \"uncertainty\": \"合成の不確実性\",\n  \"invalidation\": [\n    \"合成の反証条件\"\n  ],\n  \"alternatives\": [\n    {\n      \"option\": \"現金のまま待つ\",\n      \"why_not\": \"合成\"\n    }\n  ],\n  \"missing_info\": []\n}\n```\n\n仮想運用であり、実資金・実発注ではない。",
+    "user": {
+      "login": "sadouninc"
+    }
+  },
+  {
+    "id": 1002,
+    "created_at": "2026-12-13T00:05:00Z",
+    "updated_at": "2026-12-13T00:05:00Z",
+    "html_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1531#issuecomment-1002",
+    "body": "From: 💰ユメ [YUME_CHATGPT_SCHEDULED]\n\n運用開始。\n\n```yume-decision-v1\n{\n  \"schema\": \"yume-decision-v1\",\n  \"decision_id\": \"YD-20261213-01\",\n  \"type\": \"START\",\n  \"initial_cash\": 4000000,\n  \"start_date\": \"2026-12-14\"\n}\n```\n\n仮想運用であり、実資金・実発注ではない。",
+    "user": {
+      "login": "sadouninc"
+    }
+  },
+  {
+    "id": 1020,
+    "created_at": "2026-12-13T00:27:00Z",
+    "updated_at": "2026-12-13T00:27:00Z",
+    "html_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1531#issuecomment-1020",
+    "body": "From: 💰ユメ [YUME_CHATGPT_SCHEDULED]\n\n```yume-decision-v1\n{\"schema\": \"yume-decision-v1\", \"decision_id\": \"YD-20261213-01\", \"type\": \"START\", \"initial_cash\": 4000000, \"start_date\": \"2026-12-14\"}\n",
+    "user": {
+      "login": "sadouninc"
+    }
+  },
+  {
+    "id": 1004,
+    "created_at": "2026-12-13T00:11:00Z",
+    "updated_at": "2026-12-13T00:11:00Z",
+    "html_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1531#issuecomment-1004",
+    "body": "From: 🌙ルナ [LUNA_CHATGPT_SCHEDULED]\n\n```yume-decision-v1\n{\n  \"schema\": \"yume-decision-v1\",\n  \"decision_id\": \"YD-20261213-03\",\n  \"type\": \"ORDER\",\n  \"information\": [\n    {\n      \"source\": \"pages:/research/developing-signals/\",\n      \"as_of\": \"2026-12-12\",\n      \"fetched_at\": \"2026-12-13T08:30:00+09:00\"\n    }\n  ],\n  \"market_context\": {\n    \"topix\": \"合成の値（fixture）\"\n  },\n  \"reasons\": {\n    \"selection\": \"合成\",\n    \"timing\": \"合成\",\n    \"size\": \"合成\"\n  },\n  \"lab_inputs\": [],\n  \"hypothesis\": \"合成の仮説（fixture）\",\n  \"expectation\": {\n    \"gain\": \"UNKNOWN\",\n    \"loss\": \"-5%\",\n    \"horizon\": \"3か月\"\n  },\n  \"counter_evidence\": [\n    \"合成の反対材料\"\n  ],\n  \"uncertainty\": \"合成の不確実性\",\n  \"invalidation\": [\n    \"合成の反証条件\"\n  ],\n  \"alternatives\": [\n    {\n      \"option\": \"現金のまま待つ\",\n      \"why_not\": \"合成\"\n    }\n  ],\n  \"missing_info\": [],\n  \"order\": {\n    \"side\": \"BUY\",\n    \"code\": \"9998\",\n    \"quantity\": 200,\n    \"order_type\": \"MARKET_NEXT_OPEN\"\n  }\n}\n```",
+    "user": {
+      "login": "sadouninc"
+    }
+  },
+  {
+    "id": 1013,
+    "created_at": "2026-12-13T00:20:00Z",
+    "updated_at": "2026-12-13T00:20:00Z",
+    "html_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1531#issuecomment-1013",
+    "body": "From: 💰ユメ [YUME_CHATGPT_SCHEDULED]\n\n訂正。\n\n```yume-decision-v1\n{\n  \"schema\": \"yume-decision-v1\",\n  \"decision_id\": \"YD-20261213-08\",\n  \"type\": \"CORRECTION\",\n  \"target_decision_id\": \"YD-20261213-02\",\n  \"correction\": {\n    \"field\": \"reasons.size\",\n    \"to\": \"合成の訂正\"\n  }\n}\n```\n\n仮想運用であり、実資金・実発注ではない。",
+    "user": {
+      "login": "sadouninc"
+    }
+  },
+  {
+    "id": 1007,
+    "created_at": "2026-12-13T00:14:00Z",
+    "updated_at": "2026-12-13T00:14:00Z",
+    "html_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1531#issuecomment-1007",
+    "body": "From: 💰ユメ [YUME_CHATGPT_SCHEDULED]\n\n必須項目の欠け。\n\n```yume-decision-v1\n{\n  \"schema\": \"yume-decision-v1\",\n  \"decision_id\": \"YD-20261213-09\",\n  \"type\": \"ORDER\",\n  \"information\": [\n    {\n      \"source\": \"pages:/research/developing-signals/\",\n      \"as_of\": \"2026-12-12\",\n      \"fetched_at\": \"2026-12-13T08:30:00+09:00\"\n    }\n  ],\n  \"market_context\": {\n    \"topix\": \"合成の値（fixture）\"\n  },\n  \"reasons\": {\n    \"selection\": \"合成\",\n    \"timing\": \"合成\",\n    \"size\": \"合成\"\n  },\n  \"lab_inputs\": [],\n  \"expectation\": {\n    \"gain\": \"UNKNOWN\",\n    \"loss\": \"-5%\",\n    \"horizon\": \"3か月\"\n  },\n  \"counter_evidence\": [\n    \"合成の反対材料\"\n  ],\n  \"uncertainty\": \"合成の不確実性\",\n  \"alternatives\": [\n    {\n      \"option\": \"現金のまま待つ\",\n      \"why_not\": \"合成\"\n    }\n  ],\n  \"missing_info\": [],\n  \"order\": {\n    \"side\": \"BUY\",\n    \"code\": \"9998\",\n    \"quantity\": 200,\n    \"order_type\": \"MARKET_NEXT_OPEN\"\n  }\n}\n```\n\n仮想運用であり、実資金・実発注ではない。",
+    "user": {
+      "login": "sadouninc"
+    }
+  },
+  {
+    "id": 1016,
+    "created_at": "2026-12-13T00:23:00Z",
+    "updated_at": "2026-12-13T00:23:00Z",
+    "html_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1531#issuecomment-1016",
+    "body": "From: 💰ユメ [YUME_CHATGPT_SCHEDULED]\n\n取り消し。\n\n```yume-decision-v1\n{\n  \"schema\": \"yume-decision-v1\",\n  \"decision_id\": \"YD-20261213-10\",\n  \"type\": \"CANCEL\",\n  \"target_decision_id\": \"YD-20261213-03\"\n}\n```\n\n仮想運用であり、実資金・実発注ではない。",
+    "user": {
+      "login": "sadouninc"
+    }
+  },
+  {
+    "id": 1009,
+    "created_at": "2026-12-13T00:16:00Z",
+    "updated_at": "2026-12-13T00:16:00Z",
+    "html_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1531#issuecomment-1009",
+    "body": "From: 💰ユメ [YUME_CHATGPT_SCHEDULED]\n\ndecision_id の重複。\n\n```yume-decision-v1\n{\n  \"schema\": \"yume-decision-v1\",\n  \"decision_id\": \"YD-20261213-02\",\n  \"type\": \"ORDER\",\n  \"information\": [\n    {\n      \"source\": \"pages:/research/developing-signals/\",\n      \"as_of\": \"2026-12-12\",\n      \"fetched_at\": \"2026-12-13T08:30:00+09:00\"\n    }\n  ],\n  \"market_context\": {\n    \"topix\": \"合成の値（fixture）\"\n  },\n  \"reasons\": {\n    \"selection\": \"合成\",\n    \"timing\": \"合成\",\n    \"size\": \"合成\"\n  },\n  \"lab_inputs\": [],\n  \"hypothesis\": \"合成の仮説（fixture）\",\n  \"expectation\": {\n    \"gain\": \"UNKNOWN\",\n    \"loss\": \"-5%\",\n    \"horizon\": \"3か月\"\n  },\n  \"counter_evidence\": [\n    \"合成の反対材料\"\n  ],\n  \"uncertainty\": \"合成の不確実性\",\n  \"invalidation\": [\n    \"合成の反証条件\"\n  ],\n  \"alternatives\": [\n    {\n      \"option\": \"現金のまま待つ\",\n      \"why_not\": \"合成\"\n    }\n  ],\n  \"missing_info\": [],\n  \"order\": {\n    \"side\": \"BUY\",\n    \"code\": \"9998\",\n    \"quantity\": 200,\n    \"order_type\": \"MARKET_NEXT_OPEN\"\n  }\n}\n```\n\n仮想運用であり、実資金・実発注ではない。",
+    "user": {
+      "login": "sadouninc"
+    }
+  },
+  {
+    "id": 1011,
+    "created_at": "2026-12-13T00:18:00Z",
+    "updated_at": "2026-12-13T00:18:00Z",
+    "html_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1531#issuecomment-1011",
+    "body": "From: 💰ユメ [YUME_CHATGPT_SCHEDULED]\n\nSTART の2回目。\n\n```yume-decision-v1\n{\n  \"schema\": \"yume-decision-v1\",\n  \"decision_id\": \"YD-20261213-05\",\n  \"type\": \"START\",\n  \"initial_cash\": 4000000,\n  \"start_date\": \"2026-12-14\"\n}\n```\n\n仮想運用であり、実資金・実発注ではない。",
+    "user": {
+      "login": "sadouninc"
+    }
+  },
+  {
+    "id": 1005,
+    "created_at": "2026-12-13T00:12:00Z",
+    "updated_at": "2026-12-13T00:12:00Z",
+    "html_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1531#issuecomment-1005",
+    "body": "From: 💰ユメ [YUME_CHATGPT_SCHEDULED]\n\nブロックを書き忘れた。\n\n仮想運用であり、実資金・実発注ではない。",
+    "user": {
+      "login": "sadouninc"
+    }
+  },
+  {
+    "id": 1017,
+    "created_at": "2026-12-13T00:24:00Z",
+    "updated_at": "2026-12-13T00:24:00Z",
+    "html_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1531#issuecomment-1017",
+    "body": "From: 💰ユメ [YUME_CHATGPT_SCHEDULED]\n\n後から書かれる判断への事後分析。\n\n```yume-decision-v1\n{\n  \"schema\": \"yume-decision-v1\",\n  \"decision_id\": \"YD-20261213-11\",\n  \"type\": \"POSTMORTEM\",\n  \"target_decision_id\": \"YD-20261214-01\",\n  \"fill_evidence\": \"ledger:none\",\n  \"result\": \"台帳参照\",\n  \"hypothesis_outcome\": \"UNRESOLVED\",\n  \"decision_quality\": \"合成\",\n  \"luck_vs_skill\": \"合成\",\n  \"improvement_requests\": [],\n  \"lab_contribution_hypothesis\": \"合成\"\n}\n```\n\n仮想運用であり、実資金・実発注ではない。",
+    "user": {
+      "login": "sadouninc"
+    }
+  },
+  {
+    "id": 1012,
+    "created_at": "2026-12-13T00:19:00Z",
+    "updated_at": "2026-12-13T00:19:00Z",
+    "html_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1531#issuecomment-1012",
+    "body": "From: 💰ユメ [YUME_CHATGPT_SCHEDULED]\n\n存在しない判断への事後分析。\n\n```yume-decision-v1\n{\n  \"schema\": \"yume-decision-v1\",\n  \"decision_id\": \"YD-20261213-07\",\n  \"type\": \"POSTMORTEM\",\n  \"target_decision_id\": \"YD-20261299-01\",\n  \"fill_evidence\": \"ledger:none\",\n  \"result\": \"台帳参照\",\n  \"hypothesis_outcome\": \"UNRESOLVED\",\n  \"decision_quality\": \"合成\",\n  \"luck_vs_skill\": \"合成\",\n  \"improvement_requests\": [],\n  \"lab_contribution_hypothesis\": \"合成\"\n}\n```\n\n仮想運用であり、実資金・実発注ではない。",
+    "user": {
+      "login": "sadouninc"
+    }
+  },
+  {
+    "id": 1008,
+    "created_at": "2026-12-13T00:15:00Z",
+    "updated_at": "2026-12-13T03:00:00Z",
+    "html_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1531#issuecomment-1008",
+    "body": "From: 💰ユメ [YUME_CHATGPT_SCHEDULED]\n\nあとで編集された。\n\n```yume-decision-v1\n{\n  \"schema\": \"yume-decision-v1\",\n  \"decision_id\": \"YD-20261213-03\",\n  \"type\": \"ORDER\",\n  \"information\": [\n    {\n      \"source\": \"pages:/research/developing-signals/\",\n      \"as_of\": \"2026-12-12\",\n      \"fetched_at\": \"2026-12-13T08:30:00+09:00\"\n    }\n  ],\n  \"market_context\": {\n    \"topix\": \"合成の値（fixture）\"\n  },\n  \"reasons\": {\n    \"selection\": \"合成\",\n    \"timing\": \"合成\",\n    \"size\": \"合成\"\n  },\n  \"lab_inputs\": [],\n  \"hypothesis\": \"合成の仮説（fixture）\",\n  \"expectation\": {\n    \"gain\": \"UNKNOWN\",\n    \"loss\": \"-5%\",\n    \"horizon\": \"3か月\"\n  },\n  \"counter_evidence\": [\n    \"合成の反対材料\"\n  ],\n  \"uncertainty\": \"合成の不確実性\",\n  \"invalidation\": [\n    \"合成の反証条件\"\n  ],\n  \"alternatives\": [\n    {\n      \"option\": \"現金のまま待つ\",\n      \"why_not\": \"合成\"\n    }\n  ],\n  \"missing_info\": [],\n  \"order\": {\n    \"side\": \"BUY\",\n    \"code\": \"9998\",\n    \"quantity\": 200,\n    \"order_type\": \"MARKET_NEXT_OPEN\"\n  }\n}\n```\n\n仮想運用であり、実資金・実発注ではない。",
+    "user": {
+      "login": "sadouninc"
+    }
+  },
+  {
+    "id": 1019,
+    "created_at": "2026-12-13T00:26:00Z",
+    "updated_at": "2026-12-13T00:26:00Z",
+    "html_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1531#issuecomment-1019",
+    "body": "From: 💰ユメ [YUME_CHATGPT_SCHEDULED]\n\nキーの重複。\n\n```yume-decision-v1\n{\"schema\": \"yume-decision-v1\", \"decision_id\": \"YD-20261213-12\", \"decision_id\": \"YD-20261213-13\", \"type\": \"START\"}\n```\n\n仮想運用であり、実資金・実発注ではない。",
+    "user": {
+      "login": "sadouninc"
+    }
+  },
+  {
+    "id": 1014,
+    "created_at": "2026-12-13T00:21:00Z",
+    "updated_at": "2026-12-13T00:21:00Z",
+    "html_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1531#issuecomment-1014",
+    "body": "From: 💰ユメ [YUME_CHATGPT_SCHEDULED]\n\n```yume-decision-v1\n{\n  \"schema\": \"yume-decision-v1\",\n  \"decision_id\": \"YD-20261213-06\",\n  \"type\": \"SKIP\",\n  \"information\": [\n    {\n      \"source\": \"pages:/\",\n      \"as_of\": \"2026-12-13\",\n      \"fetched_at\": \"2026-12-13\"\n    }\n  ],\n  \"market_context\": {\n    \"topix\": \"合成の値（fixture）\"\n  },\n  \"reasons\": {\n    \"selection\": \"合成\",\n    \"timing\": \"合成\",\n    \"size\": \"合成\"\n  },\n  \"lab_inputs\": [],\n  \"hypothesis\": \"合成の仮説（fixture）\",\n  \"expectation\": {\n    \"gain\": \"UNKNOWN\",\n    \"loss\": \"-5%\",\n    \"horizon\": \"3か月\"\n  },\n  \"counter_evidence\": [\n    \"合成の反対材料\"\n  ],\n  \"uncertainty\": \"合成の不確実性\",\n  \"invalidation\": [\n    \"合成の反証条件\"\n  ],\n  \"alternatives\": [\n    {\n      \"option\": \"現金のまま待つ\",\n      \"why_not\": \"合成\"\n    }\n  ],\n  \"missing_info\": []\n}\n```\n\n```yume-decision-v1\n{\n  \"schema\": \"yume-decision-v1\",\n  \"decision_id\": \"YD-20261213-10\",\n  \"type\": \"CANCEL\",\n  \"target_decision_id\": \"YD-20261213-03\"\n}\n```",
+    "user": {
+      "login": "sadouninc"
+    }
+  }
+]
