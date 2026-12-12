@@ -442,13 +442,6 @@ class _Engine:
 
     # -- 取引日 -------------------------------------------------------------
 
-    def _first_day_from(self, moment: datetime) -> date | None:
-        """記録時刻 → 有効になる取引日（契約 §4.1）。データの範囲外なら None。"""
-        for day in self.days:
-            if moment < _open_at(day):
-                return day
-        return None
-
     def _latest_close_day(self, moment: datetime) -> date | None:
         """記録時刻に知りえた直近の終値の取引日。"""
         found = None
@@ -750,6 +743,7 @@ class _Engine:
         if start_day is not None:
             for day in start_days:
                 unsettled = Decimal(0)  # 前の取引日までの売却代金は、この取引日から使える
+                # 契約 §4.1: この取引日の 09:00 JST より前に記録された注文・取り消しが、この日から有効。
                 opening = _open_at(day)
                 while pending_events and pending_events[0].recorded_at < opening:
                     event = pending_events.pop(0)
