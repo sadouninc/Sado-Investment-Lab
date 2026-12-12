@@ -201,6 +201,13 @@ def test_deleted_comment_is_kept_as_source_deleted(run1, run2):
     assert record["decision"] == _by_comment(run1)[1013]["decision"]
 
 
+def test_deleted_edited_record_keeps_edited_history(run2):
+    comments = [c for c in _load("comments_run2.json") if c["id"] != 1003]
+    record = _by_comment(yume.ingest(comments, previous=json.loads(yume.dumps(run2))))[1003]
+    assert record["status"] == "SOURCE_DELETED"
+    assert record["status_reasons"] == ["SOURCE_DELETED", "EDITED"]
+
+
 def test_rejected_then_edited_comment_is_edited(run2):
     record = _by_comment(run2)[1006]
     assert record["status"] == "EDITED"
@@ -302,6 +309,32 @@ def test_non_object_block_is_invalid_json():
     out = yume.ingest([_comment(1, "2026-12-13T00:00:00Z", None, raw="[1, 2]")])
     assert out["rejected"][0]["reason"] == "INVALID_JSON"
     out = yume.ingest([_comment(1, "2026-12-13T00:00:00Z", None, raw='{"a": NaN}')])
+    assert out["rejected"][0]["reason"] == "INVALID_JSON"
+
+
+def test_crlf_body_is_read_like_lf():
+    lf = _comment(1, "2026-12-13T00:00:00Z", _order())
+    crlf = dict(lf, body=lf["body"].replace("\n", "\r\n"))
+    out_lf = yume.ingest([lf])
+    out_crlf = yume.ingest([crlf])
+    assert out_crlf["records"][0]["status"] == "OK"
+    assert out_crlf["records"][0]["body_sha256"] == out_lf["records"][0]["body_sha256"]
+    assert yume.dumps(out_crlf) == yume.dumps(out_lf)
+
+
+def test_crlf_only_change_is_not_a_block_change(run1):
+    comments = _load("comments_run1.json")
+    for comment in comments:
+        comment["body"] = comment["body"].replace("\n", "\r\n")
+    again = yume.ingest(comments, previous=json.loads(yume.dumps(run1)))
+    assert yume.dumps(again) == yume.dumps(run1)
+
+
+@pytest.mark.parametrize("number", ["1e400", "-1e400"])
+def test_overflowing_float_is_invalid_json(number):
+    raw = json.dumps(_order(), ensure_ascii=False)[:-1] + f', "extra": {number}}}'
+    out = yume.ingest([_comment(1, "2026-12-13T00:00:00Z", None, raw=raw)])
+    assert out["records"] == []
     assert out["rejected"][0]["reason"] == "INVALID_JSON"
 
 

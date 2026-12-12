@@ -23,6 +23,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import re
 import sys
 from datetime import date, datetime, timedelta, timezone
@@ -164,12 +165,20 @@ def _reject_constant(name: str) -> Any:
     raise ValueError(f"non-finite number: {name}")
 
 
+def _finite_float(text: str) -> float:
+    value = float(text)
+    if not math.isfinite(value):
+        raise ValueError(f"non-finite number: {text}")
+    return value
+
+
 def _parse_block(content: str) -> tuple[dict[str, Any] | None, str | None]:
     try:
         data = json.loads(
             content,
             object_pairs_hook=_reject_duplicate_keys,
             parse_constant=_reject_constant,
+            parse_float=_finite_float,
         )
     except ValueError as exc:
         return None, str(exc)
@@ -340,6 +349,9 @@ def _comment_fields(comment: Any) -> dict[str, Any]:
         body = ""
     if not isinstance(body, str):
         raise InputError(f"comment {comment['id']} body must be a string")
+    # Web 画面からの投稿は CRLF になることがある。改行を LF にそろえてから取り出す
+    # （body_sha256 もそろえた後のブロックで計算するので、改行の違いだけでは変わらない）。
+    body = body.replace("\r\n", "\n").replace("\r", "\n")
     return {
         "id": comment["id"],
         "created_at": _parse_github_time(comment["created_at"]),
@@ -470,7 +482,9 @@ def ingest(comments: list[Any], previous: Any = None) -> dict[str, Any]:
     # 前回は取り込んだのに、今回の入力に無いコメント（削除された）も最初の版を残す。
     for comment_id, prior in previous_records.items():
         if comment_id not in seen_ids:
-            records.append({"record": _carry_forward(prior), "reasons": ["SOURCE_DELETED"]})
+            # 前回の状態の履歴（EDITED など）も監査用に残す。重複などは下で再判定する。
+            history = [r for r in prior.get("status_reasons", []) if r == "EDITED"]
+            records.append({"record": _carry_forward(prior), "reasons": ["SOURCE_DELETED", *history]})
 
     def order_key(item: dict[str, Any]) -> tuple[str, int]:
         return item["record"]["recorded_at"], item["record"]["comment_id"]
@@ -514,7 +528,7 @@ def ingest(comments: list[Any], previous: Any = None) -> dict[str, Any]:
 
 def dumps(output: dict[str, Any]) -> str:
     """決まった形で書き出す（キー順を固定、末尾に改行）。"""
-    return json.dumps(output, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
+    return json.dumps(output, ensure_ascii=False, indent=2, sort_keys=True, allow_nan=False) + "\n"
 
 
 def main(argv: list[str] | None = None) -> int:
