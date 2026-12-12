@@ -272,6 +272,8 @@ def test_date_only_lookahead_uses_jst_date():
         ({"information": [{"source": "x", "as_of": "2026-12-12T10:00:00", "fetched_at": "2026-12-12"}]}, "information[0].as_of"),
         ({"information": []}, "information"),
         ({"order": {"side": "BUY", "code": "9999", "quantity": 100, "order_type": "LIMIT", "valid_until": "2026-12-20"}}, "order.limit_price"),
+        ({"order": {"side": "BUY", "code": "9999", "quantity": 100, "order_type": "LIMIT", "limit_price": 100, "valid_until": "2026-02-30"}}, "order.valid_until"),
+        ({"order": {"side": "BUY", "code": "9999", "quantity": 100, "order_type": "LIMIT", "limit_price": 100, "valid_until": "2026-13-01"}}, "order.valid_until"),
         ({"order": {"side": "HOLD", "code": "9999", "quantity": 100, "order_type": "MARKET_NEXT_OPEN"}}, "order.side"),
         ({"order": {"side": "BUY", "code": "9999", "quantity": 0, "order_type": "MARKET_NEXT_OPEN"}}, "order.quantity"),
         ({"order": {"side": "BUY", "code": "9999", "quantity": True, "order_type": "MARKET_NEXT_OPEN"}}, "order.quantity"),

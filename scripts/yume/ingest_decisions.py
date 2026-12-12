@@ -109,6 +109,17 @@ def _parse_info_time(value: Any) -> datetime | date | None:
     return parsed
 
 
+def _is_calendar_date(value: Any) -> bool:
+    """``YYYY-MM-DD`` で、実在する日付（2026-02-30 などは不可）。"""
+    if not isinstance(value, str) or not DATE_RE.match(value):
+        return False
+    try:
+        date.fromisoformat(value)
+    except ValueError:
+        return False
+    return True
+
+
 def _is_after(info_time: datetime | date, recorded_at: datetime) -> bool:
     """情報の時点が判断時刻（§2）より後なら True。日付だけのときは JST の日付で比べる。"""
     if isinstance(info_time, datetime):
@@ -293,9 +304,7 @@ def _validate_order(order: dict[str, Any], need, invalid: list[str]) -> None:
         elif order_type == "LIMIT":
             if need("limit_price", order, p) and not (_is_number(order["limit_price"]) and order["limit_price"] > 0):
                 invalid.append(p + "limit_price")
-            if need("valid_until", order, p) and not (
-                isinstance(order["valid_until"], str) and DATE_RE.match(order["valid_until"])
-            ):
+            if need("valid_until", order, p) and not _is_calendar_date(order["valid_until"]):
                 invalid.append(p + "valid_until")
 
 
@@ -354,9 +363,8 @@ def _interpret(comment: dict[str, Any]) -> dict[str, Any]:
     if not YUME_FROM_RE.match(first):
         return {"rejected": {**base, "reason": "UNAUTHORIZED_AUTHOR", "details": [first[:120]]}}
     content, problem = _extract_block(body)
-    if problem is not None:
-        return {"rejected": {**base, "reason": problem, "details": []}}
-    assert content is not None
+    if problem is not None or content is None:
+        return {"rejected": {**base, "reason": problem or "NO_BLOCK", "details": []}}
     decision, error = _parse_block(content)
     if decision is None:
         return {"rejected": {**base, "reason": "INVALID_JSON", "details": [error or ""]}}
