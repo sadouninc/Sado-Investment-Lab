@@ -109,6 +109,12 @@ class SectorRotationPagesContractTests(unittest.TestCase):
         self.assertIn('<td style="${NOWRAP_STYLE}">${esc(transitionClass(row))}</td>', self.text)
         self.assertIn("const NOWRAP_STYLE = 'white-space:nowrap';", self.text)
 
+    def test_as_of_column_does_not_wrap(self) -> None:
+        # #1528 C（⭐️ミナ）: 基準日の列（最終列）の「2026-12-11」を途中で折らない。表は .table-scroll 内で横スクロールしてよい。
+        self.assertIn('+ `<td style="${NOWRAP_STYLE}">${esc(row.as_of)}</td></tr>`;', self.text)
+        self.assertNotIn("+ `<td>${esc(row.as_of)}</td></tr>`;", self.text)
+        self.assertIn('<div id="sector-rotation-table" class="table-scroll"></div>', self.text)
+
     def test_sort_order_and_transition_rules_unchanged(self) -> None:
         self.assertIn("const stateOrder = ['WARMING', 'INFLOW', 'COLD', 'HOT', 'OVERHEATED'];", self.text)
         self.assertIn("String(a.name || a.id).localeCompare(String(b.name || b.id), 'ja')", self.text)

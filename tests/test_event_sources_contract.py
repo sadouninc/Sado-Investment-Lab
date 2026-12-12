@@ -10,6 +10,7 @@ date, timezone and check timestamp. Nothing is fetched here.
 from __future__ import annotations
 
 import json
+import re
 from datetime import date, datetime
 from pathlib import Path
 from urllib.parse import urlparse
@@ -22,8 +23,21 @@ from scripts.event_calendar_collector import SourceSpec, collect, load_source
 SOURCES = Path(__file__).resolve().parents[1] / "data" / "events" / "sources"
 CATEGORIES = ("market_calendar", "economic", "policy")
 # Primary sources only: central banks, statistics agencies and the exchange group.
-OFFICIAL_HOSTS = {"www.boj.or.jp", "www.federalreserve.gov", "www.bls.gov", "www.jpx.co.jp"}
+# www.stat.go.jp: 総務省統計局（日本の CPI の公表予定）。#1506
+OFFICIAL_HOSTS = {
+    "www.boj.or.jp",
+    "www.federalreserve.gov",
+    "www.bls.gov",
+    "www.jpx.co.jp",
+    "www.stat.go.jp",
+}
+US_HOSTS = {"www.federalreserve.gov", "www.bls.gov"}
 COUNTRIES = {"JP", "US"}
+# E1 period of the reviewed source files. The upper bound was extended from
+# 2027-03-31 so April-June 2027 dates (incl. the March fiscal-year results season)
+# can be recorded (#1506). The lower bound is unchanged.
+E1_PERIOD_START = date(2026, 12, 1)
+E1_PERIOD_END = date(2027, 6, 30)
 
 
 def _raw(category: str) -> dict:
@@ -56,35 +70,112 @@ def test_collector_reads_every_event_with_no_malformed(category):
     assert complete is False  # coverage_confirmed stays false
 
 
+def _check_event_fields(event: dict) -> None:
+    title = event.get("title")
+    assert isinstance(title, str) and title.strip()
+    when = _plain_date(event["date"])
+    assert E1_PERIOD_START <= when <= E1_PERIOD_END, (
+        f"outside the E1 period {E1_PERIOD_START.isoformat()}..{E1_PERIOD_END.isoformat()}: {event['date']}"
+    )
+    if "start_date" in event:
+        assert _plain_date(event["start_date"]) <= when
+    if "scheduled_at" in event:
+        instant = datetime.fromisoformat(event["scheduled_at"])
+        assert instant.utcoffset() is not None, "scheduled_at needs an explicit offset"
+    ZoneInfo(event["timezone"])  # valid IANA zone
+    assert event["country"] in COUNTRIES
+    url = urlparse(event["source_url"])
+    # Two separate checks (same condition as before) so a failure names its reason (#1508).
+    assert url.scheme == "https", f"https required: {event['source_url']}"
+    assert url.netloc in OFFICIAL_HOSTS, f"source host not allowed: {event['source_url']}"
+    checked = datetime.fromisoformat(event["source_checked_at"].replace("Z", "+00:00"))
+    assert checked.utcoffset() is not None
+    assert event["status"] == "SCHEDULED"
+
+
+def _check_country_matches_source(event: dict) -> None:
+    host = urlparse(event["source_url"]).netloc
+    mismatch = f"country/timezone must match source host: {host} {event['country']} {event['timezone']}"
+    if host in US_HOSTS:
+        assert event["country"] == "US" and event["timezone"] == "America/New_York", mismatch
+    else:
+        assert event["country"] == "JP" and event["timezone"] == "Asia/Tokyo", mismatch
+
+
 @pytest.mark.parametrize("category", CATEGORIES)
 def test_each_event_has_official_source_and_valid_fields(category):
     for event in _raw(category)["events"]:
-        title = event.get("title")
-        assert isinstance(title, str) and title.strip()
-        when = _plain_date(event["date"])
-        assert date(2026, 12, 1) <= when <= date(2027, 3, 31), "outside the E1 period"
-        if "start_date" in event:
-            assert _plain_date(event["start_date"]) <= when
-        if "scheduled_at" in event:
-            instant = datetime.fromisoformat(event["scheduled_at"])
-            assert instant.utcoffset() is not None, "scheduled_at needs an explicit offset"
-        ZoneInfo(event["timezone"])  # valid IANA zone
-        assert event["country"] in COUNTRIES
-        url = urlparse(event["source_url"])
-        assert url.scheme == "https" and url.netloc in OFFICIAL_HOSTS, event["source_url"]
-        checked = datetime.fromisoformat(event["source_checked_at"].replace("Z", "+00:00"))
-        assert checked.utcoffset() is not None
-        assert event["status"] == "SCHEDULED"
+        _check_event_fields(event)
 
 
 def test_country_matches_source_and_timezone():
     for category in CATEGORIES:
         for event in _raw(category)["events"]:
-            host = urlparse(event["source_url"]).netloc
-            if host in {"www.federalreserve.gov", "www.bls.gov"}:
-                assert event["country"] == "US" and event["timezone"] == "America/New_York"
-            else:
-                assert event["country"] == "JP" and event["timezone"] == "Asia/Tokyo"
+            _check_country_matches_source(event)
+
+
+# --- Synthetic checks of the contract itself (no dependency on the data files) ---
+
+def _synthetic_event(**overrides) -> dict:
+    event = {
+        "title": "消費者物価指数（全国）",
+        "date": "2027-01-23",
+        "timezone": "Asia/Tokyo",
+        "country": "JP",
+        "source_url": "https://www.stat.go.jp/data/cpi/",
+        "source_checked_at": "2026-12-11T00:00:00Z",
+        "status": "SCHEDULED",
+    }
+    event.update(overrides)
+    return event
+
+
+def test_stat_go_jp_is_an_official_jp_source():
+    event = _synthetic_event()
+    _check_event_fields(event)
+    _check_country_matches_source(event)
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"country": "US", "timezone": "America/New_York"},
+        {"country": "JP", "timezone": "America/New_York"},
+        {"country": "US", "timezone": "Asia/Tokyo"},
+    ],
+)
+def test_stat_go_jp_must_be_jp_and_asia_tokyo(overrides):
+    event = _synthetic_event(**overrides)
+    # Only the country/timezone pair is wrong: the rest of the event still passes.
+    _check_event_fields(event)
+    with pytest.raises(AssertionError, match=re.escape("country/timezone must match source host: www.stat.go.jp")):
+        _check_country_matches_source(event)
+
+
+def test_stat_go_jp_still_requires_https():
+    url = "http://www.stat.go.jp/data/cpi/"
+    with pytest.raises(AssertionError, match=re.escape(f"https required: {url}")):
+        _check_event_fields(_synthetic_event(source_url=url))
+
+
+@pytest.mark.parametrize(
+    "url", ["https://www.e-stat.go.jp/", "https://www.esri.cao.go.jp/", "https://stat.go.jp/data/cpi/"]
+)
+def test_unlisted_statistics_hosts_are_still_rejected(url):
+    with pytest.raises(AssertionError, match=re.escape(f"source host not allowed: {url}")):
+        _check_event_fields(_synthetic_event(source_url=url))
+
+
+@pytest.mark.parametrize("value", ["2026-12-01", "2027-03-31", "2027-04-01", "2027-06-30"])
+def test_e1_period_accepts_dates_within_bounds(value):
+    _check_event_fields(_synthetic_event(date=value))
+
+
+@pytest.mark.parametrize("value", ["2026-11-30", "2027-07-01"])
+def test_e1_period_rejects_dates_outside_bounds(value):
+    period = f"outside the E1 period {E1_PERIOD_START.isoformat()}..{E1_PERIOD_END.isoformat()}: {value}"
+    with pytest.raises(AssertionError, match=re.escape(period)):
+        _check_event_fields(_synthetic_event(date=value))
 
 
 def test_no_inferred_sq_dates_and_tentative_fomc_is_marked():

@@ -48,6 +48,11 @@
       "additionalProperties": false,
       "properties": {
         "from": {"$ref": "#/$defs/security_code"},
+        "from_name": {
+          "type": "string",
+          "pattern": "\\S",
+          "description": "任意（#1487）。from の銘柄名。候補データに会社名がない銘柄の見出しに使う。候補データの会社名があればそちらを優先する。同じ from の行には同じ from_name を書く（食い違うと先に読まれた行の値が使われる）。"
+        },
         "to": {
           "type": "object",
           "required": ["type", "id", "name"],

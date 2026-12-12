@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
-  "generated_at": "2026-12-08T23:47:26+00:00",
-  "as_of": "2026-12-09",
+  "generated_at": "2026-12-10T23:47:33+00:00",
+  "as_of": "2026-12-11",
   "data_quality": {
     "status": "PARTIAL",
     "completeness": 0.375,
@@ -18,18 +18,18 @@
     }
   },
   "warnings": [
-    "portfolio source is stale: portfolio snapshot is 123 days old (freshness limit 3)",
+    "portfolio source is stale: portfolio snapshot is 125 days old (freshness limit 3)",
     "capital source is missing: capital_snapshots table not found in canonical history database",
-    "investor_dna source is stale: investor_dna source is 125 days old (freshness limit 7)",
+    "investor_dna source is stale: investor_dna source is 127 days old (freshness limit 7)",
     "events source is partial: coverage is not explicitly complete",
-    "watchlist source is stale: watchlist input is 123 days old (freshness limit 3); old input(s): margin_positions 2026-12-01 (8 days), holdings 2026-08-08 (123 days)"
+    "watchlist source is stale: watchlist input is 125 days old (freshness limit 3); old input(s): margin_positions 2026-12-01 (10 days), holdings 2026-08-08 (125 days)"
   ],
   "source_status": [
     {
       "name": "market",
       "source": "https://query1.finance.yahoo.com/v8/finance/chart/",
       "source_reference": "https://query1.finance.yahoo.com/v8/finance/chart/",
-      "as_of": "2026-12-08T14:30:00+00:00",
+      "as_of": "2026-12-10T14:30:00+00:00",
       "status": "OK",
       "reason": null,
       "age_days": null,
@@ -42,8 +42,8 @@
       "source_reference": "data/portfolio/current.json",
       "as_of": "2026-08-08",
       "status": "STALE",
-      "reason": "portfolio snapshot is 123 days old (freshness limit 3)",
-      "age_days": 123,
+      "reason": "portfolio snapshot is 125 days old (freshness limit 3)",
+      "age_days": 125,
       "freshness_limit_days": 3,
       "reason_code": "age_exceeds_limit"
     },
@@ -62,7 +62,7 @@
       "name": "candidates",
       "source": "data/generated/public/candidate-selector.json",
       "source_reference": "data/generated/public/candidate-selector.json",
-      "as_of": "2026-12-09",
+      "as_of": "2026-12-11",
       "status": "OK",
       "reason": null,
       "age_days": null,
@@ -75,8 +75,8 @@
       "source_reference": "data/generated/public/investor-dna.json",
       "as_of": "2026-08-06",
       "status": "STALE",
-      "reason": "investor_dna source is 125 days old (freshness limit 7)",
-      "age_days": 125,
+      "reason": "investor_dna source is 127 days old (freshness limit 7)",
+      "age_days": 127,
       "freshness_limit_days": 7,
       "reason_code": "age_exceeds_limit"
     },
@@ -84,7 +84,7 @@
       "name": "events",
       "source": "data/events/calendar.json",
       "source_reference": "data/events/calendar.json",
-      "as_of": "2026-12-09",
+      "as_of": "2026-12-11",
       "status": "PARTIAL",
       "reason": "coverage is not explicitly complete",
       "age_days": null,
@@ -97,8 +97,8 @@
       "source_reference": "data/generated/public/candidate-selector.json, data/portfolio/margin-positions.json, data/portfolio/current.json",
       "as_of": "2026-08-08",
       "status": "STALE",
-      "reason": "watchlist input is 123 days old (freshness limit 3); old input(s): margin_positions 2026-12-01 (8 days), holdings 2026-08-08 (123 days)",
-      "age_days": 123,
+      "reason": "watchlist input is 125 days old (freshness limit 3); old input(s): margin_positions 2026-12-01 (10 days), holdings 2026-08-08 (125 days)",
+      "age_days": 125,
       "freshness_limit_days": 3,
       "reason_code": "age_exceeds_limit"
     },
@@ -106,7 +106,7 @@
       "name": "sector_rotation",
       "source": "data/generated/public/money-flow/sector-history.jsonl",
       "source_reference": "data/generated/public/money-flow/sector-history.jsonl",
-      "as_of": "2026-12-08",
+      "as_of": "2026-12-10",
       "status": "OK",
       "reason": null,
       "age_days": null,
@@ -118,32 +118,32 @@
     "phase": null,
     "indices": {
       "nikkei_225": {
-        "value": 60012.33,
-        "previous_close": 59623.359375,
-        "change": 388.97062500000175,
-        "change_pct": 0.6523795859162821,
-        "as_of": "2026-12-08T00:00:00+00:00",
+        "value": 59814.04,
+        "previous_close": 59354.98828125,
+        "change": 459.0517187500009,
+        "change_pct": 0.7734004033069845,
+        "as_of": "2026-12-10T00:00:00+00:00",
         "value_source": "meta.regularMarketPrice",
         "latest_bar": {
-          "session_date": "2026-12-08",
+          "session_date": "2026-12-10",
           "close_missing": true,
-          "meta_session_date": "2026-12-08"
+          "meta_session_date": "2026-12-10"
         },
         "symbol": "^N225",
         "kind": "index",
         "source": "Yahoo Finance chart endpoint"
       },
       "topix": {
-        "value": 409.6000061035156,
-        "previous_close": 409.20001220703125,
-        "change": 0.399993896484375,
-        "change_pct": 0.09775021616617192,
-        "as_of": "2026-12-08T00:00:00+00:00",
-        "value_source": "chart.close",
+        "value": 409.8,
+        "previous_close": 406.6000061035156,
+        "change": 3.1999938964843864,
+        "change_pct": 0.787012751709036,
+        "as_of": "2026-12-10T00:00:00+00:00",
+        "value_source": "meta.regularMarketPrice",
         "latest_bar": {
-          "session_date": "2026-12-08",
-          "close_missing": false,
-          "meta_session_date": "2026-12-08"
+          "session_date": "2026-12-10",
+          "close_missing": true,
+          "meta_session_date": "2026-12-10"
         },
         "symbol": "1306.T",
         "kind": "etf_proxy",
@@ -151,16 +151,16 @@
         "source": "Yahoo Finance chart endpoint"
       },
       "growth_250_proxy": {
-        "value": 544.2000122070312,
-        "previous_close": 543.5,
-        "change": 0.70001220703125,
-        "change_pct": 0.1287970942099816,
-        "as_of": "2026-12-08T00:00:00+00:00",
-        "value_source": "chart.close",
+        "value": 550.0,
+        "previous_close": 539.5,
+        "change": 10.5,
+        "change_pct": 1.9462465245597778,
+        "as_of": "2026-12-10T00:00:00+00:00",
+        "value_source": "meta.regularMarketPrice",
         "latest_bar": {
-          "session_date": "2026-12-08",
-          "close_missing": false,
-          "meta_session_date": "2026-12-08"
+          "session_date": "2026-12-10",
+          "close_missing": true,
+          "meta_session_date": "2026-12-10"
         },
         "symbol": "2516.T",
         "kind": "etf_proxy",
@@ -168,80 +168,80 @@
         "source": "Yahoo Finance chart endpoint"
       },
       "sp500": {
-        "value": 7257.080078125,
-        "previous_close": 7222.5400390625,
-        "change": 34.5400390625,
-        "change_pct": 0.4782256501963728,
-        "as_of": "2026-12-08T14:30:00+00:00",
+        "value": 7046.56982421875,
+        "previous_close": 7258.06982421875,
+        "change": -211.5,
+        "change_pct": -2.9139978688861072,
+        "as_of": "2026-12-10T14:30:00+00:00",
         "value_source": "chart.close",
         "latest_bar": {
-          "session_date": "2026-12-08",
+          "session_date": "2026-12-10",
           "close_missing": false,
-          "meta_session_date": "2026-12-08"
+          "meta_session_date": "2026-12-10"
         },
         "symbol": "^GSPC",
         "kind": "index",
         "source": "Yahoo Finance chart endpoint"
       },
       "nasdaq": {
-        "value": 24026.10546875,
-        "previous_close": 23826.0390625,
-        "change": 200.06640625,
-        "change_pct": 0.8396964586735953,
-        "as_of": "2026-12-08T14:30:00+00:00",
+        "value": 23334.33984375,
+        "previous_close": 24063.380859375,
+        "change": -729.041015625,
+        "change_pct": -3.029669936595665,
+        "as_of": "2026-12-10T14:30:00+00:00",
         "value_source": "chart.close",
         "latest_bar": {
-          "session_date": "2026-12-08",
+          "session_date": "2026-12-10",
           "close_missing": false,
-          "meta_session_date": "2026-12-08"
+          "meta_session_date": "2026-12-10"
         },
         "symbol": "^IXIC",
         "kind": "index",
         "source": "Yahoo Finance chart endpoint"
       },
       "dow": {
-        "value": 50738.80078125,
-        "previous_close": 50420.609375,
-        "change": 318.19140625,
-        "change_pct": 0.6310740988540463,
-        "as_of": "2026-12-08T14:30:00+00:00",
+        "value": 49148.58984375,
+        "previous_close": 50735.171875,
+        "change": -1586.58203125,
+        "change_pct": -3.127183712236118,
+        "as_of": "2026-12-10T14:30:00+00:00",
         "value_source": "chart.close",
         "latest_bar": {
-          "session_date": "2026-12-08",
+          "session_date": "2026-12-10",
           "close_missing": false,
-          "meta_session_date": "2026-12-08"
+          "meta_session_date": "2026-12-10"
         },
         "symbol": "^DJI",
         "kind": "index",
         "source": "Yahoo Finance chart endpoint"
       },
       "sox": {
-        "value": 8933.8232421875,
-        "previous_close": 8991.849609375,
-        "change": -58.0263671875,
-        "change_pct": -0.6453218159587665,
-        "as_of": "2026-12-08T14:30:00+00:00",
+        "value": 8794.9453125,
+        "previous_close": 9228.1396484375,
+        "change": -433.1943359375,
+        "change_pct": -4.694275904362241,
+        "as_of": "2026-12-10T14:30:00+00:00",
         "value_source": "chart.close",
         "latest_bar": {
-          "session_date": "2026-12-08",
+          "session_date": "2026-12-10",
           "close_missing": false,
-          "meta_session_date": "2026-12-08"
+          "meta_session_date": "2026-12-10"
         },
         "symbol": "^SOX",
         "kind": "index",
         "source": "Yahoo Finance chart endpoint"
       },
       "vix": {
-        "value": 21.829999923706055,
-        "previous_close": 23.260000228881836,
-        "change": -1.4300003051757812,
-        "change_pct": -6.14789463071525,
-        "as_of": "2026-12-08T08:00:00+00:00",
+        "value": 26.229999542236328,
+        "previous_close": 20.729999542236328,
+        "change": 5.5,
+        "change_pct": 26.53159730560547,
+        "as_of": "2026-12-10T08:00:00+00:00",
         "value_source": "chart.close",
         "latest_bar": {
-          "session_date": "2026-12-08",
+          "session_date": "2026-12-10",
           "close_missing": false,
-          "meta_session_date": "2026-12-08"
+          "meta_session_date": "2026-12-10"
         },
         "symbol": "^VIX",
         "kind": "index",
@@ -253,80 +253,10 @@
     "risk_state": null
   },
   "portfolio": {
-    "positions": [
-      {
-        "security_code": "1321",
-        "security_name": "ＮＥＸＴ ＦＵＮＤＳ 日経２２５連動型上場投信",
-        "position_type": "cash",
-        "account_type": "特定",
-        "quantity": 5
-      },
-      {
-        "security_code": "247A",
-        "security_name": "Ａｉロボティクス",
-        "position_type": "cash",
-        "account_type": "特定",
-        "quantity": 300
-      },
-      {
-        "security_code": "3110",
-        "security_name": "日東紡績",
-        "position_type": "margin_long",
-        "account_type": "特定",
-        "quantity": 900
-      },
-      {
-        "security_code": "3291",
-        "security_name": "飯田グループホールディングス",
-        "position_type": "margin_short",
-        "account_type": "特定",
-        "quantity": 100
-      },
-      {
-        "security_code": "3687",
-        "security_name": "フィックスターズ",
-        "position_type": "margin_long",
-        "account_type": "特定",
-        "quantity": 100
-      },
-      {
-        "security_code": "3778",
-        "security_name": "さくらインターネット",
-        "position_type": "margin_long",
-        "account_type": "特定",
-        "quantity": 100
-      },
-      {
-        "security_code": "4063",
-        "security_name": "信越化学工業",
-        "position_type": "margin_long",
-        "account_type": "特定",
-        "quantity": 100
-      },
-      {
-        "security_code": "4204",
-        "security_name": "積水化学工業",
-        "position_type": "margin_long",
-        "account_type": "特定",
-        "quantity": 100
-      },
-      {
-        "security_code": "4588",
-        "security_name": "オンコリスバイオファーマ",
-        "position_type": "cash",
-        "account_type": "特定",
-        "quantity": 100
-      },
-      {
-        "security_code": "4592",
-        "security_name": "サンバイオ",
-        "position_type": "cash",
-        "account_type": "特定",
-        "quantity": 100
-      }
-    ],
+    "positions": null,
     "exposure": null,
-    "pnl": null
+    "pnl": null,
+    "positions_withheld_count": 19
   },
   "capital": {
     "cash_available": null,
@@ -392,7 +322,7 @@
     },
     {
       "security_code": "278A",
-      "company_name": "278A",
+      "company_name": "Terra Drone",
       "rank": 2,
       "status": "NOT_STARTED",
       "total_priority": 81.43,
@@ -401,9 +331,9 @@
         "NEWS_THEME",
         "RESEARCH_COMPARISON"
       ],
-      "selection_reason": "investment_relevance 80 — 防衛ドローン政策が「予算要求 → 実証 → 量産調達契約」まで進んだ実例で、保有銘柄でもある。契約の数量・金額は防衛装備庁の公表に記載がなく、売上・利益への寄与は未確認。; change_signal 75 — 防衛装備庁 2026-08-25「迎撃ドローン早期取得プログラムに基づく量産調達契約の締結について」: 7/15〜8/6 に海上自衛隊が4機種の実証試験を行い、その結果から Terra B1（TerraDrone 株式会社）と量産調達契約を締結。これに先立ち 2026-05-08 には防衛装備庁の一般競争入札でモジュール型UAV（汎用型）教育用 300式・115,434,000円の製造請負契約を締結（納期 2026-09-30、会社発表）。防衛省の令和9年度概算要求では迎撃UAVの取得 76億円＋事項要求（要求段階）。; theme_relevance 95 — 防衛ドローン・国産化テーマの中核（迎撃ドローン・カウンターUAS）。政府の量産調達契約の相手方として一次資料に社名が出ている。",
+      "selection_reason": "investment_relevance 80 — 防衛ドローン政策が「予算要求 → 実証 → 量産調達契約 → 納品」まで進んだ実例で、保有銘柄でもある。ただし迎撃ドローンの数量・金額は防衛装備庁・会社のどちらの公表にも記載がなく、売上・利益への寄与と次の調達は未確認。; change_signal 75 — 会社発表 2026-11-26: 防衛装備庁向け Terra B1 の生産・納品を完了（量産調達契約の締結から約3カ月。機体のほか制御用ソフト・地上管制用PC・通信機器を含む装備一式。数量・金額・業績影響の記載なし）。契約は防衛装備庁 2026-08-25 の公表で確認（7/15〜8/6 に海上自衛隊が4機種を実証した結果）。別件のモジュール型UAV（汎用型）教育用 300式・115,434,000円（2026-05-08 会社発表、納期 2026-09-30）は、会社が 2026-10-05 に製造と防衛装備庁の監査を完了し出荷準備まで進んだと発表（納品完了の記載はない）。防衛省の令和9年度概算要求では迎撃UAVの取得 76億円＋事項要求（要求段階で予算確定ではない）。; theme_relevance 95 — 防衛ドローン・国産化テーマの中核（迎撃ドローン・カウンターUAS）。政府の量産調達契約の相手方として一次資料に社名が出ている。",
       "last_researched_at": null,
-      "evidence_as_of": "2026-12-03",
+      "evidence_as_of": "2026-12-10",
       "evidence_has_undated": true,
       "evidence_sources": [
         {
@@ -416,11 +346,11 @@
         {
           "source": "NEWS_THEME",
           "reference": "data/candidates/news-theme.json#candidates[1]",
-          "observed_at": "2026-12-03",
+          "observed_at": "2026-12-10",
           "date_state": "DATED",
           "dates": {
-            "disclosed_at": "2026-08-25",
-            "updated_at": "2026-12-03"
+            "disclosed_at": "2026-11-26",
+            "updated_at": "2026-12-10"
           }
         }
       ]
@@ -430,16 +360,27 @@
       "company_name": "三菱重工業",
       "rank": 3,
       "status": "NOT_STARTED",
-      "total_priority": 64.55,
+      "total_priority": 66.79,
       "owner_pick": false,
       "candidate_sources": [
-        "EARNINGS_CHANGE"
+        "EARNINGS_CHANGE",
+        "NEWS_THEME"
       ],
-      "selection_reason": "investment_relevance 60 — 保有の信用建玉銘柄（公開投影 2026-12-01）で、通期見通しの修正幅が大きい。; change_signal 70 — 会社公表の2026年度見通し: 受注高 80,000億円・売上収益 60,000億円・事業利益 6,000億円・当期利益 4,400億円（8/4 公表時点は 70,000・54,000・5,400・3,800億円）。上期の当期利益は 2,032億円（前年同期比 +883億円）。",
+      "selection_reason": "investment_relevance 60 — 保有の信用建玉銘柄（公開投影 2026-12-01）で、通期見通しの修正幅が大きい。; change_signal 70 — 会社公表の2026年度見通し: 受注高 80,000億円・売上収益 60,000億円・事業利益 6,000億円・当期利益 4,400億円（8/4 公表時点は 70,000・54,000・5,400・3,800億円）。上期の当期利益は 2,032億円（前年同期比 +883億円）。; theme_relevance 75 — 同資料の成長投資の一覧に、防衛装備品・GTCC高温部品・データセンター向け発電用エンジンの生産能力増強を明記。",
       "last_researched_at": null,
-      "evidence_as_of": "2026-12-01",
+      "evidence_as_of": "2026-12-10",
       "evidence_has_undated": false,
       "evidence_sources": [
+        {
+          "source": "NEWS_THEME",
+          "reference": "data/candidates/news-theme.json#candidates[4]",
+          "observed_at": "2026-12-10",
+          "date_state": "DATED",
+          "dates": {
+            "disclosed_at": "2026-11-06",
+            "updated_at": "2026-12-10"
+          }
+        },
         {
           "source": "EARNINGS_CHANGE",
           "reference": "data/candidates/earnings-change.json#candidates[0]",
@@ -488,7 +429,6 @@
       "owner_pick": false,
       "candidate_sources": [
         "EARNINGS_CHANGE",
-        "PORTFOLIO",
         "RESEARCH_INDEX"
       ],
       "selection_reason": "investment_relevance 55 — 保有の信用建玉銘柄（公開投影 2026-12-01）で、通期予想の増益率が大きい。; change_signal 55 — 中間期: 売上高 126,089百万円（+19.8%）・営業利益 11,089百万円（+60.0%）・経常利益 11,575百万円（+46.6%）・純利益 7,369百万円（+42.5%）。通期予想: 売上高 300,000百万円（+26.2%）・営業利益 30,000百万円（+59.8%）・経常利益 30,500百万円（+51.7%）・純利益 20,000百万円（+41.8%）。短信上「直近に公表されている業績予想からの修正の有無：無」。",
@@ -496,13 +436,6 @@
       "evidence_as_of": "2026-12-01",
       "evidence_has_undated": true,
       "evidence_sources": [
-        {
-          "source": "PORTFOLIO",
-          "reference": "Portfolio snapshot holding (as_of=2026-08-08; source_status=PARTIAL; NOT current-position verification) (信用買い100株)",
-          "observed_at": null,
-          "date_state": "UNDATED",
-          "dates": {}
-        },
         {
           "source": "RESEARCH_INDEX",
           "reference": "Company Research exists: 03_Companies/Infrastructure/6622_Daihen.md",
@@ -639,21 +572,13 @@
       "total_priority": null,
       "owner_pick": false,
       "candidate_sources": [
-        "PORTFOLIO",
         "RESEARCH_INDEX"
       ],
-      "selection_reason": "PORTFOLIO: Portfolio snapshot holding (as_of=2026-08-08; source_status=PARTIAL; NOT current-position verification) (信用買い100株); RESEARCH_INDEX: Company Research exists: 03_Companies/Semiconductor/4063_ShinEtsu.md",
+      "selection_reason": "RESEARCH_INDEX: Company Research exists: 03_Companies/Semiconductor/4063_ShinEtsu.md",
       "last_researched_at": "2026-08-02",
       "evidence_as_of": "2026-08-02",
       "evidence_has_undated": true,
       "evidence_sources": [
-        {
-          "source": "PORTFOLIO",
-          "reference": "Portfolio snapshot holding (as_of=2026-08-08; source_status=PARTIAL; NOT current-position verification) (信用買い100株)",
-          "observed_at": null,
-          "date_state": "UNDATED",
-          "dates": {}
-        },
         {
           "source": "RESEARCH_INDEX",
           "reference": "Company Research exists: 03_Companies/Semiconductor/4063_ShinEtsu.md",
@@ -703,11 +628,7 @@
         "evidence": {
           "win_rate": 0.875,
           "profit_factor": 1.123,
-          "largest_loss": 410266.0,
-          "gross_profit": 460732.0,
-          "top1_loss_to_gross_profit": 0.890466,
-          "long_pnl": 50466.0,
-          "short_pnl": 0.0
+          "top1_loss_to_gross_profit": 0.890466
         },
         "explanation": "High win frequency is being offset by concentrated tail loss. Review position size, stop policy and long/short asymmetry rather than treating win rate alone as edge."
       },
@@ -720,11 +641,7 @@
         "evidence": {
           "win_rate": 0.9,
           "profit_factor": 1.1709,
-          "largest_loss": 293558.0,
-          "gross_profit": 343715.0,
-          "top1_loss_to_gross_profit": 0.854074,
-          "long_pnl": 50157.0,
-          "short_pnl": 0.0
+          "top1_loss_to_gross_profit": 0.854074
         },
         "explanation": "High win frequency is being offset by concentrated tail loss. Review position size, stop policy and long/short asymmetry rather than treating win rate alone as edge."
       },
@@ -737,11 +654,7 @@
         "evidence": {
           "win_rate": 0.777778,
           "profit_factor": 1.0406,
-          "largest_loss": 419314.0,
-          "gross_profit": 439817.0,
-          "top1_loss_to_gross_profit": 0.953383,
-          "long_pnl": -22634.0,
-          "short_pnl": 39811.0
+          "top1_loss_to_gross_profit": 0.953383
         },
         "explanation": "High win frequency is being offset by concentrated tail loss. Review position size, stop policy and long/short asymmetry rather than treating win rate alone as edge."
       },
@@ -754,11 +667,7 @@
         "evidence": {
           "win_rate": 0.75,
           "profit_factor": 1.6931,
-          "largest_loss": 12695.0,
-          "gross_profit": 21494.0,
-          "top1_loss_to_gross_profit": 0.59063,
-          "long_pnl": 8799.0,
-          "short_pnl": 0.0
+          "top1_loss_to_gross_profit": 0.59063
         },
         "explanation": "High win frequency is being offset by concentrated tail loss. Review position size, stop policy and long/short asymmetry rather than treating win rate alone as edge."
       },
@@ -771,11 +680,7 @@
         "evidence": {
           "win_rate": 0.75,
           "profit_factor": 1.3435,
-          "largest_loss": 13141.0,
-          "gross_profit": 17655.0,
-          "top1_loss_to_gross_profit": 0.744322,
-          "long_pnl": 3519.0,
-          "short_pnl": 995.0
+          "top1_loss_to_gross_profit": 0.744322
         },
         "explanation": "High win frequency is being offset by concentrated tail loss. Review position size, stop policy and long/short asymmetry rather than treating win rate alone as edge."
       },
@@ -788,11 +693,7 @@
         "evidence": {
           "win_rate": 0.75,
           "profit_factor": 0.9334,
-          "largest_loss": 111501.0,
-          "gross_profit": 104092.0,
-          "top1_loss_to_gross_profit": 1.071177,
-          "long_pnl": -7432.0,
-          "short_pnl": 0.0
+          "top1_loss_to_gross_profit": 1.071177
         },
         "explanation": "High win frequency is being offset by concentrated tail loss. Review position size, stop policy and long/short asymmetry rather than treating win rate alone as edge."
       },
@@ -805,11 +706,7 @@
         "evidence": {
           "win_rate": 0.833333,
           "profit_factor": 0.7367,
-          "largest_loss": 83059.0,
-          "gross_profit": 61187.0,
-          "top1_loss_to_gross_profit": 1.357462,
-          "long_pnl": -21872.0,
-          "short_pnl": 0.0
+          "top1_loss_to_gross_profit": 1.357462
         },
         "explanation": "High win frequency is being offset by concentrated tail loss. Review position size, stop policy and long/short asymmetry rather than treating win rate alone as edge."
       },
@@ -822,11 +719,7 @@
         "evidence": {
           "win_rate": 0.666667,
           "profit_factor": 0.6202,
-          "largest_loss": 84775.0,
-          "gross_profit": 52576.0,
-          "top1_loss_to_gross_profit": 1.612428,
-          "long_pnl": -32199.0,
-          "short_pnl": 0.0
+          "top1_loss_to_gross_profit": 1.612428
         },
         "explanation": "High win frequency is being offset by concentrated tail loss. Review position size, stop policy and long/short asymmetry rather than treating win rate alone as edge."
       },
@@ -839,11 +732,7 @@
         "evidence": {
           "win_rate": 0.722222,
           "profit_factor": 0.772,
-          "largest_loss": 114563.0,
-          "gross_profit": 144334.0,
-          "top1_loss_to_gross_profit": 0.793735,
-          "long_pnl": 0.0,
-          "short_pnl": -42627.0
+          "top1_loss_to_gross_profit": 0.793735
         },
         "explanation": "High win frequency is being offset by concentrated tail loss. Review position size, stop policy and long/short asymmetry rather than treating win rate alone as edge."
       },
@@ -856,11 +745,7 @@
         "evidence": {
           "win_rate": 0.75,
           "profit_factor": 0.6313,
-          "largest_loss": 80678.0,
-          "gross_profit": 75821.0,
-          "top1_loss_to_gross_profit": 1.064059,
-          "long_pnl": -44280.0,
-          "short_pnl": 0.0
+          "top1_loss_to_gross_profit": 1.064059
         },
         "explanation": "High win frequency is being offset by concentrated tail loss. Review position size, stop policy and long/short asymmetry rather than treating win rate alone as edge."
       }
@@ -878,39 +763,13 @@
         "country": "JP",
         "status": "CONFIRMED",
         "source_url": "https://terra-drone.net/ir/ir-calendar/",
-        "source_checked_at": "2026-12-07T08:45:00Z",
+        "source_checked_at": "2026-12-10T08:41:00Z",
         "source_note": "会社IRカレンダーに「2026年12月15日（火） 2027年１月期 第3四半期決算発表」と掲載。時刻の記載なし。会社注記: 都合により予告なく変更する場合がある。",
         "category": "earnings",
         "source": "repository-reviewed-earnings"
       }
     ],
     "economic": [
-      {
-        "title": "米雇用統計（Employment Situation、2026年11月分）",
-        "date": "2026-12-04",
-        "scheduled_at": "2026-12-04T08:30:00-05:00",
-        "timezone": "America/New_York",
-        "country": "US",
-        "source_url": "https://www.bls.gov/schedule/news_release/empsit.htm",
-        "source_checked_at": "2026-12-01T14:40:00Z",
-        "status": "SCHEDULED",
-        "reference_period": "2026年11月",
-        "category": "economic",
-        "source": "repository-reviewed-economic"
-      },
-      {
-        "title": "米労働生産性・単位労働コスト（Productivity and Costs 改定値、2026年第3四半期）",
-        "date": "2026-12-08",
-        "scheduled_at": "2026-12-08T08:30:00-05:00",
-        "timezone": "America/New_York",
-        "country": "US",
-        "source_url": "https://www.bls.gov/schedule/2026/12_sched_list.htm",
-        "source_checked_at": "2026-12-05T01:41:00Z",
-        "status": "SCHEDULED",
-        "reference_period": "2026年7〜9月期",
-        "category": "economic",
-        "source": "repository-reviewed-economic"
-      },
       {
         "title": "日本銀行 マネーストック（2026年11月）",
         "date": "2026-12-09",
@@ -1010,6 +869,32 @@
         "country": "JP",
         "source_url": "https://www.boj.or.jp/about/calendar/index.htm",
         "source_checked_at": "2026-12-08T08:50:00Z",
+        "status": "SCHEDULED",
+        "reference_period": "2026年11月",
+        "category": "economic",
+        "source": "repository-reviewed-economic"
+      },
+      {
+        "title": "日本銀行 企業向けサービス価格指数（2026年11月）",
+        "date": "2026-12-24",
+        "scheduled_at": "2026-12-24T08:50:00+09:00",
+        "timezone": "Asia/Tokyo",
+        "country": "JP",
+        "source_url": "https://www.boj.or.jp/about/calendar/index.htm",
+        "source_checked_at": "2026-12-04T08:40:00Z",
+        "status": "SCHEDULED",
+        "reference_period": "2026年11月",
+        "category": "economic",
+        "source": "repository-reviewed-economic"
+      },
+      {
+        "title": "米求人・労働異動調査（JOLTS、2026年11月分）",
+        "date": "2027-01-05",
+        "scheduled_at": "2027-01-05T10:00:00-05:00",
+        "timezone": "America/New_York",
+        "country": "US",
+        "source_url": "https://www.bls.gov/schedule/news_release/jolts.htm",
+        "source_checked_at": "2026-12-07T08:45:00Z",
         "status": "SCHEDULED",
         "reference_period": "2026年11月",
         "category": "economic",
@@ -1220,7 +1105,11 @@
       "market_calendar": false,
       "company": false
     },
-    "source": "deterministic repository event aggregation"
+    "source": "deterministic repository event aggregation",
+    "upcoming_omitted_count": {
+      "economic": 18,
+      "market_calendar": 1
+    }
   },
   "watchlist": {
     "items": [
@@ -1231,7 +1120,7 @@
           "OWNER_PICK"
         ],
         "as_of": {
-          "OWNER_PICK": "2026-12-09"
+          "OWNER_PICK": "2026-12-11"
         },
         "holding_quantity": null,
         "margin": [],
@@ -1246,7 +1135,7 @@
           "MARGIN"
         ],
         "as_of": {
-          "CANDIDATE": "2026-12-09",
+          "CANDIDATE": "2026-12-11",
           "MARGIN": "2026-12-01"
         },
         "holding_quantity": null,
@@ -1267,7 +1156,7 @@
           "MARGIN"
         ],
         "as_of": {
-          "CANDIDATE": "2026-12-09",
+          "CANDIDATE": "2026-12-11",
           "MARGIN": "2026-12-01"
         },
         "holding_quantity": null,
@@ -1288,7 +1177,7 @@
           "MARGIN"
         ],
         "as_of": {
-          "CANDIDATE": "2026-12-09",
+          "CANDIDATE": "2026-12-11",
           "MARGIN": "2026-12-01"
         },
         "holding_quantity": null,
@@ -1309,7 +1198,7 @@
           "MARGIN"
         ],
         "as_of": {
-          "CANDIDATE": "2026-12-09",
+          "CANDIDATE": "2026-12-11",
           "MARGIN": "2026-12-01"
         },
         "holding_quantity": null,
@@ -1334,7 +1223,7 @@
           "MARGIN"
         ],
         "as_of": {
-          "CANDIDATE": "2026-12-09",
+          "CANDIDATE": "2026-12-11",
           "MARGIN": "2026-12-01"
         },
         "holding_quantity": null,
@@ -1355,7 +1244,7 @@
           "MARGIN"
         ],
         "as_of": {
-          "CANDIDATE": "2026-12-09",
+          "CANDIDATE": "2026-12-11",
           "MARGIN": "2026-12-01"
         },
         "holding_quantity": null,
@@ -1376,7 +1265,7 @@
           "MARGIN"
         ],
         "as_of": {
-          "CANDIDATE": "2026-12-09",
+          "CANDIDATE": "2026-12-11",
           "MARGIN": "2026-12-01"
         },
         "holding_quantity": null,
@@ -1396,7 +1285,7 @@
           "CANDIDATE"
         ],
         "as_of": {
-          "CANDIDATE": "2026-12-09"
+          "CANDIDATE": "2026-12-11"
         },
         "holding_quantity": null,
         "margin": [],
@@ -1411,7 +1300,7 @@
           "MARGIN"
         ],
         "as_of": {
-          "CANDIDATE": "2026-12-09",
+          "CANDIDATE": "2026-12-11",
           "MARGIN": "2026-12-01"
         },
         "holding_quantity": null,
@@ -1423,11 +1312,44 @@
         ],
         "text": "4063 信越化学工業",
         "reason": "注目候補・信用建玉（買）"
+      },
+      {
+        "security_code": "6758",
+        "name": "ソニーグループ",
+        "reasons": [
+          "CANDIDATE"
+        ],
+        "as_of": {
+          "CANDIDATE": "2026-12-11"
+        },
+        "holding_quantity": null,
+        "margin": [],
+        "text": "6758 ソニーグループ",
+        "reason": "注目候補"
+      },
+      {
+        "security_code": "6524",
+        "name": "湖北工業",
+        "reasons": [
+          "MARGIN"
+        ],
+        "as_of": {
+          "MARGIN": "2026-12-01"
+        },
+        "holding_quantity": null,
+        "margin": [
+          {
+            "side": "BUY",
+            "quantity": "100"
+          }
+        ],
+        "text": "6524 湖北工業",
+        "reason": "信用建玉（買）"
       }
     ],
     "inputs": {
       "candidates": {
-        "as_of": "2026-12-09"
+        "as_of": "2026-12-11"
       },
       "margin_positions": {
         "as_of": "2026-12-01"
@@ -1436,6 +1358,7 @@
         "as_of": "2026-08-08"
       }
     },
-    "derivation": "holdings ∪ margin_positions ∪ candidates (#1244)"
+    "derivation": "holdings ∪ margin_positions ∪ candidates (#1244)",
+    "items_withheld_count": 7
   }
 }

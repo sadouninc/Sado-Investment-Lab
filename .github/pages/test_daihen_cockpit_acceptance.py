@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import copy
 import importlib.util
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -58,7 +59,9 @@ class DaihenCockpitMachineAcceptanceTests(unittest.TestCase):
         ):
             self.assertIn(label, first_view)
         self.assertIn("今日の新事実ではありません", first_view)
-        self.assertIn("株価基準日: 2026-10-30 / 最新株価は要確認", first_view)
+        # #1516: 株価基準日は折れない単位（<span>/<time>）で囲まれるため、見える文字で比べる。
+        visible_first_view = re.sub(r"<[^>]+>", "", first_view)
+        self.assertIn("株価基準日: 2026-10-30 / 最新株価は要確認", visible_first_view)
 
     def test_first_view_puts_compact_next_action_before_collapsible_details(self):
         diagnostics = self.page.index("## ⚠ 先に確認する注意点")

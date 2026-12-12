@@ -4,19 +4,28 @@ import html
 import json
 import re
 import sys
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 from typing import Any, Mapping
 from urllib.parse import urlparse
 
 from scripts.cockpit_ref_resolver import resolve_cockpit_ref
 from scripts.daihen_operational_read_model import build_daihen_operational_read_model
+from scripts.investment_hypotheses import (
+    DISCLAIMER,
+    HYPOTHESES_DIR,
+    LEDGER_PATH,
+    STATUS_SCHEMA,
+    HypothesisValidationError,
+    build_hypothesis_status,
+    load_hypotheses,
+)
 
 PAGES_DIR = Path(__file__).resolve().parent
 if str(PAGES_DIR) not in sys.path:
     sys.path.insert(0, str(PAGES_DIR))
 
-from data_date import render_data_date
+from data_date import parse_data_date, render_data_date
 from live_cockpit_shell import LiveCockpitFirstView, render_first_view
 from scenario_delta import ScenarioSnapshot, build_scenario_delta
 
@@ -33,7 +42,6 @@ STATUS_JA = {
     "NEEDS_REVIEW": "要確認",
     "UNAVAILABLE": "現在取得できません",
     "NOT_RUN": "まだ確認を実行していません",
-    "CURRENT": "現在確認できる情報",
     "STALE": "情報が古いため再確認が必要",
     "UNKNOWN": "鮮度を確認できません",
 }
@@ -79,6 +87,240 @@ def _refs(items: Any) -> str:
     return " / ".join(rendered)
 
 
+# #1435（#1336 D2・D3）: 固定の記録を「今の状態」に見せないための表示。計算・判定は足さない。
+def _date_text(value: Any) -> str:
+    parsed = parse_data_date(value)
+    return parsed.isoformat() if parsed else "日付不明"
+
+
+def _freshness_text(code: Any, price_as_of: Any) -> str:
+    """鮮度の表示。固定データの ``CURRENT`` は今日から見た判定ではないので、株価の日付だけを出す。
+
+    ``CURRENT`` 以外（古い・不明など）は注意なので、今までどおり並べて残す。
+    経過日数は生成日に依存するため、ページ先頭の共通部品（株価基準日）だけに出す。
+    """
+    text = f"株価は {_date_text(price_as_of)} 時点の記録（経過日数はページ先頭の「株価基準日」）"
+    code_text = str(code or "UNKNOWN").upper()
+    return text if code_text == "CURRENT" else f"{text} / {_status(code_text)}"
+
+
+def _later_observation_notice(status: Mapping[str, Any], price_as_of: Any) -> str:
+    """株価の日付より後に、仮説台帳の観測があるか。なければ空文字、分からなければそう書く。
+
+    台帳の read model にあるのは仮説ごとの最新日だけなので、件数は出さない。
+    """
+    unknown = ("この記録より後に仮説の観測があるかは、確認できませんでした。"
+               '<a href="#hypothesis-status">第4節を見る</a>')
+    if status.get("status") != "OK":
+        return unknown
+    raw = [row.get("latest_observation_date")
+           for row in ((status.get("securities") or {}).get(SECURITY_CODE) or [])]
+    raw = [value for value in raw if value is not None]
+    if not raw:
+        return ""
+    base = parse_data_date(price_as_of)
+    dates = [parse_data_date(value) for value in raw]
+    if base is None:
+        return unknown
+    later = [value for value in dates if value is not None and value > base]
+    if later:
+        return (f"この記録より後に、仮説の観測があります（最新 {max(later).isoformat()}）。"
+                'ページの数値には反映されていません。<a href="#hypothesis-status">第4節を見る</a>')
+    return unknown if None in dates else ""
+
+
+def _record_basis(model: Mapping[str, Any], hypothesis_status: Mapping[str, Any]) -> str:
+    price_as_of = model["valuation"].get("price_as_of")
+    previous = model["decision_history"].get("previous_snapshot") or {}
+    notice = _later_observation_notice(hypothesis_status, price_as_of)
+    notice_html = f"<br>{notice}" if notice else ""
+    return ('<div class="notice-card cockpit-record-basis">'
+            "<strong>このページの数値は固定の記録で、自動では更新されません。</strong><br>"
+            # #1520: 「ラベル＋日付」を1単位にし、スマホ幅でラベルの途中で折らない（区切り「 / 」は単位の外）。
+            f"{_nowrap_date('株価の日付:', _date_text(price_as_of))} / "
+            f"{_nowrap_date('前回の判断の日付:', _date_text(previous.get('as_of')))}"
+            f"{notice_html}</div>")
+
+
+CHECKPOINT_RE = re.compile(r"^company-research:[0-9A-Z]{4}:(FY\d{4})-(Q[1-4])$")
+
+
+def _recorded_checkpoints(model: Mapping[str, Any]) -> str:
+    """「次に確認すること」。記録にある確認点だけを出し、公表済みかどうかは断定しない。"""
+    refs = [str(ref) for section in ("review_context", "hypothesis")
+            for ref in list(model[section].get("next_checkpoint_refs") or []) if str(ref).strip()]
+    if not refs:
+        return "記録なし"
+    labels: list[str] = []
+    for ref in dict.fromkeys(refs):
+        match = CHECKPOINT_RE.match(ref)
+        labels.append(f"{match.group(1)} {match.group(2)} の決算" if match else f"<code>{_e(ref)}</code>")
+    return (f"記録上の確認点: {'、'.join(labels)}"
+            "（公表済みかどうかは、このページのデータでは分かりません）")
+
+
+# #1501（#1336）: 「次に確認すること」に、業績の変化データの最新の決算開示と、決算予定データの次回の決算日を
+# 確認点とは分けて添える。どちらもリポジトリの構造化データを読むだけで、確認点との結び付けや推測はしない。
+# 業績の変化データの reason / signal_reasons / signals は保有に触れる文言を含むので読まない・出さない。
+EARNINGS_CHANGE_PATH = ROOT / "data" / "candidates" / "earnings-change.json"
+EARNINGS_EVENTS_PATH = ROOT / "data" / "events" / "sources" / "earnings.json"
+RISK_CHECK_PATH = "/risk-check/"
+
+
+def _rows_for_code(path: Path, key: str) -> list[Mapping[str, Any]]:
+    """``path`` の JSON の ``key`` 配列から 6622 の行を返す。形が違えば ``ValueError``。"""
+    data = json.loads(path.read_text(encoding="utf-8"))
+    rows = data.get(key) if isinstance(data, Mapping) else None
+    if not isinstance(rows, list):
+        raise ValueError(f"{key} がありません")
+    return [row for row in rows if isinstance(row, Mapping) and str(row.get("security_code")) == SECURITY_CODE]
+
+
+def _load_rows(path: Path, key: str) -> dict[str, Any]:
+    try:
+        return {"status": "OK", "rows": _rows_for_code(path, key)}
+    except json.JSONDecodeError:
+        # _short_reason() は JSON の失敗を仮説台帳のパスで書くので、ここでは読んだファイルの名前を出す。
+        return {"status": "ERROR", "reason": f"JSONDecodeError: {path.name}", "rows": []}
+    except Exception as exc:  # noqa: BLE001 - ページ生成を止めないための境界
+        return {"status": "ERROR", "reason": _short_reason(exc), "rows": []}
+
+
+def load_earnings_context(change_path: Path | None = None, events_path: Path | None = None) -> dict[str, Any]:
+    """「次に確認すること」に添える2つのデータ。読めないときも例外を外へ出さない。"""
+    return {
+        "change": _load_rows(change_path or EARNINGS_CHANGE_PATH, "candidates"),
+        "events": _load_rows(events_path or EARNINGS_EVENTS_PATH, "events"),
+    }
+
+
+def _checked_date_text(value: Any) -> str:
+    """確認日は ``YYYY-MM-DD``。時刻付き（``...Z`` など）は日本時間の日付にする。読めなければ「日付不明」。"""
+    if parse_data_date(value):
+        return _date_text(value)
+    if isinstance(value, str) and value.strip():
+        try:
+            parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+        except ValueError:
+            return "日付不明"
+        if parsed.tzinfo is not None:
+            return parsed.astimezone(JST).date().isoformat()
+    return "日付不明"
+
+
+def _nowrap_date(label: str, text: str) -> str:
+    """ラベルと日付をひとまとまりにし、スマートフォン幅でも途中で折らない（⭐️ミナ B1、#1447 と同じ扱い）。
+
+    日付として読めるときだけ ``<time datetime>`` を付ける。ページ専用の CSS が無いので style 属性で指定する。
+    """
+    parsed = parse_data_date(text)
+    value = f'<time datetime="{parsed.isoformat()}">{parsed.isoformat()}</time>' if parsed else _e(text)
+    prefix = f"{_e(label)} " if label else ""
+    return f'<span class="cockpit-date" style="white-space: nowrap">{prefix}{value}</span>'
+
+
+def _latest_disclosure_text(change: Mapping[str, Any]) -> str:
+    if change.get("status") != "OK":
+        return f"業績の変化データを読み込めませんでした（{_e(change.get('reason') or '理由不明')}）"
+    rows = list(change.get("rows") or [])
+    if not rows:
+        return "業績の変化データに記録なし"
+    dated = [row for row in rows if parse_data_date(row.get("disclosed_at"))]
+    row = max(dated, key=lambda r: parse_data_date(r.get("disclosed_at"))) if dated else rows[0]
+    url = str(row.get("source_url") or "")
+    # https の URL も Liquid の中を通るので、波括弧・% を含むものはリンクにしない（❤️レイ P3）。
+    linkable = url and _is_linkable_href(url) and not url.startswith("/") and not re.search(r"[{}%]", url)
+    source = (f'<a href="{_e(url)}">出典を開く</a>' if linkable
+              else '<span class="muted">出典リンクなし</span>')
+    return (f"{_nowrap_date('公表日', _date_text(row.get('disclosed_at')))} / {source} / "
+            f"{_nowrap_date('確認日', _checked_date_text(row.get('source_checked_at')))}"
+            '<span class="muted">（上の確認点を済ませたかどうかは、このページでは結び付けていません）</span>')
+
+
+def _next_earnings_text(events: Mapping[str, Any], today: date) -> str:
+    """生成日（JST）以降の日付だけを「次回」とする。過去の予定しかなければ今後の記録なしと書く（❤️レイ P2）。"""
+    if events.get("status") != "OK":
+        return f"決算予定データを読み込めませんでした（{_e(events.get('reason') or '理由不明')}）"
+    dates = sorted({parsed for row in (events.get("rows") or []) if (parsed := parse_data_date(row.get("date")))})
+    if not dates:
+        return "決算予定データに記録なし（未確認）"
+    upcoming = [value for value in dates if value >= today]
+    if not upcoming:
+        return "決算予定データに今後の記録なし（未確認）"
+    return "、".join(_nowrap_date("", value.isoformat()) for value in upcoming) + "（決算予定データの記録）"
+
+
+def _next_check_sources(earnings: Mapping[str, Any] | None) -> str:
+    """「次に確認すること」の下に添える3行（最新の決算開示・次回の決算日・購入前リスクチェックへの導線）。"""
+    if earnings is None:
+        earnings = load_earnings_context()
+    today = earnings.get("generated_on") or _today_jst()
+    risk_href = f"{{{{ '{RISK_CHECK_PATH}' | relative_url }}}}"
+    return ('<ul class="cockpit-next-check-sources">'
+            f"<li><strong>最新の決算開示（業績の変化データ）:</strong> {_latest_disclosure_text(earnings.get('change') or {})}</li>"
+            f"<li><strong>次回の決算日:</strong> {_next_earnings_text(earnings.get('events') or {}, today)}</li>"
+            f'<li><a href="{risk_href}">購入前リスクチェック</a>で 6622 を入れると、直接の根拠を確認できます</li>'
+            "</ul>")
+
+
+# 節ごとの名前と、その情報が足りないときに影響するページ内の場所。
+SECTION_IMPACT_JA = (
+    ("review_context", "今日見る理由", "先頭の「30秒で分かる判断材料」と第7節"),
+    ("earnings_driver", "利益予想", "第1節の Base 純利益・EPS と、第2節の予想PER"),
+    ("valuation", "予想PER", "第2節と、前回との比較"),
+    ("expectations", "市場期待", "第3節の市場予想との差"),
+    ("hypothesis", "投資仮説", "第4節"),
+    ("portfolio_preflight", "保有資産への影響", "第5節"),
+    ("decision_history", "前回の判断", "第6節と、前回との比較"),
+)
+MISSING_JA = {
+    "DRIVER_COVERAGE_PARTIAL": "利益予想を説明する事業別の根拠の一部",
+    "SECONDARY_SOURCE": "市場予想の一次資料（今の値は二次情報）",
+    "CONSENSUS_IS_PROXY_NOT_TRUTH": "市場全体の期待値そのもの（今の値は参考値）",
+    "PRICE_STALE_FOR_E2E": "新しい株価",
+    "trade_intent_not_supplied": "検討中の売買の条件（数量など）",
+}
+
+
+def _codes(value: Any) -> list[str]:
+    if value is None:
+        return []
+    if not isinstance(value, (list, tuple)):
+        value = [value]
+    return [str(item) for item in value if str(item).strip()]
+
+
+def _section_breakdown(model: Mapping[str, Any]) -> str:
+    """「一部情報不足」の内訳（D2）: 節ごとの状態・足りないもの・影響する場所。理由は推測しない。
+
+    理由の記録がない項目は、同じ文を繰り返さず最後に1つにまとめる（#1435 S2）。
+    """
+    items, unexplained = [], []
+    for key, name, impact in SECTION_IMPACT_JA:
+        section = model.get(key) or {}
+        status = str(section.get("status") or "UNKNOWN").upper()
+        codes = dict.fromkeys(code for field in ("warnings", "reason_codes", "unknown_dimensions")
+                              for code in _codes(section.get(field)))
+        if codes:
+            missing = "、".join(_e(MISSING_JA[code]) if code in MISSING_JA else f"その他（<code>{_e(code)}</code>）"
+                               for code in codes)
+        elif status == "OK":
+            missing = "記録なし"
+        else:
+            unexplained.append(f"<li><strong>{_e(name)}</strong>: {_status(status)}"
+                               f"<br>影響する場所: {_e(impact)}</li>")
+            continue
+        items.append(f"<li><strong>{_e(name)}</strong>: {_status(status)}"
+                     f"<br>足りないもの: {missing}<br>影響する場所: {_e(impact)}</li>")
+    parts = ['<div class="cockpit-section-breakdown">', "<p><strong>情報不足の内訳</strong></p>"]
+    if items:
+        parts += ["<ul>", *items, "</ul>"]
+    if unexplained:
+        parts += [f"<p><strong>理由の記録がない項目（{len(unexplained)}件）</strong><br>"
+                  "何が足りないのかは、データに記録されていません。</p>", "<ul>", *unexplained, "</ul>"]
+    return "\n".join([*parts, "</div>"])
+
+
 def _scenario_card(label: str, scenario: Mapping[str, Any]) -> str:
     eps = scenario.get("eps")
     per = scenario.get("forward_per")
@@ -114,6 +356,9 @@ def _scenario_delta_html(model: Mapping[str, Any]) -> str:
     history = model["decision_history"]
     previous_eps = "取得できません" if delta.previous.eps is None else f"{delta.previous.eps:,.2f}円"
     current_eps = "取得できません" if delta.current.eps is None else f"{delta.current.eps:,.2f}円"
+    previous_as_of = _date_text((history.get("previous_snapshot") or {}).get("as_of"))
+    price_as_of = _date_text(model["valuation"].get("price_as_of"))
+    target_year = model["valuation"].get("target_fiscal_year") or "対象年度不明"
     previous_per = "取得できません" if delta.previous.forward_per is None else f"{delta.previous.forward_per:,.2f}倍"
     current_per = "取得できません" if delta.current.forward_per is None else f"{delta.current.forward_per:,.2f}倍"
     return f"""
@@ -125,13 +370,13 @@ def _scenario_delta_html(model: Mapping[str, Any]) -> str:
     <div><strong>業績見通し</strong><span class="delta-indicator">{_e(DIRECTION_JA[delta.earnings_direction])} <code>{_e(delta.earnings_direction)}</code></span></div>
     <div><strong>Valuation余地</strong><span class="delta-indicator">{_e(DIRECTION_JA[delta.valuation_direction])} <code>{_e(delta.valuation_direction)}</code></span></div>
   </div>
-  <details class="progressive-disclosure"><summary>Previous / Current の詳細値</summary><div class="table-scroll"><table>
-    <thead><tr><th>指標</th><th>Previous</th><th>Current</th></tr></thead><tbody>
-      <tr><th>Scenario</th><td>{_e(delta.previous.scenario)}</td><td>{_e(delta.current.scenario)}</td></tr>
-      <tr><th>EPS</th><td>{_e(previous_eps)}</td><td>{_e(current_eps)}</td></tr>
-      <tr><th>Forward PER</th><td>{_e(previous_per)}</td><td>{_e(current_per)}</td></tr>
-    </tbody></table></div></details>
-  <span class="muted">Previous snapshot値はCanonical sourceに存在する場合だけ表示します。現在値から過去値を逆算しません。比較ref: {_refs([history.get('comparison_ref')] if history.get('comparison_ref') else [])}</span>
+  <details class="progressive-disclosure"><summary>前回と今回の記録の詳細値</summary><div class="table-scroll"><table>
+    <thead><tr><th>指標</th><th>前回（{_e(previous_as_of)} の判断）</th><th>今回の記録（株価 {_e(price_as_of)}）</th></tr></thead><tbody>
+      <tr><th>シナリオ</th><td>{_e(delta.previous.scenario)}</td><td>{_e(delta.current.scenario)}</td></tr>
+      <tr><th>EPS（{_e(target_year)}）</th><td>{_e(previous_eps)}</td><td>{_e(current_eps)}</td></tr>
+      <tr><th>予想PER</th><td>{_e(previous_per)}</td><td>{_e(current_per)}</td></tr>
+    </tbody></table></div><p>今回は最新の株価ではありません。</p></details>
+  <span class="muted">前回の値は、元データに記録がある場合だけ表示します。現在値から過去値を逆算しません。比較ref: {_refs([history.get('comparison_ref')] if history.get('comparison_ref') else [])}</span>
 </div>
 """
 
@@ -164,7 +409,7 @@ def _expectation_first_view(expectations: Mapping[str, Any]) -> str:
     )
 
 
-def _judgment_summary(model: Mapping[str, Any]) -> str:
+def _judgment_summary(model: Mapping[str, Any], earnings: Mapping[str, Any] | None = None) -> str:
     review = model["review_context"]
     valuation = model["valuation"]
     history = model["decision_history"]
@@ -172,10 +417,12 @@ def _judgment_summary(model: Mapping[str, Any]) -> str:
     why_now = list(review.get("why_now") or [])
     focus = why_now[0] if why_now else "確認理由を取得できません。"
     price_as_of = valuation.get("price_as_of")
+    # #1516（⭐️ミナ #1502 N2）: 「株価基準日: <日付>」をひとまとまりにし、スマートフォン幅で日付の途中で折らない。
+    # 区切り「 / 」と「最新株価は要確認」は単位の外（そこで行が変わってよい）。この値は HTML（各部品でエスケープ済み）。
     freshness = (
-        f"株価基準日: {price_as_of} / 最新株価は要確認"
+        f"{_nowrap_date('株価基準日:', str(price_as_of))} / 最新株価は要確認"
         if price_as_of
-        else "株価基準日を取得できないため、最新株価は要確認"
+        else _e("株価基準日を取得できないため、最新株価は要確認")
     )
 
     delta = _scenario_delta(model)
@@ -219,13 +466,14 @@ def _judgment_summary(model: Mapping[str, Any]) -> str:
         len(model[name].get("warnings") or [])
         for name in ("earnings_driver", "valuation", "expectations")
     )
-    next_check = "FY2027 Q2の利益転換、最新株価、市場期待との比較を確認する。"
+    next_check = _recorded_checkpoints(model)
     return f"""
 <section class="notice-card cockpit-judgment-summary" aria-labelledby="judgment-summary-title">
   <h2 id="judgment-summary-title">30秒で分かる判断材料</h2>
   <p><strong>前回からの変化:</strong> {_e(change_summary)}</p>
-  <p><strong>情報の古さ:</strong> {_e(freshness)} / 全体状態: {_status(model.get("overall_status"))}</p>
-  <p><strong>次に確認すること:</strong> {_e(next_check)} <a href="#market-expectations">市場期待の比較へ</a></p>
+  <p><strong>情報の古さ:</strong> {freshness} / 全体状態: {_status(model.get("overall_status"))}</p>
+  <p><strong>次に確認すること:</strong> {next_check} <a href="#market-expectations">市場期待の比較へ</a></p>
+  {_next_check_sources(earnings)}
   <details>
     <summary>確認理由・数値basis・投資仮説の詳細</summary>
     <p><strong>今回の注目点（なぜ今日見る？）:</strong> {_e(focus)} <span class="muted">これは日付付き既存資料の確認理由であり、今日の新事実ではありません。</span></p>
@@ -236,7 +484,7 @@ def _judgment_summary(model: Mapping[str, Any]) -> str:
 """
 
 
-def _decision_history_summary(model: Mapping[str, Any]) -> str:
+def _decision_history_summary(model: Mapping[str, Any], earnings: Mapping[str, Any] | None = None) -> str:
     history = model["decision_history"]
     previous = history.get("previous_snapshot") or {}
     delta = _scenario_delta(model)
@@ -269,7 +517,8 @@ def _decision_history_summary(model: Mapping[str, Any]) -> str:
 <div class="content-card cockpit-decision-history-summary">
   <p><strong>前回の判断:</strong> {_e(previous_decision)}</p>
   <p><strong>今回変わった点:</strong> {_e(current_change)}</p>
-  <p><strong>次に確認すること:</strong> 最新株価と市場期待を確認し、前回判断を更新する必要があるか検討します。</p>
+  <p><strong>次に確認すること:</strong> {_recorded_checkpoints(model)}</p>
+  {_next_check_sources(earnings)}
 </div>
 <details class="cockpit-decision-history-evidence">
   <summary>判断履歴の根拠IDを見る</summary>
@@ -335,15 +584,25 @@ def _attention_summary(model: Mapping[str, Any]) -> str:
         warning_messages.get(code, "追加の未確認事項があります。")
         for section, code in warnings
     )
-    raw_items = [f"鮮度不明: {component}" for component in unknown]
+    raw_items = [f"記録上の鮮度 全体: {freshness_status}"]
+    raw_items.extend(
+        f"記録上の鮮度 {key}: {model[key].get('freshness') or 'UNKNOWN'}" for key, _, _ in SECTION_IMPACT_JA
+    )
+    raw_items.extend(f"鮮度不明: {component}" for component in unknown)
     raw_items.extend(f"古い情報: {component}" for component in stale)
     raw_items.extend(f"{section}: {code}" for section, code in warnings)
+    codes_html = f"""
+<details class="cockpit-attention-codes">
+  <summary>内部状態コードを見る</summary>
+  <p>調査・保守用の識別子です。投資判断の結論ではありません。</p>
+  {_list(raw_items, "内部コードなし")}
+</details>
+"""
     if not has_attention:
-        return """
+        return f"""
 <div class="notice-card cockpit-attention-summary">
   <strong>現在、重要な未確認事項はありません。</strong>
-</div>
-"""
+</div>{codes_html}"""
     heading = (
         "この表示はエラーではなく、未確認情報を隠さないための注意です。"
         if overall_status == "PARTIAL" or freshness_status == "PARTIAL"
@@ -353,13 +612,7 @@ def _attention_summary(model: Mapping[str, Any]) -> str:
 <div class="notice-card cockpit-attention-summary">
   <strong>{heading}</strong>
   {_list(summary_items, "現在、重要な未確認事項はありません。")}
-</div>
-<details class="cockpit-attention-codes">
-  <summary>内部状態コードを見る</summary>
-  <p>調査・保守用の識別子です。投資判断の結論ではありません。</p>
-  {_list(raw_items, "内部コードなし")}
-</details>
-"""
+</div>{codes_html}"""
 
 
 # 第7節「次に確認する場所」（#1375 / #1336 D4）。
@@ -467,19 +720,170 @@ def _next_check_places(model: Mapping[str, Any]) -> str:
 """.strip()
 
 
+JST = timezone(timedelta(hours=9))
+SECURITY_CODE = "6622"
+
+# #130 H-B2: 台帳の値をそのまま日本語にするだけ。仮説の当否・売買の判定はしない。
+HYPOTHESIS_STATUS_JA = {
+    "ACTIVE": "監視中",
+    "PAUSED": "監視を一時停止",
+    "INVALIDATED": "無効化の記録あり",
+    "RETIRED": "監視を終了",
+    "UNKNOWN": "状態を確認できません",
+}
+EVIDENCE_STATE_JA = {
+    "SUPPORTING_ONLY": "支持の観測のみ",
+    "CONTRADICTING_ONLY": "反証の観測のみ",
+    "BOTH_PRESENT": "支持・反証の両方あり",
+    "UNDETERMINED": "分類済みの観測なし",
+    "CONFLICT": "同じ記事が支持・反証の両方に分類されている",
+    "UNKNOWN": "観測を確認できません",
+}
+INCOMPLETE_FIELD_JA = {
+    "leading_indicators": "先行指標",
+    "must_happen": "起きるべきこと",
+    "time_horizon": "時間軸",
+    "discovery.by": "発見者",
+    "discovery.at": "発見日",
+    "discovery.origin_ref": "発見の出典",
+    "discovery.why_now": "今見る理由",
+}
+
+
 def _today_jst() -> date:
-    return datetime.now(timezone(timedelta(hours=9))).date()
+    return datetime.now(JST).date()
 
 
-def page_content(model: Mapping[str, Any], generated_on: date | None = None) -> str:
+def hypothesis_as_of(generated_on: date) -> datetime:
+    """Pages の生成日（JST）の終わりを、+09:00 付きの時刻にする（❤️レイ H-B1 P3-2）。
+
+    CLI の既定（UTC の現在時刻）は使わない。JST 0:00〜9:00 に生成しても、
+    read model の「今日」は生成日と同じ日になる。
+    """
+    return datetime.combine(generated_on, time(23, 59, 59), tzinfo=JST)
+
+
+def _short_reason(exc: BaseException) -> str:
+    """公開ページ向けの失敗理由: 例外の型名と、分かればリポジトリ相対パス（runner の絶対パスは出さない）。"""
+    def rel(path: Any) -> str:
+        path = Path(str(path))
+        try:
+            return path.resolve().relative_to(ROOT).as_posix()
+        except ValueError:
+            return path.name  # リポジトリ外のパスはファイル名だけ
+
+    name = type(exc).__name__
+    filename = getattr(exc, "filename", None)
+    if isinstance(exc, OSError) and filename:
+        return f"{name}: {rel(filename)}"
+    if isinstance(exc, json.JSONDecodeError):
+        return f"{name}: {rel(LEDGER_PATH)}"
+    message = str(exc).replace(f"{ROOT.as_posix()}/", "").replace(str(ROOT), "")
+    return f"{name}: {message}" if message else name
+
+
+def load_hypothesis_status(generated_on: date) -> dict[str, Any]:
+    """仮説台帳の read model（#130 H-B1）。読めないときも例外を外へ出さず ``status: ERROR`` で返す。
+
+    仕様4「ページ全体の生成は止めない」のため、ここだけはすべての例外を ERROR に落とす（❤️レイ P3-1）。
+    """
+    as_of = hypothesis_as_of(generated_on)
+    try:
+        hypotheses = load_hypotheses(HYPOTHESES_DIR)
+        ledger = json.loads(LEDGER_PATH.read_text(encoding="utf-8"))
+        return build_hypothesis_status(ledger, hypotheses, as_of=as_of)
+    except Exception as exc:  # noqa: BLE001 - ページ生成を止めないための境界
+        # read model と同じキー（STATUS_KEYS）で返す
+        return {"schema": STATUS_SCHEMA, "status": "ERROR", "reason": _short_reason(exc),
+                "as_of": as_of.isoformat(), "securities": {}, "unlinked": [], "disclaimer": DISCLAIMER}
+
+
+def _ja_code(table: Mapping[str, str], value: Any) -> str:
+    text = str(value or "UNKNOWN")
+    return f"{_e(table.get(text, text))} <code>{_e(text)}</code>"
+
+
+# 仮説の状態の表の行見出し列の幅（#1413、⭐️ミナ P3-1）。最長の見出し「支持・反証の件数」が
+# スマートフォン幅でも2行に収まり、値の列を圧迫しない幅。
+HYPOTHESIS_LABEL_COL_WIDTH = "8em"
+
+
+def _hypothesis_table(row: Mapping[str, Any]) -> str:
+    """仮説1件 = 「項目 | 値」の2列の表（⭐️ミナ P2-1: スマートフォン幅で7列の表が1文字ずつ折れるため）。"""
+    supporting, contradicting = row.get("supporting") or 0, row.get("contradicting") or 0
+    if supporting == 0 and contradicting == 0:
+        counts = "観測なし（0件）"
+    else:
+        counts = f"支持 {int(supporting)}件 / 反証 {int(contradicting)}件"
+    latest = row.get("latest_observation_date")
+    age = row.get("evidence_age_days")
+    next_check = row.get("next_check_date")
+    missing = list(row.get("incomplete_fields") or [])
+    missing_text = ("未設定: " + "、".join(f"{INCOMPLETE_FIELD_JA.get(f, f)}（{f}）" for f in missing)
+                    if missing else "未設定の項目なし")
+    items = [
+        ("状態", _ja_code(HYPOTHESIS_STATUS_JA, row.get("status"))),
+        ("支持・反証の件数", f"{_e(counts)}<br>{_ja_code(EVIDENCE_STATE_JA, row.get('evidence_state'))}"),
+        ("最新の観測日", _e(latest) if latest else "観測なし"),
+        ("根拠の古さ", f"{int(age)}日" if age is not None else "観測なし"),
+        ("次の確認日", _e(next_check) if next_check else "日付の決まった確認点なし"),
+        ("未設定の項目", _e(missing_text)),
+    ]
+    body = "\n".join(f'<tr><th scope="row">{label}</th><td>{value}</td></tr>' for label, value in items)
+    caption = f"仮説 <code>{_e(row.get('hypothesis_id'))}</code> 第{_e(row.get('version'))}版"
+    # #1413（⭐️ミナ P3-1）: 行見出し列を固定幅にし、仮説ごとの表で列幅が揃うようにする。
+    return f"""<div class="table-scroll"><table>
+<caption>{caption}</caption>
+<colgroup><col style="width: {HYPOTHESIS_LABEL_COL_WIDTH}"><col></colgroup>
+<tbody>
+{body}
+</tbody></table></div>"""
+
+
+HYPOTHESIS_STATUS_ANCHOR = '<div id="hypothesis-status"></div>\n\n'
+
+
+def _hypothesis_status_html(status: Mapping[str, Any]) -> str:
+    """4節「仮説の状態（台帳）」。仮説ごとに1つの表で、合算・相殺しない（#130 H-B2）。"""
+    note = ("<p class=\"muted\">仮説の状態の表は、人や Research が分類済みの観測を仮説ごとに並べたものです。"
+            "仮説が正しいかどうかは判定せず、投資推奨でもありません。"
+            f"集計の基準: {_e(str(status.get('as_of') or '不明')[:10])}（日本時間）の終わりまでに記録された観測。</p>")
+    if status.get("status") != "OK":
+        reason = status.get("reason") or "理由不明"
+        # ⭐️ミナ P3-1: 読み込み失敗（ERROR）と、読めたが状態を判定できない（UNKNOWN 等）を分ける
+        lead = "仮説台帳を読み込めませんでした" if status.get("status") == "ERROR" else "仮説の状態を確認できませんでした"
+        return ("### 仮説の状態（台帳）\n"
+                f"<div class=\"notice-card\">{lead}（{_e(reason)}）。"
+                "観測の有無・件数は確認できません。</div>")
+    rows = list((status.get("securities") or {}).get(SECURITY_CODE) or [])
+    if not rows:
+        return ("### 仮説の状態（台帳）\n"
+                f"<p>ダイヘン（{SECURITY_CODE}）に紐づく仮説は台帳にまだ登録されていません。"
+                "登録がないことは、仮説に問題がないことを意味しません。</p>\n" + note)
+    tables = "\n".join(_hypothesis_table(row) for row in rows)
+    return f"""### 仮説の状態（台帳）
+{tables}
+{note}"""
+
+
+def page_content(
+    model: Mapping[str, Any],
+    generated_on: date | None = None,
+    hypothesis_status: Mapping[str, Any] | None = None,
+    earnings_context: Mapping[str, Any] | None = None,
+) -> str:
     """ダイヘン投資判断コックピットのページ本文。
 
     ``generated_on`` は Pages の生成日（JST）で、``build()`` が1回だけ決めて渡す（#1189 I4）。
     read model の固定時刻 ``GENERATED_AT`` は生成日に使わない。省略は既存の呼び出し（テスト）
     との互換のためだけで、そのときに限りここで JST の今日を使う。
+    ``earnings_context`` は「次に確認すること」に添えるデータ（#1501）。省略時はリポジトリの構造化データを読む。
     """
     if generated_on is None:
         generated_on = _today_jst()
+    if hypothesis_status is None:
+        hypothesis_status = load_hypothesis_status(generated_on)
+    hypothesis_status_html = _hypothesis_status_html(hypothesis_status)
     review = model["review_context"]
     earnings = model["earnings_driver"]
     valuation = model["valuation"]
@@ -491,7 +895,9 @@ def page_content(model: Mapping[str, Any], generated_on: date | None = None) -> 
     why_now = list(review.get("why_now") or [])
     why_now_text = why_now[0] if why_now else "今日見る理由を取得できません"
     last_change = review.get("last_material_change_at") or "時刻不明"
-    health = hypothesis.get("health") or "取得できません"
+    health_value = hypothesis.get("health")
+    # 判定日は read model にないので、今の判定に見せない。
+    health = f"{health_value}（記録上の値・判定日の記録なし）" if health_value else "取得できません"
     warnings = [f"{section}: {warning}" for section in ("earnings_driver", "valuation", "expectations") for warning in (model[section].get("warnings") or [])]
     base_profit = earnings.get("base_profit") or {}
     base_eps = earnings.get("base_eps") or {}
@@ -505,8 +911,11 @@ def page_content(model: Mapping[str, Any], generated_on: date | None = None) -> 
     attention_html = _attention_summary(model)
     price_as_of = valuation.get("price_as_of") or "取得できません"
     warning_count = len(warnings)
-    judgment_summary_html = _judgment_summary(model)
-    decision_history_html = _decision_history_summary(model)
+    if earnings_context is None:
+        earnings_context = load_earnings_context()
+    earnings_context = {**earnings_context, "generated_on": generated_on}
+    judgment_summary_html = _judgment_summary(model, earnings_context)
+    decision_history_html = _decision_history_summary(model, earnings_context)
     # #1189 I4: 事実（株価基準日と生成日からの日数）だけ。upstream_status は渡さない
     # （この read model の鮮度は固定の GENERATED_AT 基準で、今日から見た状態ではないため）。
     data_date_html = render_data_date(valuation.get("price_as_of"), generated_on, label="株価基準日")
@@ -514,12 +923,15 @@ def page_content(model: Mapping[str, Any], generated_on: date | None = None) -> 
         LiveCockpitFirstView(
             company_name="ダイヘン",
             security_code=str(model.get("security_code") or "UNKNOWN"),
-            freshness_html=_status(freshness.get("overall")),
+            freshness_html=_freshness_text(freshness.get("overall"), valuation.get("price_as_of")),
             price_as_of=str(price_as_of),
             decision_delta_html=delta_html,
             expectation_html=expectation_html,
             thesis_health=str(health),
-            hypothesis_status_html=_status(hypothesis.get("status")),
+            hypothesis_status_html=(
+                f"{_status(hypothesis.get('status'))}。"
+                '今の観測の状況は<a href="#hypothesis-status">第4節</a>を見てください'
+            ),
             warning_count=warning_count,
         )
     )
@@ -537,14 +949,17 @@ permalink: /decision-cockpit/daihen/
 
 {data_date_html}
 
+{_record_basis(model, hypothesis_status)}
+
 {judgment_summary_html}
 <div class="notice-card"><strong>この画面は売買指示を生成しません。</strong><br>既存Canonical outputを読み取り専用でまとめ、判断に必要な不足・古さ・要確認事項を隠さず表示します。</div>
 {first_view_html}
 
 ## ⚠ 先に確認する注意点
 - 全体状態: {_status(model.get('overall_status'))}
-- 情報鮮度: {_status(freshness.get('overall'))}
+- 情報鮮度: {_freshness_text(freshness.get('overall'), valuation.get('price_as_of'))}
 {attention_html}
+{_section_breakdown(model)}
 
 ## 1. 利益予想 — なぜこのBase？
 <div class="content-grid"><div class="content-card"><strong>Base純利益</strong><span>{_e(base_profit_text)}</span><span>{_status(earnings.get('status'))}</span></div><div class="content-card"><strong>Base EPS</strong><span>{_e(base_eps_text)}</span><span>対象: {_e(base_eps.get('target_fiscal_year') or '不明')}</span></div><div class="content-card"><strong>会社予想 純利益</strong><span>{_e(guidance_text)}</span><span>説明coverage: <code>{_e(earnings.get('explanation_coverage') or 'UNKNOWN')}</code></span></div></div>
@@ -556,7 +971,7 @@ Source: {_refs(earnings.get('source_refs'))}
 <div class="content-grid scenario-grid">{scenario_html}</div>
 - 株価基準日: **{_e(valuation.get('price_as_of') or '取得できません')}**
 - 対象年度: **{_e(valuation.get('target_fiscal_year') or '取得できません')}**
-- 状態: {_status(valuation.get('status'))} / 鮮度: {_status(valuation.get('freshness'))}
+- 状態: {_status(valuation.get('status'))} / 鮮度: {_freshness_text(valuation.get('freshness'), valuation.get('price_as_of'))}
 - Source: {_refs(valuation.get('source_refs'))}
 **株価情報が古い場合、現在の割安度として無警告では使用しません。**
 
@@ -586,6 +1001,8 @@ Source: {_refs(earnings.get('source_refs'))}
 {_list(hypothesis.get('invalidation_conditions'), '取得できません')}
 Supporting evidence: {_refs(hypothesis.get('supporting_evidence_refs'))}  
 Challenging evidence: {_refs(hypothesis.get('challenging_evidence_refs'))}
+
+{HYPOTHESIS_STATUS_ANCHOR}{hypothesis_status_html}
 
 ## 5. 売買前のポートフォリオ影響
 状態: {_status(portfolio.get('status'))}

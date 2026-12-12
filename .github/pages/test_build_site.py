@@ -311,7 +311,7 @@ class TradeJournalBuildTest(unittest.TestCase):
             "clusters": {"SYN1": 0, "SYN2": 1},
         }
         path = Path(self.temp_dir.name) / "generated" / "ai-semiconductor.json"
-        path.parent.mkdir(parents=True)
+        path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(report, ensure_ascii=False), encoding="utf-8")
         self.addCleanup(setattr, build_site, "MARKET_PHASE_DATA", build_site.MARKET_PHASE_DATA)
         build_site.MARKET_PHASE_DATA = path
@@ -338,6 +338,186 @@ class TradeJournalBuildTest(unittest.TestCase):
         self.assertIn("<div><strong>2</strong><span>分析対象</span></div>", page)
         self.assertIn("SYN1", page)
         self.assertNotEqual(build_site.MARKET_PHASE_DATA, original_data_path)
+
+    def _market_phase_page(self, **quality) -> str:
+        report = self._use_synthetic_market_phase_report()
+        report["data_quality"].update(quality)
+        build_site.MARKET_PHASE_DATA.write_text(
+            json.dumps(report, ensure_ascii=False), encoding="utf-8")
+        build_site.build_market_phase()
+        return (
+            build_site.SITE / "research" / "market-phase"
+            / "ai-semiconductor" / "index.md"
+        ).read_text(encoding="utf-8")
+
+    def test_market_phase_price_steps_are_shown_before_the_chart(self) -> None:
+        steps = [{"code": f"SYN{i}", "date": f"2026-09-0{i}", "ratio": 0.2} for i in (1, 2, 3, 4)]
+        page = self._market_phase_page(price_steps=[*steps, {**steps[0], "date": "2026-08-01"}])
+        alert = page[page.index('<div class="codex-alert"'):page.index("## 正規化比較チャート")]
+        self.assertIn("4銘柄の価格", alert)  # 同じ銘柄の2件は1銘柄と数える
+        # 新しい順に3件まで
+        self.assertEqual(alert.count('<span style="white-space:nowrap">'), 3)
+        text = re.sub(r"</?span[^>]*>", "", alert)
+        self.assertIn("（SYN4 2026-09-04、SYN3 2026-09-03、SYN2 2026-09-02 ほか2件）", text)
+        self.assertIn("株式分割の調整漏れか、本物の値動きかは判定していません", alert)
+        self.assertTrue(alert.endswith("</div>\n\n"))  # 次の見出しが Markdown として残る
+        # データ品質欄には全件を新しい順に並べる
+        line = self._step_line(page)
+        self.assertEqual(
+            re.sub(r"</?span[^>]*>", "", line),
+            "- 価格の段差：5件（SYN4 2026-09-04、SYN3 2026-09-03、SYN2 2026-09-02、"
+            "SYN1 2026-09-01、SYN1 2026-08-01）")
+        self.assertEqual(line.count('<span style="white-space:nowrap">'), 5)
+
+    def _step_line(self, page: str) -> str:
+        lines = [line for line in page.splitlines() if line.startswith("- 価格の段差")]
+        self.assertEqual(len(lines), 1)
+        return lines[0]
+
+    def test_market_phase_every_step_is_listed_in_data_quality(self) -> None:
+        steps = [{"code": f"{1000 + i}", "date": "2026-09-29", "ratio": 0.2} for i in range(39)]
+        page = self._market_phase_page(price_steps=[*steps, {"code": "<x>", "date": "2026-09-30", "ratio": 2.0}])
+        alert = page[page.index('<div class="codex-alert"'):page.index("## 正規化比較チャート")]
+        self.assertEqual(alert.count('<span style="white-space:nowrap">'), 3)
+        self.assertIn("ほか37件）", alert)
+        line = self._step_line(page)
+        self.assertIn("：40件（", line)
+        self.assertIn("&lt;x&gt; 2026-09-30", line)
+        self.assertNotIn("<x>", line)
+        for step in steps:
+            self.assertIn(f"{step['code']} 2026-09-29</span>", line)
+
+    def test_market_phase_three_price_steps_have_no_remainder(self) -> None:
+        steps = [{"code": f"<{i}>", "date": "2026-09-01", "ratio": 2.0} for i in range(3)]
+        page = self._market_phase_page(price_steps=steps)
+        page = re.sub(r"</?span[^>]*>", "", page)
+        self.assertIn("（&lt;0&gt; 2026-09-01、&lt;1&gt; 2026-09-01、&lt;2&gt; 2026-09-01）", page)
+
+    def test_market_phase_no_price_step_has_no_notice(self) -> None:
+        page = self._market_phase_page(price_steps=[])
+        self.assertNotIn("codex-alert", page)
+        self.assertIn("\n- 価格の段差：なし\n", page)
+
+    def test_market_phase_old_json_does_not_claim_no_price_step(self) -> None:
+        for quality in ({}, {"price_steps": None}):
+            with self.subTest(quality=quality):
+                report = self._market_phase_page(**quality)
+                self.assertNotIn("codex-alert", report)
+                self.assertIn("\n- 価格の段差：未確認\n", report)
+                self.assertNotIn("価格の段差：なし", report)
+
+    # ---------------------------------------------------------------- #1423 S4 価格の最新日
+
+    def _symbols(self, *ends) -> dict:
+        return {f"SYN{i}": {"rows": 10, "start": "2026-01-05", "end": end} for i, end in enumerate(ends, 1)}
+
+    def _late_parts(self, page: str) -> tuple[str, str]:
+        """（チャートの前の遅れの注意、データ品質欄の行）。span は外す。"""
+        before_chart = page[:page.index("## 正規化比較チャート")]
+        alerts = re.findall(r'<div class="codex-alert" data-state="stale">.*?</div>\n\n', before_chart, flags=re.S)
+        self.assertLessEqual(len(alerts), 1)
+        (line,) = [line for line in page.splitlines() if line.startswith("- 最新日が遅れている銘柄：")]
+        strip = lambda text: re.sub(r"</?span[^>]*>", "", text)  # noqa: E731
+        return strip(alerts[0]) if alerts else "", strip(line).split("：", 1)[1]
+
+    def test_market_phase_latest_price_date_is_shown_apart_from_the_page_date(self) -> None:
+        page = self._market_phase_page(symbols=self._symbols("2026-11-30", "2026-11-30"))
+        self.assertIn("<div><strong>2026-11-30</strong><span>価格の最新日</span></div>", page)
+        self.assertNotIn("更新日（UTC）", page)
+
+    def test_market_phase_generated_date_is_shown_once_in_jst(self) -> None:
+        # #1423 S5: 朝の公開では UTC と JST の日付がずれるため、生成日は JST の1つだけ出す。
+        path = build_site.SITE / "research/market-phase/ai-semiconductor/index.md"
+        for symbols, label in ((self._symbols("2026-11-30"), "2026-11-30"), ({}, "不明")):
+            with self.subTest(label=label):
+                self._market_phase_page(symbols=symbols)
+                build_site.build_market_phase(date(2026, 12, 3))
+                page = path.read_text(encoding="utf-8")
+                shown = re.sub(r"<script\b.*?</script>", "", page, flags=re.S)
+                self.assertNotIn("UTC", shown)
+                self.assertNotIn("2099-01-31", shown)  # 合成レポートの generated_at
+                self.assertEqual(shown.count("生成日"), 1)
+                self.assertIn("生成日 2026-12-03 時点", shown)
+                # 見出しは語の途中で折り返さない。
+                self.assertIn("<style>.metric-grid span { display: inline-block; }</style>\n\n<div", shown)
+                grid = shown.split('<div class="metric-grid">', 1)[1].split("</div>\n\n", 1)[0]
+                self.assertEqual(
+                    re.findall(r"<span>(.*?)</span>", grid), ["分析対象", "候補銘柄", "自動クラスタ", "価格の最新日"])
+                self.assertIn(f"<strong>{label}</strong><span>価格の最新日</span>", grid)
+
+    def test_market_phase_shows_the_age_of_the_latest_price_date(self) -> None:
+        # 全銘柄がそろって古いとき: 遅れている銘柄はないが、日付と経過日数で分かる。
+        self._market_phase_page(symbols=self._symbols("2026-11-01", "2026-11-01"))
+        build_site.build_market_phase(date(2026, 12, 3))
+        page = (build_site.SITE / "research/market-phase/ai-semiconductor/index.md").read_text(encoding="utf-8")
+        self.assertEqual(page.count('<p class="codex-data-date">'), 1)
+        part = page.split('<p class="codex-data-date">', 1)[1].split("</p>", 1)[0]
+        self.assertIn("価格の最新日: ", part)
+        self.assertIn('<time datetime="2026-11-01">', part)
+        self.assertIn("32日前", part)
+        self.assertIn("生成日 2026-12-03 時点", part)
+        self.assertLess(page.index("codex-data-date"), page.index("## 正規化比較チャート"))
+        self.assertEqual(("", "なし"), self._late_parts(page))
+
+    def test_market_phase_no_late_symbol(self) -> None:
+        page = self._market_phase_page(symbols=self._symbols("2026-12-09", "2026-12-09"), price_steps=[])
+        self.assertEqual(("", "なし"), self._late_parts(page))
+        self.assertNotIn("codex-alert", page)
+
+    def test_market_phase_one_late_symbol(self) -> None:
+        page = self._market_phase_page(symbols=self._symbols("2026-12-09", "2026-12-08", "2026-12-09"))
+        notice, line = self._late_parts(page)
+        self.assertIn("<strong>1銘柄の価格の最新日が、ほかの銘柄より遅れています</strong>", notice)
+        self.assertIn("遅れている銘柄と最新日：SYN2 2026-12-08。", notice)
+        self.assertIn("この銘柄を含むチャート・相関の値は、ほかの銘柄と期間がそろっていません。", notice)
+        self.assertNotIn("ほか1件", notice)
+        self.assertEqual("1件（SYN2 2026-12-08）", line)
+        self.assertIn('<span style="white-space:nowrap">SYN2 2026-12-08</span>', page)
+
+    def test_market_phase_many_late_symbols_are_oldest_first(self) -> None:
+        late = ["2026-12-04", "2026-12-01", "2026-12-08", "2026-12-01", "2026-11-28"]
+        page = self._market_phase_page(symbols=self._symbols("2026-12-09", *late))
+        notice, line = self._late_parts(page)
+        self.assertIn("SYN6 2026-11-28、SYN3 2026-12-01、SYN5 2026-12-01 ほか2件。", notice)
+        self.assertEqual("5件（SYN6 2026-11-28、SYN3 2026-12-01、SYN5 2026-12-01、SYN2 2026-12-04、"
+                         "SYN4 2026-12-08）", line)
+        page = self._market_phase_page(symbols=self._symbols("2026-12-09", *late[:3]))
+        self.assertNotIn("ほか0件", page)
+
+    def test_market_phase_late_and_step_notices_are_both_shown(self) -> None:
+        steps = [{"code": f"SYN{i}", "date": "2026-09-29", "ratio": 0.2} for i in (1, 2, 3)]
+        page = self._market_phase_page(
+            symbols=self._symbols("2026-12-09", "2026-12-08", "2026-12-07"), price_steps=steps)
+        notice, line = self._late_parts(page)
+        self.assertIn("2銘柄の価格の最新日", notice)
+        self.assertTrue(line.startswith("2件（"))
+        self.assertIn("3銘柄の価格に、大きな段差があります", page)
+        self.assertEqual(page[:page.index("## 正規化比較チャート")].count('<div class="codex-alert"'), 2)
+        self.assertIn("</div>\n\n## 正規化比較チャート", page)
+
+    def test_market_phase_without_symbol_dates_never_says_none(self) -> None:
+        for quality in ({}, {"symbols": None}, {"symbols": []}, {"symbols": {}, "included": 0},
+                        {"symbols": {"SYN1": {"rows": 1}, "SYN2": None}}, {"symbols": self._symbols("2026-02-30")}):
+            with self.subTest(quality=quality):
+                page = self._market_phase_page(**quality)
+                self.assertEqual(("", "未確認"), self._late_parts(page))
+                self.assertIn("<div><strong>不明</strong><span>価格の最新日</span></div>", page)
+                self.assertIn("不明（新しいとは限りません）", page)
+
+    def test_market_phase_symbol_without_a_date_is_reported(self) -> None:
+        page = self._market_phase_page(symbols=self._symbols("2026-12-09", None, "2026-12-09"))
+        self.assertEqual(("", "未確認（1銘柄は最新日を確認できません）"), self._late_parts(page))
+        page = self._market_phase_page(symbols=self._symbols("2026-12-09", None, "2026-12-08"))
+        self.assertEqual("1件（SYN3 2026-12-08）。ほかに1銘柄は最新日を確認できません", self._late_parts(page)[1])
+
+    def test_market_phase_late_symbol_code_is_escaped(self) -> None:
+        page = self._market_phase_page(symbols={"A": {"end": "2026-12-09"}, "<x>": {"end": "2026-12-08"}})
+        self.assertNotIn("<x> 2026", page)
+        self.assertEqual("1件（&lt;x&gt; 2026-12-08）", self._late_parts(page)[1])
+
+    def test_market_phase_gets_the_page_date_from_main(self) -> None:
+        source = MODULE_PATH.read_text(encoding="utf-8")
+        self.assertIn("    build_market_phase(generated_on)\n", source[source.index("def main() -> None:"):])
 
     def test_synthetic_market_phase_path_is_restored_after_test(self) -> None:
         original_data_path = build_site.MARKET_PHASE_DATA

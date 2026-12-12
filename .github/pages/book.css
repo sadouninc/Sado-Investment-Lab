@@ -308,7 +308,7 @@ main.book-shell li {
 .chart-baseline { stroke: var(--muted); stroke-dasharray: 6 5; opacity: .55; }
 .phase-legend { display: flex; flex-wrap: wrap; gap: .35rem 1rem; margin: .8rem 0 2rem; font-size: .8rem; }
 .phase-legend span { display: inline-flex; align-items: center; }
-.phase-legend i { width: .65rem; height: .65rem; margin-right: .3rem; border-radius: 50%; }
+.phase-legend i { display: inline-block; flex: none; width: .65rem; height: .65rem; margin-right: .3rem; border-radius: 50%; }
 .phase-heatmap table { border-collapse: collapse; min-width: 1100px; font-size: .68rem; }
 .phase-heatmap th, .phase-heatmap td { min-width: 2rem; padding: .22rem; text-align: center; border: 1px solid var(--line); }
 .phase-heatmap th { position: sticky; left: 0; background: var(--paper); z-index: 1; }
@@ -331,6 +331,8 @@ main.book-shell li {
 .watch-person-nav { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1rem 0 2rem; }
 .watch-person-nav a, .watch-person-nav span { padding: .35rem .65rem; border: 1px solid var(--line); border-radius: 999px; font-size: .8rem; text-decoration: none; }
 .watch-person { scroll-margin-top: 6rem; }
+/* ダイヘンのコックピット: 飛び先の見出しが固定ヘッダーに隠れないようにする（#1435 S2）。 */
+#hypothesis-status, #market-expectations { scroll-margin-top: 6rem; }
 /* 日付の折りたたみ: スマホで押しやすい 44px。list-item のままにして開閉の矢印を残し、上下同じ余白で中央に置く（#1199 D）。 */
 .watch-toc summary { display: list-item; min-height: 44px; padding-block: .5rem; cursor: pointer; }
 /* ダーク表示のカード内リンクだけ少し明るく。全体の --accent は変えない（#1199 D）。 */

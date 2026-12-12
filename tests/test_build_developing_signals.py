@@ -158,6 +158,13 @@ def test_display_time_rule(raw, expected):
     assert load_builder()._display_time(raw) == expected
 
 
+def _visible(page: str) -> str:
+    """#1528: タグを除いた見える文字（日付の単位 span/time を入れても文言が変わらないことの確認用）。"""
+    import re
+
+    return re.sub(r"<[^>]+>", "", page)
+
+
 def render_one(**overrides):
     return load_builder().render(
         StoreReadResult("OK", (signal(**overrides),), ()),
@@ -170,14 +177,15 @@ def test_last_observed_and_history_are_jst_with_original():
         last_observed_at="2026-08-12T00:00:00Z",
         observations=[{"observed_at": "2026-08-11T18:30:00-05:00", "observation": "x"}],
     )
-    assert "最終観測 1日前 / 2026-08-12 09:00 JST（2026-08-12T00:00:00Z）" in page
+    # #1528 B: 日付・時刻は nowrap の単位（span/time）に入ったので、見える文字はタグを除いて比べる（文字は不変）。
+    assert "最終観測 1日前 / 2026-08-12 09:00 JST（2026-08-12T00:00:00Z）" in _visible(page)
     assert "<strong>2026-08-12 08:30 JST（2026-08-11T18:30:00-05:00）</strong>" in page
 
 
 def test_age_calculation_is_unchanged_by_display():
     page = render_one(last_observed_at="2026-08-12T23:00:00+00:00")
     # 08-13 00:00 UTC is 1h later -> 0 days; JST date (08-13) must not change the age.
-    assert "最終観測 0日前 / 2026-08-13 08:00 JST（2026-08-12T23:00:00+00:00）" in page
+    assert "最終観測 0日前 / 2026-08-13 08:00 JST（2026-08-12T23:00:00+00:00）" in _visible(page)
 
 
 @pytest.mark.parametrize("raw", ["2026-08-12T00:00:00", "2026-08-12", "bad<value>"])
@@ -307,3 +315,43 @@ def test_future_observation_is_left_to_the_component():
     block = _data_date_block(page)
     assert '<time datetime="2026-08-16">2026-08-16</time>' in block
     assert "生成日より3日後（要確認）" in block
+
+
+# --- #1528 B: カードの「鮮度」行で日付・時刻をスマートフォン幅で途中で折らない ---
+
+NOWRAP_DATE = '<span class="developing-signal-date" style="white-space: nowrap">'
+
+
+def _freshness_dd(page: str) -> str:
+    return page.split("<dt>鮮度</dt><dd>", 1)[1].split("</dd>", 1)[0]
+
+
+def test_freshness_date_and_time_are_one_nowrap_unit():
+    dd = _freshness_dd(render_one(last_observed_at="2026-08-12T12:24:28+00:00"))
+    # 「日付 時刻 JST」が1単位。区切り「 / 」と元の値の括弧書きは単位の外（そこで行が変わってよい）。
+    assert dd == (
+        "最終観測 0日前 / "
+        f'{NOWRAP_DATE}<time datetime="2026-08-12T21:24:28+09:00">2026-08-12 21:24 JST</time></span>'
+        "（2026-08-12T12:24:28+00:00）"
+    )
+    assert dd.count(NOWRAP_DATE) == 1
+
+
+@pytest.mark.parametrize("raw", ["2026-08-12T00:00:00Z", "2026-08-11T18:30:00-05:00"])
+def test_freshness_visible_text_equals_display_time(raw):
+    builder = load_builder()
+    dd = _freshness_dd(render_one(last_observed_at=raw))
+    assert _visible(dd).split(" / ", 1)[1] == builder._display_time(raw)
+
+
+@pytest.mark.parametrize("raw", ["2026-08-12T00:00:00", "2026-08-12", "bad<value>", "", None])
+def test_freshness_without_timezone_has_no_unit_and_stays_escaped(raw):
+    dd = _freshness_dd(render_one(last_observed_at=raw))
+    assert "developing-signal-date" not in dd
+    assert "<time" not in dd
+    assert "bad<value>" not in dd
+
+
+def test_observation_history_is_unchanged_by_freshness_unit():
+    page = render_one(observations=[{"observed_at": "2026-08-12T00:00:00Z", "observation": "x"}])
+    assert "<strong>2026-08-12 09:00 JST（2026-08-12T00:00:00Z）</strong>" in page

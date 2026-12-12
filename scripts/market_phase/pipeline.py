@@ -2,12 +2,14 @@ from __future__ import annotations
 
 import csv
 import json
+import math
 from datetime import datetime, timezone
 from pathlib import Path
 
 from scripts.market_phase.analysis import (
     cluster, correlation_matrix, cycle_summary, daily_returns, lead_lag, normalize, top_pairs,
 )
+from scripts.market_phase.fetch_prices import is_step
 
 
 def read_prices(path: Path) -> dict[str, float]:
@@ -20,20 +22,42 @@ def read_prices(path: Path) -> dict[str, float]:
     return rows
 
 
+def valid_prices(values: dict[str, float]) -> bool:
+    return all(math.isfinite(value) and value > 0 for value in values.values())
+
+
+def price_steps(code: str, values: dict[str, float]) -> list[dict]:
+    """Split-sized steps between consecutive prices. The cause is not judged."""
+    rows = sorted(values.items())
+    return [
+        {"code": code, "date": day, "ratio": round(value / previous, 6)}
+        for (_, previous), (day, value) in zip(rows, rows[1:])
+        if is_step(value / previous)
+    ]
+
+
 def build_report(universe_path: Path, prices_dir: Path) -> dict:
     universe = json.loads(universe_path.read_text(encoding="utf-8"))
     metadata = {row["code"]: row for row in universe["symbols"]}
-    prices, quality, excluded = {}, {}, []
+    prices, quality, excluded, steps = {}, {}, [], []
     for code, meta in metadata.items():
         path = prices_dir / f"{code}.csv"
         if not path.exists():
             excluded.append({"code": code, "reason": "price_file_missing"})
             continue
-        values = read_prices(path)
+        try:
+            values = read_prices(path)
+        except ValueError:  # a price that is not a number
+            values = None
+        # NaN in the JSON would stop the page's script.
+        if values is None or not valid_prices(values):
+            excluded.append({"code": code, "reason": "invalid_price"})
+            continue
         if len(values) < 21:
             excluded.append({"code": code, "reason": "insufficient_history", "rows": len(values)})
             continue
         prices[code] = values
+        steps.extend(price_steps(code, values))
         quality[code] = {
             "rows": len(values), "start": min(values), "end": max(values),
             "missing_values": 0,
@@ -69,7 +93,10 @@ def build_report(universe_path: Path, prices_dir: Path) -> dict:
             code: cycle_summary(prices[code], values)
             for code, values in returns.items()
         },
-        "data_quality": {"included": len(prices), "excluded": excluded, "symbols": quality},
+        "data_quality": {
+            "included": len(prices), "excluded": excluded, "symbols": quality,
+            "price_steps": sorted(steps, key=lambda row: (row["date"], row["code"])),
+        },
         "notes": [
             "相関は日次対数リターンから計算し、因果関係を示しません。",
             "先行・遅行は統計上の候補であり、サンプル外での再検証が必要です。",

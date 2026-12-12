@@ -37,4 +37,6 @@ The aggregator never converts a missing source into confirmed empty coverage. If
 
 Prefer official exchange/regulator/central-bank/government calendars and official company IR sources. Structured public data or human-reviewed imports may be used when stable official automation is unavailable. Preserve provenance (`source_url`, source identifier, timezone, security/company metadata) rather than copying article prose.
 
+The reviewed source files are checked by `tests/test_event_sources_contract.py`: `source_url` must be `https` on one of `www.boj.or.jp`, `www.jpx.co.jp`, `www.stat.go.jp` (JP, `Asia/Tokyo`) or `www.federalreserve.gov`, `www.bls.gov` (US, `America/New_York`), and `date` must fall within the E1 period 2026-12-01 to 2027-06-30. Adding another host or changing the period is a contract change routed via 🎐リン.
+
 This directory is an ingestion boundary, not a news archive. Do not store secrets or brokerage credentials here.

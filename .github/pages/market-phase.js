@@ -21,6 +21,8 @@
   };
   const correlationDirection = value => value >= 0 ? "同方向" : "逆方向";
   const formatDay = day => String(day).replace(/^(\d{4})-(\d{2})-(\d{2}).*$/, "$1/$2/$3");
+  // 0銘柄のとき（#1458）。空のグラフや0件の表を、値のように見せない。
+  const NOTHING_SELECTED = "銘柄を選んでください";
   let selectedCodes = new Set();
 
   function currentGroupCodes() {
@@ -30,8 +32,18 @@
 
   function ensureSelectionForGroup() {
     const available = new Set(currentGroupCodes());
-    const retained = [...selectedCodes].filter(code => available.has(code));
-    selectedCodes = new Set(retained.length ? retained : available);
+    selectedCodes = new Set([...selectedCodes].filter(code => available.has(code)));
+  }
+
+  // #1479: 選ばれている銘柄には、表示中の分類の中での並び順で色を割り当てる。
+  // チェック欄の印・線・端の点・引き出し線で同じ割り当てを使い、10銘柄までは色が重ならない。
+  // #1483: 選ばれていない銘柄の印はパレットの色を使わず、枠線色（var(--line)）で塗る。
+  // パレットの色は線と対応するものだけにして、選んだ銘柄の線と取り違えないようにする。
+  const UNSELECTED_MARK = "var(--line)";
+  function seriesColors() {
+    const order = currentGroupCodes().filter(code => selectedCodes.has(code));
+    const assigned = new Map(order.map((code, index) => [code, colors[index % colors.length]]));
+    return code => assigned.get(code) ?? UNSELECTED_MARK;
   }
 
   function selectedSeries(period) {
@@ -48,23 +60,24 @@
   function renderSelectionLegend() {
     const legend = document.getElementById("phase-legend");
     const codes = currentGroupCodes();
+    const count = document.getElementById("phase-selection-count");
+    if (count) count.textContent = `${selectedCodes.size} / ${codes.length} 銘柄を表示中`;
+    const colorOf = seriesColors();
     legend.innerHTML = codes.map(code => {
       const item = symbols[code];
-      const index = data.symbols.findIndex(candidate => candidate.code === code);
       const checked = selectedCodes.has(code) ? " checked" : "";
       return `<label class="phase-series-choice"><input type="checkbox" data-phase-code="${esc(code)}"${checked}>` +
-        `<i style="background:${colors[index % colors.length]}"></i>${esc(code)} ${esc(item.name)}</label>`;
+        `<i style="background:${colorOf(code)}"></i>${esc(code)} ${esc(item.name)}</label>`;
     }).join("");
     legend.querySelectorAll("input[data-phase-code]").forEach(input => {
       input.addEventListener("change", event => {
         const code = event.currentTarget.dataset.phaseCode;
         if (event.currentTarget.checked) selectedCodes.add(code);
         else selectedCodes.delete(code);
-        if (!selectedCodes.size) {
-          selectedCodes.add(code);
-          event.currentTarget.checked = true;
-        }
         renderAllSelectionViews();
+        // チェック欄は描き直されるので、続けてキーボードで選べるように戻す。
+        [...legend.querySelectorAll("input[data-phase-code]")]
+          .find(choice => choice.dataset.phaseCode === code)?.focus({preventScroll: true});
       });
     });
   }
@@ -107,28 +120,41 @@
     ];
   }
 
+  function chartNote(svg) {
+    const range = document.getElementById("phase-range") || document.createElement("p");
+    range.id = "phase-range";
+    range.className = "phase-date-range";
+    if (!range.isConnected) svg.before(range);
+    return range;
+  }
+
   function renderChart() {
     const svg = document.getElementById("phase-chart");
     const period = Number(document.getElementById("phase-period").value);
     const series = selectedSeries(period);
+    if (!selectedCodes.size) {
+      svg.innerHTML = "";
+      chartNote(svg).textContent = NOTHING_SELECTED;
+      renderSelectionLegend();
+      return;
+    }
     const values = series.flatMap(row => row.points.map(point => point[1]));
     const min = Math.min(...values, 90), max = Math.max(...values, 110);
     const plotRight = series.length > 18 ? 690 : 820;
     const x = (index, length) => 60 + index / Math.max(1, length - 1) * (plotRight - 60);
     const y = value => 425 - (value - min) / Math.max(1, max - min) * 380;
+    const colorOf = seriesColors();
     let content = `<line x1="60" y1="${y(100)}" x2="${plotRight}" y2="${y(100)}" class="chart-baseline"/>`;
 
     series.forEach(row => {
-      const globalIndex = data.symbols.findIndex(candidate => candidate.code === row.item.code);
-      const color = colors[globalIndex % colors.length];
+      const color = colorOf(row.item.code);
       const points = row.points.map((point, i) => `${x(i, row.points.length)},${y(point[1])}`).join(" ");
       content += `<polyline points="${points}" fill="none" stroke="${color}" stroke-width="2" opacity="${series.length > 20 ? .45 : .8}"><title>${esc(row.item.name)}</title></polyline>`;
     });
 
     layoutEndpointLabels(series, y).forEach(row => {
       const last = row.points[row.points.length - 1];
-      const globalIndex = data.symbols.findIndex(candidate => candidate.code === row.item.code);
-      const color = colors[globalIndex % colors.length];
+      const color = colorOf(row.item.code);
       const endpointX = x(row.points.length - 1, row.points.length);
       const endpointY = y(last[1]);
       const leaderEndX = row.labelX - 6;
@@ -145,11 +171,8 @@
         content += `<line x1="${px}" y1="430" x2="${px}" y2="436" class="chart-tick"/>`;
         content += `<text x="${px}" y="452" text-anchor="middle" class="phase-date-tick">${esc(formatDay(days[index]))}</text>`;
       });
-      const range = document.getElementById("phase-range") || document.createElement("p");
-      range.id = "phase-range";
-      range.className = "phase-date-range";
+      const range = chartNote(svg);
       range.textContent = `表示期間: ${formatDay(days[0])} — ${formatDay(days[days.length - 1])}`;
-      if (!range.isConnected) svg.before(range);
     }
     content += `<text x="8" y="${y(max) + 5}">${max.toFixed(0)}</text><text x="8" y="${y(min) + 5}">${min.toFixed(0)}</text>`;
     svg.innerHTML = content;
@@ -177,7 +200,8 @@
     const codes = [...selectedCodes];
     const target = document.getElementById("phase-heatmap");
     if (!codes.length) {
-      target.innerHTML = "<p>相関を比較する銘柄が選択されていません。</p>";
+      target.innerHTML = `<p>${NOTHING_SELECTED}</p>`;
+      renderSelectedPairSummary([]);
       return;
     }
     if (codes.length === 1) {
@@ -191,7 +215,7 @@
       codes.forEach(right => {
         const value = correlationValue(left, right);
         const hue = value == null ? 0 : value >= 0 ? 210 : 4;
-        const alpha = value == null ? .05 : .12 + Math.abs(value) * .72;
+        const alpha = value == null ? .05 : .12 + Math.abs(value) * .66;
         html += `<td style="background:hsla(${hue},75%,50%,${alpha})" title="${left} × ${right}: ${value == null ? "データ不足" : value.toFixed(2)}">${value == null ? "—" : value.toFixed(1)}</td>`;
       });
       html += "</tr>";
@@ -214,7 +238,9 @@
           ["方向", row => correlationDirection(row.correlation)],
           ["相関", row => row.correlation.toFixed(3)]
         ])
-      : "<p>比較できる相関データがありません。データ不足を0相関として扱いません。</p>");
+      : selectedCodes.size
+        ? "<p>比較できる相関データがありません。データ不足を0相関として扱いません。</p>"
+        : `<p>${NOTHING_SELECTED}</p>`);
   }
 
   function relatedRows(code) {
@@ -240,7 +266,7 @@
         ["関連候補", row => symbolLabel(row.code)],
         ["方向", row => correlationDirection(row.correlation)],
         ["相関", row => row.correlation.toFixed(3)]
-      ]) : "<p>利用可能な関連銘柄データがありません。</p>");
+      ]) : `<p>${selectedCodes.size ? "利用可能な関連銘柄データがありません。" : NOTHING_SELECTED}</p>`);
   }
 
   function selectedCorrelationRows(code) {
@@ -316,6 +342,15 @@
   ]);
   document.getElementById("phase-period").addEventListener("change", renderAllSelectionViews);
   document.getElementById("phase-group").addEventListener("change", () => {
+    selectedCodes = new Set(currentGroupCodes());
+    renderAllSelectionViews();
+  });
+  // 古いページがブラウザに残っていても、ここで止まらないように ?. にする。
+  document.getElementById("phase-select-none")?.addEventListener("click", () => {
+    selectedCodes = new Set();
+    renderAllSelectionViews();
+  });
+  document.getElementById("phase-select-all")?.addEventListener("click", () => {
     selectedCodes = new Set(currentGroupCodes());
     renderAllSelectionViews();
   });
