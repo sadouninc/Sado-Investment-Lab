@@ -1,0 +1,1663 @@
+{
+  "schema_version": 1,
+  "as_of": "2026-12-13",
+  "notice": "購入前リスクチェック用の根拠一覧（read model）。売買推奨・判定ラベル・点数ではない。項目がないこと、情報源が MISSING / STALE であることは「リスクなし」を意味しない。関係は1段だけたどる。",
+  "freshness_rules": {
+    "item_stale_after_days": 30,
+    "source_stale_after_days": 7,
+    "max_relation_hops": 1
+  },
+  "source_coverage": {
+    "developing_signals": {
+      "status": "STALE",
+      "path": "data/signals/developing-signals.jsonl",
+      "last_updated": "2026-08-12",
+      "note": "最終更新が 7 日より前"
+    },
+    "earnings_change": {
+      "status": "OK",
+      "path": "data/candidates/earnings-change.json",
+      "last_updated": "2026-12-11",
+      "coverage_confirmed": false
+    },
+    "events:earnings": {
+      "status": "OK",
+      "path": "data/events/sources/earnings.json",
+      "last_updated": "2026-12-11",
+      "coverage_confirmed": false
+    },
+    "events:economic": {
+      "status": "NOT_APPLICABLE",
+      "path": "data/events/sources/economic.json",
+      "last_updated": "2026-12-01",
+      "note": "銘柄に結び付くイベントを持たない情報源",
+      "coverage_confirmed": false
+    },
+    "events:market_calendar": {
+      "status": "NOT_APPLICABLE",
+      "path": "data/events/sources/market_calendar.json",
+      "last_updated": "2026-12-01",
+      "note": "銘柄に結び付くイベントを持たない情報源",
+      "coverage_confirmed": false
+    },
+    "events:policy": {
+      "status": "NOT_APPLICABLE",
+      "path": "data/events/sources/policy.json",
+      "last_updated": "2026-12-01",
+      "note": "銘柄に結び付くイベントを持たない情報源",
+      "coverage_confirmed": false
+    },
+    "news_theme": {
+      "status": "OK",
+      "path": "data/candidates/news-theme.json",
+      "last_updated": "2026-12-11"
+    },
+    "relations": {
+      "status": "OK",
+      "path": "data/research/security-relations.json",
+      "last_updated": "2026-12-09"
+    },
+    "research_notes": {
+      "status": "STALE",
+      "path": "03_Companies",
+      "last_updated": "2026-08-13",
+      "note": "最終更新が 7 日より前"
+    }
+  },
+  "relations": {
+    "loaded": 4,
+    "excluded": {
+      "missing_source_url": 0,
+      "invalid": 0
+    }
+  },
+  "dropped_without_evidence": {},
+  "hypotheses_source": {
+    "status": "OK"
+  },
+  "securities": {
+    "278A": {
+      "security_code": "278A",
+      "name": "Terra Drone",
+      "direct": [
+        {
+          "kind": "RESEARCH_NOTE",
+          "source": "research_notes",
+          "summary": "🚁 ACSL vs Terra Drone — 成長エンジン比較",
+          "source_url": null,
+          "source_urls": [],
+          "source_ref": [
+            "03_Companies/Mobility/6232_ACSL_vs_278A_Terra_Drone.md"
+          ],
+          "occurred_at": "2026-08-13",
+          "fetched_at": null,
+          "freshness": "STALE",
+          "age_days": 122,
+          "confidence": "UNKNOWN"
+        },
+        {
+          "kind": "THEME_EVIDENCE",
+          "source": "news_theme",
+          "summary": "国産迎撃ドローンの量産調達で防衛装備庁と契約し、納品完了まで公表した企業。防衛装備庁の公表（2026-08-25）で、迎撃ドローン早期取得プログラムの実証（4機種）を経て Terra B1 の量産調達契約の相手方が TerraDrone 株式会社と確認でき、会社は 2026-11-26 に生産・納品の完了を発表した。",
+          "source_url": "https://prtimes.jp/main/html/rd/p/000000469.000020194.html",
+          "source_urls": [
+            "https://prtimes.jp/main/html/rd/p/000000469.000020194.html",
+            "https://terra-drone.net/29255",
+            "https://www.mod.go.jp/atla/drone/pdf/r080825_drone.pdf",
+            "https://prtimes.jp/main/html/rd/p/000000414.000020194.html",
+            "https://www.mod.go.jp/j/budget/yosan_gaiyo/fy2027/yosan_20260831.pdf"
+          ],
+          "source_ref": [],
+          "occurred_at": "2026-11-26",
+          "fetched_at": "2026-12-10T11:20:00Z",
+          "freshness": "FRESH",
+          "age_days": 17,
+          "confidence": "UNKNOWN"
+        }
+      ],
+      "indirect": [],
+      "upcoming": [
+        {
+          "kind": "EVENT",
+          "source": "events:earnings",
+          "summary": "Terra Drone 2027年1月期 第3四半期決算発表",
+          "source_url": "https://terra-drone.net/ir/ir-calendar/",
+          "source_urls": [
+            "https://terra-drone.net/ir/ir-calendar/"
+          ],
+          "source_ref": [],
+          "occurred_at": null,
+          "fetched_at": "2026-12-11T08:45:00Z",
+          "freshness": "FRESH",
+          "age_days": 2,
+          "confidence": "UNKNOWN",
+          "event_date": "2026-12-15",
+          "event_status": "CONFIRMED"
+        }
+      ],
+      "relations": [],
+      "coverage": {
+        "developing_signals": {
+          "status": "STALE",
+          "path": "data/signals/developing-signals.jsonl",
+          "last_updated": "2026-08-12",
+          "note": "最終更新が 7 日より前"
+        },
+        "earnings_change": {
+          "status": "OK",
+          "path": "data/candidates/earnings-change.json",
+          "last_updated": "2026-12-11",
+          "coverage_confirmed": false
+        },
+        "events:earnings": {
+          "status": "OK",
+          "path": "data/events/sources/earnings.json",
+          "last_updated": "2026-12-11",
+          "coverage_confirmed": false
+        },
+        "events:economic": {
+          "status": "NOT_APPLICABLE",
+          "path": "data/events/sources/economic.json",
+          "last_updated": "2026-12-01",
+          "note": "銘柄に結び付くイベントを持たない情報源",
+          "coverage_confirmed": false
+        },
+        "events:market_calendar": {
+          "status": "NOT_APPLICABLE",
+          "path": "data/events/sources/market_calendar.json",
+          "last_updated": "2026-12-01",
+          "note": "銘柄に結び付くイベントを持たない情報源",
+          "coverage_confirmed": false
+        },
+        "events:policy": {
+          "status": "NOT_APPLICABLE",
+          "path": "data/events/sources/policy.json",
+          "last_updated": "2026-12-01",
+          "note": "銘柄に結び付くイベントを持たない情報源",
+          "coverage_confirmed": false
+        },
+        "news_theme": {
+          "status": "OK",
+          "path": "data/candidates/news-theme.json",
+          "last_updated": "2026-12-11"
+        },
+        "relations": {
+          "status": "OK",
+          "path": "data/research/security-relations.json",
+          "last_updated": "2026-12-09"
+        },
+        "research_notes": {
+          "status": "STALE",
+          "path": "03_Companies",
+          "last_updated": "2026-08-13",
+          "note": "最終更新が 7 日より前"
+        }
+      },
+      "research_scope": {
+        "relations": {
+          "status": "NOT_CURATED",
+          "count": 0,
+          "source_status": "OK"
+        },
+        "direct_by_source": {
+          "developing_signals": {
+            "count": 0,
+            "source_status": "STALE"
+          },
+          "earnings_change": {
+            "count": 0,
+            "source_status": "OK"
+          },
+          "events:earnings": {
+            "count": 1,
+            "source_status": "OK"
+          },
+          "events:economic": {
+            "count": 0,
+            "source_status": "NOT_APPLICABLE"
+          },
+          "events:market_calendar": {
+            "count": 0,
+            "source_status": "NOT_APPLICABLE"
+          },
+          "events:policy": {
+            "count": 0,
+            "source_status": "NOT_APPLICABLE"
+          },
+          "news_theme": {
+            "count": 1,
+            "source_status": "OK"
+          },
+          "research_notes": {
+            "count": 1,
+            "source_status": "STALE"
+          }
+        }
+      },
+      "hypotheses": []
+    },
+    "285A": {
+      "security_code": "285A",
+      "name": "キオクシアホールディングス",
+      "direct": [],
+      "indirect": [
+        {
+          "kind": "DEVELOPING_SIGNAL",
+          "source": "developing_signals",
+          "summary": "Hormuz供給制約・コスト波及を企業KPIまで追跡 — 原油・ナフサ等は代替調達で回復傾向だが、住宅資材や半導体原料の流通・コスト波及を継続確認する。",
+          "source_url": null,
+          "source_urls": [
+            "https://www.meti.go.jp/policy/mono_info_service/material_industry/",
+            "https://www.meti.go.jp/policy/economy/economic_security/semicon/"
+          ],
+          "source_ref": [
+            "github:issue:447"
+          ],
+          "occurred_at": "2026-08-12T12:24:28+00:00",
+          "fetched_at": null,
+          "freshness": "STALE",
+          "age_days": 123,
+          "confidence": "UNKNOWN",
+          "signal_id": "signal:hormuz-supply-chain-cost-transmission:2026-08-12:1727cb0d6c1c",
+          "via": {
+            "from": "285A",
+            "to": {
+              "type": "THEME",
+              "id": "SEMICONDUCTOR_SUPPLY_CHAIN",
+              "name": "半導体サプライチェーン"
+            },
+            "relation": "SAME_THEME",
+            "direction": "TO_AFFECTS_FROM",
+            "path_note": "経済安全保障上の半導体として国の計画認定（四日市・北上、3次元フラッシュメモリ）→ 半導体サプライチェーンの供給制約・調達コスト・政策支援の変化 → 285A の生産・費用。個別シグナルの 285A への影響は未観測。",
+            "source_url": "https://www.kioxia.com/ja-jp/about/news/2024/20240206-1.html",
+            "observed_at": "2024-02-06",
+            "fetched_at": "2026-12-09T11:40:00+09:00",
+            "freshness": "STALE",
+            "age_days": 1041,
+            "confidence": "SUPPORTING",
+            "added_by": "❤️レイ [REI_CLAUDE_SCHEDULED] #1400"
+          },
+          "origin": {
+            "type": "THEME",
+            "id": "SEMICONDUCTOR_SUPPLY_CHAIN"
+          }
+        }
+      ],
+      "upcoming": [],
+      "relations": [
+        {
+          "from": "285A",
+          "to": {
+            "type": "COMPANY",
+            "id": "NVIDIA",
+            "name": "NVIDIA"
+          },
+          "relation": "SAME_THEME",
+          "direction": "TO_AFFECTS_FROM",
+          "path_note": "間接（未確認の経路）: 米上院銀行委員会の輸出管理監視（2026-12-03 公聴会、NDAA への輸出管理法案の組み込み発言）→ AI 半導体の対中供給・需要見通し → 同テーマの市場心理 → 285A。285A 自体が規制対象かは未確認。",
+          "source_url": "https://www.techpolicy.press/transcript-of-nvidia-ceo-jensen-huangs-testimony-before-the-senate-banking-committee/",
+          "observed_at": "2026-12-03",
+          "fetched_at": "2026-12-09T11:40:00+09:00",
+          "freshness": "FRESH",
+          "age_days": 10,
+          "confidence": "UNVERIFIED",
+          "added_by": "❤️レイ [REI_CLAUDE_SCHEDULED] #1400",
+          "linked_items": 0
+        },
+        {
+          "from": "285A",
+          "to": {
+            "type": "COMPANY",
+            "id": "NVIDIA",
+            "name": "NVIDIA"
+          },
+          "relation": "PARTNER",
+          "direction": "TO_AFFECTS_FROM",
+          "path_note": "直接: NVIDIA の AI 基盤（Storage-Next・SCADA）の採用計画 → キオクシア SSD との技術協業（2026-11-26 時点で PoC・評価段階） → 285A の AI 向け SSD 需要の見通し。取引額・顧客関係・出荷時期は一次資料に記載なし（UNKNOWN）。",
+          "source_url": "https://www.kioxia.com/en-jp/business/news/2026/20261126-1.html",
+          "observed_at": "2026-11-26",
+          "fetched_at": "2026-12-09T11:40:00+09:00",
+          "freshness": "FRESH",
+          "age_days": 17,
+          "confidence": "CONFIRMED",
+          "added_by": "❤️レイ [REI_CLAUDE_SCHEDULED] #1400",
+          "linked_items": 0
+        },
+        {
+          "from": "285A",
+          "to": {
+            "type": "COMPANY",
+            "id": "NVIDIA",
+            "name": "NVIDIA"
+          },
+          "relation": "SAME_THEME",
+          "direction": "TO_AFFECTS_FROM",
+          "path_note": "間接（未確認の経路）: NVIDIA 経営者の辞任・11日後の復帰と議会の監視 → AI 半導体テーマ全体の市場心理 → 285A からの資金流出。285A への影響は未観測。報道時点で副大統領は捜査対象ではないと説明。",
+          "source_url": "https://www.adn.com/nation-world/2026/11/25/vance-says-jensen-huang-wont-need-a-pardon-as-scrutiny-of-nvidia-scandal-builds-in-washington/",
+          "observed_at": "2026-11-25",
+          "fetched_at": "2026-12-09T11:40:00+09:00",
+          "freshness": "FRESH",
+          "age_days": 18,
+          "confidence": "UNVERIFIED",
+          "added_by": "❤️レイ [REI_CLAUDE_SCHEDULED] #1400",
+          "linked_items": 0
+        },
+        {
+          "from": "285A",
+          "to": {
+            "type": "THEME",
+            "id": "SEMICONDUCTOR_SUPPLY_CHAIN",
+            "name": "半導体サプライチェーン"
+          },
+          "relation": "SAME_THEME",
+          "direction": "TO_AFFECTS_FROM",
+          "path_note": "経済安全保障上の半導体として国の計画認定（四日市・北上、3次元フラッシュメモリ）→ 半導体サプライチェーンの供給制約・調達コスト・政策支援の変化 → 285A の生産・費用。個別シグナルの 285A への影響は未観測。",
+          "source_url": "https://www.kioxia.com/ja-jp/about/news/2024/20240206-1.html",
+          "observed_at": "2024-02-06",
+          "fetched_at": "2026-12-09T11:40:00+09:00",
+          "freshness": "STALE",
+          "age_days": 1041,
+          "confidence": "SUPPORTING",
+          "added_by": "❤️レイ [REI_CLAUDE_SCHEDULED] #1400",
+          "linked_items": 1
+        }
+      ],
+      "coverage": {
+        "developing_signals": {
+          "status": "STALE",
+          "path": "data/signals/developing-signals.jsonl",
+          "last_updated": "2026-08-12",
+          "note": "最終更新が 7 日より前"
+        },
+        "earnings_change": {
+          "status": "OK",
+          "path": "data/candidates/earnings-change.json",
+          "last_updated": "2026-12-11",
+          "coverage_confirmed": false
+        },
+        "events:earnings": {
+          "status": "OK",
+          "path": "data/events/sources/earnings.json",
+          "last_updated": "2026-12-11",
+          "coverage_confirmed": false
+        },
+        "events:economic": {
+          "status": "NOT_APPLICABLE",
+          "path": "data/events/sources/economic.json",
+          "last_updated": "2026-12-01",
+          "note": "銘柄に結び付くイベントを持たない情報源",
+          "coverage_confirmed": false
+        },
+        "events:market_calendar": {
+          "status": "NOT_APPLICABLE",
+          "path": "data/events/sources/market_calendar.json",
+          "last_updated": "2026-12-01",
+          "note": "銘柄に結び付くイベントを持たない情報源",
+          "coverage_confirmed": false
+        },
+        "events:policy": {
+          "status": "NOT_APPLICABLE",
+          "path": "data/events/sources/policy.json",
+          "last_updated": "2026-12-01",
+          "note": "銘柄に結び付くイベントを持たない情報源",
+          "coverage_confirmed": false
+        },
+        "news_theme": {
+          "status": "OK",
+          "path": "data/candidates/news-theme.json",
+          "last_updated": "2026-12-11"
+        },
+        "relations": {
+          "status": "OK",
+          "path": "data/research/security-relations.json",
+          "last_updated": "2026-12-09"
+        },
+        "research_notes": {
+          "status": "STALE",
+          "path": "03_Companies",
+          "last_updated": "2026-08-13",
+          "note": "最終更新が 7 日より前"
+        }
+      },
+      "research_scope": {
+        "relations": {
+          "status": "CURATED",
+          "count": 4,
+          "source_status": "OK"
+        },
+        "direct_by_source": {
+          "developing_signals": {
+            "count": 0,
+            "source_status": "STALE"
+          },
+          "earnings_change": {
+            "count": 0,
+            "source_status": "OK"
+          },
+          "events:earnings": {
+            "count": 0,
+            "source_status": "OK"
+          },
+          "events:economic": {
+            "count": 0,
+            "source_status": "NOT_APPLICABLE"
+          },
+          "events:market_calendar": {
+            "count": 0,
+            "source_status": "NOT_APPLICABLE"
+          },
+          "events:policy": {
+            "count": 0,
+            "source_status": "NOT_APPLICABLE"
+          },
+          "news_theme": {
+            "count": 0,
+            "source_status": "OK"
+          },
+          "research_notes": {
+            "count": 0,
+            "source_status": "STALE"
+          }
+        }
+      },
+      "hypotheses": []
+    },
+    "3291": {
+      "security_code": "3291",
+      "name": "飯田グループホールディングス",
+      "direct": [
+        {
+          "kind": "DEVELOPING_SIGNAL",
+          "source": "developing_signals",
+          "summary": "Hormuz供給制約・コスト波及を企業KPIまで追跡 — 原油・ナフサ等は代替調達で回復傾向だが、住宅資材や半導体原料の流通・コスト波及を継続確認する。",
+          "source_url": null,
+          "source_urls": [
+            "https://www.meti.go.jp/policy/mono_info_service/material_industry/",
+            "https://www.meti.go.jp/policy/economy/economic_security/semicon/"
+          ],
+          "source_ref": [
+            "github:issue:447"
+          ],
+          "occurred_at": "2026-08-12T12:24:28+00:00",
+          "fetched_at": null,
+          "freshness": "STALE",
+          "age_days": 123,
+          "confidence": "UNKNOWN",
+          "signal_id": "signal:hormuz-supply-chain-cost-transmission:2026-08-12:1727cb0d6c1c"
+        }
+      ],
+      "indirect": [],
+      "upcoming": [],
+      "relations": [],
+      "coverage": {
+        "developing_signals": {
+          "status": "STALE",
+          "path": "data/signals/developing-signals.jsonl",
+          "last_updated": "2026-08-12",
+          "note": "最終更新が 7 日より前"
+        },
+        "earnings_change": {
+          "status": "OK",
+          "path": "data/candidates/earnings-change.json",
+          "last_updated": "2026-12-11",
+          "coverage_confirmed": false
+        },
+        "events:earnings": {
+          "status": "OK",
+          "path": "data/events/sources/earnings.json",
+          "last_updated": "2026-12-11",
+          "coverage_confirmed": false
+        },
+        "events:economic": {
+          "status": "NOT_APPLICABLE",
+          "path": "data/events/sources/economic.json",
+          "last_updated": "2026-12-01",
+          "note": "銘柄に結び付くイベントを持たない情報源",
+          "coverage_confirmed": false
+        },
+        "events:market_calendar": {
+          "status": "NOT_APPLICABLE",
+          "path": "data/events/sources/market_calendar.json",
+          "last_updated": "2026-12-01",
+          "note": "銘柄に結び付くイベントを持たない情報源",
+          "coverage_confirmed": false
+        },
+        "events:policy": {
+          "status": "NOT_APPLICABLE",
+          "path": "data/events/sources/policy.json",
+          "last_updated": "2026-12-01",
+          "note": "銘柄に結び付くイベントを持たない情報源",
+          "coverage_confirmed": false
+        },
+        "news_theme": {
+          "status": "OK",
+          "path": "data/candidates/news-theme.json",
+          "last_updated": "2026-12-11"
+        },
+        "relations": {
+          "status": "OK",
+          "path": "data/research/security-relations.json",
+          "last_updated": "2026-12-09"
+        },
+        "research_notes": {
+          "status": "STALE",
+          "path": "03_Companies",
+          "last_updated": "2026-08-13",
+          "note": "最終更新が 7 日より前"
+        }
+      },
+      "research_scope": {
+        "relations": {
+          "status": "NOT_CURATED",
+          "count": 0,
+          "source_status": "OK"
+        },
+        "direct_by_source": {
+          "developing_signals": {
+            "count": 1,
+            "source_status": "STALE"
+          },
+          "earnings_change": {
+            "count": 0,
+            "source_status": "OK"
+          },
+          "events:earnings": {
+            "count": 0,
+            "source_status": "OK"
+          },
+          "events:economic": {
+            "count": 0,
+            "source_status": "NOT_APPLICABLE"
+          },
+          "events:market_calendar": {
+            "count": 0,
+            "source_status": "NOT_APPLICABLE"
+          },
+          "events:policy": {
+            "count": 0,
+            "source_status": "NOT_APPLICABLE"
+          },
+          "news_theme": {
+            "count": 0,
+            "source_status": "OK"
+          },
+          "research_notes": {
+            "count": 0,
+            "source_status": "STALE"
+          }
+        }
+      },
+      "hypotheses": []
+    },
+    "4204": {
+      "security_code": "4204",
+      "name": "積水化学工業",
+      "direct": [
+        {
+          "kind": "THEME_EVIDENCE",
+          "source": "news_theme",
+          "summary": "フィルム型ペロブスカイト太陽電池の国内量産を進める企業。子会社の積水ソーラーフィルムが政府の GX 専門家ワーキンググループに提出した資料（2026-02-05）で、900億円の投資・100MW ラインの 2027年4月稼働予定と、経済産業省の GX サプライチェーン構築支援事業の採択を記載。",
+          "source_url": "https://www.tepco.co.jp/press/release/2026/1673716_21588.html",
+          "source_urls": [
+            "https://www.tepco.co.jp/press/release/2026/1673716_21588.html",
+            "https://www.tepco.co.jp/press/release/2026/pdf4/261201j0101.pdf",
+            "https://www.cas.go.jp/jp/seisaku/gx_jikkou_kaigi/senmonka_wg/dai14/shiryo5.pdf",
+            "https://www.nedo.go.jp/content/800067944.pdf",
+            "https://www.nedo.go.jp/content/800068153.pdf"
+          ],
+          "source_ref": [],
+          "occurred_at": "2026-12-01",
+          "fetched_at": "2026-12-07T11:20:00Z",
+          "freshness": "FRESH",
+          "age_days": 12,
+          "confidence": "UNKNOWN"
+        }
+      ],
+      "indirect": [],
+      "upcoming": [],
+      "relations": [],
+      "coverage": {
+        "developing_signals": {
+          "status": "STALE",
+          "path": "data/signals/developing-signals.jsonl",
+          "last_updated": "2026-08-12",
+          "note": "最終更新が 7 日より前"
+        },
+        "earnings_change": {
+          "status": "OK",
+          "path": "data/candidates/earnings-change.json",
+          "last_updated": "2026-12-11",
+          "coverage_confirmed": false
+        },
+        "events:earnings": {
+          "status": "OK",
+          "path": "data/events/sources/earnings.json",
+          "last_updated": "2026-12-11",
+          "coverage_confirmed": false
+        },
+        "events:economic": {
+          "status": "NOT_APPLICABLE",
+          "path": "data/events/sources/economic.json",
+          "last_updated": "2026-12-01",
+          "note": "銘柄に結び付くイベントを持たない情報源",
+          "coverage_confirmed": false
+        },
+        "events:market_calendar": {
+          "status": "NOT_APPLICABLE",
+          "path": "data/events/sources/market_calendar.json",
+          "last_updated": "2026-12-01",
+          "note": "銘柄に結び付くイベントを持たない情報源",
+          "coverage_confirmed": false
+        },
+        "events:policy": {
+          "status": "NOT_APPLICABLE",
+          "path": "data/events/sources/policy.json",
+          "last_updated": "2026-12-01",
+          "note": "銘柄に結び付くイベントを持たない情報源",
+          "coverage_confirmed": false
+        },
+        "news_theme": {
+          "status": "OK",
+          "path": "data/candidates/news-theme.json",
+          "last_updated": "2026-12-11"
+        },
+        "relations": {
+          "status": "OK",
+          "path": "data/research/security-relations.json",
+          "last_updated": "2026-12-09"
+        },
+        "research_notes": {
+          "status": "STALE",
+          "path": "03_Companies",
+          "last_updated": "2026-08-13",
+          "note": "最終更新が 7 日より前"
+        }
+      },
+      "research_scope": {
+        "relations": {
+          "status": "NOT_CURATED",
+          "count": 0,
+          "source_status": "OK"
+        },
+        "direct_by_source": {
+          "developing_signals": {
+            "count": 0,
+            "source_status": "STALE"
+          },
+          "earnings_change": {
+            "count": 0,
+            "source_status": "OK"
+          },
+          "events:earnings": {
+            "count": 0,
+            "source_status": "OK"
+          },
+          "events:economic": {
+            "count": 0,
+            "source_status": "NOT_APPLICABLE"
+          },
+          "events:market_calendar": {
+            "count": 0,
+            "source_status": "NOT_APPLICABLE"
+          },
+          "events:policy": {
+            "count": 0,
+            "source_status": "NOT_APPLICABLE"
+          },
+          "news_theme": {
+            "count": 1,
+            "source_status": "OK"
+          },
+          "research_notes": {
+            "count": 0,
+            "source_status": "STALE"
+          }
+        }
+      },
+      "hypotheses": []
+    },
+    "6232": {
+      "security_code": "6232",
+      "name": "ACSL",
+      "direct": [
+        {
+          "kind": "RESEARCH_NOTE",
+          "source": "research_notes",
+          "summary": "🚁 ACSL vs Terra Drone — 成長エンジン比較",
+          "source_url": null,
+          "source_urls": [],
+          "source_ref": [
+            "03_Companies/Mobility/6232_ACSL_vs_278A_Terra_Drone.md"
+          ],
+          "occurred_at": "2026-08-13",
+          "fetched_at": null,
+          "freshness": "STALE",
+          "age_days": 122,
+          "confidence": "UNKNOWN"
+        },
+        {
+          "kind": "EARNINGS_CHANGE",
+          "source": "earnings_change",
+          "summary": "2026-11-13 の2026年12月期第3四半期決算短信で累計売上高が前年同期比 +84.0%。営業・経常は赤字のまま、通期予想は修正なし。",
+          "source_url": "https://www2.jpx.co.jp/disc/62320/140120261113578530.pdf",
+          "source_urls": [
+            "https://www2.jpx.co.jp/disc/62320/140120261113578530.pdf"
+          ],
+          "source_ref": [],
+          "occurred_at": "2026-11-13",
+          "fetched_at": "2026-12-01T14:30:00Z",
+          "freshness": "FRESH",
+          "age_days": 30,
+          "confidence": "UNKNOWN"
+        },
+        {
+          "kind": "THEME_EVIDENCE",
+          "source": "news_theme",
+          "summary": "防衛ドローン政策の直接受益候補。2024年度より防衛省向け案件を継続して受注し（会社は「3年連続で大型案件の受注実績」と記載）、K Program（事業総額 約29億円）と SBIR（事業総額 約26億円）の政府研究開発を実施中。Defense Drone Theme #259 の INCLUDE 銘柄。",
+          "source_url": "https://www2.jpx.co.jp/disc/62320/140120261113578530.pdf",
+          "source_urls": [
+            "https://www2.jpx.co.jp/disc/62320/140120261113578530.pdf",
+            "https://www.mod.go.jp/j/budget/yosan_gaiyo/fy2027/yosan_20260831.pdf",
+            "https://www.acsl.co.jp/en/news-release/press-release/4709/"
+          ],
+          "source_ref": [],
+          "occurred_at": "2026-11-13",
+          "fetched_at": "2026-12-11T11:18:00Z",
+          "freshness": "FRESH",
+          "age_days": 30,
+          "confidence": "UNKNOWN"
+        }
+      ],
+      "indirect": [],
+      "upcoming": [],
+      "relations": [],
+      "coverage": {
+        "developing_signals": {
+          "status": "STALE",
+          "path": "data/signals/developing-signals.jsonl",
+          "last_updated": "2026-08-12",
+          "note": "最終更新が 7 日より前"
+        },
+        "earnings_change": {
+          "status": "OK",
+          "path": "data/candidates/earnings-change.json",
+          "last_updated": "2026-12-11",
+          "coverage_confirmed": false
+        },
+        "events:earnings": {
+          "status": "OK",
+          "path": "data/events/sources/earnings.json",
+          "last_updated": "2026-12-11",
+          "coverage_confirmed": false
+        },
+        "events:economic": {
+          "status": "NOT_APPLICABLE",
+          "path": "data/events/sources/economic.json",
+          "last_updated": "2026-12-01",
+          "note": "銘柄に結び付くイベントを持たない情報源",
+          "coverage_confirmed": false
+        },
+        "events:market_calendar": {
+          "status": "NOT_APPLICABLE",
+          "path": "data/events/sources/market_calendar.json",
+          "last_updated": "2026-12-01",
+          "note": "銘柄に結び付くイベントを持たない情報源",
+          "coverage_confirmed": false
+        },
+        "events:policy": {
+          "status": "NOT_APPLICABLE",
+          "path": "data/events/sources/policy.json",
+          "last_updated": "2026-12-01",
+          "note": "銘柄に結び付くイベントを持たない情報源",
+          "coverage_confirmed": false
+        },
+        "news_theme": {
+          "status": "OK",
+          "path": "data/candidates/news-theme.json",
+          "last_updated": "2026-12-11"
+        },
+        "relations": {
+          "status": "OK",
+          "path": "data/research/security-relations.json",
+          "last_updated": "2026-12-09"
+        },
+        "research_notes": {
+          "status": "STALE",
+          "path": "03_Companies",
+          "last_updated": "2026-08-13",
+          "note": "最終更新が 7 日より前"
+        }
+      },
+      "research_scope": {
+        "relations": {
+          "status": "NOT_CURATED",
+          "count": 0,
+          "source_status": "OK"
+        },
+        "direct_by_source": {
+          "developing_signals": {
+            "count": 0,
+            "source_status": "STALE"
+          },
+          "earnings_change": {
+            "count": 1,
+            "source_status": "OK"
+          },
+          "events:earnings": {
+            "count": 0,
+            "source_status": "OK"
+          },
+          "events:economic": {
+            "count": 0,
+            "source_status": "NOT_APPLICABLE"
+          },
+          "events:market_calendar": {
+            "count": 0,
+            "source_status": "NOT_APPLICABLE"
+          },
+          "events:policy": {
+            "count": 0,
+            "source_status": "NOT_APPLICABLE"
+          },
+          "news_theme": {
+            "count": 1,
+            "source_status": "OK"
+          },
+          "research_notes": {
+            "count": 1,
+            "source_status": "STALE"
+          }
+        }
+      },
+      "hypotheses": []
+    },
+    "6247": {
+      "security_code": "6247",
+      "name": "日阪製作所",
+      "direct": [],
+      "indirect": [],
+      "upcoming": [
+        {
+          "kind": "EVENT",
+          "source": "events:earnings",
+          "summary": "日阪製作所 2027年3月期 第3四半期決算発表",
+          "source_url": "https://www.hisaka.co.jp/ir_info/schedule.html",
+          "source_urls": [
+            "https://www.hisaka.co.jp/ir_info/schedule.html"
+          ],
+          "source_ref": [],
+          "occurred_at": null,
+          "fetched_at": "2026-12-10T13:43:00Z",
+          "freshness": "FRESH",
+          "age_days": 3,
+          "confidence": "UNKNOWN",
+          "event_date": "2027-02-12",
+          "event_status": "CONFIRMED"
+        }
+      ],
+      "relations": [],
+      "coverage": {
+        "developing_signals": {
+          "status": "STALE",
+          "path": "data/signals/developing-signals.jsonl",
+          "last_updated": "2026-08-12",
+          "note": "最終更新が 7 日より前"
+        },
+        "earnings_change": {
+          "status": "OK",
+          "path": "data/candidates/earnings-change.json",
+          "last_updated": "2026-12-11",
+          "coverage_confirmed": false
+        },
+        "events:earnings": {
+          "status": "OK",
+          "path": "data/events/sources/earnings.json",
+          "last_updated": "2026-12-11",
+          "coverage_confirmed": false
+        },
+        "events:economic": {
+          "status": "NOT_APPLICABLE",
+          "path": "data/events/sources/economic.json",
+          "last_updated": "2026-12-01",
+          "note": "銘柄に結び付くイベントを持たない情報源",
+          "coverage_confirmed": false
+        },
+        "events:market_calendar": {
+          "status": "NOT_APPLICABLE",
+          "path": "data/events/sources/market_calendar.json",
+          "last_updated": "2026-12-01",
+          "note": "銘柄に結び付くイベントを持たない情報源",
+          "coverage_confirmed": false
+        },
+        "events:policy": {
+          "status": "NOT_APPLICABLE",
+          "path": "data/events/sources/policy.json",
+          "last_updated": "2026-12-01",
+          "note": "銘柄に結び付くイベントを持たない情報源",
+          "coverage_confirmed": false
+        },
+        "news_theme": {
+          "status": "OK",
+          "path": "data/candidates/news-theme.json",
+          "last_updated": "2026-12-11"
+        },
+        "relations": {
+          "status": "OK",
+          "path": "data/research/security-relations.json",
+          "last_updated": "2026-12-09"
+        },
+        "research_notes": {
+          "status": "STALE",
+          "path": "03_Companies",
+          "last_updated": "2026-08-13",
+          "note": "最終更新が 7 日より前"
+        }
+      },
+      "research_scope": {
+        "relations": {
+          "status": "NOT_CURATED",
+          "count": 0,
+          "source_status": "OK"
+        },
+        "direct_by_source": {
+          "developing_signals": {
+            "count": 0,
+            "source_status": "STALE"
+          },
+          "earnings_change": {
+            "count": 0,
+            "source_status": "OK"
+          },
+          "events:earnings": {
+            "count": 1,
+            "source_status": "OK"
+          },
+          "events:economic": {
+            "count": 0,
+            "source_status": "NOT_APPLICABLE"
+          },
+          "events:market_calendar": {
+            "count": 0,
+            "source_status": "NOT_APPLICABLE"
+          },
+          "events:policy": {
+            "count": 0,
+            "source_status": "NOT_APPLICABLE"
+          },
+          "news_theme": {
+            "count": 0,
+            "source_status": "OK"
+          },
+          "research_notes": {
+            "count": 0,
+            "source_status": "STALE"
+          }
+        }
+      },
+      "hypotheses": []
+    },
+    "6376": {
+      "security_code": "6376",
+      "name": "日機装",
+      "direct": [
+        {
+          "kind": "EARNINGS_CHANGE",
+          "source": "earnings_change",
+          "summary": "2026-11-13 の2026年12月期第3四半期決算短信で累計営業利益が前年同期比 +70.7%。通期予想は修正なし。",
+          "source_url": "https://www2.jpx.co.jp/disc/63760/140120261113579829.pdf",
+          "source_urls": [
+            "https://www2.jpx.co.jp/disc/63760/140120261113579829.pdf"
+          ],
+          "source_ref": [],
+          "occurred_at": "2026-11-13",
+          "fetched_at": "2026-12-01T14:00:00Z",
+          "freshness": "FRESH",
+          "age_days": 30,
+          "confidence": "UNKNOWN"
+        }
+      ],
+      "indirect": [],
+      "upcoming": [],
+      "relations": [],
+      "coverage": {
+        "developing_signals": {
+          "status": "STALE",
+          "path": "data/signals/developing-signals.jsonl",
+          "last_updated": "2026-08-12",
+          "note": "最終更新が 7 日より前"
+        },
+        "earnings_change": {
+          "status": "OK",
+          "path": "data/candidates/earnings-change.json",
+          "last_updated": "2026-12-11",
+          "coverage_confirmed": false
+        },
+        "events:earnings": {
+          "status": "OK",
+          "path": "data/events/sources/earnings.json",
+          "last_updated": "2026-12-11",
+          "coverage_confirmed": false
+        },
+        "events:economic": {
+          "status": "NOT_APPLICABLE",
+          "path": "data/events/sources/economic.json",
+          "last_updated": "2026-12-01",
+          "note": "銘柄に結び付くイベントを持たない情報源",
+          "coverage_confirmed": false
+        },
+        "events:market_calendar": {
+          "status": "NOT_APPLICABLE",
+          "path": "data/events/sources/market_calendar.json",
+          "last_updated": "2026-12-01",
+          "note": "銘柄に結び付くイベントを持たない情報源",
+          "coverage_confirmed": false
+        },
+        "events:policy": {
+          "status": "NOT_APPLICABLE",
+          "path": "data/events/sources/policy.json",
+          "last_updated": "2026-12-01",
+          "note": "銘柄に結び付くイベントを持たない情報源",
+          "coverage_confirmed": false
+        },
+        "news_theme": {
+          "status": "OK",
+          "path": "data/candidates/news-theme.json",
+          "last_updated": "2026-12-11"
+        },
+        "relations": {
+          "status": "OK",
+          "path": "data/research/security-relations.json",
+          "last_updated": "2026-12-09"
+        },
+        "research_notes": {
+          "status": "STALE",
+          "path": "03_Companies",
+          "last_updated": "2026-08-13",
+          "note": "最終更新が 7 日より前"
+        }
+      },
+      "research_scope": {
+        "relations": {
+          "status": "NOT_CURATED",
+          "count": 0,
+          "source_status": "OK"
+        },
+        "direct_by_source": {
+          "developing_signals": {
+            "count": 0,
+            "source_status": "STALE"
+          },
+          "earnings_change": {
+            "count": 1,
+            "source_status": "OK"
+          },
+          "events:earnings": {
+            "count": 0,
+            "source_status": "OK"
+          },
+          "events:economic": {
+            "count": 0,
+            "source_status": "NOT_APPLICABLE"
+          },
+          "events:market_calendar": {
+            "count": 0,
+            "source_status": "NOT_APPLICABLE"
+          },
+          "events:policy": {
+            "count": 0,
+            "source_status": "NOT_APPLICABLE"
+          },
+          "news_theme": {
+            "count": 0,
+            "source_status": "OK"
+          },
+          "research_notes": {
+            "count": 0,
+            "source_status": "STALE"
+          }
+        }
+      },
+      "hypotheses": []
+    },
+    "6504": {
+      "security_code": "6504",
+      "name": "富士電機",
+      "direct": [
+        {
+          "kind": "THEME_EVIDENCE",
+          "source": "news_theme",
+          "summary": "AI・データセンター・電力インフラの設備投資を受ける電力機器メーカー。2026-07-30 開示の2027年3月期 第1四半期決算短信で、電力・製造業・データセンター等の設備投資が堅調と記載し、海外データセンター需要に対応した生産体制強化と、国内工場での変圧器・開閉装置、電機盤・電源盤の生産能力増強に取り組んだと記載。source_url の PDF は期中レビュー完了に伴う 2026-08-07 付の掲載版で、2026-07-30 に開示した四半期連結財務諸表から変更なしと記載（disclosed_at は当初開示日の 2026-07-30）。",
+          "source_url": "https://www2.jpx.co.jp/disc/65040/140120260731505085.pdf",
+          "source_urls": [
+            "https://www2.jpx.co.jp/disc/65040/140120260731505085.pdf"
+          ],
+          "source_ref": [],
+          "occurred_at": "2026-07-30",
+          "fetched_at": "2026-12-07T11:20:00Z",
+          "freshness": "STALE",
+          "age_days": 136,
+          "confidence": "UNKNOWN"
+        }
+      ],
+      "indirect": [],
+      "upcoming": [],
+      "relations": [],
+      "coverage": {
+        "developing_signals": {
+          "status": "STALE",
+          "path": "data/signals/developing-signals.jsonl",
+          "last_updated": "2026-08-12",
+          "note": "最終更新が 7 日より前"
+        },
+        "earnings_change": {
+          "status": "OK",
+          "path": "data/candidates/earnings-change.json",
+          "last_updated": "2026-12-11",
+          "coverage_confirmed": false
+        },
+        "events:earnings": {
+          "status": "OK",
+          "path": "data/events/sources/earnings.json",
+          "last_updated": "2026-12-11",
+          "coverage_confirmed": false
+        },
+        "events:economic": {
+          "status": "NOT_APPLICABLE",
+          "path": "data/events/sources/economic.json",
+          "last_updated": "2026-12-01",
+          "note": "銘柄に結び付くイベントを持たない情報源",
+          "coverage_confirmed": false
+        },
+        "events:market_calendar": {
+          "status": "NOT_APPLICABLE",
+          "path": "data/events/sources/market_calendar.json",
+          "last_updated": "2026-12-01",
+          "note": "銘柄に結び付くイベントを持たない情報源",
+          "coverage_confirmed": false
+        },
+        "events:policy": {
+          "status": "NOT_APPLICABLE",
+          "path": "data/events/sources/policy.json",
+          "last_updated": "2026-12-01",
+          "note": "銘柄に結び付くイベントを持たない情報源",
+          "coverage_confirmed": false
+        },
+        "news_theme": {
+          "status": "OK",
+          "path": "data/candidates/news-theme.json",
+          "last_updated": "2026-12-11"
+        },
+        "relations": {
+          "status": "OK",
+          "path": "data/research/security-relations.json",
+          "last_updated": "2026-12-09"
+        },
+        "research_notes": {
+          "status": "STALE",
+          "path": "03_Companies",
+          "last_updated": "2026-08-13",
+          "note": "最終更新が 7 日より前"
+        }
+      },
+      "research_scope": {
+        "relations": {
+          "status": "NOT_CURATED",
+          "count": 0,
+          "source_status": "OK"
+        },
+        "direct_by_source": {
+          "developing_signals": {
+            "count": 0,
+            "source_status": "STALE"
+          },
+          "earnings_change": {
+            "count": 0,
+            "source_status": "OK"
+          },
+          "events:earnings": {
+            "count": 0,
+            "source_status": "OK"
+          },
+          "events:economic": {
+            "count": 0,
+            "source_status": "NOT_APPLICABLE"
+          },
+          "events:market_calendar": {
+            "count": 0,
+            "source_status": "NOT_APPLICABLE"
+          },
+          "events:policy": {
+            "count": 0,
+            "source_status": "NOT_APPLICABLE"
+          },
+          "news_theme": {
+            "count": 1,
+            "source_status": "OK"
+          },
+          "research_notes": {
+            "count": 0,
+            "source_status": "STALE"
+          }
+        }
+      },
+      "hypotheses": []
+    },
+    "6622": {
+      "security_code": "6622",
+      "name": "ダイヘン",
+      "direct": [
+        {
+          "kind": "EARNINGS_CHANGE",
+          "source": "earnings_change",
+          "summary": "2026-11-05 の2027年3月期中間決算短信で中間期の経常利益が前年同期比 +46.6%。通期予想は経常利益 30,500百万円（前期比 +51.7%）。",
+          "source_url": "https://www2.jpx.co.jp/disc/66220/140120261104564185.pdf",
+          "source_urls": [
+            "https://www2.jpx.co.jp/disc/66220/140120261104564185.pdf"
+          ],
+          "source_ref": [],
+          "occurred_at": "2026-11-05",
+          "fetched_at": "2026-12-01T14:20:00Z",
+          "freshness": "STALE",
+          "age_days": 38,
+          "confidence": "UNKNOWN"
+        }
+      ],
+      "indirect": [],
+      "upcoming": [],
+      "relations": [],
+      "coverage": {
+        "developing_signals": {
+          "status": "STALE",
+          "path": "data/signals/developing-signals.jsonl",
+          "last_updated": "2026-08-12",
+          "note": "最終更新が 7 日より前"
+        },
+        "earnings_change": {
+          "status": "OK",
+          "path": "data/candidates/earnings-change.json",
+          "last_updated": "2026-12-11",
+          "coverage_confirmed": false
+        },
+        "events:earnings": {
+          "status": "OK",
+          "path": "data/events/sources/earnings.json",
+          "last_updated": "2026-12-11",
+          "coverage_confirmed": false
+        },
+        "events:economic": {
+          "status": "NOT_APPLICABLE",
+          "path": "data/events/sources/economic.json",
+          "last_updated": "2026-12-01",
+          "note": "銘柄に結び付くイベントを持たない情報源",
+          "coverage_confirmed": false
+        },
+        "events:market_calendar": {
+          "status": "NOT_APPLICABLE",
+          "path": "data/events/sources/market_calendar.json",
+          "last_updated": "2026-12-01",
+          "note": "銘柄に結び付くイベントを持たない情報源",
+          "coverage_confirmed": false
+        },
+        "events:policy": {
+          "status": "NOT_APPLICABLE",
+          "path": "data/events/sources/policy.json",
+          "last_updated": "2026-12-01",
+          "note": "銘柄に結び付くイベントを持たない情報源",
+          "coverage_confirmed": false
+        },
+        "news_theme": {
+          "status": "OK",
+          "path": "data/candidates/news-theme.json",
+          "last_updated": "2026-12-11"
+        },
+        "relations": {
+          "status": "OK",
+          "path": "data/research/security-relations.json",
+          "last_updated": "2026-12-09"
+        },
+        "research_notes": {
+          "status": "STALE",
+          "path": "03_Companies",
+          "last_updated": "2026-08-13",
+          "note": "最終更新が 7 日より前"
+        }
+      },
+      "research_scope": {
+        "relations": {
+          "status": "NOT_CURATED",
+          "count": 0,
+          "source_status": "OK"
+        },
+        "direct_by_source": {
+          "developing_signals": {
+            "count": 0,
+            "source_status": "STALE"
+          },
+          "earnings_change": {
+            "count": 1,
+            "source_status": "OK"
+          },
+          "events:earnings": {
+            "count": 0,
+            "source_status": "OK"
+          },
+          "events:economic": {
+            "count": 0,
+            "source_status": "NOT_APPLICABLE"
+          },
+          "events:market_calendar": {
+            "count": 0,
+            "source_status": "NOT_APPLICABLE"
+          },
+          "events:policy": {
+            "count": 0,
+            "source_status": "NOT_APPLICABLE"
+          },
+          "news_theme": {
+            "count": 0,
+            "source_status": "OK"
+          },
+          "research_notes": {
+            "count": 0,
+            "source_status": "STALE"
+          }
+        }
+      },
+      "hypotheses": [
+        {
+          "hypothesis_id": "hyp-6622-multi-driver-profit",
+          "version": 2,
+          "status": "ACTIVE",
+          "statement": "AI/DC向けMaterial Processingの成長に加え、Energy Managementの蓄電池・電力インフラ受注とFA回復が異なる時間軸で利益成長を重ねる可能性。",
+          "must_happen": [
+            "Material Processingの高水準受注が売上・利益へ継続転換する",
+            "Energy Managementの受注増が後続四半期の売上・利益へ転換する"
+          ],
+          "invalidation_conditions": [
+            "Material Processing受注が急減しAI/DC投資の失速が確認される",
+            "Energy Management受注が長期間売上・利益へ転換しない",
+            "全社営業利益が会社計画を継続的に下回る"
+          ],
+          "time_horizon": "FY2027-FY2028",
+          "source_refs": [
+            "https://www.daihen.co.jp/ir/summary_pdf/2026_0804_kessan.pdf"
+          ],
+          "revised_at": "2026-12-09",
+          "evidence": {
+            "supporting": 0,
+            "contradicting": 0,
+            "evidence_state": "UNDETERMINED",
+            "latest_observation_date": null,
+            "evidence_age_days": null,
+            "next_check_date": null,
+            "incomplete_fields": [
+              "discovery.why_now"
+            ],
+            "observations": []
+          }
+        }
+      ]
+    },
+    "7011": {
+      "security_code": "7011",
+      "name": "三菱重工業",
+      "direct": [
+        {
+          "kind": "EARNINGS_CHANGE",
+          "source": "earnings_change",
+          "summary": "2026-11-06 の2026年度第2四半期決算で通期見通しを引き上げ（当期利益 3,800億円→4,400億円、受注高 7.0兆円→8.0兆円）。",
+          "source_url": "https://www.mhi.com/jp/finance/library/result",
+          "source_urls": [
+            "https://www.mhi.com/jp/finance/library/result"
+          ],
+          "source_ref": [],
+          "occurred_at": "2026-11-06",
+          "fetched_at": "2026-12-01T14:00:00Z",
+          "freshness": "STALE",
+          "age_days": 37,
+          "confidence": "UNKNOWN"
+        },
+        {
+          "kind": "THEME_EVIDENCE",
+          "source": "news_theme",
+          "summary": "防衛とデータセンター・電力の両テーマに関わる保有銘柄。2026-11-06 の2026年度第2四半期決算説明資料で、現時点で見込む主な成長投資として、GTCC（ガスタービン複合発電）の高温部品の生産能力等 5,000億円規模、防衛装備品の生産能力 2,500億円、データセンター向け発電用エンジンの生産能力 1,000億円を挙げている。",
+          "source_url": "https://www.mhi.com/jp/finance/library/result/pdf/fy20262q/presentation.pdf",
+          "source_urls": [
+            "https://www.mhi.com/jp/finance/library/result/pdf/fy20262q/presentation.pdf"
+          ],
+          "source_ref": [],
+          "occurred_at": "2026-11-06",
+          "fetched_at": "2026-12-10T11:20:00Z",
+          "freshness": "STALE",
+          "age_days": 37,
+          "confidence": "UNKNOWN"
+        }
+      ],
+      "indirect": [],
+      "upcoming": [],
+      "relations": [],
+      "coverage": {
+        "developing_signals": {
+          "status": "STALE",
+          "path": "data/signals/developing-signals.jsonl",
+          "last_updated": "2026-08-12",
+          "note": "最終更新が 7 日より前"
+        },
+        "earnings_change": {
+          "status": "OK",
+          "path": "data/candidates/earnings-change.json",
+          "last_updated": "2026-12-11",
+          "coverage_confirmed": false
+        },
+        "events:earnings": {
+          "status": "OK",
+          "path": "data/events/sources/earnings.json",
+          "last_updated": "2026-12-11",
+          "coverage_confirmed": false
+        },
+        "events:economic": {
+          "status": "NOT_APPLICABLE",
+          "path": "data/events/sources/economic.json",
+          "last_updated": "2026-12-01",
+          "note": "銘柄に結び付くイベントを持たない情報源",
+          "coverage_confirmed": false
+        },
+        "events:market_calendar": {
+          "status": "NOT_APPLICABLE",
+          "path": "data/events/sources/market_calendar.json",
+          "last_updated": "2026-12-01",
+          "note": "銘柄に結び付くイベントを持たない情報源",
+          "coverage_confirmed": false
+        },
+        "events:policy": {
+          "status": "NOT_APPLICABLE",
+          "path": "data/events/sources/policy.json",
+          "last_updated": "2026-12-01",
+          "note": "銘柄に結び付くイベントを持たない情報源",
+          "coverage_confirmed": false
+        },
+        "news_theme": {
+          "status": "OK",
+          "path": "data/candidates/news-theme.json",
+          "last_updated": "2026-12-11"
+        },
+        "relations": {
+          "status": "OK",
+          "path": "data/research/security-relations.json",
+          "last_updated": "2026-12-09"
+        },
+        "research_notes": {
+          "status": "STALE",
+          "path": "03_Companies",
+          "last_updated": "2026-08-13",
+          "note": "最終更新が 7 日より前"
+        }
+      },
+      "research_scope": {
+        "relations": {
+          "status": "NOT_CURATED",
+          "count": 0,
+          "source_status": "OK"
+        },
+        "direct_by_source": {
+          "developing_signals": {
+            "count": 0,
+            "source_status": "STALE"
+          },
+          "earnings_change": {
+            "count": 1,
+            "source_status": "OK"
+          },
+          "events:earnings": {
+            "count": 0,
+            "source_status": "OK"
+          },
+          "events:economic": {
+            "count": 0,
+            "source_status": "NOT_APPLICABLE"
+          },
+          "events:market_calendar": {
+            "count": 0,
+            "source_status": "NOT_APPLICABLE"
+          },
+          "events:policy": {
+            "count": 0,
+            "source_status": "NOT_APPLICABLE"
+          },
+          "news_theme": {
+            "count": 1,
+            "source_status": "OK"
+          },
+          "research_notes": {
+            "count": 0,
+            "source_status": "STALE"
+          }
+        }
+      },
+      "hypotheses": []
+    },
+    "7806": {
+      "security_code": "7806",
+      "name": "MTG",
+      "direct": [
+        {
+          "kind": "EARNINGS_CHANGE",
+          "source": "earnings_change",
+          "summary": "2026-11-11 の2026年9月期決算短信で、今期（2027年9月期）も増収増益の予想（経常利益 19,500百万円、前期比 +21.0%）と増配（37円→42円）を公表。",
+          "source_url": "https://www2.jpx.co.jp/disc/78060/081220261110572184_tse-acedjpsm-78060-20261111378060-ixbrl.htm",
+          "source_urls": [
+            "https://www2.jpx.co.jp/disc/78060/081220261110572184_tse-acedjpsm-78060-20261111378060-ixbrl.htm"
+          ],
+          "source_ref": [],
+          "occurred_at": "2026-11-11",
+          "fetched_at": "2026-12-01T14:00:00Z",
+          "freshness": "STALE",
+          "age_days": 32,
+          "confidence": "UNKNOWN"
+        }
+      ],
+      "indirect": [],
+      "upcoming": [],
+      "relations": [],
+      "coverage": {
+        "developing_signals": {
+          "status": "STALE",
+          "path": "data/signals/developing-signals.jsonl",
+          "last_updated": "2026-08-12",
+          "note": "最終更新が 7 日より前"
+        },
+        "earnings_change": {
+          "status": "OK",
+          "path": "data/candidates/earnings-change.json",
+          "last_updated": "2026-12-11",
+          "coverage_confirmed": false
+        },
+        "events:earnings": {
+          "status": "OK",
+          "path": "data/events/sources/earnings.json",
+          "last_updated": "2026-12-11",
+          "coverage_confirmed": false
+        },
+        "events:economic": {
+          "status": "NOT_APPLICABLE",
+          "path": "data/events/sources/economic.json",
+          "last_updated": "2026-12-01",
+          "note": "銘柄に結び付くイベントを持たない情報源",
+          "coverage_confirmed": false
+        },
+        "events:market_calendar": {
+          "status": "NOT_APPLICABLE",
+          "path": "data/events/sources/market_calendar.json",
+          "last_updated": "2026-12-01",
+          "note": "銘柄に結び付くイベントを持たない情報源",
+          "coverage_confirmed": false
+        },
+        "events:policy": {
+          "status": "NOT_APPLICABLE",
+          "path": "data/events/sources/policy.json",
+          "last_updated": "2026-12-01",
+          "note": "銘柄に結び付くイベントを持たない情報源",
+          "coverage_confirmed": false
+        },
+        "news_theme": {
+          "status": "OK",
+          "path": "data/candidates/news-theme.json",
+          "last_updated": "2026-12-11"
+        },
+        "relations": {
+          "status": "OK",
+          "path": "data/research/security-relations.json",
+          "last_updated": "2026-12-09"
+        },
+        "research_notes": {
+          "status": "STALE",
+          "path": "03_Companies",
+          "last_updated": "2026-08-13",
+          "note": "最終更新が 7 日より前"
+        }
+      },
+      "research_scope": {
+        "relations": {
+          "status": "NOT_CURATED",
+          "count": 0,
+          "source_status": "OK"
+        },
+        "direct_by_source": {
+          "developing_signals": {
+            "count": 0,
+            "source_status": "STALE"
+          },
+          "earnings_change": {
+            "count": 1,
+            "source_status": "OK"
+          },
+          "events:earnings": {
+            "count": 0,
+            "source_status": "OK"
+          },
+          "events:economic": {
+            "count": 0,
+            "source_status": "NOT_APPLICABLE"
+          },
+          "events:market_calendar": {
+            "count": 0,
+            "source_status": "NOT_APPLICABLE"
+          },
+          "events:policy": {
+            "count": 0,
+            "source_status": "NOT_APPLICABLE"
+          },
+          "news_theme": {
+            "count": 0,
+            "source_status": "OK"
+          },
+          "research_notes": {
+            "count": 0,
+            "source_status": "STALE"
+          }
+        }
+      },
+      "hypotheses": []
+    }
+  }
+}
