@@ -187,8 +187,11 @@ def extract_snapshot(repo: str | Path, commit: str, dest: str | Path) -> Path:
     if result.returncode != 0:
         message = result.stderr.decode("utf-8", "replace").strip().splitlines()
         raise SnapshotCheckError([f"git archive に失敗（{message[0] if message else result.returncode}）"])
-    with tarfile.open(fileobj=io.BytesIO(result.stdout)) as archive:
-        archive.extractall(dest, filter="data")
+    try:
+        with tarfile.open(fileobj=io.BytesIO(result.stdout)) as archive:
+            archive.extractall(dest, filter="data")
+    except tarfile.TarError as exc:  # unreadable archive or a member the ``data`` filter refuses
+        raise SnapshotCheckError([f"git archive の出力を展開できない（{type(exc).__name__}: {exc}）"]) from exc
     site = Path(dest) / SNAPSHOT_DIR
     if not site.is_dir():
         raise SnapshotCheckError([f"{SNAPSHOT_DIR}/ を取り出せなかった"])

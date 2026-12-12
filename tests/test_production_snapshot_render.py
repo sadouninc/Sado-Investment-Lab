@@ -265,6 +265,25 @@ def test_extraction_stays_inside_the_temp_dir(tmp_path):
     assert sorted(p.name for p in dest.iterdir()) == ["production"]  # pr-* namespaces are not taken out
 
 
+@pytest.mark.parametrize("stdout", [b"", b"not a tar archive" * 40])
+def test_unreadable_archive_is_a_check_failure_not_a_crash(tmp_path, monkeypatch, stdout):
+    """Review 6312135264: git archive exiting 0 with empty / corrupt output must stop with exit 4."""
+    consumer = make_sandbox(tmp_path)
+    real_git = psr._git
+
+    def fake_git(repo, *args, binary=False):
+        if args and args[0] == "archive":
+            return subprocess.CompletedProcess(["git", *args], 0, stdout=stdout, stderr=b"")
+        return real_git(repo, *args, binary=binary)
+
+    monkeypatch.setattr(psr, "_git", fake_git)
+    out = tmp_path / "out"
+    code, summary = run(consumer, out, renderer=must_not_render)
+    assert code == psr.EXIT_CHECK_FAILED and summary["status"] == "CHECK_FAILED"
+    assert "展開できない" in summary["problems"][0]
+    assert sorted(p.name for p in out.iterdir()) == [psr.SUMMARY_NAME]
+
+
 # --- real browser (where available) --------------------------------------------------------------
 
 READY, NOT_READY_REASON = psr.playwright_status()
