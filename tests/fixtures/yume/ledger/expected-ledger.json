@@ -1,0 +1,241 @@
+{
+  "as_of": "2026-12-18",
+  "assumptions": [
+    "配当・税 未計上（契約 v1 §4.6）",
+    "日足の高値・安値に指値が届いたことを約定とみなす仮定であり、実際の市場で約定したことの保証ではない（順番待ち・板の厚さは考えない。契約 v1 §4.9）",
+    "費用は売買代金に対して片道 0.10%（手数料とスリッページの仮定。契約 v1 §4.4）",
+    "売却代金は次の取引日から買いに使える（同じ寄りの買いには使わない。契約 v1 §4.5）",
+    "未約定の買い注文の予約額は、注文が有効になる取引日の処理で計上する（取引日の間に約定は起きないため、記録時点で予約した場合と判定は変わらない）",
+    "価格は日足 CSV の基準（分割をさかのぼって調整済み）。株数・約定値は as_of 時点の株数の基準で表示する",
+    "TOPIX 比較は、運用開始の取引日の始値で初期資金の全額を 1306 に入れた場合（片道 0.10% の費用込み、端数の口数を許す）"
+  ],
+  "benchmark": {
+    "code": "1306",
+    "method": "運用開始の取引日の始値で初期資金の全額を入れた場合（片道 0.10% の費用込み、端数の口数を許す）",
+    "start_day": "2026-12-14",
+    "start_price": 2000.0,
+    "status": "OK",
+    "units": 1998.001998
+  },
+  "cancels": [
+    {
+      "applied_on": "2026-12-17",
+      "comment_id": 5,
+      "decision_id": "YD-20261213-05",
+      "reasons": [],
+      "recorded_at": "2026-12-16T22:00:00Z",
+      "status": "ALREADY_FILLED",
+      "target_decision_id": "YD-20261213-03"
+    }
+  ],
+  "cash": {
+    "cash_jpy": 3564355.0,
+    "reserved_jpy": 0.0,
+    "unsettled_jpy": 0.0,
+    "usable_jpy": 3564355.0
+  },
+  "contract": "docs/platform/yume-virtual-trading-v1.md",
+  "cost_rate": "0.001",
+  "daily": [
+    {
+      "benchmark_value_jpy": 3996004.0,
+      "cash_jpy": 3699700.0,
+      "date": "2026-12-14",
+      "excess_vs_benchmark_jpy": 3696.0,
+      "holdings_value_jpy": 300000.0,
+      "missing_close": [],
+      "reserved_jpy": 0.0,
+      "status": "OK",
+      "total_jpy": 3999700.0,
+      "unsettled_jpy": 0.0
+    },
+    {
+      "benchmark_value_jpy": 3996004.0,
+      "cash_jpy": 3459460.0,
+      "date": "2026-12-15",
+      "excess_vs_benchmark_jpy": 8456.0,
+      "holdings_value_jpy": 545000.0,
+      "missing_close": [],
+      "reserved_jpy": 0.0,
+      "status": "OK",
+      "total_jpy": 4004460.0,
+      "unsettled_jpy": 0.0
+    },
+    {
+      "benchmark_value_jpy": 4035964.04,
+      "cash_jpy": 3459460.0,
+      "date": "2026-12-16",
+      "excess_vs_benchmark_jpy": -26504.04,
+      "holdings_value_jpy": 550000.0,
+      "missing_close": [],
+      "reserved_jpy": 0.0,
+      "status": "OK",
+      "total_jpy": 4009460.0,
+      "unsettled_jpy": 0.0
+    },
+    {
+      "benchmark_value_jpy": 3996004.0,
+      "cash_jpy": 3564355.0,
+      "date": "2026-12-17",
+      "excess_vs_benchmark_jpy": 26351.0,
+      "holdings_value_jpy": 458000.0,
+      "missing_close": [],
+      "reserved_jpy": 0.0,
+      "status": "OK",
+      "total_jpy": 4022355.0,
+      "unsettled_jpy": 104895.0
+    },
+    {
+      "benchmark_value_jpy": 3996004.0,
+      "cash_jpy": 3564355.0,
+      "date": "2026-12-18",
+      "excess_vs_benchmark_jpy": 18351.0,
+      "holdings_value_jpy": 450000.0,
+      "missing_close": [],
+      "reserved_jpy": 0.0,
+      "status": "OK",
+      "total_jpy": 4014355.0,
+      "unsettled_jpy": 0.0
+    }
+  ],
+  "fills": [
+    {
+      "cash_change_jpy": -300300.0,
+      "code": "9001",
+      "cost_jpy": 300.0,
+      "date": "2026-12-14",
+      "decision_id": "YD-20261213-02",
+      "notional_jpy": 300000.0,
+      "price": 1000.0,
+      "price_source": "OPEN",
+      "quantity": 300,
+      "side": "BUY"
+    },
+    {
+      "cash_change_jpy": -240240.0,
+      "code": "9002",
+      "cost_jpy": 240.0,
+      "date": "2026-12-15",
+      "decision_id": "YD-20261213-03",
+      "notional_jpy": 240000.0,
+      "price": 480.0,
+      "price_source": "LIMIT",
+      "quantity": 500,
+      "side": "BUY"
+    },
+    {
+      "cash_change_jpy": 104895.0,
+      "code": "9001",
+      "cost_jpy": 105.0,
+      "date": "2026-12-17",
+      "decision_id": "YD-20261213-04",
+      "notional_jpy": 105000.0,
+      "price": 1050.0,
+      "price_source": "LIMIT",
+      "quantity": 100,
+      "side": "SELL"
+    }
+  ],
+  "holdings": [
+    {
+      "average_cost": 1001.0,
+      "close": 1000.0,
+      "code": "9001",
+      "cost_jpy": 200200.0,
+      "quantity": 200,
+      "value_jpy": 200000.0
+    },
+    {
+      "average_cost": 480.48,
+      "close": 500.0,
+      "code": "9002",
+      "cost_jpy": 240240.0,
+      "quantity": 500,
+      "value_jpy": 250000.0
+    }
+  ],
+  "ignored": [],
+  "market_data_as_of": "2026-12-18",
+  "orders": [
+    {
+      "basis_factor": "1/1",
+      "basis_status": "NOT_REQUIRED",
+      "closed_on": "2026-12-14",
+      "code": "9001",
+      "comment_id": 2,
+      "decision_id": "YD-20261213-02",
+      "effective_from": "2026-12-14",
+      "limit_price": null,
+      "limit_price_basis": null,
+      "order_type": "MARKET_NEXT_OPEN",
+      "quantity": 300,
+      "quantity_basis": 300,
+      "reasons": [],
+      "recorded_at": "2026-12-13T23:00:00Z",
+      "reservation_jpy": 300300.0,
+      "reserve_price": 1000.0,
+      "reserve_price_date": "2026-12-11",
+      "side": "BUY",
+      "status": "FILLED",
+      "valid_until": null
+    },
+    {
+      "basis_factor": "1/1",
+      "basis_status": "NOT_REQUIRED",
+      "closed_on": "2026-12-15",
+      "code": "9002",
+      "comment_id": 3,
+      "decision_id": "YD-20261213-03",
+      "effective_from": "2026-12-15",
+      "limit_price": 480.0,
+      "limit_price_basis": 480.0,
+      "order_type": "LIMIT",
+      "quantity": 500,
+      "quantity_basis": 500,
+      "reasons": [],
+      "recorded_at": "2026-12-14T01:00:00Z",
+      "reservation_jpy": 240240.0,
+      "reserve_price": 480.0,
+      "reserve_price_date": null,
+      "side": "BUY",
+      "status": "FILLED",
+      "valid_until": "2026-12-22"
+    },
+    {
+      "basis_factor": "1/1",
+      "basis_status": "NOT_REQUIRED",
+      "closed_on": "2026-12-17",
+      "code": "9001",
+      "comment_id": 4,
+      "decision_id": "YD-20261213-04",
+      "effective_from": "2026-12-16",
+      "limit_price": 1050.0,
+      "limit_price_basis": 1050.0,
+      "order_type": "LIMIT",
+      "quantity": 100,
+      "quantity_basis": 100,
+      "reasons": [],
+      "recorded_at": "2026-12-15T22:00:00Z",
+      "reservation_jpy": null,
+      "reserve_price": null,
+      "reserve_price_date": null,
+      "side": "SELL",
+      "status": "FILLED",
+      "valid_until": "2026-12-24"
+    }
+  ],
+  "schema": "yume-ledger-v1",
+  "start": {
+    "comment_id": 1,
+    "decision_id": "YD-20261213-01",
+    "initial_cash_jpy": 4000000.0,
+    "start_date": "2026-12-14",
+    "start_trading_day": "2026-12-14"
+  },
+  "status": "OK",
+  "status_reasons": [],
+  "unit_size_source": {
+    "9001": "DEFAULT_100",
+    "9002": "DEFAULT_100"
+  }
+}
