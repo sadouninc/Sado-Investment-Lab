@@ -273,6 +273,82 @@ def test_date_only_lookahead_uses_jst_date():
     assert out["records"][0]["status"] == "LOOKAHEAD_SUSPECT"
 
 
+# #1542: created_at は秒単位。同じ秒の中の fetched_at / as_of は先読みでないと証明できない。
+@pytest.mark.parametrize(
+    ("fetched_at", "status", "same_second"),
+    [
+        ("2026-12-12T17:42:15.999Z", "OK", False),
+        ("2026-12-12T17:42:16Z", "OK", False),  # 同時刻は先読みではない
+        ("2026-12-12T17:42:16.176Z", "LOOKAHEAD_SUSPECT", True),
+        ("2026-12-13T02:42:16.999+09:00", "LOOKAHEAD_SUSPECT", True),  # 別のタイムゾーン表記でも同じ秒
+        ("2026-12-12T17:42:17Z", "LOOKAHEAD_SUSPECT", False),
+        ("2026-12-12T17:42:17.001Z", "LOOKAHEAD_SUSPECT", False),
+    ],
+)
+def test_same_second_lookahead_boundary(fetched_at, status, same_second):
+    decision = _order(information=[{"source": "x", "as_of": "2026-12-12", "fetched_at": fetched_at}])
+    record = yume.ingest([_comment(1, "2026-12-12T17:42:16Z", decision)])["records"][0]
+    assert record["status"] == status
+    if status == "OK":
+        assert "lookahead_items" not in record
+    else:
+        assert record["lookahead_items"] == ["information[0].fetched_at"]
+    if same_second:
+        assert record["lookahead_same_second_items"] == ["information[0].fetched_at"]
+    else:
+        assert "lookahead_same_second_items" not in record
+
+
+def test_date_only_as_of_is_never_same_second():
+    # 日付だけの as_of は JST の日付で比べる（従来どおり）。同じ秒の一覧には入らない。
+    decision = _order(information=[{"source": "x", "as_of": "2026-12-13", "fetched_at": "2026-12-12T17:42:16Z"}])
+    record = yume.ingest([_comment(1, "2026-12-12T14:42:16Z", decision)])["records"][0]
+    assert record["status"] == "LOOKAHEAD_SUSPECT"
+    assert record["lookahead_items"] == ["information[0].as_of", "information[0].fetched_at"]
+    assert "lookahead_same_second_items" not in record
+
+
+def test_same_second_items_are_a_subset_when_mixed():
+    decision = _order(information=[
+        {"source": "a", "as_of": "2026-12-12T17:42:16.500Z", "fetched_at": "2026-12-12T17:42:16.176Z"},
+        {"source": "b", "as_of": "2026-12-12", "fetched_at": "2026-12-12T17:42:18Z"},
+        {"source": "c", "as_of": "2026-12-12T17:42:15Z", "fetched_at": "2026-12-12T17:42:16Z"},
+    ])
+    record = yume.ingest([_comment(1, "2026-12-12T17:42:16Z", decision)])["records"][0]
+    assert record["status"] == "LOOKAHEAD_SUSPECT"
+    assert record["lookahead_items"] == [
+        "information[0].as_of",
+        "information[0].fetched_at",
+        "information[1].fetched_at",
+    ]
+    assert record["lookahead_same_second_items"] == ["information[0].as_of", "information[0].fetched_at"]
+    assert set(record["lookahead_same_second_items"]) <= set(record["lookahead_items"])
+
+
+def test_same_second_survives_carry_forward():
+    # 前回の出力から引き継いだ記録でも、同じ秒の区別は毎回計算し直す。
+    decision = _order(information=[{"source": "x", "as_of": "2026-12-12", "fetched_at": "2026-12-12T17:42:16.176Z"}])
+    comments = [_comment(1, "2026-12-12T17:42:16Z", decision)]
+    first = yume.ingest(comments)
+    second = yume.ingest(comments, previous=json.loads(yume.dumps(first)))
+    assert yume.dumps(second) == yume.dumps(first)
+    assert second["records"][0]["lookahead_same_second_items"] == ["information[0].fetched_at"]
+
+
+def test_existing_outputs_unchanged_by_same_second_field(run1, run2):
+    # 該当なしの記録には項目を出さない: #1542 前（main 6c58c0a）の出力と1バイトも変わらない。
+    import hashlib
+
+    assert hashlib.sha256(yume.dumps(run1).encode("utf-8")).hexdigest() == (
+        "582c5b64dcd0c3a9b31b0b885ccf26f8a8bae81a52c45f1d521fae657e7f038a"
+    )
+    assert hashlib.sha256(yume.dumps(run2).encode("utf-8")).hexdigest() == (
+        "9ece15d5c0b5f918803dc53881893efd012cab5008dace0dcbe0130551ac0584"
+    )
+    for record in run1["records"] + run2["records"]:
+        assert "lookahead_same_second_items" not in record
+
+
 @pytest.mark.parametrize(
     ("override", "detail"),
     [
