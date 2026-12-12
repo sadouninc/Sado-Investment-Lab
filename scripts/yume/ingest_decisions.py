@@ -33,6 +33,8 @@ from typing import Any
 OUTPUT_SCHEMA = "yume-decisions-v1"
 DECISION_SCHEMA = "yume-decision-v1"
 SOURCE_ISSUE = 1531
+# 契約 §1・§3: 初期仮想資金は 4,000,000 円で固定。START は後から直せないので、違う値は取り込まない。
+INITIAL_CASH_JPY = 4_000_000
 
 JST = timezone(timedelta(hours=9))
 
@@ -227,7 +229,7 @@ def _validate(decision: dict[str, Any]) -> tuple[list[str], list[str]]:
 
     if kind == "START":
         cash = decision.get("initial_cash_jpy")
-        if need("initial_cash_jpy") and not (isinstance(cash, int) and not isinstance(cash, bool) and cash > 0):
+        if need("initial_cash_jpy") and not (isinstance(cash, int) and not isinstance(cash, bool) and cash == INITIAL_CASH_JPY):
             invalid.append("initial_cash_jpy")
         if need("start_date") and not _is_calendar_date(decision["start_date"]):
             invalid.append("start_date")
@@ -270,7 +272,7 @@ def _validate_corrections(value: Any, invalid: list[str]) -> None:
         field = item.get("field")
         if not _non_empty_str(field):
             invalid.append(prefix + "field")
-        elif field.strip() == "order" or field.strip().startswith(("order.", "order[")):
+        elif (name := field.strip().lower()) == "order" or name.startswith(("order.", "order[")):
             # 注文を変えたいときは CANCEL と新しい ORDER を使う（§3）。
             invalid.append(prefix + "field")
         for key in ("before", "after"):

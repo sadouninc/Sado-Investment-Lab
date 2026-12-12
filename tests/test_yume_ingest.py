@@ -330,6 +330,9 @@ def test_start_cancel_correction_contract_fields_ok():
         ({k: v for k, v in START.items() if k != "initial_cash_jpy"}, "MISSING_FIELDS", "initial_cash_jpy"),
         (dict(START, initial_cash_jpy=4000000.0), "INVALID_FIELDS", "initial_cash_jpy"),
         (dict(START, initial_cash_jpy=0), "INVALID_FIELDS", "initial_cash_jpy"),
+        # 契約 §1 の初期資金は 4,000,000 円で固定（桁の書き間違いを起点にしない）。
+        (dict(START, initial_cash_jpy=40000000), "INVALID_FIELDS", "initial_cash_jpy"),
+        (dict(START, initial_cash_jpy=3999999), "INVALID_FIELDS", "initial_cash_jpy"),
         (dict(START, start_date="2026-02-30"), "INVALID_FIELDS", "start_date"),
         # 2026-12-13T00:00Z は JST 12/13。記録時刻より前の開始日は不可。
         (dict(START, start_date="2026-12-12"), "INVALID_FIELDS", "start_date"),
@@ -341,6 +344,8 @@ def test_start_cancel_correction_contract_fields_ok():
         (dict(CORRECTION, corrections=[dict(FIX, reason="")]), "INVALID_FIELDS", "corrections[0].reason"),
         (dict(CORRECTION, corrections=[dict(FIX, field="order.limit_price")]), "INVALID_FIELDS", "corrections[0].field"),
         (dict(CORRECTION, corrections=[dict(FIX, field="order")]), "INVALID_FIELDS", "corrections[0].field"),
+        (dict(CORRECTION, corrections=[dict(FIX, field="Order.price")]), "INVALID_FIELDS", "corrections[0].field"),
+        (dict(CORRECTION, corrections=[dict(FIX, field=" ORDER[0]")]), "INVALID_FIELDS", "corrections[0].field"),
     ],
 )
 def test_start_cancel_correction_contract_fields_rejected(decision, reason, detail):
