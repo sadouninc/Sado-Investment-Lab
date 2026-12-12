@@ -136,7 +136,9 @@ def _record_basis(model: Mapping[str, Any], hypothesis_status: Mapping[str, Any]
     notice_html = f"<br>{notice}" if notice else ""
     return ('<div class="notice-card cockpit-record-basis">'
             "<strong>このページの数値は固定の記録で、自動では更新されません。</strong><br>"
-            f"株価の日付: {_date_text(price_as_of)} / 前回の判断の日付: {_date_text(previous.get('as_of'))}"
+            # #1520: 「ラベル＋日付」を1単位にし、スマホ幅でラベルの途中で折らない（区切り「 / 」は単位の外）。
+            f"{_nowrap_date('株価の日付:', _date_text(price_as_of))} / "
+            f"{_nowrap_date('前回の判断の日付:', _date_text(previous.get('as_of')))}"
             f"{notice_html}</div>")
 
 
