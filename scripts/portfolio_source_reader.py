@@ -17,7 +17,10 @@ def read_portfolio_sources(cash_path: Path, margin_path: Path) -> dict:
     if cash.get("verification_status") != "VERIFIED":
         raise ValueError("cash observation is not verified")
     cash_date = date.fromisoformat(cash.get("verification_as_of") or cash["as_of"])
-    timestamp = datetime.fromisoformat(margin["observed_at"])
+    observed_at = margin.get("observed_at")
+    if not isinstance(observed_at, str):
+        raise ValueError("margin observation requires observed_at")
+    timestamp = datetime.fromisoformat(observed_at)
     if timestamp.utcoffset() != timedelta(hours=9):
         raise ValueError("margin observation must carry a JST timestamp")
     result = {}
