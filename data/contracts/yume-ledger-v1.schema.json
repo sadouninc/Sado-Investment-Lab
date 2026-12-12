@@ -1,0 +1,201 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "yume-ledger-v1.schema.json",
+  "title": "💰ユメ 仮想運用の台帳 v1（yume-ledger-v1）",
+  "description": "契約の正本は docs/platform/yume-virtual-trading-v1.md §4。作るのは scripts/yume/ledger.py（#1530 E2）。入力は E1 の yume-decisions-v1 と日足 CSV。価格・株数は日足 CSV の基準（分割をさかのぼって調整済み。as_of 時点の株数）。金額は円（小数2桁に丸めて表示、計算は丸めない）。status は OK（全部計算できた）／PARTIAL（PRICE_MISSING・UNKNOWN の注文、評価できない日など一部が未確定。status_reasons に理由）／UNKNOWN（ベンチマークが無い・START が無いなどで台帳を作れない）。仮想運用であり、実資金・実発注・投資助言ではない。配当・税は未計上。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema", "contract", "status", "status_reasons", "as_of", "market_data_as_of", "assumptions",
+    "cost_rate", "start", "unit_size_source", "orders", "cancels", "fills", "holdings", "cash",
+    "daily", "benchmark", "ignored"
+  ],
+  "properties": {
+    "schema": {"const": "yume-ledger-v1"},
+    "contract": {"const": "docs/platform/yume-virtual-trading-v1.md"},
+    "status": {"enum": ["OK", "PARTIAL", "UNKNOWN"]},
+    "status_reasons": {"type": "array", "items": {"type": "string", "minLength": 1}},
+    "as_of": {"$ref": "#/$defs/date"},
+    "market_data_as_of": {"anyOf": [{"$ref": "#/$defs/date"}, {"type": "null"}]},
+    "assumptions": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
+    "cost_rate": {"const": "0.001"},
+    "start": {
+      "anyOf": [
+        {"type": "null"},
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["decision_id", "comment_id", "start_date", "start_trading_day", "initial_cash_jpy"],
+          "properties": {
+            "decision_id": {"$ref": "#/$defs/decision_id"},
+            "comment_id": {"type": "integer"},
+            "start_date": {"$ref": "#/$defs/date"},
+            "start_trading_day": {"anyOf": [{"$ref": "#/$defs/date"}, {"type": "null"}]},
+            "initial_cash_jpy": {"type": "number"}
+          }
+        }
+      ]
+    },
+    "unit_size_source": {
+      "type": "object",
+      "additionalProperties": {"enum": ["UNIT_SIZES_FILE", "DEFAULT_100"]}
+    },
+    "orders": {"type": "array", "items": {"$ref": "#/$defs/order"}},
+    "cancels": {"type": "array", "items": {"$ref": "#/$defs/cancel"}},
+    "fills": {"type": "array", "items": {"$ref": "#/$defs/fill"}},
+    "holdings": {"type": "array", "items": {"$ref": "#/$defs/holding"}},
+    "cash": {
+      "anyOf": [
+        {"type": "null"},
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["cash_jpy", "reserved_jpy", "unsettled_jpy", "usable_jpy"],
+          "properties": {
+            "cash_jpy": {"type": "number"},
+            "reserved_jpy": {"type": "number", "minimum": 0},
+            "unsettled_jpy": {"type": "number", "minimum": 0},
+            "usable_jpy": {"type": "number"}
+          }
+        }
+      ]
+    },
+    "daily": {"type": "array", "items": {"$ref": "#/$defs/daily"}},
+    "benchmark": {
+      "anyOf": [
+        {"type": "null"},
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["code", "method", "start_day", "start_price", "units", "status"],
+          "properties": {
+            "code": {"const": "1306"},
+            "method": {"type": "string", "minLength": 1},
+            "start_day": {"$ref": "#/$defs/date"},
+            "start_price": {"type": ["number", "null"]},
+            "units": {"type": ["number", "null"]},
+            "status": {"enum": ["OK", "UNKNOWN"]}
+          }
+        }
+      ]
+    },
+    "ignored": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["decision_id", "comment_id", "type", "reason"],
+        "properties": {
+          "decision_id": {"type": "string"},
+          "comment_id": {"type": "integer"},
+          "type": {"type": "string"},
+          "reason": {"type": "string", "minLength": 1}
+        }
+      }
+    }
+  },
+  "$defs": {
+    "date": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},
+    "nullable_date": {"anyOf": [{"$ref": "#/$defs/date"}, {"type": "null"}]},
+    "decision_id": {"type": "string", "pattern": "^YD-[0-9]{8}-[0-9]{2}$"},
+    "utc": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"},
+    "order": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "decision_id", "comment_id", "recorded_at", "side", "code", "quantity", "order_type", "limit_price",
+        "valid_until", "status", "reasons", "effective_from", "closed_on", "basis_factor", "basis_status",
+        "quantity_basis", "limit_price_basis", "reservation_jpy", "reserve_price", "reserve_price_date"
+      ],
+      "properties": {
+        "decision_id": {"$ref": "#/$defs/decision_id"},
+        "comment_id": {"type": "integer"},
+        "recorded_at": {"$ref": "#/$defs/utc"},
+        "side": {"enum": ["BUY", "SELL"]},
+        "code": {"type": "string", "minLength": 1},
+        "quantity": {"type": "integer", "minimum": 1},
+        "order_type": {"enum": ["MARKET_NEXT_OPEN", "LIMIT"]},
+        "limit_price": {"type": ["number", "null"]},
+        "valid_until": {"$ref": "#/$defs/nullable_date"},
+        "status": {
+          "enum": ["PENDING", "FILLED", "EXPIRED", "CANCELLED", "INSUFFICIENT_CASH", "NO_POSITION", "INVALID_ORDER", "PRICE_MISSING", "UNKNOWN"]
+        },
+        "reasons": {"type": "array", "items": {"type": "string", "minLength": 1}},
+        "effective_from": {"$ref": "#/$defs/nullable_date"},
+        "closed_on": {"$ref": "#/$defs/nullable_date"},
+        "basis_factor": {"type": "string", "pattern": "^[0-9]+/[0-9]+$"},
+        "basis_status": {"enum": ["NOT_REQUIRED", "ADJUSTED", "ESTIMATED", "UNKNOWN", null]},
+        "quantity_basis": {"type": ["integer", "null"]},
+        "limit_price_basis": {"type": ["number", "null"]},
+        "reservation_jpy": {"type": ["number", "null"]},
+        "reserve_price": {"type": ["number", "null"]},
+        "reserve_price_date": {"$ref": "#/$defs/nullable_date"}
+      }
+    },
+    "cancel": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["decision_id", "comment_id", "recorded_at", "target_decision_id", "status", "applied_on", "reasons"],
+      "properties": {
+        "decision_id": {"$ref": "#/$defs/decision_id"},
+        "comment_id": {"type": "integer"},
+        "recorded_at": {"$ref": "#/$defs/utc"},
+        "target_decision_id": {"$ref": "#/$defs/decision_id"},
+        "status": {"enum": ["APPLIED", "ALREADY_FILLED", "NOT_CANCELLABLE", "PENDING", "UNKNOWN"]},
+        "applied_on": {"$ref": "#/$defs/nullable_date"},
+        "reasons": {"type": "array", "items": {"type": "string", "minLength": 1}}
+      }
+    },
+    "fill": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["decision_id", "date", "side", "code", "quantity", "price", "notional_jpy", "cost_jpy", "cash_change_jpy", "price_source"],
+      "properties": {
+        "decision_id": {"$ref": "#/$defs/decision_id"},
+        "date": {"$ref": "#/$defs/date"},
+        "side": {"enum": ["BUY", "SELL"]},
+        "code": {"type": "string", "minLength": 1},
+        "quantity": {"type": "integer", "minimum": 1},
+        "price": {"type": "number", "exclusiveMinimum": 0},
+        "notional_jpy": {"type": "number", "exclusiveMinimum": 0},
+        "cost_jpy": {"type": "number", "minimum": 0},
+        "cash_change_jpy": {"type": "number"},
+        "price_source": {"enum": ["OPEN", "LIMIT"]}
+      }
+    },
+    "holding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "quantity", "cost_jpy", "average_cost", "close", "value_jpy"],
+      "properties": {
+        "code": {"type": "string", "minLength": 1},
+        "quantity": {"type": "integer", "minimum": 1},
+        "cost_jpy": {"type": "number"},
+        "average_cost": {"type": "number"},
+        "close": {"type": ["number", "null"]},
+        "value_jpy": {"type": ["number", "null"]}
+      }
+    },
+    "daily": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "date", "status", "missing_close", "undetermined_orders", "cash_jpy", "reserved_jpy", "unsettled_jpy", "holdings_value_jpy",
+        "total_jpy", "benchmark_value_jpy", "excess_vs_benchmark_jpy"
+      ],
+      "properties": {
+        "date": {"$ref": "#/$defs/date"},
+        "status": {"enum": ["OK", "UNKNOWN"]},
+        "missing_close": {"type": "array", "items": {"type": "string"}},
+        "undetermined_orders": {"type": "array", "items": {"$ref": "#/$defs/decision_id"}},
+        "cash_jpy": {"type": "number"},
+        "reserved_jpy": {"type": "number", "minimum": 0},
+        "unsettled_jpy": {"type": "number", "minimum": 0},
+        "holdings_value_jpy": {"type": ["number", "null"]},
+        "total_jpy": {"type": ["number", "null"]},
+        "benchmark_value_jpy": {"type": ["number", "null"]},
+        "excess_vs_benchmark_jpy": {"type": ["number", "null"]}
+      }
+    }
+  }
+}
