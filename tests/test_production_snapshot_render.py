@@ -335,3 +335,26 @@ def test_git_calls_forbid_lazy_fetch_and_prompts(tmp_path, monkeypatch):
     code, _ = run(consumer, tmp_path / "out")
     assert code == psr.EXIT_OK and seen
     assert all(env.get("GIT_NO_LAZY_FETCH") == "1" and env.get("GIT_TERMINAL_PROMPT") == "0" for env in seen)
+
+
+def test_server_teardown_error_keeps_rendered_rows(tmp_path, monkeypatch):
+    import contextlib
+
+    real_serve = psr.serve
+
+    @contextlib.contextmanager
+    def failing_teardown(*args, **kwargs):
+        with real_serve(*args, **kwargs) as origin:
+            yield origin
+        raise OSError("server_close failed")
+
+    consumer = make_sandbox(tmp_path)
+    monkeypatch.setattr(psr, "serve", failing_teardown)
+    out = tmp_path / "out"
+    code, summary = run(consumer, out)
+    assert code == psr.EXIT_RENDER_FAILURES and summary["status"] == "RENDER_FAILURES"
+    assert summary["problems"] == ["描画が途中で止まった（OSError: server_close failed）"]
+    assert summary["pages"]  # rows rendered before the teardown error are not dropped
+    assert all(not row.get("render_error") for row in summary["pages"])
+    written = json.loads((out / psr.SUMMARY_NAME).read_text(encoding="utf-8"))
+    assert written["pages"] == summary["pages"]

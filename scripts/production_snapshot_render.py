@@ -360,14 +360,17 @@ def run(*, repo: str | Path, ref: str, expect_sha: str, routes: list[str], viewp
                                     pages=[], **common)
             write_summary(out, summary)
             return EXIT_CHECK_FAILED, summary
+        pages: list[dict[str, Any]] = []
         try:
             with serve(site, base_path) as origin:
                 pages = render(origin, base_path, routes, viewports, themes, out)
         except Exception as exc:  # noqa: BLE001 - a crash must still leave a summary (review 6312203789 P3-1)
+            # If the renderer finished and only the server teardown raised, keep the rows it returned
+            # (review 6312565181); a renderer crash leaves ``pages`` empty.
             first = (str(exc).splitlines() or [""])[0][:200]
             summary = build_summary(ref_commit=ref_commit, meta=meta, status="RENDER_FAILURES",
                                     problems=[f"描画が途中で止まった（{type(exc).__name__}: {first}）"],
-                                    pages=[], **common)
+                                    pages=pages, **common)
             write_summary(out, summary)
             return EXIT_RENDER_FAILURES, summary
 
