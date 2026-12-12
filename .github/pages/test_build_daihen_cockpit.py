@@ -947,7 +947,7 @@ class NextCheckSourcesTests(unittest.TestCase):
         self.assertIn(f"{nowrap}確認日 日付不明</span>", text)
 
     def _freshness_line(self, model):
-        text = MODULE._judgment_summary(model)
+        text = MODULE._judgment_summary(model, self._context())  # 決算データは固定の context（リポジトリの実ファイルに依存しない）
         return text.split("<p><strong>情報の古さ:</strong> ", 1)[1].split(" / 全体状態:", 1)[0]
 
     def test_price_as_of_in_freshness_does_not_wrap_in_the_middle(self):
