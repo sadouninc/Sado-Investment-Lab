@@ -303,3 +303,58 @@ def test_playwright_renders_and_blocks_external_requests(tmp_path):
     external = [p for p in summary["pages"] if p["route"] == "/risk-preflight/"]
     assert all(p["blocked_external_requests"] == 1 for p in external)
     assert summary["blocked_external_requests"] == 1  # counted once per page load, not once per theme
+
+
+# --- review 6312203789 follow-ups ------------------------------------------------------------------
+
+def test_renderer_crash_still_writes_the_summary(tmp_path):
+    consumer = make_sandbox(tmp_path)
+
+    def crashing(*_args):
+        raise RuntimeError("browser crashed\nsecond line")
+
+    out = tmp_path / "out"
+    code, summary = run(consumer, out, renderer=crashing)
+    assert code == psr.EXIT_RENDER_FAILURES and summary["status"] == "RENDER_FAILURES"
+    assert summary["problems"] == ["描画が途中で止まった（RuntimeError: browser crashed）"]
+    written = json.loads((out / psr.SUMMARY_NAME).read_text(encoding="utf-8"))
+    assert written["status"] == "RENDER_FAILURES" and written["pages"] == [] and written["source_sha"] == SHA
+
+
+def test_git_calls_forbid_lazy_fetch_and_prompts(tmp_path, monkeypatch):
+    seen = []
+    real_run = subprocess.run
+
+    def spy(cmd, *args, **kwargs):
+        if cmd[:1] == ["git"]:
+            seen.append(kwargs.get("env") or {})
+        return real_run(cmd, *args, **kwargs)
+
+    consumer = make_sandbox(tmp_path)
+    monkeypatch.setattr(psr.subprocess, "run", spy)
+    code, _ = run(consumer, tmp_path / "out")
+    assert code == psr.EXIT_OK and seen
+    assert all(env.get("GIT_NO_LAZY_FETCH") == "1" and env.get("GIT_TERMINAL_PROMPT") == "0" for env in seen)
+
+
+def test_server_teardown_error_keeps_rendered_rows(tmp_path, monkeypatch):
+    import contextlib
+
+    real_serve = psr.serve
+
+    @contextlib.contextmanager
+    def failing_teardown(*args, **kwargs):
+        with real_serve(*args, **kwargs) as origin:
+            yield origin
+        raise OSError("server_close failed")
+
+    consumer = make_sandbox(tmp_path)
+    monkeypatch.setattr(psr, "serve", failing_teardown)
+    out = tmp_path / "out"
+    code, summary = run(consumer, out)
+    assert code == psr.EXIT_RENDER_FAILURES and summary["status"] == "RENDER_FAILURES"
+    assert summary["problems"] == ["描画が途中で止まった（OSError: server_close failed）"]
+    assert summary["pages"]  # rows rendered before the teardown error are not dropped
+    assert all(not row.get("render_error") for row in summary["pages"])
+    written = json.loads((out / psr.SUMMARY_NAME).read_text(encoding="utf-8"))
+    assert written["pages"] == summary["pages"]
