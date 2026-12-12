@@ -157,6 +157,110 @@ def _recorded_checkpoints(model: Mapping[str, Any]) -> str:
             "（公表済みかどうかは、このページのデータでは分かりません）")
 
 
+# #1501（#1336）: 「次に確認すること」に、業績の変化データの最新の決算開示と、決算予定データの次回の決算日を
+# 確認点とは分けて添える。どちらもリポジトリの構造化データを読むだけで、確認点との結び付けや推測はしない。
+# 業績の変化データの reason / signal_reasons / signals は保有に触れる文言を含むので読まない・出さない。
+EARNINGS_CHANGE_PATH = ROOT / "data" / "candidates" / "earnings-change.json"
+EARNINGS_EVENTS_PATH = ROOT / "data" / "events" / "sources" / "earnings.json"
+RISK_CHECK_PATH = "/risk-check/"
+
+
+def _rows_for_code(path: Path, key: str) -> list[Mapping[str, Any]]:
+    """``path`` の JSON の ``key`` 配列から 6622 の行を返す。形が違えば ``ValueError``。"""
+    data = json.loads(path.read_text(encoding="utf-8"))
+    rows = data.get(key) if isinstance(data, Mapping) else None
+    if not isinstance(rows, list):
+        raise ValueError(f"{key} がありません")
+    return [row for row in rows if isinstance(row, Mapping) and str(row.get("security_code")) == SECURITY_CODE]
+
+
+def _load_rows(path: Path, key: str) -> dict[str, Any]:
+    try:
+        return {"status": "OK", "rows": _rows_for_code(path, key)}
+    except json.JSONDecodeError:
+        # _short_reason() は JSON の失敗を仮説台帳のパスで書くので、ここでは読んだファイルの名前を出す。
+        return {"status": "ERROR", "reason": f"JSONDecodeError: {path.name}", "rows": []}
+    except Exception as exc:  # noqa: BLE001 - ページ生成を止めないための境界
+        return {"status": "ERROR", "reason": _short_reason(exc), "rows": []}
+
+
+def load_earnings_context(change_path: Path | None = None, events_path: Path | None = None) -> dict[str, Any]:
+    """「次に確認すること」に添える2つのデータ。読めないときも例外を外へ出さない。"""
+    return {
+        "change": _load_rows(change_path or EARNINGS_CHANGE_PATH, "candidates"),
+        "events": _load_rows(events_path or EARNINGS_EVENTS_PATH, "events"),
+    }
+
+
+def _checked_date_text(value: Any) -> str:
+    """確認日は ``YYYY-MM-DD``。時刻付き（``...Z`` など）は日本時間の日付にする。読めなければ「日付不明」。"""
+    if parse_data_date(value):
+        return _date_text(value)
+    if isinstance(value, str) and value.strip():
+        try:
+            parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+        except ValueError:
+            return "日付不明"
+        if parsed.tzinfo is not None:
+            return parsed.astimezone(JST).date().isoformat()
+    return "日付不明"
+
+
+def _nowrap_date(label: str, text: str) -> str:
+    """ラベルと日付をひとまとまりにし、スマートフォン幅でも途中で折らない（⭐️ミナ B1、#1447 と同じ扱い）。
+
+    日付として読めるときだけ ``<time datetime>`` を付ける。ページ専用の CSS が無いので style 属性で指定する。
+    """
+    parsed = parse_data_date(text)
+    value = f'<time datetime="{parsed.isoformat()}">{parsed.isoformat()}</time>' if parsed else _e(text)
+    prefix = f"{_e(label)} " if label else ""
+    return f'<span class="cockpit-date" style="white-space: nowrap">{prefix}{value}</span>'
+
+
+def _latest_disclosure_text(change: Mapping[str, Any]) -> str:
+    if change.get("status") != "OK":
+        return f"業績の変化データを読み込めませんでした（{_e(change.get('reason') or '理由不明')}）"
+    rows = list(change.get("rows") or [])
+    if not rows:
+        return "業績の変化データに記録なし"
+    dated = [row for row in rows if parse_data_date(row.get("disclosed_at"))]
+    row = max(dated, key=lambda r: parse_data_date(r.get("disclosed_at"))) if dated else rows[0]
+    url = str(row.get("source_url") or "")
+    # https の URL も Liquid の中を通るので、波括弧・% を含むものはリンクにしない（❤️レイ P3）。
+    linkable = url and _is_linkable_href(url) and not url.startswith("/") and not re.search(r"[{}%]", url)
+    source = (f'<a href="{_e(url)}">出典を開く</a>' if linkable
+              else '<span class="muted">出典リンクなし</span>')
+    return (f"{_nowrap_date('公表日', _date_text(row.get('disclosed_at')))} / {source} / "
+            f"{_nowrap_date('確認日', _checked_date_text(row.get('source_checked_at')))}"
+            '<span class="muted">（上の確認点を済ませたかどうかは、このページでは結び付けていません）</span>')
+
+
+def _next_earnings_text(events: Mapping[str, Any], today: date) -> str:
+    """生成日（JST）以降の日付だけを「次回」とする。過去の予定しかなければ今後の記録なしと書く（❤️レイ P2）。"""
+    if events.get("status") != "OK":
+        return f"決算予定データを読み込めませんでした（{_e(events.get('reason') or '理由不明')}）"
+    dates = sorted({parsed for row in (events.get("rows") or []) if (parsed := parse_data_date(row.get("date")))})
+    if not dates:
+        return "決算予定データに記録なし（未確認）"
+    upcoming = [value for value in dates if value >= today]
+    if not upcoming:
+        return "決算予定データに今後の記録なし（未確認）"
+    return "、".join(_nowrap_date("", value.isoformat()) for value in upcoming) + "（決算予定データの記録）"
+
+
+def _next_check_sources(earnings: Mapping[str, Any] | None) -> str:
+    """「次に確認すること」の下に添える3行（最新の決算開示・次回の決算日・購入前リスクチェックへの導線）。"""
+    if earnings is None:
+        earnings = load_earnings_context()
+    today = earnings.get("generated_on") or _today_jst()
+    risk_href = f"{{{{ '{RISK_CHECK_PATH}' | relative_url }}}}"
+    return ('<ul class="cockpit-next-check-sources">'
+            f"<li><strong>最新の決算開示（業績の変化データ）:</strong> {_latest_disclosure_text(earnings.get('change') or {})}</li>"
+            f"<li><strong>次回の決算日:</strong> {_next_earnings_text(earnings.get('events') or {}, today)}</li>"
+            f'<li><a href="{risk_href}">購入前リスクチェック</a>で 6622 を入れると、直接の根拠を確認できます</li>'
+            "</ul>")
+
+
 # 節ごとの名前と、その情報が足りないときに影響するページ内の場所。
 SECTION_IMPACT_JA = (
     ("review_context", "今日見る理由", "先頭の「30秒で分かる判断材料」と第7節"),
@@ -303,7 +407,7 @@ def _expectation_first_view(expectations: Mapping[str, Any]) -> str:
     )
 
 
-def _judgment_summary(model: Mapping[str, Any]) -> str:
+def _judgment_summary(model: Mapping[str, Any], earnings: Mapping[str, Any] | None = None) -> str:
     review = model["review_context"]
     valuation = model["valuation"]
     history = model["decision_history"]
@@ -365,6 +469,7 @@ def _judgment_summary(model: Mapping[str, Any]) -> str:
   <p><strong>前回からの変化:</strong> {_e(change_summary)}</p>
   <p><strong>情報の古さ:</strong> {_e(freshness)} / 全体状態: {_status(model.get("overall_status"))}</p>
   <p><strong>次に確認すること:</strong> {next_check} <a href="#market-expectations">市場期待の比較へ</a></p>
+  {_next_check_sources(earnings)}
   <details>
     <summary>確認理由・数値basis・投資仮説の詳細</summary>
     <p><strong>今回の注目点（なぜ今日見る？）:</strong> {_e(focus)} <span class="muted">これは日付付き既存資料の確認理由であり、今日の新事実ではありません。</span></p>
@@ -375,7 +480,7 @@ def _judgment_summary(model: Mapping[str, Any]) -> str:
 """
 
 
-def _decision_history_summary(model: Mapping[str, Any]) -> str:
+def _decision_history_summary(model: Mapping[str, Any], earnings: Mapping[str, Any] | None = None) -> str:
     history = model["decision_history"]
     previous = history.get("previous_snapshot") or {}
     delta = _scenario_delta(model)
@@ -409,6 +514,7 @@ def _decision_history_summary(model: Mapping[str, Any]) -> str:
   <p><strong>前回の判断:</strong> {_e(previous_decision)}</p>
   <p><strong>今回変わった点:</strong> {_e(current_change)}</p>
   <p><strong>次に確認すること:</strong> {_recorded_checkpoints(model)}</p>
+  {_next_check_sources(earnings)}
 </div>
 <details class="cockpit-decision-history-evidence">
   <summary>判断履歴の根拠IDを見る</summary>
@@ -760,12 +866,14 @@ def page_content(
     model: Mapping[str, Any],
     generated_on: date | None = None,
     hypothesis_status: Mapping[str, Any] | None = None,
+    earnings_context: Mapping[str, Any] | None = None,
 ) -> str:
     """ダイヘン投資判断コックピットのページ本文。
 
     ``generated_on`` は Pages の生成日（JST）で、``build()`` が1回だけ決めて渡す（#1189 I4）。
     read model の固定時刻 ``GENERATED_AT`` は生成日に使わない。省略は既存の呼び出し（テスト）
     との互換のためだけで、そのときに限りここで JST の今日を使う。
+    ``earnings_context`` は「次に確認すること」に添えるデータ（#1501）。省略時はリポジトリの構造化データを読む。
     """
     if generated_on is None:
         generated_on = _today_jst()
@@ -799,8 +907,11 @@ def page_content(
     attention_html = _attention_summary(model)
     price_as_of = valuation.get("price_as_of") or "取得できません"
     warning_count = len(warnings)
-    judgment_summary_html = _judgment_summary(model)
-    decision_history_html = _decision_history_summary(model)
+    if earnings_context is None:
+        earnings_context = load_earnings_context()
+    earnings_context = {**earnings_context, "generated_on": generated_on}
+    judgment_summary_html = _judgment_summary(model, earnings_context)
+    decision_history_html = _decision_history_summary(model, earnings_context)
     # #1189 I4: 事実（株価基準日と生成日からの日数）だけ。upstream_status は渡さない
     # （この read model の鮮度は固定の GENERATED_AT 基準で、今日から見た状態ではないため）。
     data_date_html = render_data_date(valuation.get("price_as_of"), generated_on, label="株価基準日")
