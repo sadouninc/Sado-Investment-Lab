@@ -77,6 +77,31 @@ def _display_time(value: object, *, missing: str = "UNKNOWN") -> str:
     return f"{jst:%Y-%m-%d %H:%M} JST（{text}）"
 
 
+def _display_time_html(value: object, *, missing: str = "UNKNOWN") -> str:
+    """#1528 B: ``_display_time`` の HTML 版（カードの「鮮度」行用）。見える文字は ``_display_time`` と同じ。
+
+    JST に直せたときだけ「YYYY-MM-DD HH:MM JST」を1単位（``white-space: nowrap``）にし、
+    スマートフォン幅で日付・時刻の途中で折らない（#1516 / #1520 と同じ書き方。ページ専用の CSS が
+    無いので style 属性で指定する）。元の値の括弧書きは単位の外（そこで行が変わってよい）。
+    JST に直せない値・欠損は従来どおりエスケープした文字だけを出す。
+    """
+    text = _display_time(value, missing=missing)
+    raw = str(value).strip() if value is not None else ""
+    try:
+        parsed = datetime.fromisoformat(raw.replace("Z", "+00:00")) if raw else None
+    except ValueError:
+        parsed = None
+    if parsed is None or parsed.tzinfo is None or parsed.utcoffset() is None:
+        return html.escape(text)
+    jst = parsed.astimezone(ZoneInfo("Asia/Tokyo"))
+    unit = f"{jst:%Y-%m-%d %H:%M} JST"
+    rest = text[len(unit):] if text.startswith(unit) else ""
+    return (
+        f'<span class="developing-signal-date" style="white-space: nowrap">'
+        f'<time datetime="{jst.isoformat()}">{html.escape(unit)}</time></span>{html.escape(rest)}'
+    )
+
+
 def _age_text(value: str, *, now: datetime) -> str:
     try:
         observed = datetime.fromisoformat(value.replace("Z", "+00:00"))
@@ -136,7 +161,7 @@ def _card(signal: dict[str, Any], *, now: datetime) -> str:
 <dl>
 <dt>なぜ見るか</dt><dd>{html.escape(str(signal.get('why_it_may_matter', 'UNKNOWN')))}</dd>
 <dt>関連</dt><dd>{html.escape(_entities(signal))}</dd>
-<dt>鮮度</dt><dd>{html.escape(_age_text(str(signal.get('last_observed_at', '')), now=now))} / {html.escape(_display_time(signal.get('last_observed_at')))}</dd>
+<dt>鮮度</dt><dd>{html.escape(_age_text(str(signal.get('last_observed_at', '')), now=now))} / {_display_time_html(signal.get('last_observed_at'))}</dd>
 <dt>次の確認点</dt><dd>{html.escape(_checkpoint(signal))}</dd>
 </dl>
 {_details(signal)}
