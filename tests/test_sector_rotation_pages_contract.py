@@ -80,6 +80,28 @@ class SectorRotationPagesContractTests(unittest.TestCase):
         self.assertNotIn("どちらかは各業種の「TOPIX比」で確認してください", self.text)
         self.assertIn("静穏を弱気・売り推奨とは解釈しません", self.text)
 
+    def test_state_caveat_matches_home_and_follows_cold_explanation(self) -> None:
+        # #1538 (#1466 S2): same sentence as Home, placed right after the COLD note.
+        home = _load_home_enrich()
+        match = re.search(
+            r'<p id="sector-rotation-state-caveat" class="muted">(.*?)</p>', self.text, re.DOTALL
+        )
+        self.assertIsNotNone(match)
+        assert match is not None
+        inner = match.group(1)
+        self.assertEqual(re.sub(r"<[^>]+>", "", inner), home.SECTOR_STATE_CAVEAT)
+        self.assertIn(
+            f'<a href="{home.SECTOR_STATE_CAVEAT_ISSUE_URL}">{home.SECTOR_STATE_CAVEAT_LINK_TEXT}</a>',
+            inner,
+        )
+        self.assertTrue(home.SECTOR_STATE_CAVEAT_ISSUE_URL.endswith("/issues/1466"))
+        cold_at = self.text.index('id="sector-rotation-cold-explanation"')
+        caveat_at = self.text.index('id="sector-rotation-state-caveat"')
+        focus_at = self.text.index('id="sector-rotation-focus"')
+        self.assertLess(cold_at, caveat_at)
+        self.assertLess(caveat_at, focus_at)
+        self.assertEqual(self.text[cold_at:caveat_at].count("<p "), 1)
+
     def test_no_english_only_labels_remain(self) -> None:
         for english_only in (
             "<th>Sector</th>",
