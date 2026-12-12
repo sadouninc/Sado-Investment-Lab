@@ -357,19 +357,37 @@ def _validate_order(order: dict[str, Any], need, invalid: list[str]) -> None:
                 invalid.append(p + "valid_until")
 
 
-def _lookahead_items(decision: dict[str, Any], recorded_at: datetime) -> list[str]:
+def _is_same_second(info_time: datetime | date, recorded_at: datetime) -> bool:
+    """判断時刻（秒単位）と同じ秒の中で、それより後の日時なら True（#1542）。
+
+    GitHub の ``created_at`` は秒単位なので、実際の作成時刻は
+    ``[recorded_at, recorded_at + 1s)`` のどこか。この範囲の情報の時刻は、
+    作成より前か後かを判定できない（先読みでないと証明できない）。
+    日付だけの値は対象外（JST の日付で比べる従来の判定のまま）。
+    """
+    if not isinstance(info_time, datetime):
+        return False
+    return recorded_at < info_time < recorded_at + timedelta(seconds=1)
+
+
+def _lookahead_items(decision: dict[str, Any], recorded_at: datetime) -> tuple[list[str], list[str]]:
+    """先読みの疑いがある項目と、そのうち判断時刻と同じ秒の中の項目（部分集合）。"""
     found: list[str] = []
+    same_second: list[str] = []
     information = decision.get("information")
     if not isinstance(information, list):
-        return found
+        return found, same_second
     for index, item in enumerate(information):
         if not isinstance(item, dict):
             continue
         for key in ("as_of", "fetched_at"):
             parsed = _parse_info_time(item.get(key))
             if parsed is not None and _is_after(parsed, recorded_at):
-                found.append(f"information[{index}].{key}")
-    return found
+                path = f"information[{index}].{key}"
+                found.append(path)
+                if _is_same_second(parsed, recorded_at):
+                    same_second.append(path)
+    return found, same_second
 
 
 # ---------------------------------------------------------------------------
@@ -551,7 +569,7 @@ def ingest(comments: list[Any], previous: Any = None) -> dict[str, Any]:
                 reasons.append("START_DUPLICATE")
             start_seen = True
         recorded_at = _parse_github_time(record["recorded_at"])
-        lookahead = _lookahead_items(decision, recorded_at)
+        lookahead, lookahead_same_second = _lookahead_items(decision, recorded_at)
         if lookahead:
             reasons.append("LOOKAHEAD_SUSPECT")
         if record["type"] in TARGETED_TYPES and decision.get("target_decision_id") not in seen_decisions:
@@ -563,6 +581,9 @@ def ingest(comments: list[Any], previous: Any = None) -> dict[str, Any]:
         record["status_reasons"] = unique
         if lookahead:
             record["lookahead_items"] = lookahead
+        if lookahead_same_second:
+            # 同じ秒の中の項目は判定できないので LOOKAHEAD_SUSPECT のまま、理由を区別して残す（#1542）。
+            record["lookahead_same_second_items"] = lookahead_same_second
 
     rejected.sort(key=lambda item: (item["recorded_at"], item["comment_id"]))
     return {
