@@ -325,7 +325,7 @@ TEXT = {
     "hyp_next_check_none": "日付の決まった確認点なし",
     "hyp_observation_date_unknown": "日付不明",
     "hyp_next_check": "次の確認日: {date}",
-    "priced_in": "UNKNOWN — 市場がこの根拠をどこまで株価に織り込んだかの観測根拠はまだありません。",
+    "priced_in": "市場がこの根拠をどこまで株価に織り込んだかは、観測根拠がまだないため評価していません（UNKNOWN）。",
 }
 
 
@@ -1301,7 +1301,7 @@ if (typeof document !== 'undefined') {
       result.appendChild(section('次に決まること', v.upcoming, v.emptyUpcoming));
       var priced = el('section', { 'class': 'risk-check-section' });
       priced.appendChild(el('h3', null, '織り込み'));
-      priced.appendChild(alertBox('unknown', 'UNKNOWN', v.pricedIn));
+      priced.appendChild(alertBox('unknown', '未評価', v.pricedIn));
       result.appendChild(priced);
       showResult();
     }

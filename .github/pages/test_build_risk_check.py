@@ -274,7 +274,9 @@ class CoreLogicTest(unittest.TestCase):
         self.assertEqual(2, len(view["direct"]))
         self.assertEqual(1, len(view["upcoming"]))
         self.assertEqual(brc.TEXT["priced_in"], view["pricedIn"])
-        self.assertTrue(view["pricedIn"].startswith("UNKNOWN"))
+        # #1519: 英語の状態値で始めず、未評価であることを日本語で書く（UNKNOWN は括弧に残す）。
+        self.assertIn("UNKNOWN", view["pricedIn"])
+        self.assertIn("評価していません", view["pricedIn"])
 
     def test_indirect_path_is_one_line_with_via_evidence(self):
         item = self.run_core(INDEX, "9999")["indirect"][0]
@@ -1395,6 +1397,19 @@ class WordingAndDesignContractTest(unittest.TestCase):
         # 冒頭で「出さない」ことと、欠けが安全に見えないことを明記する。
         self.assertIn("売買の推奨・判定・点数は出しません", page)
         self.assertIn("「リスクなし」を意味しません", page)
+
+    def test_priced_in_heading_is_japanese_unevaluated(self):
+        # #1519: 「織り込み」の欄の見出しは英語の UNKNOWN ではなく日本語の「未評価」。
+        page = _page()
+        self.assertIn("alertBox('unknown', '未評価', v.pricedIn)", page)
+        self.assertNotRegex(page, r"alertBox\(\s*'[a-z]+'\s*,\s*'UNKNOWN'")
+        self.assertEqual(
+            "市場がこの根拠をどこまで株価に織り込んだかは、観測根拠がまだないため評価していません（UNKNOWN）。",
+            brc.TEXT["priced_in"],
+        )
+        self.assertFalse(brc.TEXT["priced_in"].startswith("UNKNOWN"))
+        # 判定の値（data-state="unknown"）は変えない。
+        self.assertIn("alertBox('unknown', '未評価'", brc.SCRIPT)
 
     def test_display_order_and_links(self):
         page = _page()
