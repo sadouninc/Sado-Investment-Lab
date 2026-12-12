@@ -1,11 +1,13 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime
 from pathlib import Path
 import json
 import math
 import re
+
+from scripts.portfolio_source_reader import read_portfolio_sources
 
 from .base import ProviderResult
 
@@ -29,7 +31,10 @@ class PortfolioProvider:
             return ProviderResult.unavailable(self.name, reason="canonical portfolio source not found", source_reference=str(self.path))
 
         if self.path.suffix.lower() == ".json":
-            return self._collect_canonical_json()
+            result = self._collect_canonical_json()
+            if self.path.name == "current.json" and self.path.parent.name == "portfolio":
+                return self._attach_margin_observation(result)
+            return result
 
         try:
             text = self.path.read_text(encoding="utf-8")
@@ -84,6 +89,31 @@ class PortfolioProvider:
         if age.days > self.max_age_days:
             return ProviderResult.stale_by_age(self.name, age_days=age.days, freshness_limit_days=self.max_age_days, as_of=as_of, source_reference=str(self.path), reason=f"portfolio snapshot is {age.days} days old (freshness limit {self.max_age_days})", data=payload)
         return ProviderResult.ok(self.name, payload, as_of=as_of, source_reference=str(self.path))
+
+    def _attach_margin_observation(self, result: ProviderResult) -> ProviderResult:
+        if not isinstance(result.data, dict):
+            return result
+        data = dict(result.data)
+        try:
+            sources = read_portfolio_sources(
+                self.path, self.path.with_name("margin-positions.json"),
+            )
+            margin = sources["margin"]
+            age = ((self.today or date.today()) - date.fromisoformat(margin["as_of"])).days
+            status = "UNKNOWN" if age < 0 else "STALE" if age > self.max_age_days else "CURRENT"
+            data["margin_observation"] = {**margin, "status": status}
+            if status == "CURRENT":
+                return replace(result, data=data)
+            reason = f"信用建玉：推定（基準日 {margin['as_of']}、{status}）"
+        except (OSError, ValueError, TypeError, KeyError):
+            data["margin_observation"] = {"status": "UNKNOWN", "as_of": None, "positions": None}
+            reason = "信用建玉の観測を確認できません（ゼロとはみなしません）"
+        if result.status != "OK":
+            return replace(result, data=data, reason=f"{result.reason}; {reason}")
+        return ProviderResult.unavailable(
+            self.name, status="PARTIAL", as_of=result.as_of,
+            source_reference=result.source_reference, reason=reason, data=data,
+        )
 
     def _collect_canonical_json(self) -> ProviderResult:
         try:
