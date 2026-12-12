@@ -66,6 +66,7 @@ fix_cause: regression | defect | hardening | review_followup | unknown   # type 
 - **実証された到達**は実装者が書かない。検証者が Issue / PR に次の1行を残す。
   `DOD_VERIFIED: L5 feature=#795 I2 evidence=<URL か run・SHA> by=⭐️ミナ`
   L5 を公開ページで直接確かめられない場合は `L5-R`（再現）と書き、L5 とは区別する。
+  本番公開物との同一性が確認された `L5-R PASS` は、目標 L5 の Issue の開発完了・Close 条件を満たす（👑Owner 決定 2026-12-12、#99 7653106981）。ただし R1 の集計では L5 と L5-R を分けて数え、L5-R で確かめられない項目は Close 時に未確認として明示する。
 
 ## 4. 集計出力の共通契約（M2・M3）
 
