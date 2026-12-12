@@ -14,6 +14,7 @@ import json
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -169,7 +170,7 @@ class CoreLogicTest(unittest.TestCase):
         ok = self.run_core(INDEX, "285A")
         self.assertEqual("確認できた情報源（確認できた 1）", ok["coverageSummary"])
         self.assertIn("「リスクなし」を意味しません", ok["coverageMessage"])
-        # 根拠なし（index に無い銘柄）は常に欠けている側の要約。
+        # 根拠なし（index に無い銘柄）で情報源に欠けがあれば、欠けている側の要約。
         missing = self.run_core(INDEX, "1234")
         self.assertTrue(missing["coverageSummary"].startswith("欠けている情報源があります（"))
         empty = copy.deepcopy(INDEX)
@@ -273,7 +274,9 @@ class CoreLogicTest(unittest.TestCase):
         self.assertEqual(2, len(view["direct"]))
         self.assertEqual(1, len(view["upcoming"]))
         self.assertEqual(brc.TEXT["priced_in"], view["pricedIn"])
-        self.assertTrue(view["pricedIn"].startswith("UNKNOWN"))
+        # #1519: 英語の状態値で始めず、未評価であることを日本語で書く（UNKNOWN は括弧に残す）。
+        self.assertIn("UNKNOWN", view["pricedIn"])
+        self.assertIn("評価していません", view["pricedIn"])
 
     def test_indirect_path_is_one_line_with_via_evidence(self):
         item = self.run_core(INDEX, "9999")["indirect"][0]
@@ -320,6 +323,1023 @@ class CoreLogicTest(unittest.TestCase):
         view = self.run_core(unknown_status, "285A")
         self.assertTrue(view["coverageGap"])
         self.assertEqual("unknown", view["coverage"][0]["state"])
+
+    # ------------------------------------------------------------ #1411 調査範囲
+
+    def _scoped(self, relations: dict, by_source: dict | None = None) -> dict:
+        index = copy.deepcopy(INDEX)
+        index["securities"]["9999"]["research_scope"] = {
+            "relations": relations,
+            "direct_by_source": by_source if by_source is not None else {
+                "news_theme": {"count": 1, "source_status": "OK"},
+                "earnings_change": {"count": 0, "source_status": "MISSING"},
+                "research_notes": {"count": 0, "source_status": "STALE"},
+                "developing_signals": {"count": 0, "source_status": "OK"},
+                "events:policy": {"count": 0, "source_status": "NOT_APPLICABLE"},
+                "events:earnings": {"count": 0, "source_status": "OK"},
+            },
+        }
+        return index
+
+    def test_scope_curated(self):
+        view = self.run_core(self._scoped({"status": "CURATED", "count": 4, "source_status": "OK"}), "9999")
+        scope = view["scope"]
+        self.assertEqual("CURATED", scope["relationStatus"])
+        self.assertEqual("関係データ: 4件", scope["relationTitle"])
+        self.assertEqual("normal", scope["relationState"])
+        self.assertEqual(
+            "この銘柄が出てくる関係データは 4 件です。間接の根拠は、この関係を1段たどったものだけです。",
+            scope["relationMessage"],
+        )
+        self.assertEqual(brc.TEXT["no_indirect"], view["emptyIndirect"])
+
+    def test_scope_not_curated_says_why_indirect_is_empty(self):
+        view = self.run_core(self._scoped({"status": "NOT_CURATED", "count": 0, "source_status": "OK"}), "9999")
+        scope = view["scope"]
+        self.assertEqual("NOT_CURATED", scope["relationStatus"])
+        self.assertEqual("関係データ: 未整備", scope["relationTitle"])
+        self.assertEqual("unknown", scope["relationState"])
+        self.assertEqual(
+            "この銘柄の関係データはまだ整備されていません。間接の根拠が出ていないのはこのためで、"
+            "リスクがないという意味ではありません。",
+            scope["relationMessage"],
+        )
+        self.assertEqual(brc.TEXT["no_indirect_not_curated"], view["emptyIndirect"])
+        self.assertIn("リスクがないという意味ではありません", view["emptyIndirect"])
+        # 関係データの情報源が古いときは、その状態も併記する。
+        stale = self.run_core(self._scoped({"status": "NOT_CURATED", "count": 0, "source_status": "STALE"}), "9999")
+        self.assertTrue(stale["scope"]["relationMessage"].endswith("関係データの情報源の状態: 古い（STALE）。"))
+        self.assertEqual("stale", stale["scope"]["relationState"])
+
+    def test_scope_unknown_when_relations_cannot_be_read(self):
+        view = self.run_core(self._scoped(
+            {"status": "UNKNOWN", "count": None, "source_status": "MISSING", "reason": "ファイルがない"}
+        ), "9999")
+        scope = view["scope"]
+        self.assertEqual("UNKNOWN", scope["relationStatus"])
+        self.assertEqual("関係データ: 確認できません", scope["relationTitle"])
+        self.assertEqual("unavailable", scope["relationState"])
+        self.assertEqual("関係データを確認できませんでした（ファイルがない）。", scope["relationMessage"])
+        self.assertEqual(brc.TEXT["no_indirect_unknown"], view["emptyIndirect"])
+        # read model に調査範囲が無い（古い index）・形が違うときも推測せず UNKNOWN。
+        legacy = self.run_core(INDEX, "9999")["scope"]
+        self.assertEqual("UNKNOWN", legacy["relationStatus"])
+        # ❤️レイ 6261196423 P2-1: 情報源ごとの件数も 0 で埋めず件数不明にする。
+        self.assertTrue(legacy["sources"])
+        for row in legacy["sources"]:
+            self.assertIsNone(row["count"], row)
+            self.assertNotIn("見つかっていません", row["text"], row)
+        self.assertEqual(0, legacy["zeroSources"])
+        self.assertEqual("関係データを確認できませんでした（根拠データに調査範囲がありません）。", legacy["relationMessage"])
+        odd = self.run_core(self._scoped({"status": "CURATED", "count": "4"}), "9999")["scope"]
+        self.assertEqual("UNKNOWN", odd["relationStatus"])
+
+    def test_zero_direct_sources_are_not_read_as_fine(self):
+        scope = self.run_core(self._scoped({"status": "CURATED", "count": 1, "source_status": "OK"}), "9999")["scope"]
+        by_key = {row["key"]: row for row in scope["sources"]}
+        self.assertNotIn("relations", by_key)
+        self.assertEqual("1件", by_key["news_theme"]["text"])
+        self.assertEqual("この情報源では、この銘柄の根拠は見つかっていません", by_key["developing_signals"]["text"])
+        self.assertEqual("", by_key["developing_signals"]["statusNote"])
+        # #1413（⭐️ミナ P3-1）: 状態はチップで出すので本文には括弧を入れず、statusNote に分ける。
+        self.assertEqual("この情報源では、この銘柄の根拠は見つかっていません", by_key["earnings_change"]["text"])
+        self.assertEqual("（情報源の状態: 見られなかった（MISSING））", by_key["earnings_change"]["statusNote"])
+        self.assertEqual("見られなかった（MISSING）", by_key["earnings_change"]["statusLabel"])
+        self.assertEqual("unavailable", by_key["earnings_change"]["state"])
+        self.assertEqual("この情報源では、この銘柄の根拠は見つかっていません", by_key["research_notes"]["text"])
+        self.assertEqual("（情報源の状態: 古い（STALE））", by_key["research_notes"]["statusNote"])
+        self.assertEqual("この情報源は銘柄に結び付く項目を持ちません", by_key["events:policy"]["text"])
+        # ❤️レイ 6261196423 P3: イベント系は今後の予定だけを数えるので、そう書く。
+        self.assertEqual("この情報源では、この銘柄の今後の予定は見つかっていません", by_key["events:earnings"]["text"])
+        self.assertEqual(4, scope["zeroSources"])
+        # #1413（⭐️ミナ P3-2）: 折りたたみの見出しの件数表記
+        self.assertEqual("（根拠が0件の情報源: 4）", scope["zeroSummary"])
+        for row in scope["sources"]:
+            for word in ("問題なし", "該当なし", "リスクなし", "安全"):
+                self.assertNotIn(word, row["text"])
+
+    def test_status_in_parentheses_only_on_rows_without_chip(self):
+        # #1413（⭐️ミナ P3-1）: チップがある行は「（情報源の状態: …）」を出さず、
+        # チップの無い表示経路だけ従来どおり併記する（状態を落とさない）。
+        rows = self.run_js(
+            "(function () {"
+            " var v = core.view(" + json.dumps(self._scoped({"status": "CURATED", "count": 1, "source_status": "OK"}),
+                                               ensure_ascii=False) + ", '9999');"
+            " return v.scope.sources.map(function (row) {"
+            "   return { key: row.key, chip: core.scopeRowText(row, true), plain: core.scopeRowText(row, false) }; });"
+            "})()"
+        )
+        by_key = {row["key"]: row for row in rows}
+        for row in rows:
+            self.assertNotIn("（情報源の状態:", row["chip"], row)
+        self.assertEqual(
+            "この情報源では、この銘柄の根拠は見つかっていません（情報源の状態: 見られなかった（MISSING））",
+            by_key["earnings_change"]["plain"],
+        )
+        self.assertEqual(
+            "この情報源では、この銘柄の根拠は見つかっていません（情報源の状態: 古い（STALE））",
+            by_key["research_notes"]["plain"],
+        )
+        # 情報源が OK の行はチップの有無に関わらず括弧なし
+        self.assertEqual(by_key["developing_signals"]["chip"], by_key["developing_signals"]["plain"])
+        self.assertEqual("1件", by_key["news_theme"]["plain"])
+
+    def test_not_found_scope_is_built_from_source_status(self):
+        scope = self.run_core(INDEX, "1234")["scope"]
+        # 関係データの情報源は読めている（STALE）ので、この銘柄は未整備として出す。
+        self.assertEqual("NOT_CURATED", scope["relationStatus"])
+        self.assertIn("まだ整備されていません", scope["relationMessage"])
+        self.assertIn("関係データの情報源の状態: 古い（STALE）", scope["relationMessage"])
+        by_key = {row["key"]: row for row in scope["sources"]}
+        self.assertEqual({"news_theme", "earnings_change"}, set(by_key))
+        self.assertEqual(0, by_key["news_theme"]["count"])
+        # #1413: 状態はチップ（statusLabel）と、チップの無い経路用の statusNote に出る。
+        self.assertEqual("見られなかった（MISSING）", by_key["earnings_change"]["statusLabel"])
+        self.assertIn("見られなかった（MISSING）", by_key["earnings_change"]["statusNote"])
+        missing = copy.deepcopy(INDEX)
+        missing["source_coverage"]["relations"] = {"status": "MISSING", "note": "ファイルがない"}
+        scope = self.run_core(missing, "1234")["scope"]
+        self.assertEqual("UNKNOWN", scope["relationStatus"])
+        self.assertEqual("関係データを確認できませんでした（ファイルがない）。", scope["relationMessage"])
+        # Amazon Q 4857040133: 想定外の状態・状態なしも read model と同じく UNKNOWN。
+        for entry in ({"note": "x"}, {"status": "WEIRD"}, {"status": "NOT_APPLICABLE"}):
+            odd = copy.deepcopy(INDEX)
+            odd["source_coverage"]["relations"] = entry
+            self.assertEqual("UNKNOWN", self.run_core(odd, "1234")["scope"]["relationStatus"], entry)
+
+    # ------------------------------------------------------------ #1447 日程の未確認
+
+    def _unconfirmed(self, status: str, confirmed) -> dict:
+        index = self._scoped({"status": "CURATED", "count": 1, "source_status": "OK"}, {
+            "events:earnings": {"count": 0, "source_status": status},
+            "news_theme": {"count": 1, "source_status": "OK"},
+        })
+        coverage = {"events:earnings": {"status": status, "last_updated": "2026-12-08"},
+                    "news_theme": {"status": "OK", "last_updated": "2026-12-08"}}
+        if confirmed is not None:
+            coverage["events:earnings"]["coverage_confirmed"] = confirmed
+        index["source_coverage"] = index["securities"]["9999"]["coverage"] = coverage
+        return index
+
+    def test_unconfirmed_schedule_is_never_hidden(self):
+        text = brc.TEXT["coverage_unconfirmed"]
+        self.assertEqual("一部の銘柄は日程を確認できていません（この銘柄に予定がないという意味ではありません）", text)
+        for status, confirmed, expected, gap in (
+            ("OK", False, True, True), ("STALE", False, True, True), ("OK", True, False, False),
+            ("OK", None, False, False), ("OK", "false", False, False), ("STALE", True, False, True),
+            ("NOT_APPLICABLE", False, False, False), ("MISSING", False, False, True),
+        ):
+            with self.subTest(status=status, confirmed=confirmed):
+                index = self._unconfirmed(status, confirmed)
+                for code in ("9999", "1234"):  # 根拠データにある銘柄・ない銘柄
+                    # 画面に出る li: 情報源の状態の行と、この銘柄の 0 件の行の 2 か所だけ。
+                    rows = [n["text"] for n in self.render_texts(index, code) if n["tag"] == "li" and text in n["text"]]
+                    self.assertEqual(2 if expected else 0, len(rows), rows)
+                    for row in rows:
+                        self.assertIn(brc.SOURCE_LABELS["events:earnings"], row)
+                        self.assertIn(brc.COVERAGE_STATES[status]["label"], row)  # 新しい状態は作らない
+                view = self.run_core(index, "9999")
+                self.assertEqual(gap, view["coverageGap"])
+                self.assertTrue(view["coverageSummary"].startswith(
+                    brc.TEXT["coverage_gap_title" if gap else "coverage_ok_title"] + "（"))
+
+    def test_unconfirmed_is_not_added_to_rows_with_evidence(self):
+        index = self._unconfirmed("OK", False)
+        index["securities"]["9999"]["research_scope"]["direct_by_source"]["events:earnings"]["count"] = 2
+        rows = {row["key"]: row["text"] for row in self.run_core(index, "9999")["scope"]["sources"]}
+        self.assertEqual("2件", rows["events:earnings"])
+
+    # ------------------------------------------------------------ #1447 S2 欠けている情報源の名前
+
+    def _gap_index(self, **rows) -> dict:
+        """coverage だけを差し替えた合成 index（情報源キーの ``__`` は ``:`` に読み替える）。"""
+        index = copy.deepcopy(INDEX)
+        coverage = {key.replace("__", ":"): row for key, row in rows.items()}
+        index["source_coverage"] = index["securities"]["9999"]["coverage"] = coverage
+        return index
+
+    def test_missing_source_names_are_readable_without_opening(self):
+        ok = {"status": "OK", "last_updated": "2026-12-08"}
+        stale = {"status": "STALE", "last_updated": "2026-12-01"}
+        missing = {"status": "MISSING", "last_updated": None}
+        na = {"status": "NOT_APPLICABLE", "last_updated": None, "coverage_confirmed": False}
+        part = {"coverage_confirmed": False}
+        gap, only = brc.TEXT["coverage_gap"], brc.TEXT["coverage_gap_unconfirmed"]
+        for label, rows, lines, message in (
+            ("古いだけ", {"news_theme": ok, "earnings_change": stale, "research_notes": {**stale, "last_updated": "2026-08-13"}},
+             ["古い: 業績の変化（2026-12-01）、研究ノート（2026-08-13）"], gap),
+            ("更新日がない", {"relations": {"status": "STALE", "last_updated": None}},
+             ["古い: 銘柄どうしの関係データ（更新日不明）"], gap),
+            ("見られなかった＋古い", {"news_theme": stale, "earnings_change": missing, "events__policy": na},
+             ["見られなかった: 業績の変化", "古い: テーマ・ニュース（2026-12-01）"], gap),
+            ("未確認だけ", {"events__earnings": {**ok, **part}, "news_theme": ok}, ["一部が未確認: 決算の予定"], only),
+            ("古い＋未確認", {"events__earnings": {**stale, **part}, "news_theme": ok},
+             ["古い: 決算の予定（2026-12-01）", "一部が未確認: 決算の予定"], gap),
+            ("未確認と、別の古い情報源", {"events__earnings": {**ok, **part}, "news_theme": stale},
+             ["古い: テーマ・ニュース（2026-12-01）", "一部が未確認: 決算の予定"], gap),
+            ("未確認と、別の見られない情報源", {"events__earnings": {**ok, **part}, "news_theme": missing},
+             ["見られなかった: テーマ・ニュース", "一部が未確認: 決算の予定"], gap),
+            ("未確認と、状態不明の情報源", {"events__earnings": {**ok, **part}, "news_theme": {"status": "WEIRD"}},
+             ["状態不明: テーマ・ニュース", "一部が未確認: 決算の予定"], gap),
+            ("4つの理由の順番", {"events__earnings": {**ok, **part}, "mystery": {"status": "WEIRD"},
+                          "news_theme": stale, "research_notes": missing},
+             ["見られなかった: 研究ノート", "古い: テーマ・ニュース（2026-12-01）", "状態不明: mystery",
+              "一部が未確認: 決算の予定"], gap),
+            ("欠けなし", {"news_theme": ok, "events__earnings": {**ok, "coverage_confirmed": True}}, [], None),
+            ("対象外だけ", {"events__policy": na}, [], None),
+            ("情報源 0", {}, [], gap),
+        ):
+            for code in ("9999", "1234"):  # 根拠データにある銘柄・ない銘柄
+                with self.subTest(label, code=code):
+                    index = self._gap_index(**rows)
+                    view = self.run_core(index, code)
+                    self.assertEqual(lines, view["coverageGaps"])
+                    # 欠けなしは found・not_found とも情報源の範囲の文（#1488: not_found で「根拠なし」と同じことを繰り返さない）。
+                    expected = message or brc.TEXT["coverage_note"]
+                    self.assertEqual(expected, view["coverageMessage"])
+                    self.assertIn("項目がないことは「リスクなし」を意味しません。", view["coverageMessage"])
+                    # 実際に描かれる場所: 要約（alert）のすぐ後、折りたたみ（details）より前。
+                    # li の中身（文字と日付の span。S3）は、次のテストで確かめる。
+                    drawn = [n for n in self.render_texts(index, code)
+                             if n["tag"] != "#text" and n["cls"] != "risk-check-date"]
+                    lists = [i for i, n in enumerate(drawn) if "risk-check-gaps" in n["cls"]]
+                    self.assertEqual(1 if lines else 0, len(lists))
+                    if lines:
+                        at = lists[0]
+                        self.assertEqual(lines, [n["text"] for n in drawn[at + 1:at + 1 + len(lines)]])
+                        self.assertEqual("details", drawn[at + 1 + len(lines)]["tag"])
+                        self.assertEqual(view["coverageMessage"], drawn[at - 1]["text"])
+                        # 行は1回だけ（折りたたみの中と二重に出さない）。
+                        for line in lines:
+                            self.assertEqual(1, [n["text"] for n in drawn if n["tag"] == "li"].count(line))
+
+    def test_gap_dates_do_not_break_in_the_middle(self):
+        stale = {"status": "STALE"}
+        index = self._gap_index(
+            earnings_change={**stale, "last_updated": "2026-12-01"}, news_theme={**stale, "last_updated": None},
+            relations={**stale, "last_updated": "2026-12-08T15:30:00Z"}, research_notes={**stale, "last_updated": "2026-08-13"})
+        for code in ("9999", "1234"):
+            drawn = self.render_texts(index, code)
+            at = next(i for i, n in enumerate(drawn) if "risk-check-gaps" in n["cls"])
+            end = next(i for i, n in enumerate(drawn) if i > at and n["tag"] == "details")
+            self.assertEqual(["2026-12-01", "2026-12-09 00:30 JST", "2026-08-13"],
+                             [n["text"] for n in drawn[at:end] if n["cls"] == "risk-check-date"])
+            # 文言と順番は変えない。
+            self.assertEqual([self.run_core(index, code)["coverageGaps"][0]],
+                             [n["text"] for n in drawn[at:end] if n["tag"] == "li"])
+        self.assertIn(".risk-check-date { white-space: nowrap; }", brc.STYLE)
+
+    def test_security_without_evidence_is_not_called_a_source_gap(self):
+        # #1488: not_found で欠けなしなら、見出しは「情報源の状態」、文は情報源の範囲の説明だけ。
+        title, text = "情報源の状態", brc.TEXT["coverage_note"]
+        ok = {"status": "OK", "last_updated": "2026-12-08"}
+        na = {"status": "NOT_APPLICABLE", "last_updated": None}
+        stale = {"status": "STALE", "last_updated": "2026-12-01"}
+        gap_title, gap = "欠けている情報源があります", brc.TEXT["coverage_gap"]
+        for label, rows, counts, missing in (
+            ("欠けなし", {"news_theme": ok, "research_notes": ok, "events__policy": na}, "（対象外 1 / 確認できた 2）", None),
+            ("対象外だけ", {"events__policy": na}, "（対象外 1）", None),
+            ("古い", {"news_theme": stale, "research_notes": ok}, "（古い 1 / 確認できた 1）", gap),
+            ("未確認だけ", {"events__earnings": {**ok, "coverage_confirmed": False}}, "（確認できた 1）",
+             brc.TEXT["coverage_gap_unconfirmed"]),
+            ("情報源 0", {}, "（情報源 0）", gap),
+        ):
+            for code in ("9999", "1234"):  # 根拠データにある銘柄・ない銘柄
+                with self.subTest(label, code=code):
+                    if missing:
+                        expected = ("stale", gap_title + counts, missing)
+                    elif code == "1234":
+                        expected = ("stale", title + counts, text)
+                    else:
+                        expected = ("normal", "確認できた情報源" + counts, brc.TEXT["coverage_note"])
+                    # 画面に出る要約（alert）の見た目・見出し・文。
+                    drawn = self.render_texts(self._gap_index(**rows), code)
+                    at = next(i for i, n in enumerate(drawn) if n["tag"] == "h4" and n["text"] == brc.TEXT["source_status_title"])
+                    box, head, body = drawn[at + 1:at + 4]
+                    self.assertEqual("codex-alert", box["cls"])
+                    self.assertEqual(expected, (box["state"], head["text"], body["text"]))
+
+    def test_unconfirmed_wording_depends_on_the_kind_of_source(self):
+        other = "一部の銘柄は確認できていません（この銘柄に変化がないという意味ではありません）"
+        self.assertEqual(other, brc.TEXT["coverage_unconfirmed_other"])
+        row = {"status": "OK", "last_updated": "2026-12-08", "coverage_confirmed": False}
+        for key, text in (("events:earnings", brc.TEXT["coverage_unconfirmed"]), ("events:policy", brc.TEXT["coverage_unconfirmed"]),
+                          ("earnings_change", other), ("news_theme", other)):
+            index = self._gap_index(**{key.replace(":", "__"): row})
+            for code in ("9999", "1234"):
+                with self.subTest(key, code=code):
+                    rows = [n["text"] for n in self.render_texts(index, code) if n["tag"] == "li"]
+                    told = [r for r in rows if text in r]
+                    # 情報源の明細。0 件の行は、根拠データに無い銘柄で出る（9999 は件数不明）。
+                    self.assertEqual(2 if code == "1234" else 1, len(told), rows)
+                    wrong = other if text != other else brc.TEXT["coverage_unconfirmed"]
+                    self.assertFalse([r for r in rows if wrong in r], rows)
+
+    # ------------------------------------------------------------ #1424 投資仮説
+
+    def _hyp(self, **overrides) -> dict:
+        return {
+            "hypothesis_id": "hyp-a", "version": 2, "status": "ACTIVE", "statement": "合成: 受注が利益に変わる",
+            "must_happen": ["受注が売上に変わる"], "invalidation_conditions": ["受注が急減する", "利益率が下がる"],
+            "time_horizon": "FY2027-FY2028", "source_refs": ["https://example.com/ir.pdf"], "revised_at": "2026-12-09",
+            "evidence": {"supporting": 0, "contradicting": 0, "evidence_state": "UNDETERMINED",
+                         "latest_observation_date": None},
+            **overrides,
+        }
+
+    def _with_hyp(self, *rows: dict, source: object = None, code: str = "9999") -> dict:
+        index = copy.deepcopy(INDEX)
+        index["hypotheses_source"] = {"status": "OK"} if source is None else source
+        for sec in index["securities"].values():
+            sec["hypotheses"] = []
+        index["securities"][code]["hypotheses"] = list(rows)
+        return index
+
+    def test_hypothesis_shows_all_fields(self):
+        hyp = self.run_core(self._with_hyp(self._hyp()), "9999")["hypotheses"]
+        self.assertEqual(("listed", "投資仮説と、崩れる条件（1件）", None), (hyp["status"], hyp["title"], hyp["message"]))
+        (item,) = hyp["current"]
+        self.assertEqual([], hyp["past"])
+        self.assertEqual("合成: 受注が利益に変わる", item["statement"])
+        self.assertEqual(["受注が急減する", "利益率が下がる"], item["invalidation"])
+        self.assertEqual(["受注が売上に変わる"], item["mustHappen"])
+        self.assertEqual(("FY2027-FY2028", "第2版", "2026-12-09"), (item["horizon"], item["version"], item["revisedAt"]))
+        self.assertEqual(("監視中（ACTIVE）", "normal"), (item["statusLabel"], item["state"]))
+        self.assertEqual(["https://example.com/ir.pdf"], item["links"])
+
+    def test_hypothesis_missing_values_say_not_set(self):
+        row = self._hyp(must_happen=[], invalidation_conditions=[" ", 3], time_horizon=None, revised_at=None,
+                        version=None, source_refs=["javascript:alert(1)", "issue:172", None])
+        (item,) = self.run_core(self._with_hyp(row), "9999")["hypotheses"]["current"]
+        self.assertEqual((["未設定"], ["未設定"]), (item["mustHappen"], item["invalidation"]))
+        self.assertEqual(("未設定", "未設定", "未設定"), (item["horizon"], item["version"], item["revisedAt"]))
+        self.assertEqual([], item["links"])
+
+    def test_unreadable_hypotheses_are_never_shown_as_none(self):
+        cases = [
+            ({"status": "UNKNOWN", "reason": "仮説のディレクトリがない"}, "仮説のディレクトリがない"),
+            ({"status": "WEIRD"}, "情報源の状態: WEIRD"),
+            ({}, brc.TEXT["hyp_reason_missing"]),
+        ]
+        for source, reason in cases:
+            index = self._with_hyp(source=source)
+            for code in ("9999", "1234"):  # 根拠データにない銘柄（not_found）でも同じ区別
+                hyp = self.run_core(index, code)["hypotheses"]
+                self.assertEqual("unavailable", hyp["status"])
+                self.assertIn(f"仮説を確認できませんでした（{reason}）", hyp["message"])
+                self.assertNotIn("0件", hyp["title"])
+                self.assertNotIn("登録されていません", hyp["message"])
+                self.assertNotIn("仮説なし", hyp["message"])
+        # 項目が無い古い JSON（トップレベル・銘柄側とも）。
+        for code in ("9999", "1234"):
+            self.assertEqual("unavailable", self.run_core(INDEX, code)["hypotheses"]["status"])
+        partial = self._with_hyp()
+        del partial["securities"]["9999"]["hypotheses"]
+        self.assertEqual("unavailable", self.run_core(partial, "9999")["hypotheses"]["status"])
+        broken = self._with_hyp(None)
+        self.assertEqual("unavailable", self.run_core(broken, "9999")["hypotheses"]["status"])
+
+    def test_no_registered_hypothesis_is_not_no_risk(self):
+        for code in ("9999", "1234"):
+            view = self.run_core(self._with_hyp(), code)
+            hyp = view["hypotheses"]
+            self.assertEqual(("empty", "0件"), (hyp["status"], hyp["alertTitle"]))
+            self.assertEqual(
+                "この銘柄の投資仮説はまだ登録されていません（リスクがないという意味ではありません）。", hyp["message"])
+            self.assertIsNone(view.get("hypothesisNotice"))
+
+    def test_hypothesis_observations_are_never_a_verdict(self):
+        def text(**overrides):
+            (item,) = self.run_core(self._with_hyp(self._hyp(**overrides)), "9999")["hypotheses"]["current"]
+            return item["evidence"]
+
+        zero = "まだ観測が登録されていません。条件が崩れたかどうかは判定していません。"
+        self.assertEqual({"text": zero, "latest": None}, text())
+        some = text(evidence={"supporting": 1, "contradicting": 2, "evidence_state": "BOTH_PRESENT",
+                              "latest_observation_date": "2026-12-02"})
+        self.assertEqual("支持 1件 / 反証 2件（支持・反証の両方あり）。条件が崩れたかどうかは判定していません。", some["text"])
+        self.assertEqual("2026-12-02", some["latest"])
+        odd = text(evidence={"supporting": 1, "contradicting": 0, "evidence_state": "toString"})
+        self.assertIn("状態不明（toString）", odd["text"])
+        lost = text(evidence=None, evidence_reason="仮説の台帳を読み込めない（X）")
+        self.assertEqual(
+            "観測の状況を確認できませんでした（仮説の台帳を読み込めない（X））。条件が崩れたかどうかは判定していません。", lost["text"])
+        for evidence in (None, {}, {"supporting": "0", "contradicting": 0},
+                         {"supporting": 0, "contradicting": 0, "evidence_state": "UNKNOWN"}):
+            self.assertIn("観測の件数がありません", text(evidence=evidence)["text"])
+
+    def test_past_hypothesis_says_who_did_not_judge(self):
+        # #1424 S5c: 「無効化の記録あり」と矛盾して読めない文言。現在の仮説の文言は変えない。
+        evidences = (
+            {"supporting": 0, "contradicting": 0, "evidence_state": "UNDETERMINED"},
+            {"supporting": 1, "contradicting": 2, "evidence_state": "BOTH_PRESENT"},
+            None,
+        )
+        past, current = "この画面では、条件が崩れたかどうかを判定していません。", "条件が崩れたかどうかは判定していません。"
+        for evidence in evidences:
+            for status in ("INVALIDATED", "RETIRED", "ACTIVE", "PAUSED", "MYSTERY"):
+                row = self._hyp(status=status, evidence=evidence)
+                hyp = self.run_core(self._with_hyp(row), "9999")["hypotheses"]
+                (item,) = hyp["past"] + hyp["current"]
+                own, other = (past, current) if hyp["past"] else (current, past)
+                self.assertTrue(item["evidence"]["text"].endswith(own), (status, item))
+                self.assertNotIn(other, item["evidence"]["text"])
+
+    def test_past_hypotheses_come_after_current_ones(self):
+        index = self._with_hyp(
+            self._hyp(hypothesis_id="hyp-a", status="INVALIDATED"), self._hyp(hypothesis_id="hyp-b", status="RETIRED"),
+            self._hyp(hypothesis_id="hyp-c", status="MYSTERY"), self._hyp(hypothesis_id="hyp-d"),
+            self._hyp(hypothesis_id="hyp-e", status=None), self._hyp(hypothesis_id="hyp-f", status="PAUSED"),
+            self._hyp(hypothesis_id="hyp-g", status="constructor"),
+        )
+        hyp = self.run_core(index, "9999")["hypotheses"]
+        self.assertEqual(["hyp-c", "hyp-d", "hyp-e", "hyp-f", "hyp-g"], [i["id"] for i in hyp["current"]])
+        self.assertEqual(["hyp-a", "hyp-b"], [i["id"] for i in hyp["past"]])
+        self.assertEqual(
+            ["状態不明（MYSTERY）", "監視中（ACTIVE）", "状態不明（未設定）", "監視を一時停止（PAUSED）", "状態不明（constructor）"],
+            [i["statusLabel"] for i in hyp["current"]])
+        # 色だけに頼らず文字で分かる。
+        self.assertEqual(["無効化の記録あり（INVALIDATED）", "監視を終了（RETIRED）"], [i["statusLabel"] for i in hyp["past"]])
+        self.assertIn("（5件）", hyp["title"])
+        only_past = self.run_core(self._with_hyp(self._hyp(status="RETIRED")), "9999")["hypotheses"]
+        self.assertEqual(("listed", "0件"), (only_past["status"], only_past["alertTitle"]))
+        self.assertIn("現在の仮説は登録されていません", only_past["message"])
+
+    def render_texts(self, index: dict, code: str) -> list[dict]:
+        """ページのスクリプトを最小の DOM の代わりで動かし、結果欄の要素を並び順に返す。"""
+        config = json.loads(brc._config_json().replace("<\\/", "</"))
+        harness = """
+function Node(tag) { this.tag = tag; this.attrs = {}; this.kids = []; this.own = ''; this.on = {}; }
+Node.prototype = {
+  setAttribute: function (k, v) { this.attrs[k] = v; },
+  appendChild: function (n) { this.kids.push(n); return n; },
+  addEventListener: function (k, f) { this.on[k] = f; },
+  focus: function () {},
+  scrollIntoView: function () {},
+  set textContent(v) { this.own = v; this.kids = []; },
+  get textContent() { return this.own + this.kids.map(function (k) { return k.textContent; }).join(''); }
+};
+const nodes = {};
+globalThis.document = {
+  getElementById: function (id) { return nodes[id] || (nodes[id] = new Node('#' + id)); },
+  createElement: function (tag) { return new Node(tag); },
+  createTextNode: function (text) { const n = new Node('#text'); n.textContent = text; return n; }
+};
+globalThis.window = { location: { href: 'https://example.com/risk-check/', origin: 'https://example.com' } };
+globalThis.fetch = function () { return Promise.resolve({ ok: true, json: function () { return INDEX; } }); };
+document.getElementById('risk-check-config').textContent = JSON.stringify(CONFIG);
+"""
+        harness = (
+            f"const CONFIG = {json.dumps(config, ensure_ascii=False)};\nconst INDEX = {json.dumps(index, ensure_ascii=False)};\n"
+            + harness + brc.SCRIPT + f"""
+setTimeout(function () {{
+  if (nodes['risk-check'].attrs['data-ready'] !== 'true') {{ throw new Error('not ready'); }}
+  nodes['risk-check-code'].value = {json.dumps(code)};
+  nodes['risk-check-form'].on.submit({{ preventDefault: function () {{}} }});
+  const out = [];
+  (function walk(n) {{ out.push({{ tag: n.tag, cls: n.attrs['class'] || '', state: n.attrs['data-state'] || '', text: n.textContent }}); n.kids.forEach(walk); }})(
+    nodes['risk-check-result']);
+  process.stdout.write(JSON.stringify(out));
+}}, 0);
+""")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "harness.js"
+            path.write_text(harness, encoding="utf-8")
+            out = subprocess.run([NODE, str(path)], capture_output=True, text=True, check=True, timeout=30)
+        return json.loads(out.stdout)
+
+    def test_hypotheses_are_drawn_on_the_screen(self):
+        # #1424 S5c（❤️レイ P3-1）: 表示モデルだけでなく、画面に描く所まで確かめる。
+        index = self._with_hyp(
+            self._hyp(hypothesis_id="hyp-a", statement="合成: 過去の仮説の文", status="INVALIDATED"),
+            self._hyp(hypothesis_id="hyp-b", statement="合成: 現在の仮説の文", invalidation_conditions=["合成: 崩れる条件の文", "合成: 別の条件"]),
+        )
+        drawn = self.render_texts(index, "9999")
+        texts = [node["text"] for node in drawn]
+        tokens = ["投資仮説と、崩れる条件（1件）", "合成: 現在の仮説の文", "合成: 崩れる条件の文",
+                  "過去の仮説（無効化・監視終了）（1件）", "合成: 過去の仮説の文"]
+        self.assertEqual([1] * len(tokens), [texts.count(token) for token in tokens], texts)
+        order = [texts.index(token) for token in tokens]
+        self.assertEqual(sorted(order), order)
+        # 状態チップのすぐ後が仮説の文（間隔の CSS は隣り合うことが前提）。
+        for statement in (tokens[1], tokens[4]):
+            at = texts.index(statement)
+            self.assertEqual(("codex-status-chip", "risk-check-summary"), (drawn[at - 1]["cls"], drawn[at]["cls"]))
+
+    def test_revision_date_does_not_break_in_the_middle(self):
+        drawn = self.render_texts(self._with_hyp(self._hyp()), "9999")
+        # #1504 以降は根拠カードの補足行も同じ折れない単位を使うので、改訂日の単位だけを見る。
+        dates = [node for node in drawn if node["cls"] == "risk-check-date" and "改訂日" in node["text"]]
+        self.assertEqual(["改訂日: 2026-12-09"], [node["text"] for node in dates])
+        self.assertIn("期間: FY2027-FY2028 · 版: 第2版 · 改訂日: 2026-12-09", [node["text"] for node in drawn])
+        self.assertIn(".risk-check-date { white-space: nowrap; }", brc.STYLE)
+
+    def test_chip_and_statement_have_a_gap(self):
+        self.assertIn(".codex-status-chip + .risk-check-summary { margin-top: var(--codex-space-1); }", brc.STYLE)
+        # 後に書いた規則が勝つよう、基本の規則より後に置く。
+        self.assertLess(brc.STYLE.index("\n.risk-check-summary {"), brc.STYLE.index("\n.codex-status-chip + "))
+
+    def test_security_with_only_a_hypothesis_does_not_look_like_zero(self):
+        view = self.run_core(self._with_hyp(self._hyp(), code="285A"), "285A")
+        self.assertEqual([], view["direct"] + view["indirect"])
+        self.assertEqual("根拠は0件、投資仮説は1件", view["hypothesisNotice"]["title"])
+        self.assertIn("投資仮説が登録されています", view["hypothesisNotice"]["message"])
+        # 根拠がある銘柄、仮説を確認できない銘柄には出さない。
+        self.assertIsNone(self.run_core(self._with_hyp(self._hyp()), "9999")["hypothesisNotice"])
+        self.assertIsNone(self.run_core(INDEX, "285A")["hypothesisNotice"])
+
+    # ------------------------------------------------------------ #1431 観測の中身
+
+    def _obs(self, stance: str, day: int, **overrides) -> dict:
+        return {"stance": stance, "relations": ["SUPPORTS" if stance == "supporting" else "CHALLENGES"],
+                "publisher": "合成通信", "published_date": f"2026-12-{day:02d}",
+                "url": f"https://example.com/{stance}-{day}", "note": f"合成メモ{day}", **overrides}
+
+    def _hyp_obs(self, *observations: dict, **evidence) -> dict:
+        counts = {key: sum(o["stance"] == key for o in observations) for key in ("supporting", "contradicting")}
+        return self._hyp(evidence={**counts, "evidence_state": "BOTH_PRESENT",
+                                   "latest_observation_date": "2026-12-08", "next_check_date": None,
+                                   "observations": list(observations), **evidence})
+
+    def _observations(self, row: dict):
+        (item,) = self.run_core(self._with_hyp(row), "9999")["hypotheses"]["current"]
+        return item["observations"]
+
+    def test_old_json_without_observations_is_unchanged(self):
+        for evidence in (
+            {"supporting": 1, "contradicting": 0, "evidence_state": "SUPPORTING_ONLY", "next_check_date": "2027-02-05"},
+            {"supporting": 0, "contradicting": 0, "evidence_state": "UNDETERMINED", "observations": None},
+            None,
+        ):
+            row = self._hyp(evidence=evidence)
+            self.assertIsNone(self._observations(row))
+            texts = " ".join(node["text"] for node in self.render_texts(self._with_hyp(row), "9999"))
+            self.assertNotIn("次の確認日", texts)
+
+    def test_no_observation_shows_only_the_next_check_date(self):
+        for date, shown in (("2027-02-05", "2027-02-05"), (None, "日付の決まった確認点なし")):
+            view = self._observations(self._hyp_obs(evidence_state="UNDETERMINED", next_check_date=date))
+            self.assertEqual({"shown": [], "folded": [], "foldTitle": None, "message": None,
+                              "nextCheck": f"次の確認日: {shown}"}, view)
+
+    def test_one_observation_shows_what_when_and_source(self):
+        for stance, label, state in (("supporting", "支持", "supportive"), ("contradicting", "反証", "challenging")):
+            view = self._observations(self._hyp_obs(self._obs(stance, 5)))
+            self.assertEqual([{"label": label, "state": state, "date": "2026-12-05", "publisher": "合成通信",
+                               "link": f"https://example.com/{stance}-5", "note": "合成メモ5"}], view["shown"])
+            self.assertEqual([], view["folded"])
+
+    def test_observation_missing_values(self):
+        for url in ("javascript:alert(1)", "//example.com", "issue:1", None, 3):
+            for note in (None, " ", 3):
+                (item,) = self._observations(self._hyp_obs(self._obs(
+                    "supporting", 5, url=url, note=note, published_date=None, publisher=None)))["shown"]
+                self.assertEqual((None, None, "日付不明", "未設定"),
+                                 (item["link"], item["note"], item["date"], item["publisher"]))
+
+    def test_the_newest_contradiction_is_never_folded_away(self):
+        def layout(stances):
+            rows = [self._obs({"s": "supporting", "c": "contradicting"}[c], 20 - i) for i, c in enumerate(stances)]
+            view = self._observations(self._hyp_obs(*rows))
+            days = lambda items: [20 - int(i["date"][-2:]) for i in items]  # noqa: E731
+            self.assertEqual(len(stances), len(view["shown"]) + len(view["folded"]))
+            return days(view["shown"]), days(view["folded"]), view["foldTitle"]
+
+        self.assertEqual(([0, 1, 2], [], None), layout("sss"))
+        self.assertEqual(([0, 1, 2], [3], "ほかの観測 1件"), layout("ssss"))
+        self.assertEqual(([0, 1, 2, 4], [3], "ほかの観測 1件"), layout("ssssc"))
+        self.assertEqual(([0, 1, 2, 3], [], None), layout("sssc"))
+        self.assertEqual(([0, 1, 2], [3, 4], "ほかの観測 2件（反証 1件を含む）"), layout("scssc"))
+        self.assertEqual(([0, 1, 2, 3], [4, 5], "ほかの観測 2件（反証 2件を含む）"), layout("sssccc"))
+        self.assertEqual(([0, 1, 2], [3], "ほかの観測 1件（反証 1件を含む）"), layout("cccc"))
+
+    # ------------------------------------------------------------ #1436 崩れる条件に当たる観測
+
+    INVALIDATING = "反証（崩れる条件に当たると分類）"
+
+    def test_invalidating_observation_is_named_apart(self):
+        for relations, label in (
+            (["CHALLENGES"], "反証"), (["INVALIDATES"], self.INVALIDATING),
+            (["CHALLENGES", "INVALIDATES"], self.INVALIDATING),
+            ([], "反証"), (None, "反証"), ("INVALIDATES", "反証"), (["SOMETHING_NEW"], "反証"), ([None, 3], "反証"),
+        ):
+            with self.subTest(relations=relations):
+                (item,) = self._observations(self._hyp_obs(self._obs("contradicting", 5, relations=relations)))["shown"]
+                self.assertEqual((label, "challenging"), (item["label"], item["state"]))
+        missing = self._obs("contradicting", 5)
+        del missing["relations"]
+        (item,) = self._observations(self._hyp_obs(missing))["shown"]
+        self.assertEqual("反証", item["label"])
+        # 支持の観測は、値がおかしくても反証と呼ばない。
+        (item,) = self._observations(self._hyp_obs(self._obs("supporting", 5, relations=["INVALIDATES"])))["shown"]
+        self.assertEqual("支持", item["label"])
+
+    def test_the_newest_invalidating_observation_is_never_folded_away(self):
+        def layout(kinds):
+            rows = [self._obs("supporting" if k == "s" else "contradicting", 20 - i,
+                              relations={"s": ["SUPPORTS"], "c": ["CHALLENGES"], "i": ["INVALIDATES"],
+                                         "b": ["CHALLENGES", "INVALIDATES"]}[k]) for i, k in enumerate(kinds)]
+            row = self._hyp_obs(*rows)
+            view = self._observations(row)
+            days = lambda items: [20 - int(i["date"][-2:]) for i in items]  # noqa: E731
+            self.assertEqual(len(kinds), len(view["shown"]) + len(view["folded"]))
+            # 件数の数え方は変わらない。
+            (item,) = self.run_core(self._with_hyp(row), "9999")["hypotheses"]["current"]
+            against = sum(k != "s" for k in kinds)
+            self.assertIn(f"支持 {len(kinds) - against}件 / 反証 {against}件", item["evidence"]["text"])
+            return days(view["shown"]), days(view["folded"]), view["foldTitle"]
+
+        # 新しい CHALLENGES があっても、4件目以降の INVALIDATES は外。
+        self.assertEqual(([0, 1, 2, 4], [3], "ほかの観測 1件"), layout("csssi"))
+        # 外に出るのは最大5件（新しい3件＋いちばん新しい反証＋いちばん新しい INVALIDATES）。
+        self.assertEqual(([0, 1, 2, 3, 5], [4, 6], "ほかの観測 2件（反証 2件、うち崩れる条件に当たるもの 1件を含む）"),
+                         layout("ssscci" + "i"))
+        # いちばん新しい反証と INVALIDATES が同じ観測なら1件。
+        self.assertEqual(([0, 1, 2, 4], [3, 5], "ほかの観測 2件（反証 1件を含む）"), layout("ssssic"))
+        self.assertEqual(([0, 1, 2, 4], [3], "ほかの観測 1件"), layout("ssssb"))
+        # 新しい3件に入っていれば、外に足さない。
+        self.assertEqual(([0, 1, 2], [3, 4], "ほかの観測 2件（反証 2件、うち崩れる条件に当たるもの 2件を含む）"),
+                         layout("icsib"))
+        # ❤️レイ 6275660485 P3-1: 支持と INVALIDATES の反証が両方折りたたまれる。支持は反証の件数に入れない。
+        self.assertEqual(([0, 1, 2, 4], [3, 5], "ほかの観測 2件（反証 1件、うち崩れる条件に当たるもの 1件を含む）"),
+                         layout("ssssii"))
+
+    def test_invalidating_observation_is_drawn_outside_the_fold(self):
+        rows = [self._obs("contradicting", 9)] + [self._obs("supporting", 8 - i) for i in range(3)] + [
+            self._obs("contradicting", 1, relations=["INVALIDATES"])]
+        drawn = self.render_texts(self._with_hyp(self._hyp_obs(*rows)), "9999")
+        texts = [node["text"] for node in drawn]
+        self.assertIn(f"{self.INVALIDATING} 2026-12-01 · 発行元: 合成通信", texts)
+        (fold,) = [n["text"] for n in drawn if n["tag"] == "details" and n["text"].startswith("ほかの観測")]
+        self.assertNotIn("反証", fold)
+        self.assertIn("次の確認日: 日付の決まった確認点なし", texts)
+
+    def test_note_has_the_same_colour_inside_the_fold(self):
+        rule = re.search(r"\.risk-check-note \{[^}]*\}", brc.STYLE).group(0)
+        self.assertIn("color: var(--codex-text-primary)", rule)
+
+    def test_same_source_in_both_stances_is_listed_twice(self):
+        view = self._observations(self._hyp_obs(
+            self._obs("contradicting", 5, url="https://example.com/x"), self._obs("supporting", 5, url="https://example.com/x"),
+            evidence_state="CONFLICT"))
+        self.assertEqual(["反証", "支持"], [i["label"] for i in view["shown"]])
+
+    def test_list_that_disagrees_with_the_counts_is_not_shown(self):
+        one = self._obs("supporting", 5)
+        for row in (
+            self._hyp_obs(one, supporting=2), self._hyp_obs(one, contradicting=1), self._hyp_obs(supporting=1),
+            self._hyp_obs({**one, "stance": "toString"}, supporting=1), self._hyp_obs(evidence_state="X", observations=[None]),
+        ):
+            view = self._observations(row)
+            self.assertEqual(([], [], brc.TEXT["hyp_observations_mismatch"]),
+                             (view["shown"], view["folded"], view["message"]))
+        for odd in ({"evidence_state": "UNKNOWN"}, {"supporting": "1"}):
+            self.assertIsNone(self._observations(self._hyp_obs(one, **odd)))
+
+    def test_observations_are_drawn_on_the_screen(self):
+        rows = [self._obs("supporting", 9 - i) for i in range(4)] + [self._obs("contradicting", 1, note="<b>合成</b>\n2行目")]
+        drawn = self.render_texts(self._with_hyp(self._hyp_obs(*rows, next_check_date="2027-02-05")), "9999")
+        texts = [node["text"] for node in drawn]
+        # ❤️レイ 6273312465 P3-1: 「観測の状況」の文が消えたら失敗する。
+        status = ("観測の状況: 支持 4件 / 反証 1件（支持・反証の両方あり）。条件が崩れたかどうかは判定していません。"
+                  " 最新の観測日: 2026-12-08")
+        order = [status, "支持 2026-12-09 · 発行元: 合成通信", "出典: https://example.com/supporting-9", "合成メモ9",
+                 "反証 2026-12-01 · 発行元: 合成通信", "出典: https://example.com/contradicting-1", "<b>合成</b>\n2行目",
+                 "ほかの観測 1件", "支持 2026-12-06 · 発行元: 合成通信", "出典: https://example.com/supporting-6",
+                 "次の確認日: 2027-02-05"]
+        self.assertEqual([1] * len(order), [texts.count(token) for token in order], texts)
+        at = [texts.index(token) for token in order]
+        self.assertEqual(sorted(at), at)
+        # 折りたたみの中は残りの1件だけ。反証は外。
+        (fold,) = [n["text"] for n in drawn if n["tag"] == "details" and n["text"].startswith("ほかの観測")]
+        self.assertNotIn("反証", fold)
+        self.assertEqual(5, len([n for n in drawn if n["cls"] == "risk-check-note"]))
+
+    def test_observation_status_is_drawn_without_observations(self):
+        texts = [node["text"] for node in self.render_texts(self._with_hyp(self._hyp()), "9999")]
+        self.assertIn("観測の状況: まだ観測が登録されていません。条件が崩れたかどうかは判定していません。", texts)
+        lost = self._hyp(evidence=None, evidence_reason="理由X")
+        texts = [node["text"] for node in self.render_texts(self._with_hyp(lost), "9999")]
+        self.assertIn("観測の状況: 観測の状況を確認できませんでした（理由X）。条件が崩れたかどうかは判定していません。", texts)
+
+    def test_mismatch_message_is_drawn(self):
+        row = self._hyp_obs(self._obs("supporting", 5), supporting=2)
+        texts = [node["text"] for node in self.render_texts(self._with_hyp(row), "9999")]
+        self.assertIn(brc.TEXT["hyp_observations_mismatch"], texts)
+        self.assertFalse([t for t in texts if "合成メモ5" in t])
+
+    def test_real_6622_hypothesis_reaches_the_screen(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "index.json"
+            subprocess.run([sys.executable, "-m", "scripts.risk_check.build_security_risk_index", "--output", str(out)],
+                           cwd=ROOT, check=True, capture_output=True, timeout=60)
+            index = json.loads(out.read_text(encoding="utf-8"))
+        shipped = json.loads((ROOT / "data/research/hypotheses/hyp-6622-multi-driver-profit.json").read_text(encoding="utf-8"))
+        hyp = self.run_core(index, "6622")["hypotheses"]
+        items = {item["id"]: item for item in hyp["current"] + hyp["past"]}
+        item = items["hyp-6622-multi-driver-profit"]
+        self.assertEqual(shipped["invalidation_conditions"], item["invalidation"])
+        self.assertIn("条件が崩れたかどうかは判定していません。", item["evidence"]["text"])
+
+    # ------------------------------------------------------------ #1441 登録されているつながり
+
+    def _rel(self, n: int = 1, **overrides) -> dict:
+        return {"from": "9999", "to": {"type": "COMPANY", "id": f"ACME{n}", "name": f"合成海外企業{n}"},
+                "relation": "PARTNER", "direction": "TO_AFFECTS_FROM", "path_note": f"合成の経路{n}",
+                "source_url": f"https://example.com/rel-{n}", "observed_at": f"2026-12-{20 - n:02d}",
+                "fetched_at": "2026-12-08T00:00:00Z", "freshness": "FRESH", "age_days": n,
+                "confidence": "CONFIRMED", "added_by": "合成", "linked_items": 0, **overrides}
+
+    def _with_rel(self, *rows, indirect=True, **scope) -> dict:
+        index = self._scoped({"status": "CURATED" if rows else "NOT_CURATED", "count": len(rows),
+                              "source_status": "OK", **scope})
+        index["securities"]["9999"]["relations"] = list(rows)
+        if not indirect:
+            index["securities"]["9999"]["indirect"] = []
+        return index
+
+    def test_relations_not_curated_is_unchanged(self):
+        view = self.run_core(self._with_rel(indirect=False), "9999")
+        self.assertIsNone(view["relations"])
+        self.assertEqual(brc.TEXT["no_indirect_not_curated"], view["emptyIndirect"])
+        texts = [n["text"] for n in self.render_texts(self._with_rel(indirect=False), "9999")]
+        self.assertFalse([t for t in texts if t.startswith(("登録されているつながり", "つながりの先"))])
+        # 前からある JSON（relations なし）でも、未整備の銘柄の表示は変わらない。
+        old = self._with_rel()
+        del old["securities"]["9999"]["relations"]
+        self.assertIsNone(self.run_core(old, "9999")["relations"])
+
+    def test_one_relation_with_and_without_evidence_beyond(self):
+        view = self.run_core(self._with_rel(self._rel(linked_items=2)), "9999")["relations"]
+        self.assertEqual("登録されているつながり（1件）", view["title"])
+        (item,) = view["shown"]
+        self.assertEqual("9999 → 提携先 → 合成海外企業1（合成の経路1）", item["path"])
+        self.assertEqual(("確度: 確認済み", "normal", False), (item["confidence"], item["state"], item["unverified"]))
+        self.assertEqual(("2026-12-19", "新しい・1日前", "normal"), (item["observedAt"], item["freshness"], item["freshnessState"]))
+        self.assertEqual("この先で見つかった根拠・予定: 2件（下に表示）", item["linked"])
+        (item,) = self.run_core(self._with_rel(self._rel()), "9999")["relations"]["shown"]
+        self.assertEqual("この先の新しい根拠は登録されていません", item["linked"])
+        (item,) = self.run_core(self._with_rel(self._rel(linked_items=None)), "9999")["relations"]["shown"]
+        self.assertEqual("この先の根拠の件数は確認できません", item["linked"])
+        self.assertNotIn("影響なし", _page())
+
+    def test_relations_fold_after_three_and_name_the_unverified(self):
+        def layout(kinds):
+            confidence = {"c": "CONFIRMED", "s": "SUPPORTING", "u": "UNVERIFIED"}
+            rows = [self._rel(i, confidence=confidence[k]) for i, k in enumerate(kinds, 1)]
+            view = self.run_core(self._with_rel(*rows), "9999")["relations"]
+            return len(view["shown"]), len(view["folded"]), view["foldTitle"]
+
+        self.assertEqual((3, 0, None), layout("ucu"))
+        self.assertEqual((3, 1, "ほかのつながり 1件（うち未確認 0件）"), layout("ucus"))
+        self.assertEqual((3, 3, "ほかのつながり 3件（うち未確認 2件）"), layout("cccuus"))
+
+    def test_relation_confidence_is_told_in_words(self):
+        for value, label, state, unverified in (
+            ("CONFIRMED", "確度: 確認済み", "normal", False), ("SUPPORTING", "確度: 裏付けあり", "normal", False),
+            ("UNVERIFIED", "未確認の経路", "unknown", True), ("toString", "確度: toString", "unknown", False),
+            (None, "確度: 未評価（UNKNOWN）", "unknown", False),
+        ):
+            with self.subTest(value=value):
+                (item,) = self.run_core(self._with_rel(self._rel(confidence=value)), "9999")["relations"]["shown"]
+                self.assertEqual((label, state, unverified), (item["confidence"], item["state"], item["unverified"]))
+
+    def test_relations_that_cannot_be_confirmed_are_never_zero(self):
+        missing = self._with_rel(self._rel())
+        del missing["securities"]["9999"]["relations"]
+        for index, reason in (
+            (missing, "rel_reason_missing"),
+            (copy.deepcopy(INDEX), "rel_reason_missing"),  # 調査範囲もない、さらに古い JSON
+            (self._with_rel(self._rel(), count=2), "rel_reason_mismatch"),
+            (self._with_rel(self._rel(), status="NOT_CURATED", count=0), "rel_reason_mismatch"),
+            (self._with_rel(None), "rel_reason_mismatch"),
+            (self._with_rel({"from": "9999"}), "rel_reason_mismatch"),
+            (self._with_rel(status="UNKNOWN", count=None, reason="ファイルがない"), "rel_reason_scope"),
+        ):
+            with self.subTest(reason=reason):
+                view = self.run_core(index, "9999")["relations"]
+                self.assertEqual(([], []), (view["shown"], view["folded"]))
+                self.assertIn(brc.TEXT[reason], view["message"])
+                self.assertIn("つながりがないという意味ではありません", view["message"])
+                drawn = self.render_texts(index, "9999")
+                heads = [n["text"] for n in drawn if n["tag"] in ("h4", "strong")]
+                # ❤️レイ 6277292629 P3-1: 見出しだけでなく、理由の本文も画面に出る。
+                self.assertIn(view["message"], [n["text"] for n in drawn if n["tag"] == "p"])
+                self.assertIn("登録されているつながり", heads)
+                self.assertIn("確認できません", heads)
+                self.assertFalse([h for h in heads if h.startswith("登録されているつながり（")])
+
+    # ------------------------------------------------------------ #1488 先頭の要約
+
+    def _head_texts(self, index: dict, code: str) -> list[str]:
+        drawn = self.render_texts(index, code)
+        at = next(i for i, n in enumerate(drawn) if n["cls"] == "codex-summary-card")
+        end = next((i for i, n in enumerate(drawn) if i > at and n["cls"] == "codex-alert"), len(drawn))
+        end = min([end] + [i for i, n in enumerate(drawn) if i > at and n["tag"] == "section"])
+        return [n["text"] for n in drawn[at + 1:end] if n["tag"] == "p"]
+
+    def test_summary_counts_own_evidence_and_relations_like_the_sections(self):
+        kinds = {"c": "CONFIRMED", "s": "SUPPORTING", "u": "UNVERIFIED"}
+        for pattern in ("c", "u", "cus", "ucuus"):
+            with self.subTest(pattern=pattern):
+                rows = [self._rel(i, confidence=kinds[k]) for i, k in enumerate(pattern, 1)]
+                index = self._with_rel(*rows)
+                view = self.run_core(index, "9999")
+                rel = view["relations"]
+                items = rel["shown"] + rel["folded"]
+                n, m, k = len(view["direct"]), len(items), sum(1 for item in items if item["unverified"])
+                self.assertEqual((m, k), (len(pattern), pattern.count("u")))
+                expected = (f"この銘柄そのものの根拠: {n}件。登録されているつながり: {m}件（うち未確認 {k}件）。"
+                            "つながりは関係の記録で、この銘柄への影響を確かめたものではありません。")
+                self.assertEqual(expected, view["relationSummary"])
+                self.assertEqual(rel["title"], f"登録されているつながり（{m}件）")
+                # 画面では銘柄名と基準日のカードの中、基準日の次に1回だけ出る。
+                head = self._head_texts(index, "9999")
+                self.assertEqual(["根拠データの基準日: 2026-12-09", expected], head)
+                texts = [node["text"] for node in self.render_texts(index, "9999")]
+                self.assertEqual(1, texts.count(expected))
+
+    def test_summary_uses_zero_own_evidence_when_only_relations_exist(self):
+        index = self._with_rel(self._rel(confidence="UNVERIFIED"), indirect=False)
+        index["securities"]["9999"]["direct"] = []
+        view = self.run_core(index, "9999")
+        self.assertTrue(view["relationSummary"].startswith(
+            "この銘柄そのものの根拠: 0件。登録されているつながり: 1件（うち未確認 1件）。"))
+
+    def test_summary_is_not_shown_without_confirmed_relations(self):
+        missing = self._with_rel(self._rel())
+        del missing["securities"]["9999"]["relations"]
+        for label, index, code in (
+            ("つながり0件（未整備）", self._with_rel(indirect=False), "9999"),
+            ("一覧なし", missing, "9999"),
+            ("件数が合わない", self._with_rel(self._rel(), count=2), "9999"),
+            ("調査範囲を確認できない", self._with_rel(status="UNKNOWN", count=None, reason="ファイルがない"), "9999"),
+            ("調査範囲のない古い JSON", copy.deepcopy(INDEX), "9999"),
+            ("根拠データに無い銘柄", self._with_rel(self._rel()), "1234"),
+        ):
+            with self.subTest(label):
+                view = self.run_core(index, code)
+                self.assertIsNone(view.get("relationSummary"))
+                self.assertEqual(["根拠データの基準日: 2026-12-09"], self._head_texts(index, code))
+
+    def test_not_found_does_not_repeat_that_the_security_is_missing(self):
+        ok = {"status": "OK", "last_updated": "2026-12-08"}
+        stale = {"status": "STALE", "last_updated": "2026-12-01"}
+        no_gap = self._gap_index(news_theme=ok, research_notes=ok)
+        texts = [n["text"] for n in self.render_texts(no_gap, "1234") if n["tag"] in ("p", "strong", "#text")]
+        self.assertEqual(1, sum("根拠データに無い" in t or "根拠データに含まれていません" in t or "根拠はまだありません" in t
+                                for t in texts), texts)
+        view = self.run_core(no_gap, "1234")
+        self.assertEqual(("情報源の状態（確認できた 2）", brc.TEXT["coverage_note"]),
+                         (view["coverageSummary"], view["coverageMessage"]))
+        self.assertTrue(view["coverageGap"])  # 見た目（stale）の規則は変えない
+        # 欠けがあれば、今の欠けの注意をそのまま出す。
+        gap = self.run_core(self._gap_index(news_theme=stale, research_notes=ok), "1234")
+        self.assertEqual(("欠けている情報源があります（古い 1 / 確認できた 1）", brc.TEXT["coverage_gap"]),
+                         (gap["coverageSummary"], gap["coverageMessage"]))
+        self.assertTrue(gap["coverageGap"])
+
+    def test_relations_without_indirect_evidence_do_not_blame_missing_data(self):
+        view = self.run_core(self._with_rel(self._rel(), indirect=False), "9999")
+        self.assertEqual("つながりは登録されていますが、その先の根拠は見つかっていません（リスクがないという意味ではありません）。",
+                         view["emptyIndirect"])
+        # その先で予定だけが見つかったときに、「見つかっていません」とは書かない。
+        view = self.run_core(self._with_rel(self._rel(linked_items=1), indirect=False), "9999")
+        self.assertEqual(brc.TEXT["no_indirect_upcoming_only"], view["emptyIndirect"])
+        self.assertNotIn("関係データが少ない", _page())
+
+    def test_relation_seen_from_the_target_security(self):
+        for direction in ("FROM_AFFECTS_TO", "BOTH", "TO_AFFECTS_FROM"):
+            row = self._rel(**{"from": "8888"}, direction=direction, relation="SUPPLIER",
+                            to={"type": "SECURITY", "id": "9999", "name": "合成テスト工業"})
+            (item,) = self.run_core(self._with_rel(row), "9999")["relations"]["shown"]
+            self.assertEqual("8888 → 仕入先 → 合成テスト工業（合成の経路1）", item["path"])
+
+    def test_relations_are_drawn_on_the_screen(self):
+        rows = [self._rel(1, confidence="UNVERIFIED", path_note="<b>合成</b>"), self._rel(2, linked_items=1),
+                self._rel(2, path_note="同じ相手への別の行", source_url="javascript:alert(1)"), self._rel(4, confidence="UNVERIFIED")]
+        drawn = self.render_texts(self._with_rel(*rows), "9999")
+        texts = [n["text"] for n in drawn]
+        order = ["間接の根拠（関係を1段たどる）（1件）", "登録されているつながり（4件）", "未確認の経路",
+                 "9999 → 提携先 → 合成海外企業1（<b>合成</b>）", "観測日: 2026-12-19", "出典: https://example.com/rel-1",
+                 "この先の新しい根拠は登録されていません", "確度: 確認済み", "9999 → 提携先 → 合成海外企業2（合成の経路2）",
+                 "この先で見つかった根拠・予定: 1件（下に表示）", "9999 → 提携先 → 合成海外企業2（同じ相手への別の行）", "出典: 未設定",
+                 "ほかのつながり 1件（うち未確認 1件）", "9999 → 提携先 → 合成海外企業4（合成の経路4）",
+                 "つながりの先で見つかった根拠（1件）", "合成: 輸出規制の強化"]
+        at = [texts.index(token) for token in order]
+        self.assertEqual(sorted(at), at)
+        # 確度のチップ → 経路の文。未確認の経路は、確認済みと同じ太字にしない。
+        for chip, cls in (("未確認の経路", "risk-check-note"), ("確度: 確認済み", "risk-check-summary")):
+            found = texts.index(chip, texts.index("登録されているつながり（4件）"))
+            self.assertEqual(("p", "codex-status-chip", cls), tuple(
+                [drawn[found]["tag"]] + [drawn[found + 1]["cls"], drawn[found + 2]["cls"]]), chip)
+        self.assertFalse([n for n in drawn if n["tag"] == "a" and "javascript" in n["text"]])
+        (fold,) = [n["text"] for n in drawn if n["tag"] == "details" and n["text"].startswith("ほかのつながり")]
+        self.assertIn("合成海外企業4", fold)
+        self.assertNotIn("合成海外企業2", fold)
+
+    def test_real_relations_reach_the_screen(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "index.json"
+            subprocess.run([sys.executable, "-m", "scripts.risk_check.build_security_risk_index", "--output", str(out)],
+                           cwd=ROOT, check=True, capture_output=True, timeout=60)
+            index = json.loads(out.read_text(encoding="utf-8"))
+        # 件数は実データで変わるので固定しない。登録がある銘柄は全件が出る。
+        for code, sec in index["securities"].items():
+            if sec["research_scope"]["relations"]["status"] == "CURATED":
+                view = self.run_core(index, code)["relations"]
+                self.assertIsNone(view["message"], code)
+                self.assertEqual(sec["research_scope"]["relations"]["count"], len(view["shown"]) + len(view["folded"]), code)
+
+    # ------------------------------------------------------------ #1504 日程の確定と内容の評価
+
+    def _upcoming(self, **overrides) -> dict:
+        index = copy.deepcopy(INDEX)
+        row = index["securities"]["9999"]["upcoming"][0]
+        for key, value in overrides.items():
+            if value is None:
+                row.pop(key, None)
+            else:
+                row[key] = value
+        return index
+
+    def test_schedule_status_is_told_in_japanese(self):
+        # (a) CONFIRMED・SCHEDULED・欠落・未知の値で出る言葉。未知の値は別の状態に上げない。
+        for status, text in (
+            ("CONFIRMED", "日程: 会社発表で確定"),
+            ("SCHEDULED", "日程: 予定（未確定）"),
+            (" scheduled ", "日程: 予定（未確定）"),
+            (None, "日程の状態: 不明"),
+            ("TENTATIVE", "日程の状態: 不明"),
+            ("toString", "日程の状態: 不明"),
+            ("", "日程の状態: 不明"),
+            (3, "日程の状態: 不明"),
+        ):
+            with self.subTest(status=status):
+                (item,) = self.run_core(self._upcoming(event_status=status), "9999")["upcoming"]
+                self.assertEqual(text, item["eventStatusText"])
+        # 予定日も状態も無い根拠（決算予定以外）には日程の行を出さない。
+        view = self.run_core(INDEX, "9999")
+        self.assertEqual([None, None], [item["eventStatusText"] for item in view["direct"]])
+        self.assertIsNone(view["indirect"][0]["eventStatusText"])
+
+    def test_evidence_review_is_not_the_schedule(self):
+        # 根拠カードの確度は「内容の評価」。UNKNOWN は未評価のまま（推測で埋めない）。
+        view = self.run_core(INDEX, "9999")
+        for item in view["direct"] + view["indirect"] + view["upcoming"]:
+            self.assertEqual("内容の評価: 未評価", item["evidenceReview"])
+            self.assertEqual("（このページでは評価していません）", item["evidenceReviewNote"])
+        # 辞書に無い値は生の値を出さず「不明」（❤️レイ P3-1 / ⭐️ミナ N2）。
+        for value, text, note in (
+            ("CONFIRMED", "確認済み", None), ("UNVERIFIED", "未確認", None),
+            (None, "未評価", "（このページでは評価していません）"),
+            ("HIGH", "不明", None), ("toString", "不明", None),
+        ):
+            with self.subTest(value=value):
+                (item,) = self.run_core(self._upcoming(confidence=value), "9999")["upcoming"]
+                self.assertEqual(("内容の評価: " + text, note), (item["evidenceReview"], item["evidenceReviewNote"]))
+
+    def test_schedule_and_review_are_drawn_on_one_line_without_raw_status(self):
+        # (b) 英語の生の CONFIRMED が予定日の行に出ない。日程の確定と内容の評価は同じ行・同じ形。
+        # (c) つながり・関係の確度の表示は変わらない。
+        index = self._with_rel(self._rel(1, confidence="CONFIRMED"), self._rel(2, confidence="UNVERIFIED"))
+        index["securities"]["9999"]["upcoming"] = copy.deepcopy(INDEX["securities"]["9999"]["upcoming"])
+        drawn = self.render_texts(index, "9999")
+        texts = [node["text"] for node in drawn]
+        (line,) = [text for text in texts if text.startswith("予定 · 予定日: ")]
+        self.assertEqual(
+            "予定 · 予定日: 2026-12-15 · 日程: 会社発表で確定 · 取得日時: 2026-12-07 17:45 JST"
+            " · 内容の評価: 未評価（このページでは評価していません） 新しい・2日前", line)
+        self.assertNotIn("CONFIRMED", line)
+        self.assertFalse([text for text in texts if "（CONFIRMED）" in text])
+        self.assertFalse([text for text in texts if text.startswith("確度: 未評価") or " · 確度: 未評価" in text])
+        self.assertIn("確度: 確認済み", texts)
+        self.assertIn("未確認の経路", texts)
+        self.assertTrue([text for text in texts if text.startswith("関係の確度: 裏付けあり · ")])
+
+    def test_evidence_meta_items_do_not_break_in_the_middle(self):
+        # ⭐️ミナ B1: 補足行の項目は1つずつ折れない単位。折れるのは区切りの「 · 」と、単位の外の補足だけ。
+        drawn = self.render_texts(INDEX, "9999")
+        at = next(i for i, node in enumerate(drawn) if node["text"].startswith("予定 · 予定日: "))
+        line = drawn[at]
+        self.assertEqual(("p", "codex-evidence__meta"), (line["tag"], line["cls"]))
+        kids = []
+        i = at + 1
+        while i < len(drawn) and drawn[i]["cls"] != "codex-status-chip":
+            kids.append(drawn[i])
+            i += 1
+        units = [node["text"] for node in kids if node["cls"] == "risk-check-date"]
+        self.assertEqual(["予定", "予定日: 2026-12-15", "日程: 会社発表で確定", "取得日時: 2026-12-07 17:45 JST",
+                          "内容の評価: 未評価"], units)
+        loose = [node["text"] for node in kids if node["tag"] == "#text"]
+        self.assertEqual([" · "] * 4 + ["（このページでは評価していません）", " "], loose)
+        # 日程の状態が不明・未確定でも同じ単位になる。
+        for status, text in (("SCHEDULED", "日程: 予定（未確定）"), (None, "日程の状態: 不明")):
+            with self.subTest(status=status):
+                texts = [n["text"] for n in self.render_texts(self._upcoming(event_status=status), "9999")
+                         if n["cls"] == "risk-check-date"]
+                self.assertIn(text, texts)
+        self.assertIn(".risk-check-date { white-space: nowrap; }", brc.STYLE)
 
 
 class PrivacyContractTest(unittest.TestCase):
@@ -378,6 +1398,19 @@ class WordingAndDesignContractTest(unittest.TestCase):
         self.assertIn("売買の推奨・判定・点数は出しません", page)
         self.assertIn("「リスクなし」を意味しません", page)
 
+    def test_priced_in_heading_is_japanese_unevaluated(self):
+        # #1519: 「織り込み」の欄の見出しは英語の UNKNOWN ではなく日本語の「未評価」。
+        page = _page()
+        self.assertIn("alertBox('unknown', '未評価', v.pricedIn)", page)
+        self.assertNotRegex(page, r"alertBox\(\s*'[a-z]+'\s*,\s*'UNKNOWN'")
+        self.assertEqual(
+            "市場がこの根拠をどこまで株価に織り込んだかは、観測根拠がまだないため評価していません（UNKNOWN）。",
+            brc.TEXT["priced_in"],
+        )
+        self.assertFalse(brc.TEXT["priced_in"].startswith("UNKNOWN"))
+        # 判定の値（data-state="unknown"）は変えない。
+        self.assertIn("alertBox('unknown', '未評価'", brc.SCRIPT)
+
     def test_display_order_and_links(self):
         page = _page()
         order = [page.index(token) for token in ("'情報の充足状況'", "'直接の根拠'", "'間接の根拠（関係を1段たどる）'", "'次に決まること'", "'織り込み'")]
@@ -385,6 +1418,26 @@ class WordingAndDesignContractTest(unittest.TestCase):
         self.assertIn("{{ '/risk-preflight/' | relative_url }}", page)
         self.assertIn("permalink: /risk-check/", page)
         self.assertIn("layout: site", page)
+
+    def test_hypotheses_sit_between_evidence_and_upcoming(self):
+        # #1424 仕様2・6: ② の後・③ の前。根拠 0 件の注意は情報の充足状況より前。
+        render = brc.SCRIPT[brc.SCRIPT.index("function render(raw)"):brc.SCRIPT.index("function renderKnown()")]
+        not_found, found = render.split("if (v.status === 'not_found')")[1].split("return;", 1)
+        self.assertEqual(1, not_found.count("hypothesesNode(v.hypotheses)"))
+        order = [found.index(token) for token in (
+            "v.hypothesisNotice.title", "coverageNode(v)", "'間接の根拠（関係を1段たどる）'", "hypothesesNode(v.hypotheses)", "'次に決まること'")]
+        self.assertEqual(sorted(order), order)
+
+    def test_invalidation_conditions_come_first(self):
+        node = brc.SCRIPT[brc.SCRIPT.index("function hypothesisNode(item)"):brc.SCRIPT.index("function hypothesesNode(hyp)")]
+        self.assertLess(node.index("item.invalidation"), node.index("item.mustHappen"))
+
+    def test_hypothesis_labels_match_the_daihen_cockpit(self):
+        source = (HERE / "build_daihen_cockpit.py").read_text(encoding="utf-8")
+        for code, row in brc.HYPOTHESIS_STATUSES.items():
+            self.assertIn(f'"{code}": "{row["label"].split("（")[0]}"', source)
+        for code, label in brc.HYPOTHESIS_EVIDENCE_STATES.items():
+            self.assertIn(f'"{code}": "{label}"', source)
 
     def test_uses_existing_design_system_only(self):
         page = _page()
@@ -420,8 +1473,34 @@ class WordingAndDesignContractTest(unittest.TestCase):
         self.assertIn("#risk-check-result { padding: var(--codex-space-1);", brc.STYLE)
         render = brc.SCRIPT[brc.SCRIPT.index("function render(raw)"):brc.SCRIPT.index("function renderKnown()")]
         # 読み込み失敗・入力エラー・根拠なし・根拠ありの 4 つの出口すべてで focus する。
-        self.assertEqual(render.count("return;") + 1, render.count("result.focus();"))
-        self.assertEqual(4, render.count("result.focus();"))
+        self.assertEqual(render.count("return;") + 1, render.count("showResult();"))
+        self.assertEqual(4, render.count("showResult();"))
+        # #1447: focus だけだと縦に長い結果の途中が出る。結果の先頭を固定ヘッダーの下に合わせる。
+        self.assertEqual(1, brc.SCRIPT.count("result.focus("))
+        self.assertRegex(brc.SCRIPT, r"function showResult\(\) \{\s*result\.focus\(\{ preventScroll: true \}\);"
+                                     r"\s*result\.scrollIntoView\(\{ block: 'start' \}\);\s*\}")
+        self.assertRegex(brc.STYLE, r"#risk-check-result \{[^}]*scroll-margin-top: 6rem;")
+
+    def test_scope_heading_is_separate_and_relation_status_stays_outside_fold(self):
+        # #1411 仕様2: ① の中を「情報源の状態」と「この銘柄の調査範囲」の見出しで分け、
+        # 関係データの整備状況（alertBox）は折りたたみの外に出す。
+        script = brc.SCRIPT
+        cov = script[script.index("function coverageNode(v)"):script.index("function scopeNode(scope)")]
+        self.assertLess(cov.index("config.text.source_status_title"), cov.index("sec.appendChild(scopeNode(v.scope))"))
+        node = script[script.index("function scopeNode(scope)"):script.index("function render(raw)")]
+        self.assertLess(node.index("config.text.scope_title"), node.index("alertBox(scope.relationState"))
+        self.assertLess(node.index("alertBox(scope.relationState"), node.index("el('details'"))
+        self.assertEqual("情報源の状態", brc.TEXT["source_status_title"])
+        self.assertEqual("この銘柄の調査範囲", brc.TEXT["scope_title"])
+
+    def test_scope_rows_use_chip_aware_text_and_new_fold_heading(self):
+        # #1413: 画面の描画は scopeRowText 経由（チップの有無で括弧を出し分け）、見出しは新しい文言。
+        node = brc.SCRIPT[brc.SCRIPT.index("function scopeNode(scope)"):brc.SCRIPT.index("function render(raw)")]
+        self.assertIn("core.scopeRowText(row, hasChip)", node)
+        self.assertNotIn("row.text", node)
+        self.assertIn("config.text.scope_details + scope.zeroSummary", node)
+        self.assertNotIn("0件の情報源 ", brc.SCRIPT)
+        self.assertEqual("（根拠が0件の情報源: {count}）", brc.TEXT["scope_zero_summary"])
 
     def test_not_applicable_chip_is_short(self):
         self.assertEqual("対象外", brc.COVERAGE_STATES["NOT_APPLICABLE"]["label"])

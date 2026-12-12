@@ -9,12 +9,39 @@ For every security code found in the already-supplied data, collect
   reached by following exactly ONE row of ``data/research/security-relations.json``
   (the row is kept in ``via``),
 * ``upcoming`` - dated events on or after ``as_of`` (own, or via one relation),
+* ``relations`` - #1441 (#1395 S6): every valid relation row naming the
+  security, newest ``observed_at`` first. Same fields as ``via`` plus
+  ``linked_items``: how many of this security's ``indirect`` / ``upcoming``
+  items were reached through that row (0 is not "no impact"). Empty when the
+  relations file cannot be read; ``research_scope`` says which it is,
 * ``coverage`` - per source: OK / STALE / MISSING / NOT_APPLICABLE and the
-  source's last date.
+  source's last date (the same for every security: it describes the source),
+* ``research_scope`` - #1411 (#1395 S3b): how far THIS security has been
+  researched, kept apart from the source status. ``relations`` counts the
+  valid relation rows naming the security (``CURATED`` / ``NOT_CURATED``, or
+  ``UNKNOWN`` with a reason when the relations file cannot be read);
+  ``direct_by_source`` counts the security's own evidence per source, 0
+  included, next to that source's status so that 0 from a STALE / MISSING
+  source is never read as "nothing there",
+* ``hypotheses`` - #1419 (#1395 S5a): the investment hypotheses naming the
+  security, one entry per hypothesis and never netted. The conditions
+  (``must_happen`` / ``invalidation_conditions``) are copied from the file and
+  ``evidence`` is the existing status row of ``scripts.investment_hypotheses``
+  plus ``observations`` (#1431: exactly the observations it counted, newest
+  first, with stance, source and note); whether a hypothesis has failed is NOT judged here. Top-level
+  ``hypotheses_source`` says whether the files could be read, so that
+  "could not read" is never taken for "no hypothesis". With a past
+  ``--as-of`` only ``evidence`` is point-in-time: the texts are always the
+  CURRENT revision of the file (``revised_at`` may be later than ``as_of``).
+
+Inputs (closed list): ``SOURCE_PATHS``, ``EVENTS_DIR``, ``HYPOTHESES_DIR`` and
+``HYPOTHESIS_LEDGER_PATH`` below. A security's ``name`` is taken only from
+these evidence records (e.g. a developing-signal COMPANY entity's optional
+``name``, #1495), first source read wins.
 
 This is a read model only: nothing is fetched, nothing is collected. It never
 reads the Owner's own positions, executions or amounts (the input list above is
-closed), and it never emits verdict labels,
+closed) nor passes on who proposed a hypothesis, and it never emits verdict labels,
 buy/sell wording or composite scores. Fail-closed rules:
 
 * an item without a source URL / repository reference is not emitted
@@ -34,7 +61,8 @@ from __future__ import annotations
 import argparse
 import json
 import re
-from datetime import date, datetime, timedelta, timezone
+from copy import deepcopy
+from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -43,6 +71,9 @@ from typing import Any
 # research date / title rules stay identical. tests/test_security_risk_index.py
 # imports this module, so a rename there fails CI instead of passing silently.
 from scripts.candidate_selector_sources import _research_date, _title_from_markdown, explicit_subject_securities
+from scripts.evidence_provenance import ProvenanceLedger
+from scripts.investment_hypotheses import HypothesisValidationError, build_hypothesis_status, load_hypotheses
+from scripts.thesis_evidence_delta import CONTRADICTING, SUPPORTING, build_thesis_evidence_delta
 
 SCHEMA_VERSION = 1
 JST = timezone(timedelta(hours=9))
@@ -69,6 +100,16 @@ SOURCE_PATHS = {
     RELATIONS: "data/research/security-relations.json",
 }
 EVENTS_DIR = "data/events/sources"
+HYPOTHESES_DIR = "data/research/hypotheses"
+HYPOTHESIS_LEDGER_PATH = "data/research/evidence/ledger-v1.json"
+# Keys copied from the existing hypothesis status row (no recount, no verdict).
+HYPOTHESIS_EVIDENCE_KEYS = (
+    "supporting", "contradicting", "evidence_state", "latest_observation_date",
+    "evidence_age_days", "next_check_date", "incomplete_fields",
+)
+REASON_MAX_CHARS = 200
+# #1411: relations source states from which a per-security count can be read.
+RELATIONS_READABLE = ("OK", "STALE")
 
 RELATION_TYPES = {
     "SUPPLIER", "CUSTOMER", "COMPETITOR", "SAME_THEME",
@@ -233,7 +274,12 @@ def _load_candidates(root: Path, col: _Collector, source: str, kind: str) -> Non
         col.coverage[source] = _coverage("MISSING", rel, None, error or "形式が契約と違う")
         return
     status, note = _source_status(_parse_day(data.get("updated_at")), col.as_of)
-    col.coverage[source] = _coverage(status, rel, _parse_day(data.get("updated_at")), note)
+    # #1452: carried over only when stated; a missing or non-boolean value is
+    # left out, never read as "confirmed".
+    extra = {}
+    if isinstance(data.get("coverage_confirmed"), bool):
+        extra["coverage_confirmed"] = data["coverage_confirmed"]
+    col.coverage[source] = _coverage(status, rel, _parse_day(data.get("updated_at")), note, **extra)
     for raw in data["candidates"]:
         code = raw.get("security_code") if isinstance(raw, dict) else None
         if not isinstance(code, str) or not SECURITY_CODE_RE.match(code):
@@ -372,6 +418,11 @@ def _load_signals(root: Path, col: _Collector) -> None:
             )
             entity_type = entity.get("type")
             if entity_type == "COMPANY" and SECURITY_CODE_RE.match(entity["id"]):
+                # #1495: optional company name written on the evidence record
+                # itself. A name read earlier wins (col.name never
+                # overwrites); a missing, blank or non-string name leaves the
+                # name unknown. Other entity types keep ignoring ``name``.
+                col.name(entity["id"], entity.get("name"))
                 col.add(col.direct, entity["id"], row)
             elif isinstance(entity_type, str) and entity_type in TARGET_TYPES - {"SECURITY"}:
                 col.add(col.entity_items, _entity_key(entity_type, entity["id"]), row)
@@ -473,6 +524,159 @@ def _load_relations(root: Path, col: _Collector) -> tuple[list[dict[str, Any]], 
     return valid, summary
 
 
+# ---------------------------------------------------------------- hypotheses
+
+def _writable(text: str) -> str:
+    """The text with anything that cannot be written as UTF-8 replaced by "?"."""
+    return text.encode("utf-8", "replace").decode("utf-8")
+
+
+def _failure_reason(exc: Exception) -> str:
+    """Public wording of a read failure; an absolute path is never emitted."""
+    name = type(exc).__name__
+    # Contract messages carry only the file name and the offending field.
+    if isinstance(exc, HypothesisValidationError):
+        return _writable(f"{name}: {exc}")[:REASON_MAX_CHARS]
+    return name
+
+
+def _load_failure_reason(exc: Exception) -> str:
+    """Plain Japanese first, for the reader; the cause stays behind it."""
+    if isinstance(exc, HypothesisValidationError):
+        text = "仮説ファイルの形式に問題があります"
+    else:
+        text = "仮説ファイルを読み込めませんでした"
+    return f"{text}。詳細: {_failure_reason(exc)}"
+
+
+STANCE_RELATIONS = {"supporting": SUPPORTING, "contradicting": CONTRADICTING}
+
+
+def _hypothesis_observations(
+    ledger: dict[str, Any], hypothesis_ids: list[str], instant: datetime
+) -> dict[str, list[dict[str, Any]]]:
+    """#1431: the observations behind the counts, newest first, per hypothesis id.
+
+    Which observations count is decided only by ``build_thesis_evidence_delta``,
+    the same call the status row makes; here each of them is given its note.
+    """
+    if not hypothesis_ids:
+        return {}
+    delta = build_thesis_evidence_delta(ledger, hypothesis_ids=sorted(hypothesis_ids), as_of=instant.isoformat())
+    registry = ProvenanceLedger()
+    registry.ingest(**{key: ledger[key] for key in ("sources", "facts", "edges")})
+    data = registry.to_dict()
+    fact_source = {fact["fact_id"]: fact["source_id"] for fact in data["facts"]}
+    notes: dict[tuple[str, str, str], list[tuple[str, str]]] = {}
+    for edge in data["edges"]:
+        created = datetime.fromisoformat(edge["created_at"])
+        if edge["note"] is None or created > instant:
+            continue
+        source_id = fact_source.get(edge["from"], edge["from"])
+        key = (edge["to"], edge["relation"], source_id)
+        notes.setdefault(key, []).append((edge["created_at"], edge["note"]))
+
+    result: dict[str, list[dict[str, Any]]] = {}
+    for row in delta["hypotheses"]:
+        hid, items = row["hypothesis_id"], []
+        for stance, relations in STANCE_RELATIONS.items():
+            for item in row[stance]:
+                found = sorted(
+                    note
+                    for source_id in item["source_ids"]
+                    for relation in relations
+                    for note in notes.get((hid, relation, source_id), [])
+                )
+                items.append((datetime.fromisoformat(item["published_at"]), {
+                    "stance": stance,
+                    "relations": item["relations"],
+                    "publisher": item["publisher"],
+                    "published_date": _parse_day(item["published_at"]).isoformat(),
+                    "url": item["canonical_ref"],
+                    # Every note on this article and stance, one per line.
+                    "note": "\n".join(dict.fromkeys(text for _, text in found)) or None,
+                }))
+        # Newest first; on the same instant a contradicting one is not left behind.
+        items.sort(key=lambda pair: (
+            -pair[0].timestamp(), pair[1]["stance"], pair[1]["publisher"], pair[1]["url"]))
+        result[hid] = [item for _, item in items]
+    return result
+
+
+def _hypothesis_evidence(
+    root: Path, hypotheses: dict[str, dict[str, Any]], as_of: date
+) -> tuple[dict[str, dict[str, Any]], str | None]:
+    """Evidence row per hypothesis id, or ({}, reason) when the ledger is unusable."""
+    # Same point in time as the Daihen cockpit: the end of that day in JST.
+    instant = datetime.combine(as_of, time(23, 59, 59), tzinfo=JST)
+    try:
+        ledger = json.loads((root / HYPOTHESIS_LEDGER_PATH).read_text(encoding="utf-8"))
+        status = build_hypothesis_status(ledger, hypotheses, as_of=instant)
+        if status["status"] != "OK":
+            return {}, f"仮説の台帳の状態が {status['status']}（{status['reason']}）"[:REASON_MAX_CHARS]
+        observations = _hypothesis_observations(ledger, list(hypotheses), instant)
+        evidence = {}
+        for rows in status["securities"].values():
+            for row in rows:
+                listed = observations[row["hypothesis_id"]]
+                for stance in STANCE_RELATIONS:
+                    if sum(item["stance"] == stance for item in listed) != row[stance]:
+                        raise ValueError("observations do not match the counts")
+                evidence[row["hypothesis_id"]] = {
+                    **{key: row[key] for key in HYPOTHESIS_EVIDENCE_KEYS}, "observations": listed,
+                }
+        # A lone surrogate in a note must cost the ledger only, not the hypotheses.
+        json.dumps(evidence, ensure_ascii=False).encode("utf-8")
+        return evidence, None
+    except Exception as exc:  # noqa: BLE001 - one bad ledger must not stop the whole index
+        return {}, f"仮説の台帳を読み込めない（詳細: {_failure_reason(exc)}）"
+
+
+def _load_hypotheses(root: Path, as_of: date) -> tuple[dict[str, list[dict[str, Any]]], dict[str, Any]]:
+    """#1419: hypotheses per security, and the state of that source.
+
+    ``discovery`` and ``derived_from`` are deliberately not carried over.
+    """
+    directory = root / HYPOTHESES_DIR
+    if not directory.is_dir():
+        return {}, {"status": "UNKNOWN", "reason": "仮説のディレクトリがない"}
+    try:
+        loaded = load_hypotheses(directory)
+    except Exception as exc:  # noqa: BLE001 - one bad file must not stop the whole index
+        return {}, {"status": "UNKNOWN", "reason": _load_failure_reason(exc)}
+    evidence, evidence_reason = _hypothesis_evidence(root, loaded, as_of)
+    by_code: dict[str, list[dict[str, Any]]] = {}
+    for hid in sorted(loaded):
+        hyp = loaded[hid]
+        revisions = [entry["at"] for entry in hyp.get("revision_log", [])]
+        for code in hyp["security_codes"]:
+            row = {
+                "hypothesis_id": hid,
+                "version": hyp["version"],
+                "status": hyp["status"],
+                "statement": hyp["statement"],
+                "must_happen": hyp["must_happen"],
+                "invalidation_conditions": hyp["invalidation_conditions"],
+                "time_horizon": hyp["time_horizon"],
+                "source_refs": hyp.get("source_refs", []),
+                # The contract accepts "2026-1-5", so compare dates, not text.
+                "revised_at": max(revisions, key=lambda at: datetime.strptime(at, "%Y-%m-%d")) if revisions else None,
+                "evidence": evidence.get(hid),
+            }
+            if evidence_reason:
+                row["evidence_reason"] = evidence_reason
+            by_code.setdefault(code, []).append(deepcopy(row))
+    # JSON may carry a lone surrogate ("\ud800") that cannot be written as UTF-8.
+    for rows in by_code.values():
+        for row in rows:
+            try:
+                json.dumps(row, ensure_ascii=False).encode("utf-8")
+            except UnicodeEncodeError as exc:
+                reason = f"仮説に書き出せない文字がある（{row['hypothesis_id']}、{type(exc).__name__}）"
+                return {}, {"status": "UNKNOWN", "reason": _writable(reason)}
+    return by_code, {"status": "OK"}
+
+
 # ---------------------------------------------------------------- build
 
 def _via(relation: dict[str, Any], as_of: date) -> dict[str, Any]:
@@ -493,6 +697,14 @@ def _via(relation: dict[str, Any], as_of: date) -> dict[str, Any]:
     }
 
 
+def _relation_rows(rows: list[tuple[dict[str, Any], int]]) -> list[dict[str, Any]]:
+    """#1441: (via, linked item count) pairs -> newest first, always in the same order."""
+    items = [{**via, "linked_items": linked} for via, linked in rows]
+    items.sort(key=lambda row: json.dumps(row, ensure_ascii=False, sort_keys=True))
+    items.sort(key=lambda row: _parse_day(row["observed_at"]), reverse=True)
+    return items
+
+
 def _edges(relation: dict[str, Any]) -> list[tuple[str, str, str]]:
     """Return (affected security, origin type, origin id) for one relation row."""
     edges = []
@@ -502,6 +714,58 @@ def _edges(relation: dict[str, Any]) -> list[tuple[str, str, str]]:
     if relation["direction"] in {"FROM_AFFECTS_TO", "BOTH"} and target["type"] == "SECURITY":
         edges.append((target["id"], "SECURITY", relation["from"]))
     return edges
+
+
+def _relation_codes(relation: dict[str, Any]) -> set[str]:
+    """Securities a valid relation row names (``from`` and a SECURITY ``to``)."""
+    codes = {relation["from"]}
+    if relation["to"]["type"] == "SECURITY":
+        codes.add(relation["to"]["id"])
+    return codes
+
+
+def _research_scope(
+    code: str,
+    coverage: dict[str, dict[str, Any]],
+    relation_counts: dict[str, int],
+    direct: list[dict[str, Any]],
+    own_upcoming: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """#1411: per-security research scope, separate from the source status.
+
+    No score or verdict is derived; only counts and the source status are
+    carried, so the screen can say *why* nothing is shown.
+    """
+    relation_source = coverage.get(RELATIONS, {})
+    relation_status = relation_source.get("status")
+    # Only a readable relations source (OK / STALE) can say "0 rows for this
+    # security". MISSING, a missing entry or an unexpected status stays UNKNOWN.
+    if relation_status not in RELATIONS_READABLE:
+        relations: dict[str, Any] = {
+            "status": "UNKNOWN",
+            "count": None,
+            "source_status": relation_status if isinstance(relation_status, str) else "UNKNOWN",
+            "reason": relation_source.get("note") or (
+                f"関係データの情報源の状態が想定外（{relation_status}）" if relation_status else "関係データの情報源がない"
+            ),
+        }
+    else:
+        count = relation_counts.get(code, 0)
+        relations = {
+            "status": "CURATED" if count else "NOT_CURATED",
+            "count": count,
+            "source_status": relation_status,
+        }
+    by_source: dict[str, dict[str, Any]] = {}
+    for key, row in coverage.items():
+        if key == RELATIONS:
+            continue
+        items = own_upcoming if key.startswith(EVENT_PREFIX) else direct
+        by_source[key] = {
+            "count": sum(1 for item in items if item["source"] == key),
+            "source_status": row.get("status"),
+        }
+    return {"relations": relations, "direct_by_source": by_source}
 
 
 def _sort_key(row: dict[str, Any]) -> tuple:
@@ -521,34 +785,47 @@ def build_index(root: Path, as_of: date) -> dict[str, Any]:
     _load_signals(root, col)
     _load_research_notes(root, col)
     relations, relation_summary = _load_relations(root, col)
+    hypotheses, hypotheses_source = _load_hypotheses(root, as_of)
 
     indirect: dict[str, list[dict[str, Any]]] = {}
     via_upcoming: dict[str, list[dict[str, Any]]] = {}
+    relation_rows: dict[str, list[tuple[dict[str, Any], int]]] = {}
     for relation in relations:
         if relation["to"]["type"] == "SECURITY":
             col.name(relation["to"]["id"], relation["to"]["name"])
+        # #1487: optional name of the ``from`` security. A candidate's
+        # company_name read earlier wins (col.name never overwrites); a
+        # missing, blank or non-string from_name leaves the name unknown and
+        # keeps the row.
+        col.name(relation["from"], relation.get("from_name"))
         via = _via(relation, as_of)
+        linked: dict[str, int] = {}  # counted per row: rows to the same target are not merged
         for affected, origin_type, origin_id in _edges(relation):
             # Exactly one hop: only the origin's own (direct) evidence is
             # used, never its indirect evidence.
             if origin_type == "SECURITY":
                 origin_items = col.direct.get(origin_id, [])
                 for row in col.upcoming.get(origin_id, []):
+                    linked[affected] = linked.get(affected, 0) + 1
                     via_upcoming.setdefault(affected, []).append(
                         {**row, "via": via, "origin": {"type": origin_type, "id": origin_id}}
                     )
             else:
                 origin_items = col.entity_items.get(_entity_key(origin_type, origin_id), [])
             for row in origin_items:
+                linked[affected] = linked.get(affected, 0) + 1
                 indirect.setdefault(affected, []).append(
                     {**row, "via": via, "origin": {"type": origin_type, "id": origin_id}}
                 )
+        for named in _relation_codes(relation):
+            relation_rows.setdefault(named, []).append((via, linked.get(named, 0)))
 
-    codes = set(col.direct) | set(col.upcoming) | set(indirect) | set(via_upcoming)
+    codes = set(col.direct) | set(col.upcoming) | set(indirect) | set(via_upcoming) | set(hypotheses)
+    relation_counts: dict[str, int] = {}
     for relation in relations:
-        codes.add(relation["from"])
-        if relation["to"]["type"] == "SECURITY":
-            codes.add(relation["to"]["id"])
+        for named in _relation_codes(relation):
+            codes.add(named)
+            relation_counts[named] = relation_counts.get(named, 0) + 1
 
     coverage = {key: col.coverage[key] for key in sorted(col.coverage)}
     securities: dict[str, Any] = {}
@@ -562,7 +839,12 @@ def build_index(root: Path, as_of: date) -> dict[str, Any]:
             "direct": sorted(col.direct.get(code, []), key=_sort_key),
             "indirect": sorted(indirect.get(code, []), key=_sort_key),
             "upcoming": sorted(col.upcoming.get(code, []) + via_upcoming.get(code, []), key=_sort_key),
+            "relations": _relation_rows(relation_rows.get(code, [])),
             "coverage": per_security,
+            "research_scope": _research_scope(
+                code, coverage, relation_counts, col.direct.get(code, []), col.upcoming.get(code, [])
+            ),
+            "hypotheses": hypotheses.get(code, []),
         }
 
     return {
@@ -577,6 +859,7 @@ def build_index(root: Path, as_of: date) -> dict[str, Any]:
         "source_coverage": coverage,
         "relations": relation_summary,
         "dropped_without_evidence": dict(sorted(col.dropped.items())),
+        "hypotheses_source": hypotheses_source,
         "securities": securities,
     }
 

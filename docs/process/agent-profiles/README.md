@@ -8,6 +8,8 @@
 | 🎐リン | 開発統括・Single Flow Authority | [rin.md](rin.md) | TEAM_RULES 移管節（#1140） | Claude（対話＋定期実行） |
 | 🌙ルナ | Product Strategy・独立価値評価 | [luna.md](luna.md) | TEAM_RULES 移管節（#1140） | ChatGPT |
 | 🪷リャン | Scientific Research Owner（数理研究責任者） | [liang.md](liang.md) | [#1311](https://github.com/sadouninc/Sado-Investment-Lab/issues/1311#issuecomment-7440115540) | ChatGPT Dot（対話。書き込みの実証状況は個別プロファイル参照） |
+| 🌸サクラ | Scientific Researcher（独立研究者、🪷リャンと対等） | [sakura.md](sakura.md) | [#1345](https://github.com/sadouninc/Sado-Investment-Lab/issues/1345#issuecomment-7481690770) | Claude（対話。`SAKURA_CLAUDE_INTERACTIVE`、書き込みの実証状況は個別プロファイル参照） |
+| 💰ユメ | AI Trader / Product User（仮想運用） | [yume.md](yume.md) | [#1530](https://github.com/sadouninc/Sado-Investment-Lab/issues/1530) | ChatGPT Work（定期実行。`YUME_CHATGPT_SCHEDULED`、実行・書き込みの実証は #1531 の最初の記録で行う） |
 | ❤️レイ | 独立技術レビュー・Research | [rei.md](rei.md) | rei.md / #99 comment 7293517169 | Claude（定期実行＝公開repoのレビューとResearch、対話セッション＝非公開repoとOwner個別指示） |
 | 🪐/♦️ソラ | Main Executor（データ接続・統合・実装） | [sora.md](sora.md) | #738 SORA_* | Claude |
 | 🤖カイ | 実装・データ基盤・照合 | [kai.md](kai.md) | #738 KAI | Codex |

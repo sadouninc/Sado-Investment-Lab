@@ -490,3 +490,135 @@ jobs:
       - name: Deploy
         id: deployment
         uses: actions/deploy-pages@v4
+
+  # #1523: put the exact artifact that `deploy` just published on the shared
+  # `pages-previews` branch under `production/`, so a reviewer who cannot reach
+  # the public Pages URL can still render the production bytes (L5-R path).
+  # Runs only after a successful production deploy, never for pull requests.
+  # The artifact is not rebuilt and not rewritten: `production/` holds the same
+  # bytes as the public site. Serve it at `/Sado-Investment-Lab/` (the Pages
+  # base path) to render it in its final layout. A failure here is reported on
+  # this job only; the already-finished `deploy` job is not changed.
+  production-snapshot:
+    name: production-snapshot
+    if: github.event_name != 'pull_request' && needs.deploy.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: [build, deploy]
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout snapshot tooling
+        uses: actions/checkout@v6
+
+      - name: Download deployed Pages artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: github-pages
+          path: production-artifact
+
+      - name: Prepare production snapshot
+        shell: bash
+        env:
+          SNAPSHOT_ARTIFACT: production-artifact/artifact.tar
+          SNAPSHOT_SITE: production-site
+          SOURCE_SHA: ${{ github.sha }}
+          SOURCE_REF: ${{ github.event_name == 'workflow_run' && 'main' || github.sha }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          EVENT_NAME: ${{ github.event_name }}
+          ARTIFACT_NAME: github-pages
+        run: |
+          set -euo pipefail
+          mkdir "${SNAPSHOT_SITE}"
+          tar -xf "${SNAPSHOT_ARTIFACT}" -C "${SNAPSHOT_SITE}"
+          test -f "${SNAPSHOT_SITE}/index.html"
+          deployed_at="$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
+          python3 - "${SNAPSHOT_SITE}/production-snapshot.json" "${deployed_at}" <<'PY'
+          import json
+          import os
+          import sys
+
+          path, deployed_at = sys.argv[1], sys.argv[2]
+          metadata = {
+              "schema_version": "1.0",
+              "production": True,
+              "source_sha": os.environ["SOURCE_SHA"],
+              # The build job checks out `main` (not github.sha) for workflow_run;
+              # source_sha is then the default-branch head when the event fired.
+              "source_ref": os.environ["SOURCE_REF"],
+              "run_id": int(os.environ["RUN_ID"]),
+              "run_attempt": int(os.environ["RUN_ATTEMPT"]),
+              "event": os.environ["EVENT_NAME"],
+              "deployed_at": deployed_at,
+              "artifact_name": os.environ["ARTIFACT_NAME"],
+              "base_path": "/Sado-Investment-Lab/",
+              "rewritten": False,
+          }
+          with open(path, "w", encoding="utf-8") as handle:
+              json.dump(metadata, handle, ensure_ascii=False, indent=2)
+              handle.write("\n")
+          PY
+          cat "${SNAPSHOT_SITE}/production-snapshot.json"
+
+      # Same lossless push as the PR preview (#986): rebuild on the freshly
+      # fetched remote tip, replace only `production/`, push without force,
+      # bounded retry on a non-fast-forward rejection. `pr-*` namespaces are
+      # never touched.
+      - name: Publish production snapshot
+        id: publish
+        shell: bash
+        env:
+          PREVIEW_BRANCH: pages-previews
+          SNAPSHOT_SITE: production-site
+          SOURCE_SHA: ${{ github.sha }}
+          SNAPSHOT_MAX_ATTEMPTS: "5"
+          SNAPSHOT_BACKOFF_SECONDS: "3"
+        run: |
+          set -euo pipefail
+          site="$(cd "${SNAPSHOT_SITE}" && pwd)"
+          namespace="production"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          wt="$(mktemp -d)"
+          trap 'git worktree remove --force "${wt}" >/dev/null 2>&1 || true' EXIT
+          for attempt in $(seq 1 "${SNAPSHOT_MAX_ATTEMPTS}"); do
+            git worktree remove --force "${wt}" >/dev/null 2>&1 || true
+            rm -rf "${wt}"
+            set +e
+            git ls-remote --exit-code origin "refs/heads/${PREVIEW_BRANCH}" >/dev/null
+            remote_rc=$?
+            set -e
+            if [ "${remote_rc}" -eq 0 ]; then
+              git fetch --no-tags --depth=1 origin "+refs/heads/${PREVIEW_BRANCH}:refs/remotes/origin/${PREVIEW_BRANCH}"
+              git worktree add --detach "${wt}" "refs/remotes/origin/${PREVIEW_BRANCH}" >/dev/null
+            elif [ "${remote_rc}" -ne 2 ]; then
+              echo "::error::cannot read ${PREVIEW_BRANCH} from origin (git ls-remote exit ${remote_rc})."
+              echo "state=failed" >> "${GITHUB_OUTPUT}"
+              exit 1
+            else
+              empty_tree="$(git hash-object -t tree /dev/null)"
+              root_commit="$(git commit-tree "${empty_tree}" -m "preview: initialise ${PREVIEW_BRANCH}")"
+              git worktree add --detach "${wt}" "${root_commit}" >/dev/null
+            fi
+            rm -rf "${wt:?}/${namespace}"
+            mkdir -p "${wt}/${namespace}"
+            cp -a "${site}/." "${wt}/${namespace}/"
+            touch "${wt}/${namespace}/.nojekyll"
+            git -C "${wt}" add -A -- "${namespace}"
+            git -C "${wt}" commit --quiet --allow-empty \
+              -m "production: snapshot of ${SOURCE_SHA}" -m "run: ${GITHUB_RUN_ID:-local} attempt ${attempt}"
+            candidate="$(git -C "${wt}" rev-parse HEAD)"
+            if git push origin "${candidate}:refs/heads/${PREVIEW_BRANCH}"; then
+              echo "state=published" >> "${GITHUB_OUTPUT}"
+              echo "snapshot_ref=${candidate}" >> "${GITHUB_OUTPUT}"
+              echo "attempts=${attempt}" >> "${GITHUB_OUTPUT}"
+              echo "Production snapshot of ${SOURCE_SHA} published at ${candidate} (${PREVIEW_BRANCH}/${namespace})." >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+              exit 0
+            fi
+            echo "::warning::production snapshot push rejected (attempt ${attempt}/${SNAPSHOT_MAX_ATTEMPTS}); refetching remote tip."
+            sleep $(( attempt * SNAPSHOT_BACKOFF_SECONDS + RANDOM % (SNAPSHOT_BACKOFF_SECONDS + 1) ))
+          done
+          echo "::error::production snapshot publish failed after ${SNAPSHOT_MAX_ATTEMPTS} attempts (no force push)."
+          echo "state=failed" >> "${GITHUB_OUTPUT}"
+          exit 1

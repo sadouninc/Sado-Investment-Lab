@@ -69,6 +69,7 @@ LEDGER_PATH = ROOT / "data" / "research" / "evidence" / "ledger-v1.json"
 SCHEMA = "investment-hypothesis-v1"
 HYPOTHESIS_ID_RE = re.compile(r"^hyp-[a-z0-9]+(-[a-z0-9]+)*$")
 SECURITY_CODE_RE = re.compile(r"^[0-9][0-9A-Z]{3}$")
+STRICT_DATE_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 STATUSES = {"ACTIVE", "PAUSED", "INVALIDATED", "RETIRED", "UNKNOWN"}
 OBSERVATION_RELATIONS = {"SUPPORTS", "CHALLENGES", "INVALIDATES"}
 REQUIRED = (
@@ -362,8 +363,11 @@ def incomplete_fields(hypothesis: Mapping[str, Any]) -> list[str]:
 def _next_check_date(hypothesis: Mapping[str, Any], today: date) -> str | None:
     dates = []
     for entry in hypothesis.get("checkpoints", []):
+        # Only an exact YYYY-MM-DD counts (#130 H-B2, ❤️レイ P3-1); strptime alone accepts "2026-1-5".
+        if not STRICT_DATE_RE.fullmatch(entry):
+            continue
         try:
-            parsed = datetime.strptime(entry, "%Y-%m-%d").date()
+            parsed = date.fromisoformat(entry)
         except ValueError:
             continue  # free text such as "FY2027 Q2 earnings" is not a date and is not guessed into one
         if parsed >= today:

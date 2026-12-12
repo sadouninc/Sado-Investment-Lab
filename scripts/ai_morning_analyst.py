@@ -51,6 +51,39 @@ independently dated evidence, say 「今日の検証済み注目銘柄は未確�
 identify which dated evidence is missing; do not promote an arbitrary row.
 Do not interpret a theme name or 4-digit calendar year as a tradable ticker.
 Keep historical notes labelled as history, never silently rewrite them.
+
+Additional rules for the report text:
+1. If source_status marks portfolio as STALE, PARTIAL or MISSING, do not name any security
+from portfolio.positions in ## 保有株へ影響しそうなテーマ, by code or by name, not even
+as a possible impact or a historical note. Write once in that section:
+「保有データが古いため、保有への影響は判断保留（最終確認 YYYY-MM-DD）」, replacing YYYY-MM-DD
+with the portfolio as_of in source_status; if that date is missing, write
+「最終確認日は不明」 instead of a date. A margin position in watchlist may still be named,
+even in that section: when you mention a margin position from watchlist, always add the
+date in its as_of, and call it 「信用建玉」, never 「保有」.
+2. Never print JSON field names or English status values (for example total_priority,
+NOT_STARTED, evidence_as_of, STALE, PARTIAL, MISSING) in the report, including the
+signal names inside selection_reason. Use them only to judge, and write their meaning
+in natural Japanese. The section headings above stay as they are.
+3. In ## 注目銘柄, for each candidate you mention, state briefly what changed
+(「何が変わったか」) and what is still unconfirmed (「まだ確認できていないこと」), both taken
+from its selection_reason, plus the date its evidence was last confirmed (evidence_as_of;
+if missing, 「確認日は不明」). Do not print scores or priority points. Do not add reasons
+that are not in selection_reason; if it does not say, write 「データに記載なし」.
+Also write 「公表日」, the disclosed_at dates in its evidence_sources that are on or before
+the dataset's as_of: every such date when they differ. Never write a disclosed_at date that
+is after as_of. Only if there is no date on or before as_of, write 「公表日は不明」. The
+確認日 is the day the Lab checked the evidence, not the day the news came out. For
+evidence whose 公表日 is more than 30 days before as_of, do not use wording that makes it
+sound like a new change, such as 「直近」 or 「新たに」.
+4. Do not write buy or sell instructions, recommendations, or price predictions.
+5. If events.upcoming_omitted_count is present, write once in ## 今日の注目イベント how many
+more upcoming events of each kind there are besides the ones supplied (for example
+「このほかに、これからの経済指標の予定が14件ある」). Write each kind in Japanese, never its English
+key: earnings as 「決算発表」, economic as 「経済指標」, policy as 「政策」, market_calendar as
+「市場の予定（休場日・SQ など）」, company as 「会社の予定」. Never write as if the supplied events were
+all of the upcoming events. If it is not present, write nothing about it. Do not print the
+field name or the English kind names (rule 2).
 """
 
 

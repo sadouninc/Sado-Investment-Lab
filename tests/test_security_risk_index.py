@@ -22,6 +22,7 @@ from pathlib import Path
 import jsonschema
 import pytest
 
+from scripts.evidence_provenance import deterministic_fact_id, deterministic_source_id
 from scripts.risk_check import build_security_risk_index as risk
 
 REPO = Path(__file__).resolve().parents[1]
@@ -175,6 +176,59 @@ def test_missing_source_is_missing_not_safe(tmp_path: Path) -> None:
     # A source with no usable line has no date, so freshness is not confirmed.
     assert result["source_coverage"]["developing_signals"]["status"] == "STALE"
     assert result["dropped_without_evidence"]["developing_signals"] == 1
+
+
+_ABSENT = object()
+
+
+@pytest.mark.parametrize("source", ["earnings_change", "news_theme"])
+@pytest.mark.parametrize(
+    ("value", "carried"),
+    [(False, True), (True, True), (_ABSENT, False), ("false", False), (0, False), (1, False), (None, False)],
+    ids=["false", "true", "absent", "text", "zero", "one", "null"],
+)
+def test_candidate_coverage_flag_is_carried_only_when_boolean(
+    tmp_path: Path, index: dict, source: str, value: object, carried: bool
+) -> None:
+    root = tmp_path / "root"
+    shutil.copytree(FIXTURE, root)
+    path = root / risk.SOURCE_PATHS[source]
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data.pop("coverage_confirmed", None)
+    if value is not _ABSENT:
+        data["coverage_confirmed"] = value
+    path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    result = risk.build_index(root, AS_OF)
+
+    # Taking the flag back out must give exactly the output without the flag:
+    # status, evidence and every other source stay the same.
+    rows = [result["source_coverage"][source]]
+    rows += [security["coverage"][source] for security in result["securities"].values()]
+    assert len(rows) > 1
+    for row in rows:
+        if carried:
+            assert row.pop("coverage_confirmed") is value
+        else:
+            assert "coverage_confirmed" not in row
+    assert result == index
+
+
+@pytest.mark.parametrize("source", ["earnings_change", "news_theme"])
+@pytest.mark.parametrize(
+    "content", [None, "{broken", '{"coverage_confirmed": false}', '[{"coverage_confirmed": false}]'],
+    ids=["no_file", "broken", "no_candidates", "list"],
+)
+def test_unreadable_candidate_source_has_no_coverage_flag(tmp_path: Path, source: str, content: str | None) -> None:
+    root = tmp_path / "root"
+    shutil.copytree(FIXTURE, root)
+    path = root / risk.SOURCE_PATHS[source]
+    path.unlink()
+    if content is not None:
+        path.write_text(content, encoding="utf-8")
+    result = risk.build_index(root, AS_OF)
+    for row in [result["source_coverage"][source]] + [s["coverage"][source] for s in result["securities"].values()]:
+        assert row["status"] == "MISSING"
+        assert "coverage_confirmed" not in row
 
 
 def test_stale_source_is_stale(tmp_path: Path) -> None:
@@ -331,3 +385,665 @@ def test_schema_and_loader_agree_on_new_rules(overrides: dict) -> None:
     )
     row = _relation(**overrides)
     assert row_validator.is_valid(row) == (risk._validate_relation(row) is None)
+
+
+# ---------------------------------------------------------------- #1487 from_name
+
+def test_from_name_names_a_security_known_only_from_relations(tmp_path: Path) -> None:
+    # 1006 has no candidate company_name; only the relation row can name it.
+    row = _relation(**{"from": "1006", "from_name": "合成F"})
+    result = risk.build_index(_probe_root(tmp_path, [row]), AS_OF)
+    assert result["relations"]["loaded"] == 1
+    assert result["securities"]["1006"]["name"] == "合成F"
+
+
+def test_candidate_company_name_wins_over_from_name(tmp_path: Path) -> None:
+    # 1003 is named 合成C by the news-theme candidate, which is read first.
+    row = _relation(from_name="別名C")
+    result = risk.build_index(_probe_root(tmp_path, [row]), AS_OF)
+    assert result["securities"]["1003"]["name"] == "合成C"
+
+
+@pytest.mark.parametrize("value", ["", "   ", 123, None, ["合成F"]])
+def test_unusable_from_name_keeps_the_row_without_a_name(tmp_path: Path, value) -> None:
+    row = _relation(**{"from": "1006", "from_name": value})
+    assert risk._validate_relation(row) is None
+    result = risk.build_index(_probe_root(tmp_path, [row]), AS_OF)
+    assert result["relations"]["loaded"] == 1
+    assert all(count == 0 for count in result["relations"]["excluded"].values())
+    assert result["securities"]["1006"]["name"] is None
+    assert len(result["securities"]["1006"]["relations"]) == 1
+
+
+def test_from_name_is_not_copied_into_the_relation_rows(tmp_path: Path) -> None:
+    row = _relation(**{"from": "1006", "from_name": "合成F"})
+    result = risk.build_index(_probe_root(tmp_path, [row]), AS_OF)
+    assert "from_name" not in result["securities"]["1006"]["relations"][0]
+
+
+@pytest.mark.parametrize(("value", "valid"), [("合成F", True), ("", False), ("   ", False), (123, False)])
+def test_schema_accepts_only_a_non_blank_from_name(value, valid: bool) -> None:
+    schema = json.loads(SCHEMA.read_text(encoding="utf-8"))
+    row_validator = jsonschema.Draft202012Validator(
+        {**schema["$defs"]["relation"], "$defs": schema["$defs"]},
+        format_checker=jsonschema.FormatChecker(),
+    )
+    assert row_validator.is_valid(_relation(from_name=value)) is valid
+    # from_name stays optional.
+    assert row_validator.is_valid(_relation())
+
+
+def test_real_relations_name_285a() -> None:
+    result = risk.build_index(REPO, AS_OF)
+    assert result["securities"]["285A"]["name"] == "キオクシアホールディングス"
+    universe = json.loads((REPO / "data" / "market" / "universes" / "ai-semiconductor-40.json").read_text(encoding="utf-8"))
+    names = {row["code"]: row["name"] for row in universe["symbols"]}
+    assert result["securities"]["285A"]["name"] == names["285A"]
+
+
+# ---------------------------------------------------------------- #1495 signal COMPANY name
+
+def _named_signal(code: str, name, entity_type: str = "COMPANY") -> dict:
+    entity = {"id": code, "type": entity_type}
+    if name is not _NO_NAME:
+        entity["name"] = name
+    return {"signal_id": f"s:named-{code}", "title": "名前つきの会社", "summary": "合成。",
+            "related_entities": [entity],
+            "source_refs": ["github:issue:9999#comment-4"], "last_observed_at": "2026-12-07T00:00:00+00:00"}
+
+
+_NO_NAME = object()
+
+
+def test_signal_company_name_names_the_security(tmp_path: Path) -> None:
+    # 1006 has no candidate company_name and no from_name here.
+    result = risk.build_index(_probe_root(tmp_path, [], [_named_signal("1006", "合成F")]), AS_OF)
+    assert result["securities"]["1006"]["name"] == "合成F"
+    assert [row["kind"] for row in result["securities"]["1006"]["direct"]] == ["DEVELOPING_SIGNAL"]
+
+
+@pytest.mark.parametrize("value", [_NO_NAME, "", "   ", 123, None, ["合成F"]])
+def test_unusable_signal_company_name_leaves_the_name_unknown(tmp_path: Path, value) -> None:
+    result = risk.build_index(_probe_root(tmp_path, [], [_named_signal("1006", value)]), AS_OF)
+    assert result["securities"]["1006"]["name"] is None
+    # The evidence itself is kept either way.
+    assert len(result["securities"]["1006"]["direct"]) == 1
+
+
+def test_signal_company_name_does_not_overwrite_an_earlier_name(tmp_path: Path) -> None:
+    # 1003 is named 合成C by the news-theme candidate, which is read first.
+    result = risk.build_index(_probe_root(tmp_path, [], [_named_signal("1003", "別名C")]), AS_OF)
+    assert result["securities"]["1003"]["name"] == "合成C"
+
+
+def test_signal_company_name_is_read_before_from_name(tmp_path: Path) -> None:
+    # Signals are read before relations, so the signal's name wins (first wins).
+    row = _relation(**{"from": "1006", "from_name": "関係の名前"})
+    result = risk.build_index(_probe_root(tmp_path, [row], [_named_signal("1006", "合成F")]), AS_OF)
+    assert result["securities"]["1006"]["name"] == "合成F"
+
+
+def test_name_on_a_non_code_entity_is_ignored(tmp_path: Path) -> None:
+    signals = [_named_signal("NVIDIA", "エヌビディア"), _named_signal("1006", "型違い", entity_type="THEME")]
+    result = risk.build_index(_probe_root(tmp_path, [], signals), AS_OF)
+    assert "NVIDIA" not in result["securities"]
+    assert result["securities"].get("1006", {}).get("name") is None
+
+
+def test_signal_company_name_is_not_copied_into_the_items(tmp_path: Path) -> None:
+    result = risk.build_index(_probe_root(tmp_path, [], [_named_signal("1006", "合成F")]), AS_OF)
+    item = result["securities"]["1006"]["direct"][0]
+    assert "name" not in item and "合成F" not in json.dumps(item, ensure_ascii=False)
+
+
+def test_real_signals_name_3291() -> None:
+    result = risk.build_index(REPO, AS_OF)
+    assert result["securities"]["3291"]["name"] == "飯田グループホールディングス"
+
+
+# ---------------------------------------------------------------- #1411 research_scope
+
+def test_research_scope_curated_counts_rows_naming_the_security(index: dict) -> None:
+    # 1001 appears as the SECURITY target of one valid row (1002 -> 1001).
+    # The excluded rows (1008 -> 1001) are not counted.
+    scope = index["securities"]["1001"]["research_scope"]
+    assert scope["relations"] == {"status": "CURATED", "count": 1, "source_status": "OK"}
+    # 1004 <-> 1009 (BOTH) counts once for each side.
+    assert index["securities"]["1004"]["research_scope"]["relations"]["count"] == 1
+    assert index["securities"]["1009"]["research_scope"]["relations"]["count"] == 1
+
+
+def test_research_scope_not_curated_is_separate_from_source_status(index: dict) -> None:
+    row = index["securities"]["1005"]
+    # The relations source itself is fine; this security is just not in it.
+    assert row["coverage"]["relations"]["status"] == "OK"
+    assert row["research_scope"]["relations"] == {"status": "NOT_CURATED", "count": 0, "source_status": "OK"}
+
+
+def test_research_scope_unknown_when_relations_file_is_missing(tmp_path: Path) -> None:
+    root = tmp_path / "root"
+    shutil.copytree(FIXTURE, root)
+    (root / "data" / "research" / "security-relations.json").unlink()
+    result = risk.build_index(root, AS_OF)
+    for row in result["securities"].values():
+        relations = row["research_scope"]["relations"]
+        assert relations["status"] == "UNKNOWN"
+        assert relations["count"] is None  # never 0: the rows could not be read
+        assert relations["source_status"] == "MISSING"
+        assert relations["reason"] == "ファイルがない"
+
+
+def test_direct_by_source_keeps_zero_and_the_source_status(tmp_path: Path, index: dict) -> None:
+    scope = index["securities"]["1001"]["research_scope"]["direct_by_source"]
+    assert "relations" not in scope
+    assert set(scope) == set(index["source_coverage"]) - {"relations"}
+    assert scope["news_theme"] == {"count": 1, "source_status": "OK"}
+    assert scope["earnings_change"] == {"count": 1, "source_status": "OK"}
+    assert scope["research_notes"] == {"count": 0, "source_status": "OK"}
+    # Event sources count the security's own dated events (not ones reached via a relation).
+    assert scope["events:earnings"] == {"count": 1, "source_status": "OK"}
+    assert scope["events:policy"] == {"count": 0, "source_status": "NOT_APPLICABLE"}
+    assert index["securities"]["1002"]["research_scope"]["direct_by_source"]["events:earnings"]["count"] == 0
+
+    root = tmp_path / "root"
+    shutil.copytree(FIXTURE, root)
+    (root / "data" / "candidates" / "earnings-change.json").unlink()
+    missing = risk.build_index(root, AS_OF)["securities"]["1001"]["research_scope"]["direct_by_source"]
+    assert missing["earnings_change"] == {"count": 0, "source_status": "MISSING"}
+    stale = risk.build_index(FIXTURE, date(2026, 12, 20))["securities"]["1005"]["research_scope"]["direct_by_source"]
+    assert stale["news_theme"]["source_status"] == "STALE"
+    assert stale["earnings_change"] == {"count": 0, "source_status": "STALE"}
+
+
+def test_research_scope_has_no_score_or_verdict(index: dict) -> None:
+    text = json.dumps([row["research_scope"] for row in index["securities"].values()], ensure_ascii=False)
+    for key in ("score", "verdict", "recommendation", "safe", "risk_level"):
+        assert f'"{key}"' not in text
+
+
+@pytest.mark.parametrize("entry", [{}, {"path": "x"}, {"status": None}, {"status": "WEIRD"}, {"status": "NOT_APPLICABLE"}])
+def test_research_scope_unexpected_relation_status_stays_unknown(index: dict, entry: dict) -> None:
+    # Amazon Q 4857040102: a present but unreadable / unexpected status is never NOT_CURATED.
+    coverage = {**index["source_coverage"], "relations": entry}
+    scope = risk._research_scope("1005", coverage, {}, [], [])
+    assert scope["relations"]["status"] == "UNKNOWN"
+    assert scope["relations"]["count"] is None
+    assert scope["relations"]["source_status"] != "OK"
+
+
+# ---------------------------------------------------------------- #1441 relations per security
+
+def test_relations_list_matches_the_scope_count_and_the_via_fields(index: dict) -> None:
+    for code, row in index["securities"].items():
+        assert len(row["relations"]) == row["research_scope"]["relations"]["count"], code
+    # 1002 is also the target of 1006's row, which brings nothing to 1002.
+    relation, other = sorted(index["securities"]["1002"]["relations"], key=lambda r: r["from"])
+    assert (other["from"], other["linked_items"]) == ("1006", 0)
+    # 2 indirect + 1 upcoming item came through this row.
+    assert relation == {**index["securities"]["1002"]["indirect"][0]["via"], "linked_items": 3}
+    assert "linked_items" not in index["securities"]["1002"]["indirect"][0]["via"]
+    # Nothing beyond the relation: still listed, with 0.
+    assert [r["linked_items"] for r in index["securities"]["1006"]["relations"]] == [0]
+    assert index["securities"]["1005"]["relations"] == []
+
+
+@pytest.mark.parametrize(("direction", "from_side", "to_side"), [
+    ("TO_AFFECTS_FROM", 1, 0), ("FROM_AFFECTS_TO", 0, 2), ("BOTH", 1, 2)])
+def test_linked_items_are_counted_for_the_security_itself(
+        tmp_path: Path, direction: str, from_side: int, to_side: int) -> None:
+    def signal(code: str, n: int) -> dict:
+        return {"signal_id": f"s:{code}:{n}", "title": f"合成 {code} {n}", "summary": "合成。",
+                "related_entities": [{"id": code, "type": "COMPANY"}],
+                "source_refs": [f"https://example.com/{code}/{n}"], "last_observed_at": "2026-12-07T00:00:00+00:00"}
+    # 2001 has two items, 2002 one; neither has any other evidence.
+    rows = [_relation(**{"from": "2001"}, to={"type": "SECURITY", "id": "2002", "name": "合成Z"}, direction=direction)]
+    root = _probe_root(tmp_path, rows, [signal("2001", 1), signal("2001", 2), signal("2002", 1)])
+    securities = risk.build_index(root, AS_OF)["securities"]
+    for code, expected in (("2001", from_side), ("2002", to_side)):
+        (relation,) = securities[code]["relations"]
+        assert (relation["from"], relation["linked_items"]) == ("2001", expected)
+        assert len(securities[code]["indirect"]) == expected
+
+
+def test_rows_to_the_same_target_stay_apart_newest_first(tmp_path: Path) -> None:
+    rows = [
+        _relation(observed_at="2026-11-01", path_note="古い"),
+        # Same calendar day in JST: the order must not depend on the file.
+        _relation(observed_at="2026-12-02", path_note="同日B"),
+        _relation(observed_at="2026-12-01T23:00:00+00:00", path_note="同日A"),
+        _relation(observed_at="2026-12-05", path_note="新しい", to={"type": "THEME", "id": "NOWHERE", "name": "根拠なし"}),
+    ]
+    seen = []
+    for n, order in enumerate((rows, rows[::-1])):
+        got = risk.build_index(_probe_root(tmp_path / str(n), order), AS_OF)["securities"]["1003"]
+        seen.append([(r["path_note"], r["linked_items"]) for r in got["relations"]])
+        assert got["research_scope"]["relations"]["count"] == 4
+        assert len(got["indirect"]) == 3
+    assert seen[0] == seen[1]
+    assert [seen[0][0], seen[0][-1]] == [("新しい", 0), ("古い", 1)]
+    assert set(seen[0][1:3]) == {("同日A", 1), ("同日B", 1)}
+
+
+def test_relations_are_empty_when_the_file_cannot_be_read(tmp_path: Path) -> None:
+    root = tmp_path / "root"
+    shutil.copytree(FIXTURE, root)
+    (root / "data" / "research" / "security-relations.json").write_text("{broken", encoding="utf-8")
+    for row in risk.build_index(root, AS_OF)["securities"].values():
+        assert row["relations"] == []
+        assert row["research_scope"]["relations"]["status"] == "UNKNOWN"
+
+
+# ---------------------------------------------------------------- #1419 hypotheses
+
+HYPOTHESIS_FIXTURE = REPO / "tests" / "fixtures" / "investment_hypotheses"
+HYPOTHESIS_KEYS = {
+    "hypothesis_id", "version", "status", "statement", "must_happen", "invalidation_conditions",
+    "time_horizon", "source_refs", "revised_at", "evidence",
+}
+
+
+def _hypothesis(hid: str, codes: list[str], **overrides) -> dict:
+    base = json.loads(
+        (HYPOTHESIS_FIXTURE / "hypotheses" / "hyp-9999-alpha.json").read_text(encoding="utf-8")
+    )
+    return {
+        **base, "hypothesis_id": hid, "security_codes": codes,
+        "statement": f"合成: {hid}", "invalidation_conditions": [f"{hid} が崩れる条件"],
+        "discovery": {"by": "DISCOVERER-MARKER", "at": "2026-12-01", "origin_ref": "ORIGIN-MARKER", "why_now": None},
+        "derived_from": "DERIVED-MARKER",
+        **overrides,
+    }
+
+
+EMPTY_LEDGER = json.dumps({"schema_version": 1, "sources": [], "facts": [], "edges": []})
+
+
+def _hypothesis_root(tmp_path: Path, *hypotheses: dict, ledger: str | None = EMPTY_LEDGER) -> Path:
+    root = tmp_path / "hyp"
+    shutil.copytree(FIXTURE, root)
+    directory = root / risk.HYPOTHESES_DIR
+    directory.mkdir(parents=True)
+    for hyp in hypotheses:
+        (directory / f"{hyp['hypothesis_id']}.json").write_text(json.dumps(hyp, ensure_ascii=False), encoding="utf-8")
+    if ledger is not None:
+        path = root / risk.HYPOTHESIS_LEDGER_PATH
+        path.parent.mkdir(parents=True)
+        path.write_text(ledger, encoding="utf-8")
+    return root
+
+
+def _without_hypotheses(result: dict) -> dict:
+    stripped = {key: value for key, value in result.items() if key != "hypotheses_source"}
+    stripped["securities"] = {
+        code: {key: value for key, value in row.items() if key != "hypotheses"}
+        for code, row in result["securities"].items()
+    }
+    return stripped
+
+
+def test_two_hypotheses_of_one_security_stay_separate(tmp_path: Path) -> None:
+    mixed = json.loads((HYPOTHESIS_FIXTURE / "ledger-mixed.json").read_text(encoding="utf-8"))
+    root = _hypothesis_root(
+        tmp_path,
+        _hypothesis("hyp-9999-alpha", ["1001"], source_refs=["https://example.com/ir.pdf"], revision_log=[
+            {"version": 2, "at": "2026-12-08", "by": "X", "note": "n"},
+            {"version": 1, "at": "2026-12-7", "by": "X", "note": "n"},
+        ]),
+        _hypothesis("hyp-9999-beta", ["1001"]),
+        ledger=json.dumps(mixed),
+    )
+    result = risk.build_index(root, AS_OF)
+    alpha, beta = result["securities"]["1001"]["hypotheses"]
+    assert result["hypotheses_source"] == {"status": "OK"}
+    assert set(alpha) == set(beta) == HYPOTHESIS_KEYS
+    assert (alpha["hypothesis_id"], beta["hypothesis_id"]) == ("hyp-9999-alpha", "hyp-9999-beta")
+    assert alpha["invalidation_conditions"] == ["hyp-9999-alpha が崩れる条件"]
+    assert beta["invalidation_conditions"] == ["hyp-9999-beta が崩れる条件"]
+    # One supporting, one contradicting observation: neither hides the other.
+    assert set(alpha["evidence"]) == set(risk.HYPOTHESIS_EVIDENCE_KEYS) | {"observations"}
+    assert (alpha["evidence"]["supporting"], alpha["evidence"]["contradicting"]) == (1, 0)
+    assert (beta["evidence"]["supporting"], beta["evidence"]["contradicting"]) == (0, 1)
+    assert alpha["evidence"]["latest_observation_date"] == "2026-12-02"
+    assert alpha["evidence"]["evidence_age_days"] == 7
+    # Dates are compared as dates: "2026-12-7" is older than "2026-12-08".
+    assert (alpha["revised_at"], beta["revised_at"]) == ("2026-12-08", None)
+    assert (alpha["source_refs"], beta["source_refs"]) == (["https://example.com/ir.pdf"], [])
+    # Securities without a hypothesis say so with an empty list.
+    assert result["securities"]["1002"]["hypotheses"] == []
+
+
+def test_hypothesis_counts_evidence_until_the_end_of_the_day_in_jst(tmp_path: Path) -> None:
+    # Observed 2026-12-02T10:00Z and classified 11:00Z = 20:00 JST on 12/2.
+    mixed = json.loads((HYPOTHESIS_FIXTURE / "ledger-mixed.json").read_text(encoding="utf-8"))
+    root = _hypothesis_root(
+        tmp_path, _hypothesis("hyp-9999-alpha", ["1001"]), _hypothesis("hyp-9999-beta", ["1001"]),
+        ledger=json.dumps(mixed),
+    )
+    counted = [
+        risk.build_index(root, day)["securities"]["1001"]["hypotheses"][0]["evidence"]["supporting"]
+        for day in (date(2026, 12, 1), date(2026, 12, 2))
+    ]
+    assert counted == [0, 1]
+
+
+def test_hypothesis_evidence_is_cut_at_the_jst_day_not_the_utc_day(tmp_path: Path) -> None:
+    # 2026-12-02T15:30Z is 00:30 on 12/3 in JST: still 12/2 in UTC, but not counted for 12/2.
+    text = (HYPOTHESIS_FIXTURE / "ledger-mixed.json").read_text(encoding="utf-8")
+    mixed = json.loads(text)
+    for edge in mixed["edges"]:
+        edge["created_at"] = "2026-12-02T15:30:00+00:00"
+        edge.pop("edge_id")
+    root = _hypothesis_root(
+        tmp_path, _hypothesis("hyp-9999-alpha", ["1001"]), _hypothesis("hyp-9999-beta", ["1001"]),
+        ledger=json.dumps(mixed),
+    )
+    rows = [
+        risk.build_index(root, day)["securities"]["1001"]["hypotheses"][0]
+        for day in (date(2026, 12, 2), date(2026, 12, 3))
+    ]
+    assert all(row["evidence"] for row in rows), rows
+    assert [row["evidence"]["supporting"] for row in rows] == [0, 1]
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [{"statement": "x\ud800y"}, {"invalidation_conditions": ["\udfff"]}, {"extra-\ud800": 1}],
+)
+def test_unwritable_text_in_a_hypothesis_does_not_stop_the_index(tmp_path: Path, index: dict, overrides: dict) -> None:
+    root = _hypothesis_root(tmp_path, _hypothesis("hyp-good", ["1001"]))
+    bad = {**_hypothesis("hyp-bad", ["1002"]), **overrides}
+    (root / risk.HYPOTHESES_DIR / "hyp-bad.json").write_text(json.dumps(bad), encoding="utf-8")
+    out = tmp_path / "out.json"
+    assert risk.main(["--root", str(root), "--output", str(out), "--as-of", AS_OF.isoformat()]) == 0
+    result = json.loads(out.read_text(encoding="utf-8"))
+    assert result["hypotheses_source"]["status"] == "UNKNOWN"
+    assert "hyp-bad" in result["hypotheses_source"]["reason"]
+    assert all(row["hypotheses"] == [] for row in result["securities"].values())
+    assert _without_hypotheses(result) == _without_hypotheses(json.loads(json.dumps(index)))
+
+
+def test_hypothesis_with_two_securities_appears_in_both(tmp_path: Path) -> None:
+    root = _hypothesis_root(tmp_path, _hypothesis("hyp-pair", ["1001", "1002"]))
+    securities = risk.build_index(root, AS_OF)["securities"]
+    assert securities["1001"]["hypotheses"] == securities["1002"]["hypotheses"]
+    assert [row["hypothesis_id"] for row in securities["1001"]["hypotheses"]] == ["hyp-pair"]
+
+
+def test_security_with_only_a_hypothesis_appears_with_zero_evidence(tmp_path: Path, index: dict) -> None:
+    assert "1777" not in index["securities"]
+    root = _hypothesis_root(tmp_path, _hypothesis("hyp-only", ["1777"]), _hypothesis("hyp-theme", []))
+    result = risk.build_index(root, AS_OF)
+    row = result["securities"]["1777"]
+    assert [item["hypothesis_id"] for item in row["hypotheses"]] == ["hyp-only"]
+    assert row["direct"] == row["indirect"] == row["upcoming"] == []
+    assert row["coverage"] == index["source_coverage"]
+    assert row["research_scope"]["relations"] == {"status": "NOT_CURATED", "count": 0, "source_status": "OK"}
+    assert all(source["count"] == 0 for source in row["research_scope"]["direct_by_source"].values())
+    # A hypothesis without a security belongs to no security.
+    assert "hyp-theme" not in json.dumps(result)
+
+
+def test_hypotheses_only_add_to_the_existing_output(tmp_path: Path, index: dict) -> None:
+    root = _hypothesis_root(tmp_path, _hypothesis("hyp-a", ["1001"]))
+    result = risk.build_index(root, AS_OF)
+    # Compared as text: values and key order, so coverage / research_scope gain no key.
+    assert json.dumps(_without_hypotheses(result)) == json.dumps(_without_hypotheses(index))
+
+
+@pytest.mark.parametrize(
+    "content, plain, expected",
+    [
+        (json.dumps({"schema": "investment-hypothesis-v1"}), "仮説ファイルの形式に問題があります", "missing required fields"),
+        ("{broken", "仮説ファイルの形式に問題があります", "invalid JSON"),
+        (b"\xff\xfe", "仮説ファイルを読み込めませんでした", "UnicodeDecodeError"),
+    ],
+)
+def test_unreadable_hypothesis_file_is_unknown_not_none(tmp_path: Path, index: dict, content, plain: str, expected: str) -> None:
+    root = _hypothesis_root(tmp_path, _hypothesis("hyp-good", ["1001"]))
+    data = content if isinstance(content, bytes) else content.encode("utf-8")
+    (root / risk.HYPOTHESES_DIR / "hyp-bad.json").write_bytes(data)
+    result = risk.build_index(root, AS_OF)
+    assert result["hypotheses_source"]["status"] == "UNKNOWN"
+    # #1424: Japanese for the reader first, the cause behind it.
+    reason, detail = result["hypotheses_source"]["reason"].split("。詳細: ")
+    assert reason == plain
+    assert expected in detail
+    assert str(tmp_path) not in json.dumps(result)
+    assert all(row["hypotheses"] == [] for row in result["securities"].values())
+    # Every other source is untouched.
+    assert _without_hypotheses(result) == _without_hypotheses(index)
+
+
+def test_missing_hypothesis_directory_is_unknown_and_empty_one_is_ok(tmp_path: Path, index: dict) -> None:
+    # The shared fixture has no hypothesis directory.
+    assert index["hypotheses_source"] == {"status": "UNKNOWN", "reason": "仮説のディレクトリがない"}
+    assert risk.build_index(_hypothesis_root(tmp_path), AS_OF)["hypotheses_source"] == {"status": "OK"}
+
+
+@pytest.mark.parametrize("ledger", [None, "{broken", "[]", json.dumps({"schema_version": 2})])
+def test_broken_ledger_keeps_the_conditions(tmp_path: Path, ledger: str | None) -> None:
+    root = _hypothesis_root(tmp_path, _hypothesis("hyp-a", ["1001"]), ledger=ledger)
+    result = risk.build_index(root, AS_OF)
+    assert result["hypotheses_source"] == {"status": "OK"}
+    (row,) = result["securities"]["1001"]["hypotheses"]
+    assert set(row) == HYPOTHESIS_KEYS | {"evidence_reason"}
+    assert row["evidence"] is None
+    assert row["evidence_reason"].startswith("仮説の台帳を読み込めない（詳細: ")
+    assert row["invalidation_conditions"] == ["hyp-a が崩れる条件"]
+    assert str(tmp_path) not in json.dumps(result)
+
+
+def test_ledger_status_other_than_ok_is_not_zero_evidence(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(
+        risk, "build_hypothesis_status", lambda *_, **__: {"status": "UNKNOWN", "reason": "r", "securities": {}}
+    )
+    (row,) = risk.build_index(
+        _hypothesis_root(tmp_path, _hypothesis("hyp-a", ["1001"])), AS_OF
+    )["securities"]["1001"]["hypotheses"]
+    assert row["evidence"] is None
+    assert "UNKNOWN" in row["evidence_reason"]
+
+
+def test_who_proposed_a_hypothesis_is_not_emitted(tmp_path: Path) -> None:
+    def keys(value):
+        if isinstance(value, dict):
+            for key, child in value.items():
+                yield key
+                yield from keys(child)
+        elif isinstance(value, list):
+            for child in value:
+                yield from keys(child)
+
+    result = risk.build_index(_hypothesis_root(tmp_path, _hypothesis("hyp-a", ["1001"])), AS_OF)
+    assert result["securities"]["1001"]["hypotheses"]
+    text = json.dumps(result)
+    for marker in ("DISCOVERER-MARKER", "ORIGIN-MARKER", "DERIVED-MARKER"):
+        assert marker not in text
+    assert not {"discovery", "origin_ref", "derived_from", "revision_log", "score", "verdict"} & set(keys(result))
+
+
+def test_real_hypotheses_reach_their_securities() -> None:
+    result = risk.build_index(REPO, AS_OF)
+    assert result["hypotheses_source"] == {"status": "OK"}
+    shipped = [
+        json.loads(path.read_text(encoding="utf-8"))
+        for path in sorted((REPO / risk.HYPOTHESES_DIR).glob("*.json"))
+    ]
+    assert shipped
+    for hyp in shipped:
+        for code in hyp["security_codes"]:
+            (row,) = [
+                item for item in result["securities"][code]["hypotheses"]
+                if item["hypothesis_id"] == hyp["hypothesis_id"]
+            ]
+            for key in ("statement", "must_happen", "invalidation_conditions"):
+                assert row[key] == hyp[key]
+            assert row["evidence"] is not None
+
+
+# ---------------------------------------------------------------- #1431 observations
+
+def _source(name: str, published: str, publisher: str = "合成通信", **overrides) -> dict:
+    ref = overrides.pop("ref", f"https://example.com/{name}")
+    return {
+        "source_id": deterministic_source_id(
+            source_type="NEWS", publisher=publisher, published_at=published, canonical_ref=ref,
+            content_hash=overrides.get("content_hash")),
+        "source_type": "NEWS", "publisher": publisher, "published_at": published, "observed_at": published,
+        "canonical_ref": ref, "content_hash": None, "authority": "SECONDARY", "status": "CURRENT", **overrides,
+    }
+
+
+def _edge(origin: str, relation: str = "SUPPORTS", note: str | None = None, *, to: str = "hyp-a",
+          created: str = "2026-12-08T00:00:00+00:00") -> dict:
+    return {"from": origin, "to": to, "relation": relation, "created_at": created, "actor": "RESEARCH", "note": note}
+
+
+def _ledger(sources: list[dict], edges: list[dict], facts: list[dict] = ()) -> str:
+    return json.dumps({"schema_version": 1, "sources": sources, "facts": list(facts), "edges": edges})
+
+
+def _evidence(tmp_path: Path, ledger: str, as_of: date = AS_OF) -> dict:
+    root = _hypothesis_root(tmp_path, _hypothesis("hyp-a", ["1001"]), ledger=ledger)
+    (row,) = risk.build_index(root, as_of)["securities"]["1001"]["hypotheses"]
+    assert row["evidence"] is not None, row
+    for stance in ("supporting", "contradicting"):
+        listed = [item for item in row["evidence"]["observations"] if item["stance"] == stance]
+        assert len(listed) == row["evidence"][stance]
+    return row["evidence"]
+
+
+def test_no_observation_is_an_empty_list(tmp_path: Path) -> None:
+    assert _evidence(tmp_path, EMPTY_LEDGER)["observations"] == []
+
+
+def test_observations_carry_what_when_and_source(tmp_path: Path) -> None:
+    src = _source("ir", "2026-11-05T14:59:59+00:00", publisher="合成工業")
+    (item,) = _evidence(tmp_path, _ledger([src], [_edge(src["source_id"], note="受注 +30%")]))["observations"]
+    assert item == {
+        "stance": "supporting", "relations": ["SUPPORTS"], "publisher": "合成工業",
+        "published_date": "2026-11-05", "url": "https://example.com/ir", "note": "受注 +30%",
+    }
+
+
+def test_observation_date_is_the_jst_day_like_the_latest_date(tmp_path: Path) -> None:
+    src = _source("late", "2026-12-01T15:30:00+00:00")  # 00:30 on 12/2 in JST
+    evidence = _evidence(tmp_path, _ledger([src], [_edge(src["source_id"])]))
+    assert evidence["observations"][0]["published_date"] == "2026-12-02" == evidence["latest_observation_date"]
+    assert evidence["observations"][0]["note"] is None
+
+
+@pytest.mark.parametrize("relations", [["CHALLENGES"], ["INVALIDATES"], ["CHALLENGES", "INVALIDATES"]])
+def test_only_contradicting_observations(tmp_path: Path, relations: list[str]) -> None:
+    src = _source("bad", "2026-12-01T00:00:00+00:00")
+    edges = [_edge(src["source_id"], relation, f"n-{relation}") for relation in relations]
+    (item,) = _evidence(tmp_path, _ledger([src], edges))["observations"]
+    assert (item["stance"], item["relations"]) == ("contradicting", relations)
+    assert item["note"].split("\n") == [f"n-{relation}" for relation in relations]
+
+
+def test_observations_are_newest_first_whatever_the_stance(tmp_path: Path) -> None:
+    # Offsets on purpose: compared as instants, not as text.
+    stamps = ["2026-12-01T00:00:00+00:00", "2026-12-05T08:00:00+09:00", "2026-12-04T23:30:00+00:00",
+              "2026-11-01T00:00:00+00:00", "2026-12-07T00:00:00+00:00"]
+    sources = [_source(f"s{i}", stamp) for i, stamp in enumerate(stamps)]
+    relations = ["SUPPORTS", "SUPPORTS", "CHALLENGES", "INVALIDATES", "SUPPORTS"]
+    edges = [_edge(src["source_id"], rel) for src, rel in zip(sources, relations)]
+    items = _evidence(tmp_path, _ledger(sources, edges))["observations"]
+    assert [item["url"][-2:] for item in items] == ["s4", "s2", "s1", "s0", "s3"]
+    assert [item["stance"][0] for item in items] == ["s", "c", "s", "s", "c"]
+
+
+def test_contradicting_comes_first_on_the_same_instant(tmp_path: Path) -> None:
+    # #1436: publisher, URL and ledger order would all put the supporting one first.
+    same = "2026-12-01T00:00:00+00:00"
+    good, bad = _source("a", same, publisher="A"), _source("z", "2026-12-01T09:00:00+09:00", publisher="Z")
+    both = _source("m", same, publisher="M")
+    edges = [_edge(good["source_id"]), _edge(both["source_id"]), _edge(bad["source_id"], "CHALLENGES"),
+             _edge(both["source_id"], "INVALIDATES")]
+    items = _evidence(tmp_path, _ledger([good, both, bad], edges))["observations"]
+    assert [(item["stance"][0], item["publisher"]) for item in items] == [("c", "M"), ("c", "Z"), ("s", "A"), ("s", "M")]
+
+
+def test_same_article_in_both_stances_keeps_each_note_apart(tmp_path: Path) -> None:
+    src = _source("both", "2026-12-01T00:00:00+00:00")
+    evidence = _evidence(tmp_path, _ledger([src], [
+        _edge(src["source_id"], "SUPPORTS", "良い面"), _edge(src["source_id"], "CHALLENGES", "悪い面"),
+    ]))
+    assert evidence["evidence_state"] == "CONFLICT"
+    assert {item["stance"]: item["note"] for item in evidence["observations"]} == {
+        "supporting": "良い面", "contradicting": "悪い面"}
+
+
+def test_every_note_on_one_article_is_kept_and_facts_count_as_their_source(tmp_path: Path) -> None:
+    first = _source("same", "2026-12-01T00:00:00+00:00")
+    second = _source("same", "2026-12-02T00:00:00+00:00")  # the same article served again
+    fact = {"source_id": first["source_id"], "entity_type": "COMPANY", "entity_id": "1001", "field": "orders",
+            "value": 1, "unit": None, "period": "FY2027", "as_of": "2026-12-01", "locator": None,
+            "confidence": "HIGH"}
+    identity = ("source_id", "entity_type", "entity_id", "field", "period")
+    fact["fact_id"] = deterministic_fact_id(**{key: fact[key] for key in identity})
+    edges = [
+        _edge(second["source_id"], note="三", created="2026-12-07T00:00:00+00:00"),
+        _edge(first["source_id"], note="一", created="2026-12-05T00:00:00+00:00"),
+        _edge(fact["fact_id"], note="二", created="2026-12-06T00:00:00+00:00"),
+    ]
+    (item,) = _evidence(tmp_path, _ledger([first, second], edges, [fact]))["observations"]
+    assert item["note"] == "一\n二\n三"
+    assert item["published_date"] == "2026-12-01"
+    repeated = [{**edge, "note": "同じ"} for edge in edges]
+    (item,) = _evidence(tmp_path / "again", _ledger([first, second], repeated, [fact]))["observations"]
+    assert item["note"] == "同じ"
+
+
+def test_only_counted_observations_are_listed(tmp_path: Path) -> None:
+    good = _source("good", "2026-12-01T00:00:00+00:00")
+    future = _source("future", "2026-12-20T00:00:00+00:00")
+    retracted = _source("gone", "2026-12-02T00:00:00+00:00", status="SUPERSEDED")
+    edges = [
+        _edge(good["source_id"], note="数える"),
+        # Classified after as_of on an article that is listed: neither listed nor leaked as a note.
+        _edge(good["source_id"], "CHALLENGES", "まだ分類前", created="2026-12-20T00:00:00+00:00"),
+        _edge(good["source_id"], "INVALIDATES", "ほかの仮説", to="hyp-b"),
+        _edge(good["source_id"], "DERIVED_FROM", "分類なし"),
+        _edge(future["source_id"], note="未来"), _edge(retracted["source_id"], note="取り下げ"),
+    ]
+    root = _hypothesis_root(
+        tmp_path, _hypothesis("hyp-a", ["1001"]), _hypothesis("hyp-b", ["1002"]),
+        ledger=_ledger([good, future, retracted], edges),
+    )
+    securities = risk.build_index(root, AS_OF)["securities"]
+    (a,), (b,) = securities["1001"]["hypotheses"], securities["1002"]["hypotheses"]
+    assert [(i["stance"], i["note"]) for i in a["evidence"]["observations"]] == [("supporting", "数える")]
+    assert [(i["stance"], i["note"]) for i in b["evidence"]["observations"]] == [("contradicting", "ほかの仮説")]
+
+
+def test_a_later_note_is_not_shown_before_it_was_written(tmp_path: Path) -> None:
+    # The same source, first challenging and then invalidating: one observation, two notes.
+    src = _source("same", "2026-12-01T00:00:00+00:00")
+    ledger = _ledger([src], [
+        _edge(src["source_id"], "CHALLENGES", "先"),
+        _edge(src["source_id"], "INVALIDATES", "後", created="2026-12-20T00:00:00+00:00"),
+    ])
+    assert _evidence(tmp_path / "a", ledger)["observations"][0]["note"] == "先"
+    assert _evidence(tmp_path / "b", ledger, date(2026, 12, 20))["observations"][0]["note"] == "先\n後"
+
+
+def test_unwritable_note_costs_the_ledger_only(tmp_path: Path) -> None:
+    src = _source("x", "2026-12-01T00:00:00+00:00")
+    root = _hypothesis_root(tmp_path, _hypothesis("hyp-a", ["1001"]),
+                            ledger=_ledger([src], [_edge(src["source_id"], note="x\ud800")]))
+    result = risk.build_index(root, AS_OF)
+    assert result["hypotheses_source"] == {"status": "OK"}
+    (row,) = result["securities"]["1001"]["hypotheses"]
+    assert row["evidence"] is None and "UnicodeEncodeError" in row["evidence_reason"]
+    assert row["invalidation_conditions"]
+
+
+def test_list_that_disagrees_with_the_counts_is_not_emitted(tmp_path: Path, monkeypatch) -> None:
+    src = _source("x", "2026-12-01T00:00:00+00:00")
+    monkeypatch.setattr(risk, "_hypothesis_observations", lambda *_: {"hyp-a": []})
+    (row,) = risk.build_index(
+        _hypothesis_root(tmp_path, _hypothesis("hyp-a", ["1001"]), ledger=_ledger([src], [_edge(src["source_id"])])), AS_OF
+    )["securities"]["1001"]["hypotheses"]
+    assert row["evidence"] is None and row["evidence_reason"]

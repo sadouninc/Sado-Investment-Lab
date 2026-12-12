@@ -1,0 +1,6 @@
+[
+  {"event_id": "synthetic-a", "security_code": "0001", "exit_date": "2020-01-06"},
+  {"event_id": "synthetic-b", "security_code": "0001", "exit_date": "2020-01-10"},
+  {"event_id": "synthetic-c", "security_code": "0002", "exit_date": "2020-01-06"},
+  {"event_id": "synthetic-d", "security_code": "0003", "exit_date": "2020-01-06"}
+]

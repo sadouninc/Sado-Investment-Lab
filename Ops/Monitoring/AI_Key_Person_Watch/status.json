@@ -3,14 +3,14 @@
   "watch": "AI_Key_Person_Watch",
   "expected_interval_minutes": 60,
   "stale_after_minutes": 150,
-  "last_run_at": "2026-12-09T07:50:00+09:00",
-  "last_success_at": "2026-12-09T07:50:00+09:00",
+  "last_run_at": "2026-12-10T15:40:00+09:00",
+  "last_success_at": "2026-12-10T15:40:00+09:00",
   "last_status": "OK",
   "news_delta": 1,
-  "last_news_delta_at": "2026-12-09T07:50:00+09:00",
+  "last_news_delta_at": "2026-12-10T15:40:00+09:00",
   "news_persisted": true,
   "persistence_status": "COMPLETED",
   "updated_by": "❤️レイ [REI_CLAUDE_SCHEDULED]",
-  "note": "REI_CLAUDE_SCHEDULED run: #99 broadcast-head 7349757483 290/290 VERIFIED. Review: Lab PR #1397 reviewed at b751d29 (review 6250734735, PASS_WITH_SCOPE COMMENTED); other open PRs in Lab and Data already have Rei review at current HEAD; #1391 is Rei's own PR. News: correction that 12/10 was the original Lutnick public hearing date (Kessler 12/10 testimony not found), 12/17 format still UNKNOWN, Mast vs Kessler (secondary) appended to 06_Research/News/AI_Key_Person/2026/2026-12.md. Issue #79 untouched.",
-  "last_checked_at": "2026-12-09T07:50:00+09:00"
+  "note": "REI_CLAUDE_SCHEDULED run: #99 broadcast-head 7349757483 290/290 VERIFIED. Review: no pending review in Lab or Data (all open PRs already have Rei review at current HEAD or are Rei's own #1406/#1417). News: NVIDIA delayed 10-Q filed 12/9 (primary): Taiwan deliveries review, grand jury subpoena, material weakness, China revenue, House Intelligence testimony scheduled 12/10; appended to 06_Research/News/AI_Key_Person/2026/2026-12.md. Issue #79 untouched.",
+  "last_checked_at": "2026-12-10T15:40:00+09:00"
 }
