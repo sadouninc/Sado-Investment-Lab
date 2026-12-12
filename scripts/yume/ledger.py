@@ -684,13 +684,13 @@ class _Engine:
                         if day == order.valid_until:
                             expire(order, day)
                         return
-                    price = bar.open if bar.open <= order.limit_basis else order.limit_basis
+                    price = min(bar.open, order.limit_basis)  # 始値が有利なら始値
                 else:
                     if bar.high < order.limit_basis:
                         if day == order.valid_until:
                             expire(order, day)
                         return
-                    price = bar.open if bar.open >= order.limit_basis else order.limit_basis
+                    price = max(bar.open, order.limit_basis)
             quantity = order.quantity_basis
             notional = price * quantity
             cost = notional * COST_RATE
@@ -763,9 +763,11 @@ class _Engine:
                     try_fill(order, day)
                 daily.append(self._valuation(day, cash, reserved, unsettled, holdings, bench_units))
 
-            for order in list(active):
-                if order.order_type == "LIMIT" and order.valid_until is not None and order.valid_until <= self.as_of:
-                    expire(order, order.valid_until)
+            # 期限が as_of 以前で、期限の日が休場だった指値も失効させる（expire が active を変えるので先に選ぶ）。
+            lapsed = [o for o in active if o.order_type == "LIMIT" and o.valid_until is not None and o.valid_until <= self.as_of]
+            for order in lapsed:
+                assert order.valid_until is not None
+                expire(order, order.valid_until)
         else:
             self.status_reasons.append("NO_TRADING_DAY_SINCE_START")
 

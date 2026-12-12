@@ -261,6 +261,19 @@ def test_limit_order_expires_after_valid_until(market):
     assert ledger["cash"]["reserved_jpy"] == 90090.0
 
 
+def test_limit_order_expires_when_valid_until_is_a_holiday(market):
+    # 12/18 を休場（ベンチマークに行なし）にする。期限 12/18 の指値は、12/17 の後に失効する。
+    holiday = [day for day in DAYS if day != date(2026, 12, 18)]
+    _write_csv(market.benchmark, _flat(2000, days=holiday))
+    market.stock("9001", _flat(1000, days=holiday))
+    record = _order(2, BEFORE_OPEN_1214, "BUY", "9001", 100, limit=900, valid_until="2026-12-18")
+    for as_of in ("2026-12-18", "2026-12-22"):
+        ledger = _ledger(market, _start(), record, as_of=as_of)
+        order = _orders(ledger)[_oid(2)]
+        assert order["status"] == "EXPIRED" and order["closed_on"] == "2026-12-18"
+        assert ledger["cash"]["reserved_jpy"] == 0.0
+
+
 def test_valid_until_over_20_trading_days_is_invalid(market):
     market.stock("9001", _flat(1000))
     # 12/14 から平日を数えると 2027-01-11 が 21 日目（合成の暦は祝日なし）
