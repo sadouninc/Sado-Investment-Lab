@@ -70,7 +70,8 @@ ASSUMPTIONS = (
     "未約定の買い注文の予約額は、注文が有効になる取引日の処理で計上する（取引日の間に約定は起きないため、記録時点で予約した場合と判定は変わらない）",
     "価格は日足 CSV の基準（分割をさかのぼって調整済み）。株数・約定値は as_of 時点の株数の基準で表示する",
     "TOPIX 比較は、運用開始の取引日の始値で初期資金の全額を 1306 に入れた場合（片道 0.10% の費用込み、端数の口数を許す）",
-    "日足が欠けて約定・失効を決められない注文（PRICE_MISSING）は、予約を残したまま止める。その注文に左右される後の買い（現金不足）・売り（保有不足）は確定させず UNKNOWN にする。止めた注文がある日の評価は、その注文が約定していない前提の値で、status は UNKNOWN",
+    "日足が欠けて約定・失効を決められない注文（PRICE_MISSING）は、予約を残したまま止める。止めた注文・UNKNOWN の注文がある間は、後の買い・売りの判定（約定・現金不足・保有不足のどれも）を、それらの結果のすべての組み合わせで同じになるときだけ確定させ、そうでなければ UNKNOWN にする（止めた成行の買いは約定代金の上限が無いものとして扱う）",
+    "止めた注文・UNKNOWN の注文がある日の評価（cash_jpy・total_jpy など）は、それらが約定していない前提の値で、status は UNKNOWN。表示・集計では status が OK の日の値だけを確定値として扱う",
     "corporate actions の表に載っていない分割は検出できない（日足 CSV がさかのぼって書き換わっていても、表になければ係数 1 として扱う）。表に as_of より後の分割・併合がある銘柄は、権利落ち日を過ぎるまで注文を UNKNOWN にする",
 )
 
@@ -85,7 +86,7 @@ ORDER_STATUSES = (
     "PRICE_MISSING",
     "UNKNOWN",
 )
-CANCEL_STATUSES = ("APPLIED", "ALREADY_FILLED", "NOT_CANCELLABLE", "PENDING")
+CANCEL_STATUSES = ("APPLIED", "ALREADY_FILLED", "NOT_CANCELLABLE", "PENDING", "UNKNOWN")
 
 
 class InputError(ValueError):
@@ -280,6 +281,7 @@ class Order:
     quantity_basis: int | None = None  # CSV（as_of 時点の株数）の基準
     limit_basis: Decimal | None = None
     reserved: Decimal = Decimal(0)
+    potential: Decimal | None = None  # UNKNOWN にした買いの必要額（後の判定の最悪の場合に使う）
     reservation: Decimal | None = None  # 計上した予約額（記録用。約定・失効・取り消し後も残す）
     reserve_price: Decimal | None = None
     reserve_price_date: date | None = None
@@ -576,27 +578,68 @@ class _Engine:
                 active.remove(order)
             undetermined.append(order)
 
-        def dependency(order: Order, amount: Decimal | None, usable: Decimal) -> list[str]:
-            """この判定（現金不足・保有不足）が、結果を決められない注文に左右されるなら、その ID。"""
+        def judge_buy(order: Order, need: Decimal, free: Decimal) -> tuple[str, list[str]]:
+            """買いに必要な額 ``need`` が使える現金 ``free`` に収まるか（PASS / FAIL / UNKNOWN）。
+
+            結果を決められない注文があるときは、そのすべての結果の組み合わせで判定が同じときだけ確定させる。
+            - 最悪（使える現金が最も少ない）: 決められない買いがすべて約定した場合。止めた指値の買いは
+              予約額で上から抑えられる（すでに予約に入っている）。UNKNOWN にした買いは必要額を引く。
+              止めた成行の買い・必要額が分からない買いは上限が無い（始値は予約の終値より高いことがある）。
+            - 最良: 止めた買いの予約がすべて外れた場合。決められない売りがあれば、その代金の上限は無い。
+            """
+            if need <= 0:
+                return "PASS", []  # 確保済みの予約の範囲に収まる
             if not undetermined:
-                return []
-            if order.side == "BUY":
-                assert amount is not None
-                held = sum((o.reserved for o in undetermined), Decimal(0))
-                # 決められない売りがあれば、その代金で買えた可能性がある。
-                # 決められない買いの予約を外せば買えるなら、結果は決まらない。
-                if any(o.side == "SELL" for o in undetermined) or amount <= usable + held:
-                    return sorted(o.decision_id for o in undetermined)
-                return []
-            related = [o for o in undetermined if o.code == order.code]
-            return sorted(o.decision_id for o in related)
+                return ("PASS" if need <= free else "FAIL"), []
+            lower: Decimal | None = free
+            upper: Decimal | None = free
+            for other in undetermined:
+                if other.side == "BUY":
+                    if upper is not None:
+                        upper += other.reserved
+                    if other.status == "PRICE_MISSING" and other.order_type == "LIMIT" and other.reserved > 0:
+                        continue  # 予約額が上限
+                    if other.status == "UNKNOWN" and other.potential is not None and lower is not None:
+                        lower -= other.potential
+                    else:
+                        lower = None
+                else:
+                    upper = None
+            ids = sorted(other.decision_id for other in undetermined)
+            if lower is not None and need <= lower:
+                return "PASS", []
+            if upper is not None and need > upper:
+                return "FAIL", []
+            return "UNKNOWN", ids
+
+        def judge_sell(order: Order, quantity: int, held: int) -> tuple[str, list[str]]:
+            """売りの株数が保有に収まるか。同じ銘柄の決められない注文の結果の組み合わせで判定が同じときだけ確定。"""
+            related = [other for other in undetermined if other.code == order.code]
+            worst: int | None = held
+            best: int | None = held
+            for other in related:
+                if other.side == "SELL":
+                    worst = None if worst is None or other.quantity_basis is None else worst - other.quantity_basis
+                else:
+                    best = None if best is None or other.quantity_basis is None else best + other.quantity_basis
+            if worst is not None and quantity <= worst:
+                return "PASS", []
+            if best is not None and quantity > best:
+                return "FAIL", []
+            return "UNKNOWN", sorted(other.decision_id for other in related)
 
         def undecidable(order: Order, ids: list[str], day: date) -> None:
             order.status = "UNKNOWN"
-            order.reasons.append("DEPENDS_ON_PRICE_MISSING:" + ",".join(ids))
+            order.reasons.append("DEPENDS_ON_UNDETERMINED:" + ",".join(ids))
             order.closed_on = day
             if order in active:
                 active.remove(order)
+            undetermined.append(order)
+
+        def unknown(order: Order, reasons: list[str]) -> None:
+            """注文として有効だったかを決められない（約定していた可能性があるので、後の判定にも効かせる）。"""
+            order.status = "UNKNOWN"
+            order.reasons.extend(reasons)
             undetermined.append(order)
 
         def place(order: Order, day: date) -> None:
@@ -619,26 +662,22 @@ class _Engine:
                     order.reasons.append(f"VALID_UNTIL_OVER_{MAX_VALID_TRADING_DAYS}_TRADING_DAYS")
                     return
                 if verdict == "UNKNOWN":
-                    order.status = "UNKNOWN"
-                    order.reasons.append("VALID_UNTIL_UNVERIFIED")
+                    unknown(order, ["VALID_UNTIL_UNVERIFIED"])
                     return
             factor, basis_status, basis_reasons = self._basis(order)
             order.basis_status = basis_status
             if factor is None:
-                order.status = "UNKNOWN"
-                order.reasons.extend(basis_reasons)
+                unknown(order, basis_reasons)
                 return
             bars = self.prices.bars(order.code)
             if bars is not None:
                 step = _has_step(bars, order.recorded_at.astimezone(JST).date(), self.as_of)
                 if step is not None:
-                    order.status = "UNKNOWN"
-                    order.reasons.append(f"PRICE_BASIS_STEP:{step.isoformat()}")
+                    unknown(order, [f"PRICE_BASIS_STEP:{step.isoformat()}"])
                     return
             quantity_basis = Fraction(order.quantity) * factor
             if quantity_basis.denominator != 1:
-                order.status = "UNKNOWN"
-                order.reasons.append("BASIS_FRACTIONAL_QUANTITY")
+                unknown(order, ["BASIS_FRACTIONAL_QUANTITY"])
                 return
             order.basis_factor = factor
             order.quantity_basis = int(quantity_basis)
@@ -659,14 +698,13 @@ class _Engine:
                     order.reserve_price_date = close_day
                 order.reserve_price = reserve_price
                 amount = reserve_price * order.quantity_basis * RESERVE_RATE
-                usable = cash - unsettled - reserved
-                if amount > usable:
-                    ids = dependency(order, amount, usable)
-                    if ids:
-                        # 予約は足さない: この買いが成り立つのは止めた注文の予約が外れた場合だけで、
-                        # はみ出す額（amount - usable）は止めた注文の予約額で上から抑えられている。
-                        undecidable(order, ids, day)
-                        return
+                verdict, ids = judge_buy(order, amount, cash - unsettled - reserved)
+                if verdict == "UNKNOWN":
+                    # 予約は足さない。この買いの必要額は、後の買いの最悪の場合から引く（judge_buy）。
+                    order.potential = amount
+                    undecidable(order, ids, day)
+                    return
+                if verdict == "FAIL":
                     order.status = "INSUFFICIENT_CASH"
                     order.reasons.append("RESERVATION_EXCEEDS_USABLE_CASH")
                     return
@@ -687,7 +725,7 @@ class _Engine:
                 return
             if target in undetermined:
                 # 欠けた日に約定していた可能性があり、取り消せたかどうかを決められない。
-                cancel.status = "NOT_CANCELLABLE"
+                cancel.status = "UNKNOWN"
                 cancel.reasons.append(f"TARGET_UNDETERMINED:{target.status}")
                 return
             if target.status != "PENDING" or target.recorded_at > cancel.recorded_at:
@@ -743,16 +781,16 @@ class _Engine:
             cost = notional * COST_RATE
             if order.side == "BUY":
                 total = notional + cost
-                usable = cash - unsettled - (reserved - order.reserved)
-                if total > usable:
-                    ids = dependency(order, total, usable)
-                    if ids:
-                        release(order)  # 予約を外す理由は、上の配置時と同じ
-                        undecidable(order, ids, day)
-                        return
+                # 自分の予約の範囲は確保済み。はみ出す分だけを、予約されていない現金で判定する。
+                verdict, ids = judge_buy(order, total - order.reserved, cash - unsettled - reserved)
+                if verdict == "UNKNOWN":
+                    release(order)
+                    order.potential = total
+                    undecidable(order, ids, day)
+                    return
                 release(order)
                 active.remove(order)
-                if total > usable:
+                if verdict == "FAIL":
                     order.status = "INSUFFICIENT_CASH"
                     order.reasons.append("FILL_EXCEEDS_USABLE_CASH")
                     order.closed_on = day
@@ -763,13 +801,12 @@ class _Engine:
                 position["cost"] += total
             else:
                 position = holdings.get(order.code)
-                if position is None or position["quantity"] < quantity:
-                    ids = dependency(order, None, Decimal(0))
-                    if ids:
-                        undecidable(order, ids, day)
-                        return
+                verdict, ids = judge_sell(order, quantity, position["quantity"] if position else 0)
+                if verdict == "UNKNOWN":
+                    undecidable(order, ids, day)
+                    return
                 active.remove(order)
-                if position is None or position["quantity"] < quantity:
+                if verdict == "FAIL":
                     order.status = "NO_POSITION"
                     order.reasons.append(f"HELD:{position['quantity'] if position else 0}")
                     order.closed_on = day
@@ -845,8 +882,8 @@ class _Engine:
                 self.status_reasons.append("PRICE_MISSING")
             if order.status == "UNKNOWN" and "ORDER_UNKNOWN" not in self.status_reasons:
                 self.status_reasons.append("ORDER_UNKNOWN")
-        if any(o.status == "UNKNOWN" and any(r.startswith("DEPENDS_ON_PRICE_MISSING") for r in o.reasons) for o in orders):
-            self.status_reasons.append("DEPENDS_ON_PRICE_MISSING")
+        if any(o.status == "UNKNOWN" and any(r.startswith("DEPENDS_ON_UNDETERMINED") for r in o.reasons) for o in orders):
+            self.status_reasons.append("DEPENDS_ON_UNDETERMINED")
         if any(row["status"] != "OK" for row in daily) and "VALUATION_UNKNOWN" not in self.status_reasons:
             self.status_reasons.append("VALUATION_UNKNOWN")
 

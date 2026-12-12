@@ -141,7 +141,7 @@
         "comment_id": {"type": "integer"},
         "recorded_at": {"$ref": "#/$defs/utc"},
         "target_decision_id": {"$ref": "#/$defs/decision_id"},
-        "status": {"enum": ["APPLIED", "ALREADY_FILLED", "NOT_CANCELLABLE", "PENDING"]},
+        "status": {"enum": ["APPLIED", "ALREADY_FILLED", "NOT_CANCELLABLE", "PENDING", "UNKNOWN"]},
         "applied_on": {"$ref": "#/$defs/nullable_date"},
         "reasons": {"type": "array", "items": {"type": "string", "minLength": 1}}
       }
