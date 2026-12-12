@@ -415,10 +415,12 @@ def _judgment_summary(model: Mapping[str, Any], earnings: Mapping[str, Any] | No
     why_now = list(review.get("why_now") or [])
     focus = why_now[0] if why_now else "確認理由を取得できません。"
     price_as_of = valuation.get("price_as_of")
+    # #1516（⭐️ミナ #1502 N2）: 「株価基準日: <日付>」をひとまとまりにし、スマートフォン幅で日付の途中で折らない。
+    # 区切り「 / 」と「最新株価は要確認」は単位の外（そこで行が変わってよい）。この値は HTML（各部品でエスケープ済み）。
     freshness = (
-        f"株価基準日: {price_as_of} / 最新株価は要確認"
+        f"{_nowrap_date('株価基準日:', str(price_as_of))} / 最新株価は要確認"
         if price_as_of
-        else "株価基準日を取得できないため、最新株価は要確認"
+        else _e("株価基準日を取得できないため、最新株価は要確認")
     )
 
     delta = _scenario_delta(model)
@@ -467,7 +469,7 @@ def _judgment_summary(model: Mapping[str, Any], earnings: Mapping[str, Any] | No
 <section class="notice-card cockpit-judgment-summary" aria-labelledby="judgment-summary-title">
   <h2 id="judgment-summary-title">30秒で分かる判断材料</h2>
   <p><strong>前回からの変化:</strong> {_e(change_summary)}</p>
-  <p><strong>情報の古さ:</strong> {_e(freshness)} / 全体状態: {_status(model.get("overall_status"))}</p>
+  <p><strong>情報の古さ:</strong> {freshness} / 全体状態: {_status(model.get("overall_status"))}</p>
   <p><strong>次に確認すること:</strong> {next_check} <a href="#market-expectations">市場期待の比較へ</a></p>
   {_next_check_sources(earnings)}
   <details>

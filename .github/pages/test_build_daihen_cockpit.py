@@ -946,6 +946,46 @@ class NextCheckSourcesTests(unittest.TestCase):
         text = MODULE._judgment_summary(_model(), self._context(change={"candidates": [row]}))
         self.assertIn(f"{nowrap}確認日 日付不明</span>", text)
 
+    def _freshness_line(self, model):
+        text = MODULE._judgment_summary(model)
+        return text.split("<p><strong>情報の古さ:</strong> ", 1)[1].split(" / 全体状態:", 1)[0]
+
+    def test_price_as_of_in_freshness_does_not_wrap_in_the_middle(self):
+        # #1516（⭐️ミナ #1502 N2）(a): 「株価基準日: <日付>」がひとまとまり。区切りと「最新株価は要確認」は単位の外。
+        nowrap = '<span class="cockpit-date" style="white-space: nowrap">'
+        line = self._freshness_line(_model())
+        self.assertEqual(
+            line,
+            f'{nowrap}株価基準日: <time datetime="2026-10-30">2026-10-30</time></span> / 最新株価は要確認',
+        )
+        self.assertEqual(_plain(line), "株価基準日: 2026-10-30 / 最新株価は要確認")  # 見える文字は従来どおり
+
+    def test_missing_price_as_of_in_freshness_keeps_text_without_unit(self):
+        # (b) 日付なし → 文言は今と同じで、単位は出さない。
+        for value in (None, ""):
+            with self.subTest(value=value):
+                model = _model()
+                if value is None:
+                    model["valuation"].pop("price_as_of", None)
+                else:
+                    model["valuation"]["price_as_of"] = value
+                line = self._freshness_line(model)
+                self.assertEqual(line, "株価基準日を取得できないため、最新株価は要確認")
+                self.assertNotIn("cockpit-date", line)
+
+    def test_unreadable_price_as_of_in_freshness_is_escaped_inside_unit(self):
+        # (c) 日付でない値 → エスケープして単位の中に出し、生成は失敗しない。<time> は付けない。
+        nowrap = '<span class="cockpit-date" style="white-space: nowrap">'
+        for value, shown in (("<b>x</b>", "&lt;b&gt;x&lt;/b&gt;"), ("2026/10/30", "2026/10/30"), (20261030, "20261030")):
+            with self.subTest(value=value):
+                model = _model()
+                model["valuation"]["price_as_of"] = value
+                line = self._freshness_line(model)
+                self.assertEqual(line, f"{nowrap}株価基準日: {shown}</span> / 最新株価は要確認")
+                self.assertNotIn("<b>", line)
+                self.assertNotIn("<time", line)
+                MODULE.page_content(model, GENERATED_ON)  # 生成は成功する
+
     # (e)
     def test_risk_check_link_has_no_query_or_hash(self):
         for text in self._both(self._context()):
