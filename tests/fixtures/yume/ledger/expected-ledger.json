@@ -7,7 +7,9 @@
     "売却代金は次の取引日から買いに使える（同じ寄りの買いには使わない。契約 v1 §4.5）",
     "未約定の買い注文の予約額は、注文が有効になる取引日の処理で計上する（取引日の間に約定は起きないため、記録時点で予約した場合と判定は変わらない）",
     "価格は日足 CSV の基準（分割をさかのぼって調整済み）。株数・約定値は as_of 時点の株数の基準で表示する",
-    "TOPIX 比較は、運用開始の取引日の始値で初期資金の全額を 1306 に入れた場合（片道 0.10% の費用込み、端数の口数を許す）"
+    "TOPIX 比較は、運用開始の取引日の始値で初期資金の全額を 1306 に入れた場合（片道 0.10% の費用込み、端数の口数を許す）",
+    "日足が欠けて約定・失効を決められない注文（PRICE_MISSING）は、予約を残したまま止める。その注文に左右される後の買い（現金不足）・売り（保有不足）は確定させず UNKNOWN にする。止めた注文がある日の評価は、その注文が約定していない前提の値で、status は UNKNOWN",
+    "corporate actions の表に載っていない分割は検出できない（日足 CSV がさかのぼって書き換わっていても、表になければ係数 1 として扱う）。表に as_of より後の分割・併合がある銘柄は、権利落ち日を過ぎるまで注文を UNKNOWN にする"
   ],
   "benchmark": {
     "code": "1306",
@@ -47,6 +49,7 @@
       "reserved_jpy": 0.0,
       "status": "OK",
       "total_jpy": 3999700.0,
+      "undetermined_orders": [],
       "unsettled_jpy": 0.0
     },
     {
@@ -59,6 +62,7 @@
       "reserved_jpy": 0.0,
       "status": "OK",
       "total_jpy": 4004460.0,
+      "undetermined_orders": [],
       "unsettled_jpy": 0.0
     },
     {
@@ -71,6 +75,7 @@
       "reserved_jpy": 0.0,
       "status": "OK",
       "total_jpy": 4009460.0,
+      "undetermined_orders": [],
       "unsettled_jpy": 0.0
     },
     {
@@ -83,6 +88,7 @@
       "reserved_jpy": 0.0,
       "status": "OK",
       "total_jpy": 4022355.0,
+      "undetermined_orders": [],
       "unsettled_jpy": 104895.0
     },
     {
@@ -95,6 +101,7 @@
       "reserved_jpy": 0.0,
       "status": "OK",
       "total_jpy": 4014355.0,
+      "undetermined_orders": [],
       "unsettled_jpy": 0.0
     }
   ],

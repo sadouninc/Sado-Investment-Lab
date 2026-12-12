@@ -448,15 +448,120 @@ def test_missing_row_holds_order_and_valuation_is_not_filled(market):
     ]
     ledger = _ledger(market, *records)
     order = _orders(ledger)[_oid(3)]
-    assert order["status"] == "PRICE_MISSING" and order["reasons"] == ["NO_ROW:2026-12-16"]
+    assert order["status"] == "PRICE_MISSING"
+    assert order["reasons"] == ["NO_ROW:2026-12-16", "WINDOW_ENDED_OUTCOME_UNDETERMINED"]
     # 予約は外さない（推測で約定・失効させない）
     assert ledger["cash"]["reserved_jpy"] == 90090.0
     day = {row["date"]: row for row in ledger["daily"]}
     assert day["2026-12-16"]["status"] == "UNKNOWN"
     assert day["2026-12-16"]["missing_close"] == ["9001"]
     assert day["2026-12-16"]["total_jpy"] is None and day["2026-12-16"]["holdings_value_jpy"] is None
-    assert day["2026-12-17"]["status"] == "OK"
+    # 止めた注文がある間は、現金・保有が決まらないので UNKNOWN（値は「約定していない」前提）
+    assert day["2026-12-15"]["status"] == "OK" and day["2026-12-15"]["undetermined_orders"] == []
+    assert day["2026-12-17"]["status"] == "UNKNOWN" and day["2026-12-17"]["missing_close"] == []
+    assert day["2026-12-17"]["undetermined_orders"] == [_oid(3)]
+    assert day["2026-12-17"]["total_jpy"] is not None
     assert "VALUATION_UNKNOWN" in ledger["status_reasons"]
+
+
+def _gap_market(market: Market) -> None:
+    """9001 の 12/15 の行だけが無い（❤️レイ review 6314401462 P2-1 の再現と同じ形）。"""
+    market.stock("9001", _flat(900, overrides={"2026-12-15": None}))
+
+
+def test_frozen_limit_order_window_ends_but_outcome_stays_undetermined(market):
+    _gap_market(market)
+    records = [_start(), _order(2, BEFORE_OPEN_1214, "BUY", "9001", 3000, limit=850, valid_until="2026-12-16")]
+    ledger = _ledger(market, *records, as_of="2026-12-21")
+    order = _orders(ledger)[_oid(2)]
+    # 欠けた 12/15 に約定していた可能性があるので、失効（EXPIRED）とは書かない
+    assert order["status"] == "PRICE_MISSING"
+    assert order["reasons"] == ["NO_ROW:2026-12-15", "WINDOW_ENDED_OUTCOME_UNDETERMINED"]
+    assert order["closed_on"] == "2026-12-16"
+    assert ledger["cash"]["reserved_jpy"] == 2552550.0
+
+
+def test_cancel_of_frozen_order_is_explicitly_undetermined(market):
+    _gap_market(market)
+    records = [
+        _start(),
+        _order(2, BEFORE_OPEN_1214, "BUY", "9001", 3000, limit=850, valid_until="2026-12-16"),
+        _cancel(3, "2026-12-16T03:00:00Z", 2),
+    ]
+    ledger = _ledger(market, *records, as_of="2026-12-21")
+    assert ledger["cancels"][0]["status"] == "NOT_CANCELLABLE"
+    assert ledger["cancels"][0]["reasons"] == ["TARGET_UNDETERMINED:PRICE_MISSING"]
+
+
+def test_buy_that_depends_on_frozen_reservation_is_unknown_not_insufficient(market):
+    _gap_market(market)
+    records = [
+        _start(),
+        _order(2, BEFORE_OPEN_1214, "BUY", "9001", 3000, limit=850, valid_until="2026-12-16"),  # 予約 2,552,550
+        _order(4, "2026-12-17T03:00:00Z", "BUY", "9001", 1000),  # 900,900: 予約込みでも買える
+        _order(3, "2026-12-17T04:00:00Z", "BUY", "9001", 2000),  # 1,801,800: 予約を外せば買える
+        _order(5, "2026-12-17T05:00:00Z", "BUY", "9001", 5000),  # 4,504,500: 予約を外しても買えない
+    ]
+    ledger = _ledger(market, *records, as_of="2026-12-21")
+    orders = _orders(ledger)
+    assert orders[_oid(3)]["status"] == "UNKNOWN"
+    assert orders[_oid(3)]["reasons"] == ["DEPENDS_ON_PRICE_MISSING:" + _oid(2)]
+    assert orders[_oid(3)]["reservation_jpy"] is None  # 予約は止めた注文の予約で上から抑えられる
+    assert orders[_oid(4)]["status"] == "FILLED"
+    assert orders[_oid(5)]["status"] == "INSUFFICIENT_CASH"
+    assert "DEPENDS_ON_PRICE_MISSING" in ledger["status_reasons"]
+    assert ledger["cash"]["reserved_jpy"] == 2552550.0
+
+
+def test_buy_fill_independent_of_frozen_orders_still_fills(market):
+    _gap_market(market)
+    market.stock("9002", _flat(1000))
+    records = [
+        _start(),
+        _order(2, BEFORE_OPEN_1214, "BUY", "9001", 3000, limit=850, valid_until="2026-12-16"),
+        _order(3, "2026-12-17T03:00:00Z", "BUY", "9002", 1000),  # 1,001,000 は予約込みでも足りる
+    ]
+    ledger = _ledger(market, *records, as_of="2026-12-21")
+    assert _orders(ledger)[_oid(3)]["status"] == "FILLED"
+
+
+def test_frozen_sell_makes_later_cash_shortfall_unknown(market):
+    market.stock("9001", _flat(10000, overrides={"2026-12-15": None}))
+    market.stock("9002", _flat(1000))
+    records = [
+        _start(),
+        _order(2, BEFORE_OPEN_1214, "BUY", "9001", 300),  # 3,003,000
+        _order(3, "2026-12-14T07:00:00Z", "SELL", "9001", 300),  # 12/15 は行なし → 止まる
+        _order(4, "2026-12-16T03:00:00Z", "BUY", "9002", 1500),  # 売れていれば買えた
+        _order(5, "2026-12-16T04:00:00Z", "SELL", "9001", 300),  # 前の売りしだいで保有が変わる
+    ]
+    ledger = _ledger(market, *records, as_of="2026-12-21")
+    orders = _orders(ledger)
+    assert orders[_oid(3)]["status"] == "PRICE_MISSING"
+    assert orders[_oid(4)]["status"] == "UNKNOWN"
+    assert orders[_oid(4)]["reasons"] == ["DEPENDS_ON_PRICE_MISSING:" + _oid(3)]
+    # 保有 300 株は残っているので 5 は約定できる（足りないときだけ依存を見る）
+    assert orders[_oid(5)]["status"] == "FILLED"
+
+
+def test_sell_shortfall_depending_on_frozen_buy_is_unknown(market):
+    _gap_market(market)
+    records = [
+        _start(),
+        _order(2, BEFORE_OPEN_1214, "BUY", "9001", 1000, limit=850, valid_until="2026-12-16"),
+        _order(3, "2026-12-17T03:00:00Z", "SELL", "9001", 1000),
+    ]
+    ledger = _ledger(market, *records, as_of="2026-12-21")
+    order = _orders(ledger)[_oid(3)]
+    assert order["status"] == "UNKNOWN" and order["reasons"] == ["DEPENDS_ON_PRICE_MISSING:" + _oid(2)]
+
+
+def test_unreadable_price_file_has_its_own_reason(market):
+    (market.dir / "9001.csv").write_text("Date,Open,High,Low,Close\nnot-a-date,1,1,1,1\n", encoding="utf-8")
+    ledger = _ledger(market, _start(), _order(2, BEFORE_OPEN_1214, "SELL", "9001", 100))
+    assert _orders(ledger)[_oid(2)]["reasons"] == ["PRICE_FILE_UNREADABLE"]
+    ledger = _ledger(market, _start(), _order(2, BEFORE_OPEN_1214, "SELL", "9009", 100))
+    assert _orders(ledger)[_oid(2)]["reasons"] == ["NO_PRICE_FILE"]
 
 
 # ---------------------------------------------------------------------------

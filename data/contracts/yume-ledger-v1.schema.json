@@ -180,13 +180,14 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "date", "status", "missing_close", "cash_jpy", "reserved_jpy", "unsettled_jpy", "holdings_value_jpy",
+        "date", "status", "missing_close", "undetermined_orders", "cash_jpy", "reserved_jpy", "unsettled_jpy", "holdings_value_jpy",
         "total_jpy", "benchmark_value_jpy", "excess_vs_benchmark_jpy"
       ],
       "properties": {
         "date": {"$ref": "#/$defs/date"},
         "status": {"enum": ["OK", "UNKNOWN"]},
         "missing_close": {"type": "array", "items": {"type": "string"}},
+        "undetermined_orders": {"type": "array", "items": {"$ref": "#/$defs/decision_id"}},
         "cash_jpy": {"type": "number"},
         "reserved_jpy": {"type": "number", "minimum": 0},
         "unsettled_jpy": {"type": "number", "minimum": 0},

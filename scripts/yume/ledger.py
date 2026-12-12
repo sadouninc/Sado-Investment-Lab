@@ -70,6 +70,8 @@ ASSUMPTIONS = (
     "未約定の買い注文の予約額は、注文が有効になる取引日の処理で計上する（取引日の間に約定は起きないため、記録時点で予約した場合と判定は変わらない）",
     "価格は日足 CSV の基準（分割をさかのぼって調整済み）。株数・約定値は as_of 時点の株数の基準で表示する",
     "TOPIX 比較は、運用開始の取引日の始値で初期資金の全額を 1306 に入れた場合（片道 0.10% の費用込み、端数の口数を許す）",
+    "日足が欠けて約定・失効を決められない注文（PRICE_MISSING）は、予約を残したまま止める。その注文に左右される後の買い（現金不足）・売り（保有不足）は確定させず UNKNOWN にする。止めた注文がある日の評価は、その注文が約定していない前提の値で、status は UNKNOWN",
+    "corporate actions の表に載っていない分割は検出できない（日足 CSV がさかのぼって書き換わっていても、表になければ係数 1 として扱う）。表に as_of より後の分割・併合がある銘柄は、権利落ち日を過ぎるまで注文を UNKNOWN にする",
 )
 
 ORDER_STATUSES = (
@@ -170,7 +172,7 @@ def _read_bars(path: Path, as_of: date) -> dict[date, Bar] | None:
     """CSV を読み、``as_of`` 以前の行だけを返す。ファイルが無い・形が違うときは None。"""
     try:
         text = path.read_text(encoding="utf-8")
-    except OSError:
+    except (OSError, UnicodeDecodeError):
         return None
     reader = csv.DictReader(text.splitlines())
     if reader.fieldnames is None or any(column not in reader.fieldnames for column in PRICE_COLUMNS):
@@ -202,14 +204,27 @@ class PriceBook:
         self._dir = prices_dir
         self._as_of = as_of
         self._cache: dict[str, dict[date, Bar] | None] = {}
+        self._errors: dict[str, str] = {}
 
     def bars(self, code: str) -> dict[date, Bar] | None:
         if code not in self._cache:
+            path = self._dir / f"{code}.csv"
             if not code or "/" in code or "\\" in code or code.startswith("."):
                 self._cache[code] = None
+                self._errors[code] = "INVALID_CODE"
+            elif not path.is_file():
+                self._cache[code] = None
+                self._errors[code] = "NO_PRICE_FILE"
             else:
-                self._cache[code] = _read_bars(self._dir / f"{code}.csv", self._as_of)
+                self._cache[code] = _read_bars(path, self._as_of)
+                if self._cache[code] is None:
+                    # 日付の形が壊れている・同じ日が2行ある・列が足りない（ファイルはある）
+                    self._errors[code] = "PRICE_FILE_UNREADABLE"
         return self._cache[code]
+
+    def error(self, code: str) -> str:
+        """``bars`` が None を返した理由。"""
+        return self._errors.get(code, "NO_PRICE_FILE")
 
     def bar(self, code: str, day: date) -> Bar | None:
         bars = self.bars(code)
@@ -526,6 +541,9 @@ class _Engine:
         fills: list[dict[str, Any]] = []
         daily: list[dict[str, Any]] = []
         active: list[Order] = []
+        # 結果を決められない注文（日足の欠けで止めたもの、それに依存して決められないもの）。
+        # 予約は外さない: 欠けた日に約定していた可能性があり、外すと後の買いを甘く判定するため。
+        undetermined: list[Order] = []
         pending_events = list(events)
 
         benchmark_info: dict[str, Any] | None = None
@@ -549,6 +567,37 @@ class _Engine:
             nonlocal reserved
             reserved -= order.reserved
             order.reserved = Decimal(0)
+
+        def freeze(order: Order, reason: str, day: date | None) -> None:
+            """日足の欠けで約定・失効を決められない。予約を残したまま以後の判定から外す。"""
+            order.status = "PRICE_MISSING"
+            order.reasons.append(reason)
+            if order in active:
+                active.remove(order)
+            undetermined.append(order)
+
+        def dependency(order: Order, amount: Decimal | None, usable: Decimal) -> list[str]:
+            """この判定（現金不足・保有不足）が、結果を決められない注文に左右されるなら、その ID。"""
+            if not undetermined:
+                return []
+            if order.side == "BUY":
+                assert amount is not None
+                held = sum((o.reserved for o in undetermined), Decimal(0))
+                # 決められない売りがあれば、その代金で買えた可能性がある。
+                # 決められない買いの予約を外せば買えるなら、結果は決まらない。
+                if any(o.side == "SELL" for o in undetermined) or amount <= usable + held:
+                    return sorted(o.decision_id for o in undetermined)
+                return []
+            related = [o for o in undetermined if o.code == order.code]
+            return sorted(o.decision_id for o in related)
+
+        def undecidable(order: Order, ids: list[str], day: date) -> None:
+            order.status = "UNKNOWN"
+            order.reasons.append("DEPENDS_ON_PRICE_MISSING:" + ",".join(ids))
+            order.closed_on = day
+            if order in active:
+                active.remove(order)
+            undetermined.append(order)
 
         def place(order: Order, day: date) -> None:
             nonlocal reserved
@@ -604,8 +653,7 @@ class _Engine:
                     close_day = self._latest_close_day(order.recorded_at)
                     bar = self.prices.bar(order.code, close_day) if close_day else None
                     if bar is None or bar.close is None:
-                        order.status = "PRICE_MISSING"
-                        order.reasons.append("RESERVE_CLOSE_MISSING")
+                        freeze(order, "RESERVE_CLOSE_MISSING", day)
                         return
                     reserve_price = bar.close
                     order.reserve_price_date = close_day
@@ -613,6 +661,12 @@ class _Engine:
                 amount = reserve_price * order.quantity_basis * RESERVE_RATE
                 usable = cash - unsettled - reserved
                 if amount > usable:
+                    ids = dependency(order, amount, usable)
+                    if ids:
+                        # 予約は足さない: この買いが成り立つのは止めた注文の予約が外れた場合だけで、
+                        # はみ出す額（amount - usable）は止めた注文の予約額で上から抑えられている。
+                        undecidable(order, ids, day)
+                        return
                     order.status = "INSUFFICIENT_CASH"
                     order.reasons.append("RESERVATION_EXCEEDS_USABLE_CASH")
                     return
@@ -630,6 +684,11 @@ class _Engine:
                 return
             if target.status == "FILLED":
                 cancel.status = "ALREADY_FILLED"
+                return
+            if target in undetermined:
+                # 欠けた日に約定していた可能性があり、取り消せたかどうかを決められない。
+                cancel.status = "NOT_CANCELLABLE"
+                cancel.reasons.append(f"TARGET_UNDETERMINED:{target.status}")
                 return
             if target.status != "PENDING" or target.recorded_at > cancel.recorded_at:
                 cancel.status = "NOT_CANCELLABLE"
@@ -651,16 +710,13 @@ class _Engine:
             bars = self.prices.bars(order.code)
             bar = bars.get(day) if bars is not None else None
             if bar is None:
-                order.status = "PRICE_MISSING"
-                order.reasons.append(f"NO_ROW:{day.isoformat()}" if bars is not None else "NO_PRICE_FILE")
-                active.remove(order)  # 保留（予約は外さない。推測で約定させない）
+                # 保留（予約は外さない。推測で約定・失効させない）
+                freeze(order, f"NO_ROW:{day.isoformat()}" if bars is not None else self.prices.error(order.code), day)
                 return
             if bar.open is None:
                 if bar.high is None and bar.low is None:
                     return  # 売買停止など。始値がつく日まで持ち越す（契約 §4.2）
-                order.status = "PRICE_MISSING"
-                order.reasons.append(f"OPEN_MISSING:{day.isoformat()}")
-                active.remove(order)
+                freeze(order, f"OPEN_MISSING:{day.isoformat()}", day)
                 return
             assert order.quantity_basis is not None
             if order.order_type == "MARKET_NEXT_OPEN":
@@ -668,9 +724,7 @@ class _Engine:
             else:
                 assert order.limit_basis is not None
                 if bar.high is None or bar.low is None:
-                    order.status = "PRICE_MISSING"
-                    order.reasons.append(f"HIGH_LOW_MISSING:{day.isoformat()}")
-                    active.remove(order)
+                    freeze(order, f"HIGH_LOW_MISSING:{day.isoformat()}", day)
                     return
                 if order.side == "BUY":
                     if bar.low > order.limit_basis:
@@ -690,6 +744,12 @@ class _Engine:
             if order.side == "BUY":
                 total = notional + cost
                 usable = cash - unsettled - (reserved - order.reserved)
+                if total > usable:
+                    ids = dependency(order, total, usable)
+                    if ids:
+                        release(order)  # 予約を外す理由は、上の配置時と同じ
+                        undecidable(order, ids, day)
+                        return
                 release(order)
                 active.remove(order)
                 if total > usable:
@@ -702,8 +762,13 @@ class _Engine:
                 position["quantity"] += quantity
                 position["cost"] += total
             else:
-                active.remove(order)
                 position = holdings.get(order.code)
+                if position is None or position["quantity"] < quantity:
+                    ids = dependency(order, None, Decimal(0))
+                    if ids:
+                        undecidable(order, ids, day)
+                        return
+                active.remove(order)
                 if position is None or position["quantity"] < quantity:
                     order.status = "NO_POSITION"
                     order.reasons.append(f"HELD:{position['quantity'] if position else 0}")
@@ -755,13 +820,23 @@ class _Engine:
                         apply_cancel(event, day)
                 for order in sorted(active, key=lambda o: (o.recorded_at, o.comment_id)):
                     try_fill(order, day)
-                daily.append(self._valuation(day, cash, reserved, unsettled, holdings, bench_units))
+                daily.append(self._valuation(day, cash, reserved, unsettled, holdings, bench_units, undetermined))
 
             # 期限が as_of 以前で、期限の日が休場だった指値も失効させる（expire が active を変えるので先に選ぶ）。
             lapsed = [o for o in active if o.order_type == "LIMIT" and o.valid_until is not None and o.valid_until <= self.as_of]
             for order in lapsed:
                 assert order.valid_until is not None
                 expire(order, order.valid_until)
+            # 止めた指値も期限は過ぎる。注文としては終わったが、約定したか失効したかは決められない。
+            for order in undetermined:
+                if (
+                    order.status == "PRICE_MISSING"
+                    and order.order_type == "LIMIT"
+                    and order.valid_until is not None
+                    and order.valid_until <= self.as_of
+                ):
+                    order.closed_on = order.valid_until
+                    order.reasons.append("WINDOW_ENDED_OUTCOME_UNDETERMINED")
         else:
             self.status_reasons.append("NO_TRADING_DAY_SINCE_START")
 
@@ -770,6 +845,8 @@ class _Engine:
                 self.status_reasons.append("PRICE_MISSING")
             if order.status == "UNKNOWN" and "ORDER_UNKNOWN" not in self.status_reasons:
                 self.status_reasons.append("ORDER_UNKNOWN")
+        if any(o.status == "UNKNOWN" and any(r.startswith("DEPENDS_ON_PRICE_MISSING") for r in o.reasons) for o in orders):
+            self.status_reasons.append("DEPENDS_ON_PRICE_MISSING")
         if any(row["status"] != "OK" for row in daily) and "VALUATION_UNKNOWN" not in self.status_reasons:
             self.status_reasons.append("VALUATION_UNKNOWN")
 
@@ -842,6 +919,7 @@ class _Engine:
         unsettled: Decimal,
         holdings: dict[str, dict[str, Any]],
         bench_units: Decimal | None,
+        undetermined: list[Order],
     ) -> dict[str, Any]:
         value = Decimal(0)
         missing: list[str] = []
@@ -856,10 +934,13 @@ class _Engine:
         if bench_units is not None and bench_bar is not None and bench_bar.close is not None:
             bench_value = bench_units * bench_bar.close
         total = None if missing else cash + value
+        pending_ids = sorted(order.decision_id for order in undetermined)
         return {
             "date": day.isoformat(),
-            "status": "OK" if not missing else "UNKNOWN",
+            # 結果を決められない注文があれば、この日の現金・保有は「その注文が約定していない」前提の値。
+            "status": "OK" if not missing and not pending_ids else "UNKNOWN",
             "missing_close": missing,
+            "undetermined_orders": pending_ids,
             "cash_jpy": _money(cash),
             "reserved_jpy": _money(reserved),
             "unsettled_jpy": _money(unsettled),
