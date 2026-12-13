@@ -1,0 +1,113 @@
+{
+  "records": [
+    {
+      "body_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "comment_id": 1,
+      "decision": {
+        "decision_id": "YD-20261213-01",
+        "initial_cash_jpy": 4000000,
+        "schema": "yume-decision-v1",
+        "start_date": "2026-12-14",
+        "type": "START"
+      },
+      "decision_id": "YD-20261213-01",
+      "html_url": "https://example.invalid/1",
+      "recorded_at": "2026-12-13T01:00:00Z",
+      "status": "OK",
+      "status_reasons": [],
+      "type": "START",
+      "updated_at": "2026-12-13T01:00:00Z"
+    },
+    {
+      "body_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "comment_id": 2,
+      "decision": {
+        "decision_id": "YD-20261213-02",
+        "order": {
+          "code": "9001",
+          "order_type": "MARKET_NEXT_OPEN",
+          "quantity": 300,
+          "side": "BUY"
+        },
+        "schema": "yume-decision-v1",
+        "type": "ORDER"
+      },
+      "decision_id": "YD-20261213-02",
+      "html_url": "https://example.invalid/2",
+      "recorded_at": "2026-12-13T23:00:00Z",
+      "status": "OK",
+      "status_reasons": [],
+      "type": "ORDER",
+      "updated_at": "2026-12-13T23:00:00Z"
+    },
+    {
+      "body_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "comment_id": 3,
+      "decision": {
+        "decision_id": "YD-20261213-03",
+        "order": {
+          "code": "9002",
+          "limit_price": 480,
+          "order_type": "LIMIT",
+          "quantity": 500,
+          "side": "BUY",
+          "valid_until": "2026-12-22"
+        },
+        "schema": "yume-decision-v1",
+        "type": "ORDER"
+      },
+      "decision_id": "YD-20261213-03",
+      "html_url": "https://example.invalid/3",
+      "recorded_at": "2026-12-14T01:00:00Z",
+      "status": "OK",
+      "status_reasons": [],
+      "type": "ORDER",
+      "updated_at": "2026-12-14T01:00:00Z"
+    },
+    {
+      "body_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "comment_id": 4,
+      "decision": {
+        "decision_id": "YD-20261213-04",
+        "order": {
+          "code": "9001",
+          "limit_price": 1050,
+          "order_type": "LIMIT",
+          "quantity": 100,
+          "side": "SELL",
+          "valid_until": "2026-12-24"
+        },
+        "schema": "yume-decision-v1",
+        "type": "ORDER"
+      },
+      "decision_id": "YD-20261213-04",
+      "html_url": "https://example.invalid/4",
+      "recorded_at": "2026-12-15T22:00:00Z",
+      "status": "OK",
+      "status_reasons": [],
+      "type": "ORDER",
+      "updated_at": "2026-12-15T22:00:00Z"
+    },
+    {
+      "body_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "comment_id": 5,
+      "decision": {
+        "decision_id": "YD-20261213-05",
+        "reason": "合成",
+        "schema": "yume-decision-v1",
+        "target_decision_id": "YD-20261213-03",
+        "type": "CANCEL"
+      },
+      "decision_id": "YD-20261213-05",
+      "html_url": "https://example.invalid/5",
+      "recorded_at": "2026-12-16T22:00:00Z",
+      "status": "OK",
+      "status_reasons": [],
+      "type": "CANCEL",
+      "updated_at": "2026-12-16T22:00:00Z"
+    }
+  ],
+  "rejected": [],
+  "schema": "yume-decisions-v1",
+  "source_issue": 1531
+}
