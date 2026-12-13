@@ -3,10 +3,10 @@
   "production": true,
   "source_sha": "4b5bc25562a1ee6f1ff81afd302e4a8d4a86d145",
   "source_ref": "4b5bc25562a1ee6f1ff81afd302e4a8d4a86d145",
-  "run_id": 49175488322,
+  "run_id": 49180243904,
   "run_attempt": 1,
-  "event": "push",
-  "deployed_at": "2026-12-13T22:57:33Z",
+  "event": "schedule",
+  "deployed_at": "2026-12-13T23:43:08Z",
   "artifact_name": "github-pages",
   "base_path": "/Sado-Investment-Lab/",
   "rewritten": false
