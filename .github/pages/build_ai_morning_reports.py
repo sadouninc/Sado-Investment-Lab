@@ -117,8 +117,11 @@ def _heading(line: str) -> tuple[str, str] | None:
         label = word.group(1) + (word.group(2) or word.group(3) or "")
         return label, (word.group(4) or "").strip()
     tag = _HEADING_TAG_RE.fullmatch(line)
-    if tag and all(part in HEADING_WORDS for part in re.split(r"[/／・,、\s]+", tag.group(1).strip()) if part):
-        return tag.group(1), tag.group(2).strip()
+    if tag:
+        # A bracket made only of separators (「[/]」) has no words and is not a heading.
+        words = [part for part in re.split(r"[/／・,、\s]+", tag.group(1)) if part]
+        if words and all(word in HEADING_WORDS for word in words):
+            return tag.group(1), tag.group(2).strip()
     return None
 
 

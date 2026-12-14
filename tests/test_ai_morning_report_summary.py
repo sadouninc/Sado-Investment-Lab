@@ -92,6 +92,12 @@ class ExtractionRuleTests(unittest.TestCase):
         self.assertEqual(MODULE.compact_summary("- [事実] 日本\n  - 日経225 +1%\n"), "日経225 +1%")
         # A bracket that is not a heading word stays as written.
         self.assertEqual(MODULE.compact_summary("- [速報] 日経225 +1%\n"), "[速報] 日経225 +1%")
+        # A bracket of separators only has no heading word (amazon-q review 6334606783).
+        for tag in ("[/]", "[・]", "[,]", "[ ]"):
+            with self.subTest(tag=tag):
+                self.assertIsNone(MODULE._heading(f"{tag} 日経225 +1%"))
+                self.assertEqual(MODULE.compact_summary(f"- {tag} 日経225 +1%\n"), f"{tag} 日経225 +1%")
+        self.assertEqual(MODULE._heading("[前提/事実] 本文"), ("前提/事実", "本文"))
 
     def test_headline_order_interpretation_then_market_then_strategy(self):
         both = _section("- 日経 +1%\n- 補足（解釈）\n  - グロース優位。\n", "- 押し目を待つ。\n")
