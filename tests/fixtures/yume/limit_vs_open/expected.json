@@ -1,0 +1,141 @@
+{
+  "as_of": "2026-12-18",
+  "cost_rate": "0.001",
+  "excluded": [
+    {
+      "code": "9105",
+      "date": "2026-12-14",
+      "decision_id": "YD-20261213-06",
+      "detail": "CANCELLED",
+      "reason": "CANCELLED",
+      "status": "CANCELLED"
+    },
+    {
+      "code": "9106",
+      "date": "2026-12-14",
+      "decision_id": "YD-20261213-08",
+      "detail": "INSUFFICIENT_CASH",
+      "reason": "INSUFFICIENT_CASH",
+      "status": "INSUFFICIENT_CASH"
+    },
+    {
+      "code": "9107",
+      "date": "2026-12-15",
+      "decision_id": "YD-20261213-09",
+      "detail": "PRICE_MISSING",
+      "reason": "DATA_MISSING",
+      "status": "PRICE_MISSING"
+    }
+  ],
+  "excluded_counts": {
+    "CANCELLED": 1,
+    "DATA_MISSING": 1,
+    "INSUFFICIENT_CASH": 1,
+    "OTHER": 0
+  },
+  "excluded_other_by_status": {},
+  "ledger_status": "PARTIAL",
+  "not_applicable_counts": {
+    "BUY_LIMIT_MULTI_DAY": 1,
+    "BUY_MARKET": 1,
+    "SELL": 1
+  },
+  "notes": [
+    "研究用の比較値。正式の台帳・損益・資金には合算しない（契約 v1 の約定ルール・費用は変えない）",
+    "評価は対象日の終値で行う（その後の値動きは含めない）。費用は買いの片道 0.10% のみで、売りの費用は双方とも入れない",
+    "約定値・約定数量は台帳の fills（CSV の株数の基準）。寄り成行側は同じ数量を対象日の始値で買った場合",
+    "日足の高値・安値に指値が届いたことを約定とみなす台帳の仮定をそのまま使う（実際の約定の保証ではない）",
+    "平均は合計 ÷ 件数を小数6桁（偶数丸め）で表示する。行と合計は丸めない"
+  ],
+  "rows": [
+    {
+      "close": "108",
+      "code": "9101",
+      "date": "2026-12-14",
+      "decision_id": "YD-20261213-02",
+      "difference_jpy": "-2.895",
+      "fill_price": null,
+      "limit_price": "100",
+      "limit_side_jpy": "0",
+      "open": "105",
+      "open_side_jpy": "2.895",
+      "quantity": "1",
+      "status": "EXPIRED"
+    },
+    {
+      "close": "102",
+      "code": "9102",
+      "date": "2026-12-14",
+      "decision_id": "YD-20261213-03",
+      "difference_jpy": "3.105",
+      "fill_price": null,
+      "limit_price": "100",
+      "limit_side_jpy": "0",
+      "open": "105",
+      "open_side_jpy": "-3.105",
+      "quantity": "1",
+      "status": "EXPIRED"
+    },
+    {
+      "close": "103",
+      "code": "9103",
+      "date": "2026-12-14",
+      "decision_id": "YD-20261213-04",
+      "difference_jpy": "5.005",
+      "fill_price": "100",
+      "limit_price": "100",
+      "limit_side_jpy": "2.9",
+      "open": "105",
+      "open_side_jpy": "-2.105",
+      "quantity": "1",
+      "status": "FILLED"
+    },
+    {
+      "close": "103",
+      "code": "9104",
+      "date": "2026-12-14",
+      "decision_id": "YD-20261213-05",
+      "difference_jpy": "0",
+      "fill_price": "97",
+      "limit_price": "100",
+      "limit_side_jpy": "5.903",
+      "open": "97",
+      "open_side_jpy": "5.903",
+      "quantity": "1",
+      "status": "FILLED"
+    },
+    {
+      "close": "101",
+      "code": "9108",
+      "date": "2026-12-15",
+      "decision_id": "YD-20261213-10",
+      "difference_jpy": "4.004",
+      "fill_price": "100",
+      "limit_price": "100",
+      "limit_side_jpy": "1.8",
+      "open": "102",
+      "open_side_jpy": "-2.204",
+      "quantity": "2",
+      "status": "FILLED"
+    }
+  ],
+  "schema": "yume-limit-vs-open-v1",
+  "source_schema": "yume-ledger-v1",
+  "summary": {
+    "all": {
+      "count": 5,
+      "difference_mean_jpy": "1.8438",
+      "difference_total_jpy": "9.219"
+    },
+    "expired": {
+      "count": 2,
+      "difference_mean_jpy": "0.105",
+      "difference_total_jpy": "0.21"
+    },
+    "filled": {
+      "count": 3,
+      "difference_mean_jpy": "3.003",
+      "difference_total_jpy": "9.009"
+    }
+  }
+}
