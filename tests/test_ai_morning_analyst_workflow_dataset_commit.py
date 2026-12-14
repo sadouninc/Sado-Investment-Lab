@@ -143,3 +143,37 @@ def test_fallback_script_commits_and_pushes_only_the_dataset(tmp_path: Path):
     result = subprocess.run(["bash", "-c", script], cwd=work, env=env, check=True, capture_output=True, text=True)
     assert "No Morning Dataset changes to commit." in result.stdout
     assert _git(remote, "rev-parse", "main") == head
+
+
+@pytest.mark.skipif(shutil.which("git") is None or shutil.which("bash") is None, reason="git/bash required")
+def test_fallback_does_not_push_a_local_report_commit_after_a_failed_push(tmp_path: Path):
+    """If the success commit step committed locally but its push failed, the
+    fallback must not push that report commit (it exits before pushing)."""
+    remote = tmp_path / "remote.git"
+    work = tmp_path / "work"
+    subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(remote)], check=True)
+    subprocess.run(["git", "init", "-q", "-b", "main", str(work)], check=True)
+    _git(work, "config", "user.name", "test")
+    _git(work, "config", "user.email", "test@example.invalid")
+    dataset = work / DATASET
+    dataset.parent.mkdir(parents=True)
+    dataset.write_text('{"as_of": "2026-12-11"}\n', encoding="utf-8")
+    _git(work, "add", "-A")
+    _git(work, "commit", "-q", "-m", "base")
+    _git(work, "remote", "add", "origin", str(remote))
+    _git(work, "push", "-q", "origin", "HEAD:main")
+    base = _git(remote, "rev-parse", "main")
+
+    # Success commit step: report + diagnostics + dataset committed locally, push failed.
+    dataset.write_text('{"as_of": "2026-12-14"}\n', encoding="utf-8")
+    report = work / "05_Daily_Reports/Morning/2026-12-14.md"
+    report.parent.mkdir(parents=True)
+    report.write_text("# AI Morning Report\n", encoding="utf-8")
+    _git(work, "add", "-A")
+    _git(work, "commit", "-q", "-m", "chore: add AI morning report 2026-12-14")
+
+    script = _step(FALLBACK_NAME)["run"]
+    env = {**os.environ, "AS_OF_JST": "2026-12-14"}
+    result = subprocess.run(["bash", "-c", script], cwd=work, env=env, check=True, capture_output=True, text=True)
+    assert "No Morning Dataset changes to commit." in result.stdout
+    assert _git(remote, "rev-parse", "main") == base
