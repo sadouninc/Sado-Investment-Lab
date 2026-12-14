@@ -808,6 +808,110 @@ setTimeout(function () {{
             out = subprocess.run([NODE, str(path)], capture_output=True, text=True, check=True, timeout=30)
         return json.loads(out.stdout)
 
+    def open_with_hash(self, index: dict, hash_text: str, fetch_ok: bool = True) -> dict:
+        """#1555: ページを URL のフラグメント付きで開いた直後（読み込み完了後）の入力欄と結果欄を返す。"""
+        config = json.loads(brc._config_json().replace("<\\/", "</"))
+        harness = """
+function Node(tag) { this.tag = tag; this.attrs = {}; this.kids = []; this.own = ''; this.on = {}; this.value = ''; this.focused = 0; }
+Node.prototype = {
+  setAttribute: function (k, v) { this.attrs[k] = v; },
+  appendChild: function (n) { this.kids.push(n); return n; },
+  addEventListener: function (k, f) { this.on[k] = f; },
+  focus: function () { this.focused += 1; },
+  scrollIntoView: function () {},
+  set textContent(v) { this.own = v; this.kids = []; },
+  get textContent() { return this.own + this.kids.map(function (k) { return k.textContent; }).join(''); }
+};
+const nodes = {};
+globalThis.document = {
+  getElementById: function (id) { return nodes[id] || (nodes[id] = new Node('#' + id)); },
+  createElement: function (tag) { return new Node(tag); },
+  createTextNode: function (text) { const n = new Node('#text'); n.textContent = text; return n; }
+};
+const PAGE = 'https://example.com/risk-check/' + HASH;
+const LOCATION = { href: PAGE, origin: 'https://example.com' };
+globalThis.window = { location: LOCATION };
+const fetched = [];
+globalThis.fetch = function (url) {
+  fetched.push(url);
+  return FETCH_OK ? Promise.resolve({ ok: true, json: function () { return INDEX; } })
+                  : Promise.resolve({ ok: false, status: 404, json: function () { return null; } });
+};
+document.getElementById('risk-check-config').textContent = JSON.stringify(CONFIG);
+"""
+        harness = (
+            f"const CONFIG = {json.dumps(config, ensure_ascii=False)};\nconst INDEX = {json.dumps(index, ensure_ascii=False)};\n"
+            f"const HASH = {json.dumps(hash_text, ensure_ascii=False)};\nconst FETCH_OK = {json.dumps(fetch_ok)};\n"
+            + harness + brc.SCRIPT + """
+setTimeout(function () {
+  const out = [];
+  (function walk(n) { out.push({ tag: n.tag, cls: n.attrs['class'] || '', state: n.attrs['data-state'] || '', text: n.textContent }); n.kids.forEach(walk); })(
+    nodes['risk-check-result']);
+  process.stdout.write(JSON.stringify({ ready: nodes['risk-check'].attrs['data-ready'] || '', input: nodes['risk-check-code'].value,
+    focused: nodes['risk-check-result'].focused, href: LOCATION.href, fetched: fetched, drawn: out }));
+}, 0);
+""")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "harness.js"
+            path.write_text(harness, encoding="utf-8")
+            out = subprocess.run([NODE, str(path)], capture_output=True, text=True, check=True, timeout=30)
+        return json.loads(out.stdout)
+
+    def test_code_from_hash_accepts_only_valid_codes(self):
+        # #1555: 正規化（NFKC・空白除去・大文字）してから CODE_RE に合うものだけ。
+        cases = {
+            "#code=6622": "6622", "code=6622": "6622", "#code=%EF%BC%96%EF%BC%96%EF%BC%92%EF%BC%92": "6622",
+            "#code=６６２２": "6622", "#code=285a": "285A", "#x=1&code=6622": "6622", "#code=6622&x=1": "6622",
+            "#code=<script>": None, "#code=%3Cscript%3E": None, "#code=12": None, "#code=66223": None,
+            "#code=": None, "#code": None, "": None, "#": None, "#6622": None, "#codes=6622": None,
+            "#code=%E0%A4%A": None, "#code=ABCD": None,
+        }
+        got = self.run_js("[" + ", ".join("core.codeFromHash(" + json.dumps(k, ensure_ascii=False) + ")" for k in cases) + "]")
+        self.assertEqual(dict(zip(cases, got)), cases)
+        self.assertIsNone(self.run_js("core.codeFromHash(undefined)"))
+
+    def test_opening_with_code_fragment_fills_input_and_shows_result_after_load(self):
+        opened = self.open_with_hash(INDEX, "#code=9999")
+        self.assertEqual(("true", "9999"), (opened["ready"], opened["input"]))
+        texts = [node["text"] for node in opened["drawn"]]
+        expected = [node["text"] for node in self.render_texts(INDEX, "9999")]
+        # 「根拠を表示」を押したときと同じ結果になる。
+        self.assertEqual(expected, texts)
+        self.assertGreaterEqual(opened["focused"], 1)
+        # URL は読むだけで書き換えず、データの読み込みにコードを付けない。
+        self.assertEqual("https://example.com/risk-check/#code=9999", opened["href"])
+        self.assertEqual(["https://example.com/risk-check/security-risk-index.json"], opened["fetched"])
+
+    def test_full_width_code_in_fragment_is_normalized(self):
+        opened = self.open_with_hash(INDEX, "#code=%EF%BC%99%EF%BC%99%EF%BC%99%EF%BC%99")
+        self.assertEqual("9999", opened["input"])
+        self.assertEqual([node["text"] for node in self.render_texts(INDEX, "9999")], [node["text"] for node in opened["drawn"]])
+
+    def test_invalid_or_empty_fragment_leaves_the_page_empty(self):
+        for hash_text in ("", "#", "#code=", "#code=12", "#code=<script>", "#code=%3Cscript%3E", "#code=%E0%A4%A"):
+            with self.subTest(hash_text=hash_text):
+                opened = self.open_with_hash(INDEX, hash_text)
+                self.assertEqual(("true", ""), (opened["ready"], opened["input"]))
+                # 結果欄は空のまま（エラー表示も出さない）。
+                self.assertEqual([""], [node["text"] for node in opened["drawn"]])
+                self.assertEqual(0, opened["focused"])
+
+    def test_code_fragment_with_failed_load_shows_the_existing_failure(self):
+        opened = self.open_with_hash(INDEX, "#code=9999", fetch_ok=False)
+        self.assertEqual(("error", "9999"), (opened["ready"], opened["input"]))
+        texts = [node["text"] for node in opened["drawn"]]
+        self.assertIn(brc.TEXT["load_failed"], texts)
+        self.assertNotIn("根拠なし", texts)
+        # フラグメントが無ければ、失敗しても今どおり何も出さない（押したときに失敗を出す）。
+        quiet = self.open_with_hash(INDEX, "", fetch_ok=False)
+        self.assertEqual(("error", ""), (quiet["ready"], quiet["input"]))
+        self.assertEqual([""], [node["text"] for node in quiet["drawn"]])
+
+    def test_unknown_code_in_fragment_says_no_evidence(self):
+        opened = self.open_with_hash(INDEX, "#code=1234")
+        self.assertEqual("1234", opened["input"])
+        self.assertIn("根拠なし", [node["text"] for node in opened["drawn"]])
+
     def test_hypotheses_are_drawn_on_the_screen(self):
         # #1424 S5c（❤️レイ P3-1）: 表示モデルだけでなく、画面に描く所まで確かめる。
         index = self._with_hyp(
@@ -1364,6 +1468,12 @@ class PrivacyContractTest(unittest.TestCase):
             self.assertNotIn(token, page, token)
         self.assertNotRegex(page, r"<script[^>]+src=")
         self.assertNotRegex(page, r"<(img|iframe|link)\b")
+
+    def test_url_fragment_is_only_read_never_written(self):
+        # #1555: フラグメントは読むだけ。hash への代入・履歴の書き換えはしない。
+        page = _page()
+        self.assertNotRegex(page, r"\.hash\s*=(?!=)")
+        self.assertIn("core.codeFromHash(new URL(window.location.href).hash)", page)
 
     def test_input_is_not_submitted_or_remembered(self):
         page = _page()

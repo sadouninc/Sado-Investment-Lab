@@ -1006,11 +1006,20 @@ class NextCheckSourcesTests(unittest.TestCase):
                 MODULE.page_content(model, GENERATED_ON)  # 生成は成功する
 
     # (e)
-    def test_risk_check_link_has_no_query_or_hash(self):
+    # #1555: 銘柄コード入り（フラグメント #code=6622）で開き、再入力を求めない。クエリは付けない。
+    def test_risk_check_link_carries_code_in_fragment_only(self):
         for text in self._both(self._context()):
             links = re.findall(r'<a href="([^"]*risk-check[^"]*)"', text)
-            self.assertEqual(links, ["{{ '/risk-check/' | relative_url }}"])
-            self.assertIn("6622 を入れると、直接の根拠を確認できます", text)
+            self.assertEqual(links, ["{{ '/risk-check/' | relative_url }}#code=6622"])
+            self.assertNotIn("?", links[0])
+            self.assertIn("購入前リスクチェックで 6622 の直接の根拠を確認する", _plain(text))
+            self.assertNotIn("入れると", text)
+
+    def test_both_risk_check_links_on_the_page_carry_the_code(self):
+        page = MODULE.page_content(_model(), GENERATED_ON, _hyp_status([_hyp_row()]), self._context())
+        links = re.findall(r'<a href="([^"]*risk-check[^"]*)"', page)
+        self.assertEqual(links, ["{{ '/risk-check/' | relative_url }}#code=6622"] * 2)
+        self.assertNotIn("を入れると", page)
 
     def test_page_uses_one_context_for_both_places(self):
         page = MODULE.page_content(_model(), GENERATED_ON, _hyp_status([_hyp_row()]), self._context())
