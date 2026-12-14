@@ -84,6 +84,15 @@ S1 の read model（``scripts/risk_check/build_security_risk_index.py`` が作�
 
 * 根拠データにある銘柄で、つながりを確認でき 1 件以上あるときだけ、先頭に
   「この銘柄そのものの根拠: N件。登録されているつながり: N件（うち未確認 N件）」の1文を出す。
+
+#1555 銘柄コード入りで開く（コックピットなどからの導線）:
+
+* URL のフラグメント ``#code=XXXX`` を読む（クエリではなくフラグメントにする。フラグメントは
+  サーバーへ送られないので、「入力値は送らない」性質を保つ）。読むだけで、URL は書き換えない。
+* 値は ``normalizeCode`` で正規化し、``CODE_RE`` に合うときだけ使う。合わない・空のときは何もしない
+  （空の状態のまま。エラーも出さない）。
+* 合うときは入力欄にそのコードを入れ、データの読み込みが終わった後に「根拠を表示」と同じ
+  ``render()`` で結果を出す。読み込みに失敗したときは、今の失敗表示になる。入力欄は今のまま編集できる。
 """
 
 from __future__ import annotations
@@ -404,6 +413,21 @@ function riskCheckCore(config) {
     var text = String(raw == null ? '' : raw);
     if (text.normalize) { text = text.normalize('NFKC'); }
     return text.replace(/\s+/g, '').toUpperCase();
+  }
+
+  // #1555: URL のフラグメント（例 "#code=6622"）から銘柄コードを読む。正規化して CODE_RE に
+  // 合うときだけ返し、それ以外（無い・空・不正）は null。
+  function codeFromHash(hash) {
+    var text = String(hash == null ? '' : hash).replace(/^#/, '');
+    var raw = null;
+    text.split('&').forEach(function (part) {
+      var eq = part.indexOf('=');
+      if (raw === null && eq > 0 && part.slice(0, eq) === 'code') { raw = part.slice(eq + 1); }
+    });
+    if (raw === null) { return null; }
+    try { raw = decodeURIComponent(raw); } catch (e) { return null; }
+    var code = normalizeCode(raw);
+    return CODE_RE.test(code) ? code : null;
   }
 
   function label(map, key) {
@@ -979,8 +1003,8 @@ function riskCheckCore(config) {
     });
   }
 
-  return { normalizeCode: normalizeCode, formatJst: formatJst, view: view, knownSecurities: knownSecurities,
-    scopeRowText: scopeRowText };
+  return { normalizeCode: normalizeCode, codeFromHash: codeFromHash, formatJst: formatJst, view: view,
+    knownSecurities: knownSecurities, scopeRowText: scopeRowText };
 }
 
 if (typeof document !== 'undefined') {
@@ -1320,13 +1344,23 @@ if (typeof document !== 'undefined') {
       render(input.value);
     });
 
+    // #1555: URL のフラグメント #code=XXXX で開かれたら、読み込みの後にその銘柄を出す
+    // （URL は読むだけで書き換えない。不正・空なら何もしない）。
+    var hashCode = core.codeFromHash(new URL(window.location.href).hash);
+    function showHashCode() {
+      if (!hashCode) { return; }
+      input.value = hashCode;
+      render(hashCode);
+    }
+
     // 同じフォルダの静的 JSON だけを読む（入力値は送らない）。
     var dataUrl = new URL(config.dataFile, window.location.href);
-    if (dataUrl.origin !== window.location.origin) { loadError = true; return; }
+    if (dataUrl.origin !== window.location.origin) { loadError = true; root.setAttribute('data-ready', 'error'); showHashCode(); return; }
     fetch(dataUrl.href, { credentials: 'same-origin', cache: 'no-cache' })
       .then(function (res) { if (!res.ok) { throw new Error(String(res.status)); } return res.json(); })
       .then(function (data) { index = data; renderKnown(); root.setAttribute('data-ready', 'true'); })
-      .catch(function () { loadError = true; root.setAttribute('data-ready', 'error'); });
+      .catch(function () { loadError = true; root.setAttribute('data-ready', 'error'); })
+      .then(showHashCode);
   })();
 }
 """

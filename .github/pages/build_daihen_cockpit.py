@@ -165,6 +165,8 @@ def _recorded_checkpoints(model: Mapping[str, Any]) -> str:
 EARNINGS_CHANGE_PATH = ROOT / "data" / "candidates" / "earnings-change.json"
 EARNINGS_EVENTS_PATH = ROOT / "data" / "events" / "sources" / "earnings.json"
 RISK_CHECK_PATH = "/risk-check/"
+# #1555: 購入前リスクチェックを 6622 入りで開く（フラグメントはサーバーへ送られない）。
+RISK_CHECK_FRAGMENT = "#code=6622"
 
 
 def _rows_for_code(path: Path, key: str) -> list[Mapping[str, Any]]:
@@ -255,11 +257,11 @@ def _next_check_sources(earnings: Mapping[str, Any] | None) -> str:
     if earnings is None:
         earnings = load_earnings_context()
     today = earnings.get("generated_on") or _today_jst()
-    risk_href = f"{{{{ '{RISK_CHECK_PATH}' | relative_url }}}}"
+    risk_href = f"{{{{ '{RISK_CHECK_PATH}' | relative_url }}}}{RISK_CHECK_FRAGMENT}"
     return ('<ul class="cockpit-next-check-sources">'
             f"<li><strong>最新の決算開示（業績の変化データ）:</strong> {_latest_disclosure_text(earnings.get('change') or {})}</li>"
             f"<li><strong>次回の決算日:</strong> {_next_earnings_text(earnings.get('events') or {}, today)}</li>"
-            f'<li><a href="{risk_href}">購入前リスクチェック</a>で 6622 を入れると、直接の根拠を確認できます</li>'
+            f'<li><a href="{risk_href}">購入前リスクチェックで 6622 の直接の根拠を確認する</a></li>'
             "</ul>")
 
 
