@@ -1355,7 +1355,7 @@ if (typeof document !== 'undefined') {
 
     // 同じフォルダの静的 JSON だけを読む（入力値は送らない）。
     var dataUrl = new URL(config.dataFile, window.location.href);
-    if (dataUrl.origin !== window.location.origin) { loadError = true; showHashCode(); return; }
+    if (dataUrl.origin !== window.location.origin) { loadError = true; root.setAttribute('data-ready', 'error'); showHashCode(); return; }
     fetch(dataUrl.href, { credentials: 'same-origin', cache: 'no-cache' })
       .then(function (res) { if (!res.ok) { throw new Error(String(res.status)); } return res.json(); })
       .then(function (data) { index = data; renderKnown(); root.setAttribute('data-ready', 'true'); })

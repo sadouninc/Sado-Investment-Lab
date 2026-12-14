@@ -808,7 +808,8 @@ setTimeout(function () {{
             out = subprocess.run([NODE, str(path)], capture_output=True, text=True, check=True, timeout=30)
         return json.loads(out.stdout)
 
-    def open_with_hash(self, index: dict, hash_text: str, fetch_ok: bool = True) -> dict:
+    def open_with_hash(self, index: dict, hash_text: str, fetch_ok: bool = True,
+                       origin: str = "https://example.com") -> dict:
         """#1555: ページを URL のフラグメント付きで開いた直後（読み込み完了後）の入力欄と結果欄を返す。"""
         config = json.loads(brc._config_json().replace("<\\/", "</"))
         harness = """
@@ -829,7 +830,7 @@ globalThis.document = {
   createTextNode: function (text) { const n = new Node('#text'); n.textContent = text; return n; }
 };
 const PAGE = 'https://example.com/risk-check/' + HASH;
-const LOCATION = { href: PAGE, origin: 'https://example.com' };
+const LOCATION = { href: PAGE, origin: ORIGIN };
 globalThis.window = { location: LOCATION };
 const fetched = [];
 globalThis.fetch = function (url) {
@@ -842,6 +843,7 @@ document.getElementById('risk-check-config').textContent = JSON.stringify(CONFIG
         harness = (
             f"const CONFIG = {json.dumps(config, ensure_ascii=False)};\nconst INDEX = {json.dumps(index, ensure_ascii=False)};\n"
             f"const HASH = {json.dumps(hash_text, ensure_ascii=False)};\nconst FETCH_OK = {json.dumps(fetch_ok)};\n"
+            f"const ORIGIN = {json.dumps(origin)};\n"
             + harness + brc.SCRIPT + """
 setTimeout(function () {
   const out = [];
@@ -904,6 +906,15 @@ setTimeout(function () {
         self.assertNotIn("根拠なし", texts)
         # フラグメントが無ければ、失敗しても今どおり何も出さない（押したときに失敗を出す）。
         quiet = self.open_with_hash(INDEX, "", fetch_ok=False)
+        self.assertEqual(("error", ""), (quiet["ready"], quiet["input"]))
+        self.assertEqual([""], [node["text"] for node in quiet["drawn"]])
+
+    def test_cross_origin_guard_marks_error_and_shows_the_existing_failure(self):
+        # #1556 レビュー（Amazon Q）: 別オリジン扱いで読み込まない経路も、fetch 失敗と同じく data-ready="error" にする。
+        opened = self.open_with_hash(INDEX, "#code=9999", origin="https://other.example")
+        self.assertEqual(("error", "9999", []), (opened["ready"], opened["input"], opened["fetched"]))
+        self.assertIn(brc.TEXT["load_failed"], [node["text"] for node in opened["drawn"]])
+        quiet = self.open_with_hash(INDEX, "", origin="https://other.example")
         self.assertEqual(("error", ""), (quiet["ready"], quiet["input"]))
         self.assertEqual([""], [node["text"] for node in quiet["drawn"]])
 
