@@ -10,6 +10,8 @@
 
 <p id="sector-rotation-cold-explanation" class="muted">静穏（COLD）は「資金流入のサインがまだ無い」状態です。TOPIXと同じくらいの動き（中立）の業種も、TOPIXより弱い業種も、同じ静穏に入ります。どちらかは、Home の「市場・テーマの動き」にある各業種の「TOPIX比」で確認してください。静穏を弱気・売り推奨とは解釈しません。</p>
 
+<p id="sector-rotation-state-caveat" class="muted">業種の状態は、いまの資金の動きを示す指標です。その後の値動きとの関係は検証中で、まだ判断できません（記録の集計と限界: <a href="https://github.com/sadouninc/Sado-Investment-Lab/issues/1466">#1466</a>）。</p>
+
 <div id="sector-rotation-focus" class="content-grid" aria-live="polite"></div>
 
 <details>

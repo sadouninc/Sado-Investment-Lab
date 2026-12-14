@@ -74,6 +74,18 @@ SECTOR_COLD_EXPLANATION = (
     "どちらかは各業種の「TOPIX比」で確認してください。"
 )
 
+# #1538 (#1466 S2): the sector state is a current money-flow indicator; whether it
+# relates to later price moves is still under verification (#1466 tally). Shared
+# verbatim with Sector_Rotation.md (tests pin the same sentence on both pages).
+SECTOR_STATE_CAVEAT_ISSUE_URL = "https://github.com/sadouninc/Sado-Investment-Lab/issues/1466"
+SECTOR_STATE_CAVEAT_LEAD = (
+    "業種の状態は、いまの資金の動きを示す指標です。"
+    "その後の値動きとの関係は検証中で、まだ判断できません（記録の集計と限界: "
+)
+SECTOR_STATE_CAVEAT_LINK_TEXT = "#1466"
+SECTOR_STATE_CAVEAT_TAIL = "）。"
+SECTOR_STATE_CAVEAT = SECTOR_STATE_CAVEAT_LEAD + SECTOR_STATE_CAVEAT_LINK_TEXT + SECTOR_STATE_CAVEAT_TAIL
+
 _RELATIVE_RETURN_RE = re.compile(r"^relative_return_(5d|20d)=([+-]?\d+(?:\.\d+)?)%$")
 
 
@@ -1027,6 +1039,7 @@ def render_sector_heatmap(
     <h2 id="heatmap-title">市場・テーマの動き</h2>
     <p>TOPIX-17 Sector RotationはMorning Dataset基準日の前の日本市場営業日に確定したデータです。当日リアルタイムではありません。Homeで独自score・ranking・BUY/SELLは生成しません。</p>
     <p class="home-heatmap-note">{_e(SECTOR_COLD_EXPLANATION)}各業種の「TOPIX比」は、TOPIXに対する騰落の差（元データの値をそのまま表示）です。</p>
+    <p class="home-heatmap-note home-heatmap-caveat">{_e(SECTOR_STATE_CAVEAT_LEAD)}<a href="{_e(SECTOR_STATE_CAVEAT_ISSUE_URL)}">{_e(SECTOR_STATE_CAVEAT_LINK_TEXT)}</a>{_e(SECTOR_STATE_CAVEAT_TAIL)}</p>
     <div class="codex-alert" data-state="{token}">
       <strong>Sector Rotation: {_e(label)} / {_e(status)}</strong>
       <p>as of: {_date_html(as_of)} / source: canonical sector-history.jsonl</p>
