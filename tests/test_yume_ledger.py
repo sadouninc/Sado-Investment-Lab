@@ -177,6 +177,8 @@ def test_market_order_fills_at_open_of_effective_day_with_cost(market):
         "cost_jpy": 101.0,
         "cash_change_jpy": -101101.0,
         "price_source": "OPEN",
+        "fill_timing": "AT_OPEN",
+        "post_fill_extreme": {"status": "OK", "value": 1030.0, "range_low": None, "range_high": None},
     }
     assert ledger["cash"] == {"cash_jpy": 3898899.0, "reserved_jpy": 0.0, "unsettled_jpy": 0.0, "usable_jpy": 3898899.0}
 
@@ -246,6 +248,85 @@ def test_limit_sell_fills_at_limit_or_better_open(market):
     assert fills[_oid(3)]["date"] == "2026-12-16" and fills[_oid(3)]["price"] == 1050.0
     assert fills[_oid(4)]["date"] == "2026-12-17" and fills[_oid(4)]["price"] == 1100.0
     assert fills[_oid(4)]["price_source"] == "OPEN"
+
+
+# ---------------------------------------------------------------------------
+# 約定のタイミングと約定後の高値・安値（#1565、💰ユメ YR-20261215-01）
+# ---------------------------------------------------------------------------
+
+def _single_fill(market: Market, bar: tuple, *records: dict, day: str = "2026-12-14", base: float = 100) -> dict:
+    # 前後の日は ``base`` の平らな日足（大きく離すと PRICE_BASIS_STEP で止まるため、例の値の近くに置く）
+    market.stock("9001", _flat(base, overrides={day: bar}))
+    ledger = _ledger(market, _start(), *records)
+    [fill] = [fill for fill in ledger["fills"] if fill["date"] == day]
+    return fill
+
+
+def _limit_buy(limit: float) -> dict:
+    return _order(2, BEFORE_OPEN_1214, "BUY", "9001", 100, limit=limit, valid_until="2026-12-18")
+
+
+def _sell_after_buy(limit: float) -> list[dict]:
+    # 12/14 の寄りで成行買い（1000 の平らな日）、12/15 から売り指値
+    buy = _order(2, BEFORE_OPEN_1214, "BUY", "9001", 100)
+    sell = _order(3, AFTER_OPEN_1214, "SELL", "9001", 100, limit=limit, valid_until="2026-12-18")
+    return [buy, sell]
+
+
+def test_intraday_limit_buy_has_only_a_range_for_post_fill_high(market):
+    # 💰ユメの例: 買い指値 100、O105/H110/L98/C101。105→110→98→101 なら約定後の最高値は 101、
+    # 105→98→110→101 なら 110。日足だけでは決まらないので値は出さず 101〜110 の範囲だけ。
+    fill = _single_fill(market, (105, 110, 98, 101), _limit_buy(100))
+    assert fill["price"] == 100.0 and fill["price_source"] == "LIMIT"
+    assert fill["fill_timing"] == "INTRADAY"
+    assert fill["post_fill_extreme"] == {"status": "UNKNOWN", "value": None, "range_low": 101.0, "range_high": 110.0}
+
+
+def test_intraday_limit_buy_range_low_is_fill_price_when_close_is_below(market):
+    fill = _single_fill(market, (105, 110, 95, 97), _limit_buy(100))
+    assert fill["fill_timing"] == "INTRADAY"
+    assert fill["post_fill_extreme"] == {"status": "UNKNOWN", "value": None, "range_low": 100.0, "range_high": 110.0}
+
+
+def test_limit_buy_at_open_takes_day_high_as_post_fill_high(market):
+    fill = _single_fill(market, (99, 110, 98, 101), _limit_buy(100))
+    assert fill["price"] == 99.0 and fill["price_source"] == "OPEN"
+    assert fill["fill_timing"] == "AT_OPEN"
+    assert fill["post_fill_extreme"] == {"status": "OK", "value": 110.0, "range_low": None, "range_high": None}
+
+
+def test_intraday_limit_sell_has_only_a_range_for_post_fill_low(market):
+    fill = _single_fill(market, (995, 1060, 990, 1040), *_sell_after_buy(1050), day="2026-12-15", base=1000)
+    assert fill["side"] == "SELL" and fill["price"] == 1050.0 and fill["price_source"] == "LIMIT"
+    assert fill["fill_timing"] == "INTRADAY"
+    assert fill["post_fill_extreme"] == {"status": "UNKNOWN", "value": None, "range_low": 990.0, "range_high": 1040.0}
+
+
+def test_limit_sell_at_open_takes_day_low_as_post_fill_low(market):
+    fill = _single_fill(market, (1100, 1120, 1070, 1090), *_sell_after_buy(1050), day="2026-12-15", base=1000)
+    assert fill["price"] == 1100.0 and fill["price_source"] == "OPEN"
+    assert fill["fill_timing"] == "AT_OPEN"
+    assert fill["post_fill_extreme"] == {"status": "OK", "value": 1070.0, "range_low": None, "range_high": None}
+
+
+def test_market_buy_without_high_is_unknown_not_guessed(market):
+    # 成行は高値・安値が無くても始値で約定する（HIGH_LOW_MISSING で止まらない）。約定後の高値は分からない。
+    fill = _single_fill(market, (1010, None, None, 1020), _order(2, BEFORE_OPEN_1214, "BUY", "9001", 100), base=1000)
+    assert fill["price"] == 1010.0 and fill["fill_timing"] == "AT_OPEN"
+    assert fill["post_fill_extreme"] == {"status": "UNKNOWN", "value": None, "range_low": None, "range_high": None}
+
+
+def test_intraday_limit_buy_without_close_leaves_unknown_edge_null(market):
+    fill = _single_fill(market, (105, 110, 98, None), _limit_buy(100))
+    assert fill["fill_timing"] == "INTRADAY"
+    assert fill["post_fill_extreme"] == {"status": "UNKNOWN", "value": None, "range_low": None, "range_high": 110.0}
+
+
+def test_unfilled_orders_have_no_post_fill_record(market):
+    market.stock("9001", _flat(1000))
+    ledger = _ledger(market, _start(), _order(2, BEFORE_OPEN_1214, "BUY", "9001", 100, limit=900, valid_until="2026-12-16"))
+    assert _orders(ledger)[_oid(2)]["status"] == "EXPIRED"
+    assert ledger["fills"] == []
 
 
 def test_limit_order_expires_after_valid_until(market):

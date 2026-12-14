@@ -149,7 +149,7 @@
     "fill": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["decision_id", "date", "side", "code", "quantity", "price", "notional_jpy", "cost_jpy", "cash_change_jpy", "price_source"],
+      "required": ["decision_id", "date", "side", "code", "quantity", "price", "notional_jpy", "cost_jpy", "cash_change_jpy", "price_source", "fill_timing", "post_fill_extreme"],
       "properties": {
         "decision_id": {"$ref": "#/$defs/decision_id"},
         "date": {"$ref": "#/$defs/date"},
@@ -160,7 +160,19 @@
         "notional_jpy": {"type": "number", "exclusiveMinimum": 0},
         "cost_jpy": {"type": "number", "minimum": 0},
         "cash_change_jpy": {"type": "number"},
-        "price_source": {"enum": ["OPEN", "LIMIT"]}
+        "price_source": {"enum": ["OPEN", "LIMIT"]},
+        "fill_timing": {"enum": ["AT_OPEN", "INTRADAY"]},
+        "post_fill_extreme": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "value", "range_low", "range_high"],
+          "properties": {
+            "status": {"enum": ["OK", "UNKNOWN"]},
+            "value": {"type": ["number", "null"]},
+            "range_low": {"type": ["number", "null"]},
+            "range_high": {"type": ["number", "null"]}
+          }
+        }
       }
     },
     "holding": {
