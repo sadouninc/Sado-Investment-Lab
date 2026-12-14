@@ -93,6 +93,15 @@ S1 の read model（``scripts/risk_check/build_security_risk_index.py`` が作�
   （空の状態のまま。エラーも出さない）。
 * 合うときは入力欄にそのコードを入れ、データの読み込みが終わった後に「根拠を表示」と同じ
   ``render()`` で結果を出す。読み込みに失敗したときは、今の失敗表示になる。入力欄は今のまま編集できる。
+
+#1557 #1555 の後続（レビュー P3）:
+
+* 読み込みの完了前に利用者が別のコードを入れていたら、フラグメントのコードで入力欄を上書きしない
+  （入力欄が空か、正規化してフラグメントと同じ値のときだけ入れて結果を出す）。
+* 結果の見出し（銘柄名・基準日）の近くに「別の銘柄を調べる」を置く。押すと入力欄へ移ってフォーカスする
+  （ページ内リンクの既定動作を止めるので、URL のフラグメントは書き換えない）。
+* フラグメントからの表示で ``render()`` が例外を出したら、既存の「読み込めません」の表示にする
+  （未処理の例外にしない。「根拠を表示」の経路は変えない）。
 """
 
 from __future__ import annotations
@@ -1291,6 +1300,28 @@ if (typeof document !== 'undefined') {
       result.scrollIntoView({ block: 'start' });
     }
 
+    // #1557（❤️レイ P3-3）: フラグメントからの表示で render() が例外を出したときの、既存と同じ失敗表示。
+    function showLoadFailed() {
+      result.textContent = '';
+      result.appendChild(alertBox('unavailable', '読み込めません', config.text.load_failed));
+      showResult();
+    }
+
+    // #1557（⭐️ミナ D-P3-1）: 結果へ移った後でも、入力欄へ戻って別の銘柄を入れられるようにする。
+    // ページ内リンクの既定動作（URL のフラグメントの書き換え）は止め、入力欄へ移るだけにする。
+    function searchAgainLink() {
+      var a = el('a', { href: '#' + input.id }, '別の銘柄を調べる');
+      a.addEventListener('click', function (event) {
+        event.preventDefault();
+        input.focus();
+        input.scrollIntoView({ block: 'center' });
+        if (input.select) { input.select(); }
+      });
+      var p = el('p', { 'class': 'codex-card-question' });
+      p.appendChild(a);
+      return p;
+    }
+
     function render(raw) {
       result.textContent = '';
       if (loadError || !index) {
@@ -1308,6 +1339,7 @@ if (typeof document !== 'undefined') {
       head.appendChild(el('h2', null, v.code + ' ' + (v.name || '（銘柄名は根拠データにありません）')));
       head.appendChild(el('p', { 'class': 'codex-card-question' }, '根拠データの基準日: ' + (v.asOf || '不明')));
       if (v.relationSummary) { head.appendChild(el('p', { 'class': 'codex-card-question' }, v.relationSummary)); }
+      head.appendChild(searchAgainLink());
       result.appendChild(head);
       if (v.status === 'not_found') {
         result.appendChild(alertBox('unknown', '根拠なし', v.message));
@@ -1349,8 +1381,13 @@ if (typeof document !== 'undefined') {
     var hashCode = core.codeFromHash(new URL(window.location.href).hash);
     function showHashCode() {
       if (!hashCode) { return; }
+      // #1557（❤️レイ P3-2 / ⭐️ミナ D-P3-2）: 読み込み中に利用者が別のコードを入れていたら、
+      // その入力を優先して何もしない（空か、正規化して同じ値のときだけ入れて結果を出す）。
+      var typed = core.normalizeCode(input.value);
+      if (typed && typed !== hashCode) { return; }
       input.value = hashCode;
-      render(hashCode);
+      // #1557（❤️レイ P3-3）: render() の例外は未処理にせず、既存の失敗表示にする。
+      try { render(hashCode); } catch (e) { showLoadFailed(); }
     }
 
     // 同じフォルダの静的 JSON だけを読む（入力値は送らない）。
