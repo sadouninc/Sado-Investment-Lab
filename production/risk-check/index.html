@@ -207,6 +207,21 @@ function riskCheckCore(config) {
     return text.replace(/\s+/g, '').toUpperCase();
   }
 
+  // #1555: URL のフラグメント（例 "#code=6622"）から銘柄コードを読む。正規化して CODE_RE に
+  // 合うときだけ返し、それ以外（無い・空・不正）は null。
+  function codeFromHash(hash) {
+    var text = String(hash == null ? '' : hash).replace(/^#/, '');
+    var raw = null;
+    text.split('&').forEach(function (part) {
+      var eq = part.indexOf('=');
+      if (raw === null && eq > 0 && part.slice(0, eq) === 'code') { raw = part.slice(eq + 1); }
+    });
+    if (raw === null) { return null; }
+    try { raw = decodeURIComponent(raw); } catch (e) { return null; }
+    var code = normalizeCode(raw);
+    return CODE_RE.test(code) ? code : null;
+  }
+
   function label(map, key) {
     return Object.prototype.hasOwnProperty.call(map, key) ? map[key] : String(key);
   }
@@ -780,8 +795,8 @@ function riskCheckCore(config) {
     });
   }
 
-  return { normalizeCode: normalizeCode, formatJst: formatJst, view: view, knownSecurities: knownSecurities,
-    scopeRowText: scopeRowText };
+  return { normalizeCode: normalizeCode, codeFromHash: codeFromHash, formatJst: formatJst, view: view,
+    knownSecurities: knownSecurities, scopeRowText: scopeRowText };
 }
 
 if (typeof document !== 'undefined') {
@@ -1121,13 +1136,23 @@ if (typeof document !== 'undefined') {
       render(input.value);
     });
 
+    // #1555: URL のフラグメント #code=XXXX で開かれたら、読み込みの後にその銘柄を出す
+    // （URL は読むだけで書き換えない。不正・空なら何もしない）。
+    var hashCode = core.codeFromHash(new URL(window.location.href).hash);
+    function showHashCode() {
+      if (!hashCode) { return; }
+      input.value = hashCode;
+      render(hashCode);
+    }
+
     // 同じフォルダの静的 JSON だけを読む（入力値は送らない）。
     var dataUrl = new URL(config.dataFile, window.location.href);
-    if (dataUrl.origin !== window.location.origin) { loadError = true; return; }
+    if (dataUrl.origin !== window.location.origin) { loadError = true; root.setAttribute('data-ready', 'error'); showHashCode(); return; }
     fetch(dataUrl.href, { credentials: 'same-origin', cache: 'no-cache' })
       .then(function (res) { if (!res.ok) { throw new Error(String(res.status)); } return res.json(); })
       .then(function (data) { index = data; renderKnown(); root.setAttribute('data-ready', 'true'); })
-      .catch(function () { loadError = true; root.setAttribute('data-ready', 'error'); });
+      .catch(function () { loadError = true; root.setAttribute('data-ready', 'error'); })
+      .then(showHashCode);
   })();
 }
 </script>
