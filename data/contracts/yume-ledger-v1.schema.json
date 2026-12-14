@@ -171,7 +171,17 @@
             "value": {"type": ["number", "null"]},
             "range_low": {"type": ["number", "null"]},
             "range_high": {"type": ["number", "null"]}
-          }
+          },
+          "allOf": [
+            {
+              "if": {"properties": {"status": {"const": "OK"}}},
+              "then": {"properties": {"value": {"type": "number"}, "range_low": {"type": "null"}, "range_high": {"type": "null"}}}
+            },
+            {
+              "if": {"properties": {"status": {"const": "UNKNOWN"}}},
+              "then": {"properties": {"value": {"type": "null"}}}
+            }
+          ]
         }
       }
     },
