@@ -1034,6 +1034,18 @@ setTimeout(function () {
                 self.assertEqual(["読み込めません" + brc.TEXT["load_failed"], "読み込めません", brc.TEXT["load_failed"]],
                                  [node["text"] for node in opened["drawn"]][1:])
 
+    def test_non_object_data_ends_in_the_existing_failure_not_loading(self):
+        # #1559（❤️レイ 6331553238 P3-1）: 読み込みの完了は index の値では判定しない。データが JSON の
+        # null などでも、完了後の送信は「読み込み中」のまま終わらず、変更前と同じ「読み込めません」になる。
+        failed = ["読み込めません" + brc.TEXT["load_failed"], "読み込めません", brc.TEXT["load_failed"]]
+        for data in (None, False, 0):
+            with self.subTest(data=data):
+                after = self.open_with_hash(data, "", after_load=("submit", "9999"))
+                self.assertEqual(failed, [node["text"] for node in after["drawn"]][1:])
+                pending = self.open_with_hash(data, "", typed_before_load="9999", submit_before_load=True)
+                self.assertIn(brc.TEXT["loading"], [node["text"] for node in pending["loading_drawn"]])
+                self.assertEqual(failed, [node["text"] for node in pending["drawn"]][1:])
+
     def test_render_error_from_submit_and_known_button_falls_back_to_the_existing_failure(self):
         # #1559（❤️レイ P3-2）: 例外の受け止めは 1 か所。フォーム送信・既知銘柄ボタン・読み込み完了後の
         # 描画のどの経路でも、途中まで描いた結果を残さず既存の失敗表示にする（未処理ならハーネスが失敗する）。

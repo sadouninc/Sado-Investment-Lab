@@ -105,7 +105,7 @@ S1 の read model（``scripts/risk_check/build_security_risk_index.py`` が作�
 
 #1559 #1557 の後続（PR #1558 レビュー P3）:
 
-* 読み込みの完了前（``index`` が未設定で ``loadError`` でもない）に「根拠を表示」が押されたら、
+* 読み込みの完了前（完了時に立てる ``loaded`` がまだ偽）に「根拠を表示」が押されたら、
   「読み込めません」ではなく読み込み中の表示（既存の ``alertBox`` の ``normal``）を出す。
 * 読み込み中に表示要求があったら、読み込み完了時に**その時点の入力欄の値**で結果を出す
   （入力欄が空か、正規化してフラグメントと同じ値なら従来の ``showHashCode()`` と同じ表示）。
@@ -1045,6 +1045,9 @@ if (typeof document !== 'undefined') {
     var loadError = false;
     // #1559: 読み込み完了前に「根拠を表示」が押されたか（完了時にその時点の入力欄の値で出す）。
     var pendingRequest = false;
+    // #1559（❤️レイ 6331553238 P3-1）: 読み込みが終わったか（成功・失敗とも）。index の値では判定しない
+    // （データが JSON の null などでも「読み込み中」のまま終わらないようにする）。
+    var loaded = false;
 
     function el(tag, attrs, text) {
       var node = document.createElement(tag);
@@ -1338,7 +1341,7 @@ if (typeof document !== 'undefined') {
     // #1559: 利用者の表示要求（フォーム送信・既知銘柄ボタン）。読み込み完了前なら読み込み中と出して、
     // 完了時に出す。
     function requestRender(raw) {
-      if (!index && !loadError) {
+      if (!loaded) {
         pendingRequest = true;
         showLoading();
         return;
@@ -1433,6 +1436,7 @@ if (typeof document !== 'undefined') {
     // その時点の入力欄の値で出す（利用者の入力を優先する #1557 の規則と同じ。入力欄が空か、
     // フラグメントと同じ値なら showHashCode() と同じ表示）。要求がなければ従来の showHashCode()。
     function afterLoad() {
+      loaded = true;
       if (!pendingRequest) { showHashCode(); return; }
       pendingRequest = false;
       var typed = core.normalizeCode(input.value);
