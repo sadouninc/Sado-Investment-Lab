@@ -1,0 +1,253 @@
+"""#1569: 💰ユメの1日限りの買い指値と同じ日の寄り成行の比較値（合成データのみ）。
+
+担当: 🪐ソラ（SORA_SCHEDULED）。handoff #1569（💰ユメ YR-20261215-02）。
+
+日足・判断記録はすべて合成で、実在の銘柄・判断ではない（コード 9xxx は合成用）。
+固定データ ``tests/fixtures/yume/limit_vs_open/`` は、合成の判断記録（decisions.json）から
+E2 の ``build_ledger`` で台帳（ledger.json）を作り、その台帳と日足から比較値
+（expected.json）を出したもの。単元はすべて 1 株（unit-sizes.json）。
+"""
+from __future__ import annotations
+
+import copy
+import json
+import subprocess
+import sys
+from datetime import date
+from decimal import Decimal
+from pathlib import Path
+
+import jsonschema
+import pytest
+
+from scripts import corporate_actions as ca
+from scripts.yume import ledger as yl
+from scripts.yume import limit_vs_open as lv
+
+REPO = Path(__file__).resolve().parents[1]
+FIXTURE = REPO / "tests" / "fixtures" / "yume" / "limit_vs_open"
+PRICES = FIXTURE / "prices"
+LEDGER_SCHEMA = json.loads((REPO / "data" / "contracts" / "yume-ledger-v1.schema.json").read_text(encoding="utf-8"))
+EMPTY_TABLE = ca.load_corporate_actions({"schema_version": 1, "actions": []})
+AS_OF = date(2026, 12, 18)
+
+
+def _load(name: str) -> dict:
+    return json.loads((FIXTURE / name).read_text(encoding="utf-8"))
+
+
+@pytest.fixture
+def ledger() -> dict:
+    return _load("ledger.json")
+
+
+@pytest.fixture
+def result(ledger) -> dict:
+    return lv.compare(ledger, PRICES)
+
+
+def _rows(result: dict) -> dict[str, dict]:
+    return {row["decision_id"]: row for row in result["rows"]}
+
+
+def _oid(cid: int) -> str:
+    return f"YD-20261213-{cid:02d}"
+
+
+# ---------------------------------------------------------------------------
+# 固定データが E2 の台帳そのものであること
+# ---------------------------------------------------------------------------
+
+def test_fixture_ledger_is_what_e2_builds_from_the_synthetic_decisions(ledger):
+    built = yl.build_ledger(
+        _load("decisions.json"),
+        PRICES,
+        FIXTURE / "benchmark-1306.csv",
+        AS_OF,
+        corporate_actions=EMPTY_TABLE,
+        unit_sizes=_load("unit-sizes.json"),
+    )
+    assert yl.dumps(built) == (FIXTURE / "ledger.json").read_text(encoding="utf-8")
+    jsonschema.validate(ledger, LEDGER_SCHEMA)
+
+
+# ---------------------------------------------------------------------------
+# 💰ユメの架空例（1株、指値 100）
+# ---------------------------------------------------------------------------
+
+def test_expired_limit_when_close_rose_is_negative(result):
+    # 始値 105・安値 101・終値 108 → 指値は届かず失効。寄り成行側 108 − 105 − 0.105 = 2.895
+    row = _rows(result)[_oid(2)]
+    assert row["status"] == "EXPIRED"
+    assert Decimal(row["limit_side_jpy"]) == 0
+    assert Decimal(row["open_side_jpy"]) == Decimal("2.895")
+    assert Decimal(row["difference_jpy"]) == Decimal("-2.895")
+    assert row["fill_price"] is None
+
+
+def test_expired_limit_when_close_fell_is_positive(result):
+    # 始値 105・安値 101・終値 102 → 失効。寄り成行側 102 − 105 − 0.105 = −3.105
+    row = _rows(result)[_oid(3)]
+    assert row["status"] == "EXPIRED"
+    assert Decimal(row["open_side_jpy"]) == Decimal("-3.105")
+    assert Decimal(row["difference_jpy"]) == Decimal("3.105")
+
+
+def test_filled_intraday_limit(result):
+    # 始値 105・安値 98・終値 103 → 日中に 100 で約定。指値側 3 − 0.1 = 2.9、寄り成行側 −2.105
+    row = _rows(result)[_oid(4)]
+    assert row["status"] == "FILLED"
+    assert Decimal(row["fill_price"]) == 100
+    assert Decimal(row["limit_side_jpy"]) == Decimal("2.9")
+    assert Decimal(row["open_side_jpy"]) == Decimal("-2.105")
+    assert Decimal(row["difference_jpy"]) == Decimal("5.005")
+
+
+def test_limit_filled_at_a_better_open_equals_the_open_order(result):
+    # 始値 97（指値 100 より有利）→ 寄りの 97 で約定。指値側と寄り成行側が同じ → 比較値 0
+    row = _rows(result)[_oid(5)]
+    assert row["status"] == "FILLED"
+    assert Decimal(row["fill_price"]) == 97
+    assert row["limit_side_jpy"] == row["open_side_jpy"]
+    assert row["difference_jpy"] == "0"
+
+
+def test_quantity_is_carried_to_both_sides(result):
+    # 12/15、2株・指値 100、始値 102・安値 99・終値 101
+    row = _rows(result)[_oid(10)]
+    assert row["quantity"] == "2"
+    assert Decimal(row["limit_side_jpy"]) == 2 * (Decimal(101) - 100) - Decimal(200) * Decimal("0.001")
+    assert Decimal(row["open_side_jpy"]) == 2 * (Decimal(101) - 102) - Decimal(204) * Decimal("0.001")
+    assert Decimal(row["difference_jpy"]) == Decimal("4.004")
+
+
+# ---------------------------------------------------------------------------
+# 判定対象外・対象外の種類
+# ---------------------------------------------------------------------------
+
+def test_cancelled_insufficient_cash_and_missing_data_are_counted_by_reason(result):
+    rows = _rows(result)
+    for cid in (6, 8, 9):
+        assert _oid(cid) not in rows
+    assert result["excluded_counts"] == {"CANCELLED": 1, "INSUFFICIENT_CASH": 1, "DATA_MISSING": 1, "OTHER": 0}
+    reasons = {item["decision_id"]: (item["reason"], item["detail"]) for item in result["excluded"]}
+    assert reasons == {
+        _oid(6): ("CANCELLED", "CANCELLED"),
+        _oid(8): ("INSUFFICIENT_CASH", "INSUFFICIENT_CASH"),
+        _oid(9): ("DATA_MISSING", "PRICE_MISSING"),
+    }
+
+
+def test_multi_day_limit_market_and_sell_are_not_applicable_and_not_excluded(result):
+    assert result["not_applicable_counts"] == {"BUY_LIMIT_MULTI_DAY": 1, "BUY_MARKET": 1, "SELL": 1}
+    listed = {row["decision_id"] for row in result["rows"]} | {item["decision_id"] for item in result["excluded"]}
+    for cid in (11, 12, 13):
+        assert _oid(cid) not in listed
+
+
+def test_other_statuses_and_missing_fill_are_other(ledger):
+    edited = copy.deepcopy(ledger)
+    by_id = {order["decision_id"]: order for order in edited["orders"]}
+    by_id[_oid(2)]["status"] = "INVALID_ORDER"
+    by_id[_oid(3)]["status"] = "PENDING"
+    edited["fills"] = [fill for fill in edited["fills"] if fill["decision_id"] != _oid(4)]
+    result = lv.compare(edited, PRICES)
+    assert result["excluded_counts"]["OTHER"] == 3
+    assert result["excluded_other_by_status"] == {"FILL_MISSING": 1, "INVALID_ORDER": 1, "PENDING": 1}
+    assert {row["decision_id"] for row in result["rows"]} == {_oid(5), _oid(10)}
+
+
+def test_missing_open_or_close_in_prices_is_data_missing(ledger, tmp_path):
+    prices = tmp_path / "prices"
+    prices.mkdir()
+    for path in PRICES.glob("*.csv"):
+        text = path.read_text(encoding="utf-8")
+        if path.stem == "9101":
+            text = text.replace("2026-12-14,105,110,101,108,", "2026-12-14,,110,101,108,")
+        if path.stem == "9102":
+            continue  # ファイルそのものが無い
+        (prices / path.name).write_text(text, encoding="utf-8")
+    result = lv.compare(ledger, prices)
+    details = {item["decision_id"]: (item["reason"], item["detail"]) for item in result["excluded"]}
+    assert details[_oid(2)] == ("DATA_MISSING", "NO_OPEN_OR_CLOSE")
+    assert details[_oid(3)] == ("DATA_MISSING", "NO_PRICE_FILE")
+    assert result["excluded_counts"]["DATA_MISSING"] == 3
+
+
+# ---------------------------------------------------------------------------
+# 集計・出力の形
+# ---------------------------------------------------------------------------
+
+def test_summary_matches_rows(result):
+    rows = result["rows"]
+    for key, status in (("filled", "FILLED"), ("expired", "EXPIRED"), ("all", None)):
+        chosen = [row for row in rows if status is None or row["status"] == status]
+        total = sum((Decimal(row["difference_jpy"]) for row in chosen), Decimal(0))
+        summary = result["summary"][key]
+        assert summary["count"] == len(chosen)
+        assert Decimal(summary["difference_total_jpy"]) == total
+        assert Decimal(summary["difference_mean_jpy"]) == (total / len(chosen)).quantize(Decimal("0.000001"))
+    assert result["summary"]["filled"]["count"] + result["summary"]["expired"]["count"] == result["summary"]["all"]["count"]
+    assert result["summary"]["all"] == {"count": 5, "difference_total_jpy": "9.219", "difference_mean_jpy": "1.8438"}
+
+
+def test_empty_groups_have_no_mean(ledger):
+    edited = copy.deepcopy(ledger)
+    edited["orders"] = [order for order in edited["orders"] if order["status"] != "FILLED"]
+    result = lv.compare(edited, PRICES)
+    assert result["summary"]["filled"] == {"count": 0, "difference_total_jpy": "0", "difference_mean_jpy": None}
+
+
+def test_output_matches_fixture_and_is_byte_stable(result):
+    expected = (FIXTURE / "expected.json").read_text(encoding="utf-8")
+    assert lv.dumps(result) == expected
+    assert lv.dumps(lv.compare(_load("ledger.json"), PRICES)) == expected
+    assert expected.endswith("\n") and not expected.endswith("\n\n")
+
+
+def test_values_are_plain_decimal_strings(result):
+    for row in result["rows"]:
+        for key in ("limit_side_jpy", "open_side_jpy", "difference_jpy", "open", "close", "quantity"):
+            assert isinstance(row[key], str) and "E" not in row[key] and "e" not in row[key]
+
+
+def test_rejects_non_ledger_input():
+    with pytest.raises(lv.InputError):
+        lv.compare({"schema": "yume-decisions-v1"}, PRICES)
+
+
+def test_e2_fixture_has_no_single_day_buy_limits():
+    e2 = json.loads((REPO / "tests" / "fixtures" / "yume" / "ledger" / "expected-ledger.json").read_text(encoding="utf-8"))
+    result = lv.compare(e2, REPO / "tests" / "fixtures" / "yume" / "ledger" / "prices")
+    assert result["rows"] == [] and result["excluded"] == []
+    assert result["not_applicable_counts"] == {"BUY_LIMIT_MULTI_DAY": 1, "BUY_MARKET": 1, "SELL": 1}
+
+
+def test_cli_writes_the_same_bytes(tmp_path):
+    outputs = []
+    for name in ("a.json", "b.json"):
+        out = tmp_path / name
+        done = subprocess.run(
+            [sys.executable, "-m", "scripts.yume.limit_vs_open", "--ledger", str(FIXTURE / "ledger.json"), "--prices-dir", str(PRICES), "--output", str(out)],
+            cwd=REPO,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert done.returncode == 0, done.stderr
+        outputs.append(out.read_bytes())
+    assert outputs[0] == outputs[1] == (FIXTURE / "expected.json").read_bytes()
+
+
+def test_cli_fails_on_wrong_schema(tmp_path):
+    bad = tmp_path / "bad.json"
+    bad.write_text(json.dumps({"schema": "other"}), encoding="utf-8")
+    done = subprocess.run(
+        [sys.executable, "-m", "scripts.yume.limit_vs_open", "--ledger", str(bad), "--prices-dir", str(PRICES), "--output", str(tmp_path / "out.json")],
+        cwd=REPO,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 2
+    assert not (tmp_path / "out.json").exists()
