@@ -102,6 +102,7 @@ jobs:
             --investor-dna data/generated/public/investor-dna.json
 
       - name: Verify Morning Dataset repository sources are explicit
+        id: dataset_verify
         if: steps.recovery.outputs.should_generate == 'true'
         shell: bash
         run: |
@@ -175,4 +176,25 @@ jobs:
             exit 0
           fi
           git commit -m "chore: add AI morning report ${AS_OF_JST}"
+          git push origin HEAD:main
+
+      # #1549: when a later step (e.g. the AI report) fails after the Morning
+      # Dataset was generated and verified, still deliver today's dataset to
+      # main so Home does not fall back to an older day. Only the dataset is
+      # staged; the job stays failed so the AI failure remains visible.
+      - name: Commit Morning Dataset when the AI report failed
+        if: failure() && steps.recovery.outputs.should_generate == 'true' && steps.dataset_verify.outcome == 'success'
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # Unstage anything a failed earlier step may have staged (working tree untouched).
+          git reset -q
+          git add -f data/generated/public/morning-dataset.json
+          if git diff --cached --quiet; then
+            echo "No Morning Dataset changes to commit."
+            exit 0
+          fi
+          git commit -m "chore: add Morning Dataset ${AS_OF_JST} (AI report failed)"
           git push origin HEAD:main
