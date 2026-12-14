@@ -104,7 +104,7 @@ Estimated cost is not hard-coded because model pricing can change. It is calcula
 
 ## Model selection
 
-Both the spike and production workflow use repository variable `OPENAI_MODEL` when present and otherwise default to `gpt-5`.
+Both the spike and production workflow use repository variable `OPENAI_MODEL` when present and otherwise default to `gpt-6.2-sol` (the official successor after `gpt-5` was shut down on 2026-12-11; #1546).
 
 Keeping the model in a variable allows model changes without modifying source code.
 

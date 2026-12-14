@@ -21,7 +21,7 @@ if str(ROOT) not in sys.path:
 from scripts.morning_dataset.context_optimizer import optimize_dataset
 
 API_URL = "https://api.openai.com/v1/responses"
-DEFAULT_MODEL = os.environ.get("OPENAI_MODEL", "gpt-5")
+DEFAULT_MODEL = os.environ.get("OPENAI_MODEL", "gpt-6.2-sol")
 
 SYSTEM_PROMPT = """You are the AI Morning Analyst for Sado Investment Lab.
 Use only the supplied optimized Morning Dataset as factual input.
@@ -126,6 +126,17 @@ def call_openai(dataset: dict[str, Any], *, model: str, api_key: str, timeout: i
             raw = json.loads(response.read().decode("utf-8"))
     except error.HTTPError as exc:
         detail = exc.read().decode("utf-8", errors="replace")
+        try:
+            error_code = (json.loads(detail).get("error") or {}).get("code")
+        except (AttributeError, TypeError, ValueError):
+            error_code = None
+        if exc.code == 404 and error_code == "model_not_found":
+            raise RuntimeError(
+                f"OpenAI model `{model}` is not available (model_not_found; possibly deprecated). "
+                "モデル `" + model + "` が使えません（廃止の可能性）。"
+                "リポジトリ変数 OPENAI_MODEL か既定値の更新が必要です。"
+                f" OpenAI API HTTP {exc.code}: {detail[:1000]}"
+            ) from exc
         raise RuntimeError(f"OpenAI API HTTP {exc.code}: {detail[:1000]}") from exc
     elapsed = time.monotonic() - started
     return extract_output_text(raw), raw, elapsed
