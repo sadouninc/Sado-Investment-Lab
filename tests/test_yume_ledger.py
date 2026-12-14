@@ -322,6 +322,41 @@ def test_intraday_limit_buy_without_close_leaves_unknown_edge_null(market):
     assert fill["post_fill_extreme"] == {"status": "UNKNOWN", "value": None, "range_low": None, "range_high": 110.0}
 
 
+def test_intraday_limit_buy_with_high_equal_to_close_has_post_fill_high(market):
+    # #1567: 買い指値 100、O105/H110/L98/C110。約定後の最高値は 終値 110 以上・高値 110 以下で、
+    # 両端が等しいので日足だけで 110 に決まる。約定値は従来どおり指値 100。
+    fill = _single_fill(market, (105, 110, 98, 110), _limit_buy(100))
+    assert fill["price"] == 100.0 and fill["price_source"] == "LIMIT"
+    assert fill["fill_timing"] == "INTRADAY"
+    assert fill["post_fill_extreme"] == {"status": "OK", "value": 110.0, "range_low": None, "range_high": None}
+
+
+def test_intraday_limit_sell_with_low_equal_to_close_has_post_fill_low(market):
+    # 売りの対称ケース: 売り指値 1050、O995/H1060/L990/C990。約定後の最安値は 安値 990 に決まる。
+    fill = _single_fill(market, (995, 1060, 990, 990), *_sell_after_buy(1050), day="2026-12-15", base=1000)
+    assert fill["side"] == "SELL" and fill["price"] == 1050.0 and fill["price_source"] == "LIMIT"
+    assert fill["fill_timing"] == "INTRADAY"
+    assert fill["post_fill_extreme"] == {"status": "OK", "value": 990.0, "range_low": None, "range_high": None}
+
+
+@pytest.mark.parametrize(
+    "extreme",
+    [
+        {"status": "OK", "value": None, "range_low": None, "range_high": None},
+        {"status": "OK", "value": 110.0, "range_low": 101.0, "range_high": None},
+        {"status": "OK", "value": 110.0, "range_low": None, "range_high": 110.0},
+        {"status": "UNKNOWN", "value": 110.0, "range_low": 101.0, "range_high": 110.0},
+    ],
+)
+def test_schema_rejects_inconsistent_post_fill_extreme(market, extreme):
+    market.stock("9001", _flat(100, overrides={"2026-12-14": (105, 110, 98, 101)}))
+    ledger = json.loads(yl.dumps(_ledger(market, _start(), _limit_buy(100))))
+    [fill] = [fill for fill in ledger["fills"] if fill["date"] == "2026-12-14"]
+    fill["post_fill_extreme"] = extreme
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(ledger, SCHEMA)
+
+
 def test_unfilled_orders_have_no_post_fill_record(market):
     market.stock("9001", _flat(1000))
     ledger = _ledger(market, _start(), _order(2, BEFORE_OPEN_1214, "BUY", "9001", 100, limit=900, valid_until="2026-12-16"))

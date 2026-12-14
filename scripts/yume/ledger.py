@@ -134,7 +134,9 @@ def _post_fill_extreme(side: str, price: Decimal, bar: Bar) -> dict[str, Any]:
 
     始値で約定したら当日の高値（売りは安値）がそのまま約定後の値になる。日中に指値で
     約定した場合は、日足だけでは約定の前後どちらで高値（安値）が付いたか分からないので、
-    値は出さず範囲だけを出す。分からない端は推測で埋めず ``None`` にする。
+    値は出さず範囲だけを出す。分からない端は推測で埋めず ``None`` にする。ただし範囲の
+    下端と上端がどちらも分かっていて等しい日（買いで 高値 = 終値 など）は、日足だけで値が
+    決まるので、始値で約定したときと同じ形の ``OK`` を出す。
     """
     at_open = price == bar.open
     extreme = bar.high if side == "BUY" else bar.low
@@ -151,6 +153,8 @@ def _post_fill_extreme(side: str, price: Decimal, bar: Bar) -> dict[str, Any]:
     else:
         low = bar.low
         high = min(price, bar.close) if bar.close is not None else None
+    if low is not None and high is not None and low == high:
+        return {"status": "OK", "value": _price(high), "range_low": None, "range_high": None}
     return {"status": "UNKNOWN", "value": None, "range_low": _price(low), "range_high": _price(high)}
 
 
