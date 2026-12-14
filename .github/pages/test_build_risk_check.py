@@ -812,11 +812,14 @@ setTimeout(function () {{
 
     def open_with_hash(self, index: dict, hash_text: str, fetch_ok: bool = True,
                        origin: str = "https://example.com", typed_before_load: str | None = None,
-                       submit_before_load: bool = False, click_search_again: bool = False) -> dict:
+                       submit_before_load: bool = False, click_search_again: bool = False,
+                       after_load: tuple[str, str] | None = None) -> dict:
         """#1555: ページを URL のフラグメント付きで開いた直後（読み込み完了後）の入力欄と結果欄を返す。
 
         #1557: typed_before_load はデータの読み込み完了前に入力欄へ入れる値（submit_before_load なら
         そのまま「根拠を表示」も押す）。click_search_again は読み込み後に「別の銘柄を調べる」を押す。
+        #1559: loading_drawn は読み込み完了前（入力・送信の直後）の結果欄。after_load は読み込み後の操作で、
+        ("submit", 値) なら入力欄に値を入れて「根拠を表示」、("known", コード) なら既知銘柄ボタンを押す。
         """
         config = json.loads(brc._config_json().replace("<\\/", "</"))
         harness = """
@@ -853,21 +856,38 @@ document.getElementById('risk-check-config').textContent = JSON.stringify(CONFIG
             f"const HASH = {json.dumps(hash_text, ensure_ascii=False)};\nconst FETCH_OK = {json.dumps(fetch_ok)};\n"
             f"const ORIGIN = {json.dumps(origin)};\nconst TYPED = {json.dumps(typed_before_load, ensure_ascii=False)};\n"
             f"const SUBMIT = {json.dumps(submit_before_load)};\nconst CLICK_AGAIN = {json.dumps(click_search_again)};\n"
+            f"const AFTER_LOAD = {json.dumps(list(after_load) if after_load else None, ensure_ascii=False)};\n"
             "process.on('unhandledRejection', function (e) { process.stderr.write('UNHANDLED ' + e); process.exit(3); });\n"
             + harness + brc.SCRIPT + """
+function snapshot(links) {
+  const out = [];
+  (function walk(n) {
+    out.push({ tag: n.tag, cls: n.attrs['class'] || '', state: n.attrs['data-state'] || '', text: n.textContent });
+    if (links && n.tag === 'a') { links.push(n); }
+    n.kids.forEach(walk);
+  })(nodes['risk-check-result']);
+  return out;
+}
 // 読み込み（fetch の Promise）の完了より前に、利用者が入力・送信した状態を作る。
 if (TYPED !== null) {
   nodes['risk-check-code'].value = TYPED;
   if (SUBMIT) { nodes['risk-check-form'].on.submit({ preventDefault: function () {} }); }
 }
+const loadingDrawn = snapshot(null);
+const loadingFocused = nodes['risk-check-result'].focused;
 setTimeout(function () {
-  const out = [];
+  if (AFTER_LOAD) {
+    if (AFTER_LOAD[0] === 'submit') {
+      nodes['risk-check-code'].value = AFTER_LOAD[1];
+      nodes['risk-check-form'].on.submit({ preventDefault: function () {} });
+    } else {
+      const buttons = nodes['risk-check-known'].kids.filter(function (b) { return b.textContent.split(' ')[0] === AFTER_LOAD[1]; });
+      if (buttons.length !== 1) { throw new Error('known button count: ' + buttons.length); }
+      buttons[0].on.click();
+    }
+  }
   const links = [];
-  (function walk(n) {
-    out.push({ tag: n.tag, cls: n.attrs['class'] || '', state: n.attrs['data-state'] || '', text: n.textContent });
-    if (n.tag === 'a') { links.push(n); }
-    n.kids.forEach(walk);
-  })(nodes['risk-check-result']);
+  const out = snapshot(links);
   const inputNode = nodes['risk-check-code'];
   const before = { focused: inputNode.focused, scrolled: inputNode.scrolled, selected: inputNode.selected };
   let prevented = 0;
@@ -878,6 +898,7 @@ setTimeout(function () {
   }
   process.stdout.write(JSON.stringify({ ready: nodes['risk-check'].attrs['data-ready'] || '', input: inputNode.value,
     focused: nodes['risk-check-result'].focused, href: LOCATION.href, fetched: fetched, drawn: out,
+    loading_drawn: loadingDrawn, loading_focused: loadingFocused,
     links: links.map(function (a) { return { href: a.attrs.href, target: a.attrs.target || '', text: a.textContent }; }),
     inputFocused: inputNode.focused - before.focused, inputScrolled: inputNode.scrolled - before.scrolled,
     inputSelected: inputNode.selected - before.selected, prevented: prevented }));
@@ -964,9 +985,76 @@ setTimeout(function () {
         self.assertEqual("1234", pressed["input"])
         texts = [node["text"] for node in pressed["drawn"]]
         self.assertFalse(any(text.startswith("9999 ") for text in texts), texts)
-        # 押したときの表示は今の「根拠を表示」の経路のまま（読み込み前なので既存の失敗表示）。
-        self.assertIn(brc.TEXT["load_failed"], texts)
+        # #1559: 押した時点では読み込み中の表示、完了後は押したときの入力値（1234）の結果になる
+        # （#1557 では読み込み前の押下を失敗表示として固定していたが、それが P3-1 の不具合だったので期待値を更新）。
+        self.assertEqual([node["text"] for node in self.render_texts(INDEX, "1234")], texts)
+        self.assertNotIn(brc.TEXT["load_failed"], texts)
         self.assertEqual("https://example.com/risk-check/#code=9999", pressed["href"])
+
+    def test_pressing_before_load_shows_loading_then_the_result(self):
+        # #1559（❤️レイ P3-1 / ⭐️ミナ）: 読み込み完了前に押しても「読み込めません」ではなく読み込み中と出し、
+        # 完了後に入力欄の値で結果を出す。
+        for hash_text in ("", "#code=9999"):
+            with self.subTest(hash_text=hash_text):
+                opened = self.open_with_hash(INDEX, hash_text, typed_before_load="9999", submit_before_load=True)
+                loading = opened["loading_drawn"]
+                self.assertEqual(["読み込み中" + brc.TEXT["loading"], "読み込み中", brc.TEXT["loading"]],
+                                 [node["text"] for node in loading[1:]])
+                # 状態色は新設せず既存の normal。「リスクなし」「根拠なし」「読み込めません」とは読めない。
+                self.assertEqual(("codex-alert", "normal"), (loading[1]["cls"], loading[1]["state"]))
+                for word in ("読み込めません", "根拠なし", "リスクなし", "リスクがない"):
+                    self.assertFalse(any(word in node["text"] for node in loading), word)
+                self.assertGreaterEqual(opened["loading_focused"], 1)
+                # 完了後は「根拠を表示」を押したときと同じ結果。読み込み中の表示は残らない（二重描画しない）。
+                self.assertEqual(("true", "9999"), (opened["ready"], opened["input"]))
+                self.assertEqual([node["text"] for node in self.render_texts(INDEX, "9999")],
+                                 [node["text"] for node in opened["drawn"]])
+
+    def test_value_typed_while_loading_is_used_when_the_load_finishes(self):
+        # #1559: 完了時に使うのは「その時点の入力欄の値」。押した後に入れ直していればそちらを出す。
+        unknown = self.open_with_hash(INDEX, "", typed_before_load="1234", submit_before_load=True)
+        self.assertEqual([node["text"] for node in self.render_texts(INDEX, "1234")],
+                         [node["text"] for node in unknown["drawn"]])
+        self.assertIn("根拠なし", [node["text"] for node in unknown["drawn"]])
+        # 入力が不正なら、完了後に今の「入力を確認してください」を出す（読み込み中のまま残さない）。
+        bad = self.open_with_hash(INDEX, "#code=9999", typed_before_load="12", submit_before_load=True)
+        self.assertEqual("12", bad["input"])
+        texts = [node["text"] for node in bad["drawn"]]
+        self.assertIn("入力を確認してください", texts)
+        self.assertNotIn(brc.TEXT["loading"], texts)
+
+    def test_pressing_before_a_failed_load_ends_in_the_existing_failure(self):
+        # #1559: 読み込み中に押して、その後の読み込みが失敗したら既存の「読み込めません」。1 回だけ描く。
+        for hash_text in ("", "#code=9999", "#code=1234"):
+            with self.subTest(hash_text=hash_text):
+                opened = self.open_with_hash(INDEX, hash_text, fetch_ok=False, typed_before_load="9999",
+                                             submit_before_load=True)
+                self.assertIn(brc.TEXT["loading"], [node["text"] for node in opened["loading_drawn"]])
+                self.assertEqual("error", opened["ready"])
+                self.assertEqual(["読み込めません" + brc.TEXT["load_failed"], "読み込めません", brc.TEXT["load_failed"]],
+                                 [node["text"] for node in opened["drawn"]][1:])
+
+    def test_render_error_from_submit_and_known_button_falls_back_to_the_existing_failure(self):
+        # #1559（❤️レイ P3-2）: 例外の受け止めは 1 か所。フォーム送信・既知銘柄ボタン・読み込み完了後の
+        # 描画のどの経路でも、途中まで描いた結果を残さず既存の失敗表示にする（未処理ならハーネスが失敗する）。
+        broken = copy.deepcopy(INDEX)
+        broken["securities"]["9999"]["direct"] = "壊れた値"
+        failed = ["読み込めません" + brc.TEXT["load_failed"], "読み込めません", brc.TEXT["load_failed"]]
+        for label, kwargs in (
+            ("submit", {"after_load": ("submit", "9999")}),
+            ("known", {"after_load": ("known", "9999")}),
+            ("pending", {"typed_before_load": "9999", "submit_before_load": True}),
+        ):
+            with self.subTest(path=label):
+                opened = self.open_with_hash(broken, "", **kwargs)
+                self.assertEqual(("true", "9999"), (opened["ready"], opened["input"]))
+                self.assertEqual(failed, [node["text"] for node in opened["drawn"]][1:])
+                self.assertGreaterEqual(opened["focused"], 1)
+        # 壊れていない銘柄は、どちらの経路でも「根拠を表示」と同じ結果になる。
+        expected = [node["text"] for node in self.render_texts(INDEX, "9999")]
+        for action in (("submit", "9999"), ("known", "9999")):
+            with self.subTest(action=action):
+                self.assertEqual(expected, [node["text"] for node in self.open_with_hash(INDEX, "", after_load=action)["drawn"]])
 
     def test_empty_or_same_code_typed_before_load_still_shows_the_fragment_code(self):
         expected = [node["text"] for node in self.render_texts(INDEX, "9999")]

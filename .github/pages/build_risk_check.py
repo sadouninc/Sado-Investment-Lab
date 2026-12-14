@@ -102,6 +102,16 @@ S1 の read model（``scripts/risk_check/build_security_risk_index.py`` が作�
   （ページ内リンクの既定動作を止めるので、URL のフラグメントは書き換えない）。
 * フラグメントからの表示で ``render()`` が例外を出したら、既存の「読み込めません」の表示にする
   （未処理の例外にしない。「根拠を表示」の経路は変えない）。
+
+#1559 #1557 の後続（PR #1558 レビュー P3）:
+
+* 読み込みの完了前（``index`` が未設定で ``loadError`` でもない）に「根拠を表示」が押されたら、
+  「読み込めません」ではなく読み込み中の表示（既存の ``alertBox`` の ``normal``）を出す。
+* 読み込み中に表示要求があったら、読み込み完了時に**その時点の入力欄の値**で結果を出す
+  （入力欄が空か、正規化してフラグメントと同じ値なら従来の ``showHashCode()`` と同じ表示）。
+  読み込みに失敗したら既存の「読み込めません」。要求がなければ従来の ``showHashCode()`` だけ。二重描画しない。
+* ``render()`` の呼び出しは ``safeRender()`` 1 か所にまとめ、フォーム送信・既知銘柄ボタン・
+  フラグメント・完了後の描画のすべてで、例外時は既存の ``showLoadFailed()`` にする。
 """
 
 from __future__ import annotations
@@ -272,6 +282,9 @@ TEXT = {
     "not_found": "この銘柄の根拠はまだありません（リスクがないという意味ではありません）。",
     "invalid_code": "銘柄コードは4桁（例: 6622、285A）で入力してください。",
     "load_failed": "根拠データを読み込めませんでした。表示できるものがないだけで、リスクがないという意味ではありません。",
+    # #1559（⭐️ミナ 6329897768 の文言案）: 読み込み中を「リスクなし」「根拠なし」と読める表現にしない。
+    "loading_title": "読み込み中",
+    "loading": "根拠データを読み込んでいます。表示されるまで少しお待ちください。",
     "no_direct": "この銘柄を直接名指しした根拠は見つかっていません（リスクがないという意味ではありません）。",
     "no_indirect": "つながりは登録されていますが、その先の根拠は見つかっていません（リスクがないという意味ではありません）。",
     "no_indirect_upcoming_only": "つながりは登録されていますが、その先で見つかったのは下の「次に決まること」の予定だけです（リスクがないという意味ではありません）。",
@@ -1030,6 +1043,8 @@ if (typeof document !== 'undefined') {
     var known = document.getElementById('risk-check-known');
     var index = null;
     var loadError = false;
+    // #1559: 読み込み完了前に「根拠を表示」が押されたか（完了時にその時点の入力欄の値で出す）。
+    var pendingRequest = false;
 
     function el(tag, attrs, text) {
       var node = document.createElement(tag);
@@ -1307,6 +1322,30 @@ if (typeof document !== 'undefined') {
       showResult();
     }
 
+    // #1559（❤️レイ P3-1 / ⭐️ミナ）: 読み込み中は失敗と分けて「読み込み中」と出す（状態色は既存の normal）。
+    function showLoading() {
+      result.textContent = '';
+      result.appendChild(alertBox('normal', config.text.loading_title, config.text.loading));
+      showResult();
+    }
+
+    // #1559（❤️レイ P3-2）: render() の例外の受け止めをここ 1 か所にまとめる。どの経路でも
+    // 途中まで描いた結果を残さず、既存の「読み込めません」にする。
+    function safeRender(raw) {
+      try { render(raw); } catch (e) { showLoadFailed(); }
+    }
+
+    // #1559: 利用者の表示要求（フォーム送信・既知銘柄ボタン）。読み込み完了前なら読み込み中と出して、
+    // 完了時に出す。
+    function requestRender(raw) {
+      if (!index && !loadError) {
+        pendingRequest = true;
+        showLoading();
+        return;
+      }
+      safeRender(raw);
+    }
+
     // #1557（⭐️ミナ D-P3-1）: 結果へ移った後でも、入力欄へ戻って別の銘柄を入れられるようにする。
     // ページ内リンクの既定動作（URL のフラグメントの書き換え）は止め、入力欄へ移るだけにする。
     function searchAgainLink() {
@@ -1366,14 +1405,14 @@ if (typeof document !== 'undefined') {
       known.textContent = '';
       core.knownSecurities(index).forEach(function (row) {
         var b = el('button', { type: 'button', 'class': 'codex-action codex-action--secondary' }, row.code + (row.name ? ' ' + row.name : ''));
-        b.addEventListener('click', function () { input.value = row.code; render(row.code); });
+        b.addEventListener('click', function () { input.value = row.code; requestRender(row.code); });
         known.appendChild(b);
       });
     }
 
     form.addEventListener('submit', function (event) {
       event.preventDefault();
-      render(input.value);
+      requestRender(input.value);
     });
 
     // #1555: URL のフラグメント #code=XXXX で開かれたら、読み込みの後にその銘柄を出す
@@ -1386,18 +1425,29 @@ if (typeof document !== 'undefined') {
       var typed = core.normalizeCode(input.value);
       if (typed && typed !== hashCode) { return; }
       input.value = hashCode;
-      // #1557（❤️レイ P3-3）: render() の例外は未処理にせず、既存の失敗表示にする。
-      try { render(hashCode); } catch (e) { showLoadFailed(); }
+      // #1557（❤️レイ P3-3）/ #1559: render() の例外は未処理にせず、既存の失敗表示にする。
+      safeRender(hashCode);
+    }
+
+    // #1559: 読み込みの完了（成功・失敗）時に 1 回だけ呼ぶ。読み込み中に表示要求があれば、
+    // その時点の入力欄の値で出す（利用者の入力を優先する #1557 の規則と同じ。入力欄が空か、
+    // フラグメントと同じ値なら showHashCode() と同じ表示）。要求がなければ従来の showHashCode()。
+    function afterLoad() {
+      if (!pendingRequest) { showHashCode(); return; }
+      pendingRequest = false;
+      var typed = core.normalizeCode(input.value);
+      if (hashCode && (!typed || typed === hashCode)) { showHashCode(); return; }
+      safeRender(input.value);
     }
 
     // 同じフォルダの静的 JSON だけを読む（入力値は送らない）。
     var dataUrl = new URL(config.dataFile, window.location.href);
-    if (dataUrl.origin !== window.location.origin) { loadError = true; root.setAttribute('data-ready', 'error'); showHashCode(); return; }
+    if (dataUrl.origin !== window.location.origin) { loadError = true; root.setAttribute('data-ready', 'error'); afterLoad(); return; }
     fetch(dataUrl.href, { credentials: 'same-origin', cache: 'no-cache' })
       .then(function (res) { if (!res.ok) { throw new Error(String(res.status)); } return res.json(); })
       .then(function (data) { index = data; renderKnown(); root.setAttribute('data-ready', 'true'); })
       .catch(function () { loadError = true; root.setAttribute('data-ready', 'error'); })
-      .then(showHashCode);
+      .then(afterLoad);
   })();
 }
 """
