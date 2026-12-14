@@ -4,11 +4,17 @@
 `push` トリガーは起動しない。代わりに `workflow_run`（完了で起動、success のときだけ
 build）に Market Phase を加えていることを固定する。権限は変えない。
 
+#1551: AI Morning Analyst は AI レポートだけが失敗した日も検査済みの朝データを
+main に commit する（#1549 / #1550）が、run は failure で終わる。その failure の
+ときだけ build を走らせ、朝のうちに Home へ当日分を出す。Market Phase の failure・
+cancelled・skipped では従来どおり走らないことも固定する。
+
 担当: 🪐ソラ
 """
 from __future__ import annotations
 
 from pathlib import Path
+import re
 import unittest
 
 import yaml
@@ -29,6 +35,32 @@ def _triggers(workflow: dict) -> dict:
     return workflow.get("on", workflow.get(True))
 
 
+_CONTEXT_PATHS = (
+    "github.event.workflow_run.conclusion",
+    "github.event.workflow_run.name",
+    "github.event_name",
+)
+
+
+def _evaluate(condition: str, event_name: str, run_name: str = "", conclusion: str = "") -> bool:
+    """Evaluate the build `if` for one event (only ==, !=, &&, ||, parentheses)."""
+    values = {
+        "github.event_name": event_name,
+        "github.event.workflow_run.name": run_name,
+        "github.event.workflow_run.conclusion": conclusion,
+    }
+    expression = condition
+    for path in _CONTEXT_PATHS:
+        expression = expression.replace(path, repr(values[path]))
+    expression = expression.replace("&&", " and ").replace("||", " or ")
+    # Anything left besides string literals, comparisons, and/or and parentheses
+    # means the condition grew a construct this test does not understand.
+    leftover = re.sub(r"'[^']*'|==|!=|\band\b|\bor\b|[()\s]", "", expression)
+    if leftover:
+        raise AssertionError(f"unsupported construct in build if: {leftover!r}")
+    return bool(eval(expression, {"__builtins__": {}}, {}))  # noqa: S307 - sanitised above
+
+
 class PublishSiteMarketPhaseTriggerTest(unittest.TestCase):
     def setUp(self) -> None:
         self.publish = _load(PUBLISH)
@@ -45,10 +77,57 @@ class PublishSiteMarketPhaseTriggerTest(unittest.TestCase):
         names = {_load(MARKET_PHASE)["name"], _load(MORNING_ANALYST)["name"]}
         self.assertEqual(set(self.workflow_run["workflows"]), names)
 
-    def test_build_runs_only_after_successful_workflow_run(self) -> None:
+    def test_build_runs_after_successful_workflow_run(self) -> None:
         condition = self.publish["jobs"]["build"]["if"]
         self.assertIn("github.event_name != 'workflow_run'", condition)
         self.assertIn("github.event.workflow_run.conclusion == 'success'", condition)
+
+    def test_build_also_runs_after_ai_morning_analyst_failure_only(self) -> None:
+        condition = self.publish["jobs"]["build"]["if"]
+        self.assertIn("github.event.workflow_run.name == 'AI Morning Analyst'", condition)
+        self.assertIn("github.event.workflow_run.conclusion == 'failure'", condition)
+        # Market Phase must never be paired with failure in the condition.
+        self.assertNotIn("Update Sado Market Phase Analyzer", condition)
+        self.assertNotIn("cancelled", condition)
+        self.assertNotIn("skipped", condition)
+        self.assertNotIn("always()", condition)
+        self.assertNotIn("failure()", condition)
+
+    def test_build_condition_by_event(self) -> None:
+        condition = self.publish["jobs"]["build"]["if"]
+        ai = "AI Morning Analyst"
+        mp = "Update Sado Market Phase Analyzer"
+        cases = [
+            (("push",), True),
+            (("pull_request",), True),
+            (("schedule",), True),
+            (("workflow_dispatch",), True),
+            (("workflow_run", ai, "success"), True),
+            (("workflow_run", ai, "failure"), True),
+            (("workflow_run", ai, "cancelled"), False),
+            (("workflow_run", ai, "skipped"), False),
+            (("workflow_run", ai, "timed_out"), False),
+            (("workflow_run", mp, "success"), True),
+            (("workflow_run", mp, "failure"), False),
+            (("workflow_run", mp, "cancelled"), False),
+            (("workflow_run", mp, "skipped"), False),
+        ]
+        for args, expected in cases:
+            with self.subTest(event=args):
+                self.assertIs(_evaluate(condition, *args), expected)
+
+    def test_publish_jobs_follow_build_without_their_own_workflow_run_gate(self) -> None:
+        # deploy / production-snapshot run only after build succeeded (implicit
+        # success()), so widening build is enough; they must not re-filter on
+        # workflow_run or bypass build with always().
+        jobs = self.publish["jobs"]
+        self.assertEqual(jobs["deploy"]["needs"], "build")
+        self.assertEqual(jobs["deploy"]["if"], "github.event_name != 'pull_request'")
+        self.assertEqual(jobs["production-snapshot"]["needs"], ["build", "deploy"])
+        self.assertEqual(
+            jobs["production-snapshot"]["if"],
+            "github.event_name != 'pull_request' && needs.deploy.result == 'success'",
+        )
 
     def test_workflow_run_checks_out_main(self) -> None:
         checkout = next(
