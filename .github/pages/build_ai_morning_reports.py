@@ -59,23 +59,135 @@ def section_content(text: str, *headings: str) -> str:
     return ""
 
 
-def compact_summary(text: str, *, limit: int = 110) -> str:
-    """Extract the first meaningful human-readable statement deterministically."""
+# #1563: words the AI uses as small headings inside a section. A line made only of
+# one of these (optionally with a note in brackets, e.g. 「事実（最新バー基準）」)
+# is not a summary. 「解釈: 本文」 keeps its body.
+HEADING_WORDS = (
+    "事実",
+    "前提",
+    "ファクト",
+    "主要株価",
+    "注記",
+    "解釈",
+    "方針",
+    "方針案",
+    "補足",
+    "概要",
+    "含意",
+)
+_HEADING_WORD_RE = re.compile(
+    r"^(" + "|".join(HEADING_WORDS) + r")\s*(?:（([^）]*)）|\(([^)]*)\))?\s*(?:[:：]\s*(.*))?$"
+)
+# The same words as a leading tag: 「[事実] 日経225 …」「[前提/事実] …」.
+_HEADING_TAG_RE = re.compile(r"^[\[［]([^\]］]{1,20})[\]］]\s*(.*)$")
+# A parent bullet that only introduces its child bullets (e.g. 「日本」「米国」).
+_MAX_PARENT_HEADING_CHARS = 40
+CARD_HEADLINE_LIMIT = 70
+NO_HEADLINE_LABEL = "要約なし — 本文で確認"
+
+
+def _clean_line(raw: str) -> str:
+    line = raw.strip()
+    line = re.sub(r"^[-*+]\s+", "", line)
+    line = re.sub(r"^\d+[.)]\s+", "", line)
+    line = re.sub(r"^>\s*", "", line)
+    line = re.sub(r"\*\*([^*]+)\*\*", r"\1", line)
+    line = re.sub(r"`([^`]+)`", r"\1", line)
+    line = re.sub(r"\[([^]]+)\]\([^)]+\)", r"\1", line)
+    return re.sub(r"\s+", " ", line).strip()
+
+
+def _section_items(text: str) -> list[tuple[int, str]]:
+    """(indent, cleaned text) of each non-empty line; Markdown headings are skipped."""
+    items: list[tuple[int, str]] = []
     for raw in text.splitlines():
-        line = raw.strip()
-        if not line or line.startswith("###"):
+        stripped = raw.strip()
+        if not stripped or stripped.startswith("#"):
             continue
-        line = re.sub(r"^[-*+]\s+", "", line)
-        line = re.sub(r"^\d+[.)]\s+", "", line)
-        line = re.sub(r"^>\s*", "", line)
-        line = re.sub(r"\*\*([^*]+)\*\*", r"\1", line)
-        line = re.sub(r"`([^`]+)`", r"\1", line)
-        line = re.sub(r"\[([^]]+)\]\([^)]+\)", r"\1", line)
-        line = re.sub(r"\s+", " ", line).strip()
-        if not line:
+        line = _clean_line(raw)
+        if line:
+            items.append((len(raw) - len(raw.lstrip()), line))
+    return items
+
+
+def _heading(line: str) -> tuple[str, str] | None:
+    """(label with its note, body) when the line starts with a heading word, else None."""
+    word = _HEADING_WORD_RE.fullmatch(line)
+    if word:
+        label = word.group(1) + (word.group(2) or word.group(3) or "")
+        return label, (word.group(4) or "").strip()
+    tag = _HEADING_TAG_RE.fullmatch(line)
+    if tag and all(part in HEADING_WORDS for part in re.split(r"[/／・,、\s]+", tag.group(1).strip()) if part):
+        return tag.group(1), tag.group(2).strip()
+    return None
+
+
+def _body_lines(items: list[tuple[int, str]]) -> list[str]:
+    """Lines that carry content, skipping heading words and parents that only introduce children."""
+    bodies: list[str] = []
+    for index, (indent, line) in enumerate(items):
+        has_children = index + 1 < len(items) and items[index + 1][0] > indent
+        heading = _heading(line)
+        content = heading[1] if heading else line
+        if not content:
             continue
-        return line if len(line) <= limit else line[: limit - 1].rstrip() + "…"
+        if has_children and "。" not in content and len(content) <= _MAX_PARENT_HEADING_CHARS:
+            continue
+        bodies.append(content)
+    return bodies
+
+
+def _truncate(line: str, limit: int) -> str:
+    return line if len(line) <= limit else line[: limit - 1].rstrip() + "…"
+
+
+def compact_summary(text: str, *, limit: int = 110) -> str:
+    """Extract the first statement with content deterministically (no AI re-summarization)."""
+    bodies = _body_lines(_section_items(text))
+    return _truncate(bodies[0], limit) if bodies else ""
+
+
+def interpretation_summary(text: str) -> str:
+    """The body of the first interpretation item: its own text after the colon, or its first child."""
+    items = _section_items(text)
+    for index, (indent, line) in enumerate(items):
+        heading = _heading(line)
+        # 「解釈」, or a heading whose note says it is the interpretation (「補足（解釈）」).
+        if not heading or "解釈" not in heading[0]:
+            continue
+        if heading[1]:
+            return heading[1]
+        children: list[tuple[int, str]] = []
+        for child_indent, child in items[index + 1 :]:
+            if child_indent <= indent:
+                break
+            children.append((child_indent, child))
+        bodies = _body_lines(children)
+        if bodies:
+            return bodies[0]
     return ""
+
+
+def first_sentence(line: str) -> str:
+    end = line.find("。")
+    return line[: end + 1] if 0 <= end < len(line) - 1 else line
+
+
+def card_headline(text: str) -> str:
+    """One short sentence for a past report card (#1563).
+
+    Order: the market 「解釈」 body → the first market body → the first strategy body.
+    Only text written in that day's report is used.
+    """
+    market = section_content(text, "市場概況", "Market")
+    for candidate in (
+        interpretation_summary(market),
+        compact_summary(market, limit=10_000),
+        compact_summary(section_content(text, "今日の戦略", "Today Strategy"), limit=10_000),
+    ):
+        if candidate:
+            return _truncate(first_sentence(candidate), CARD_HEADLINE_LIMIT)
+    return NO_HEADLINE_LABEL
 
 
 def report_card_summary(text: str) -> dict[str, str]:
@@ -89,6 +201,7 @@ def report_card_summary(text: str) -> dict[str, str]:
         "strategy": strategy,
         "watch": watch,
         "risk": risk,
+        "headline": card_headline(text),
     }
 
 
@@ -427,6 +540,20 @@ def card_detail(
     return "<br>".join(html.escape(row) for row in rows)
 
 
+def past_card_detail(
+    summary: dict[str, str],
+    status: object,
+    *,
+    verified_pairs: tuple[VerifiedPair, ...] = (),
+) -> str:
+    """A past card: the day's one-sentence point, the focus line as before, and the data state (#1563)."""
+    rows = [summary.get("headline") or NO_HEADLINE_LABEL]
+    if verified_pairs or summary.get("watch"):
+        rows.append(watch_line(summary, pairs=verified_pairs, latest=False))
+    rows.append(dataset_status_label(status))
+    return "<br>".join(html.escape(row) for row in rows)
+
+
 def latest_report_card(
     day: str,
     url: str,
@@ -470,7 +597,7 @@ def build() -> None:
         else:
             cards.append(
                 f'<a class="content-card" href="{{{{ \'{url}\' | relative_url }}}}">'
-                f"<strong>{day}</strong><span>{card_detail(summary, status, verified_pairs=pairs)}</span></a>"
+                f"<strong>{day}</strong><span>{past_card_detail(summary, status, verified_pairs=pairs)}</span></a>"
             )
         page = front_matter(
             f"朝の市場レポート {day}",
