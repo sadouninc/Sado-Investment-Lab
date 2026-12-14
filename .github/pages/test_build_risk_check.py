@@ -101,6 +101,8 @@ FORBIDDEN_OUTPUT = [
     "スコア", "score", "総合点", "合成点", "リスクなし。", "問題なし。", "安全です",
 ]
 
+# "location.hash" は読み取りも含めて禁止のまま。#1555 で許可したフラグメントの読み取りは
+# new URL(window.location.href).hash 経由だけで、書き込みの禁止は test_url_fragment_is_only_read_never_written で確かめる。
 STORAGE_OR_SEND = [
     "localStorage", "sessionStorage", "indexedDB", "document.cookie", "XMLHttpRequest",
     "sendBeacon", "WebSocket", "EventSource", "pushState", "replaceState", "location.hash",
@@ -769,7 +771,7 @@ class CoreLogicTest(unittest.TestCase):
         """ページのスクリプトを最小の DOM の代わりで動かし、結果欄の要素を並び順に返す。"""
         config = json.loads(brc._config_json().replace("<\\/", "</"))
         harness = """
-function Node(tag) { this.tag = tag; this.attrs = {}; this.kids = []; this.own = ''; this.on = {}; }
+function Node(tag) { this.tag = tag; this.id = tag.charAt(0) === '#' ? tag.slice(1) : ''; this.attrs = {}; this.kids = []; this.own = ''; this.on = {}; }
 Node.prototype = {
   setAttribute: function (k, v) { this.attrs[k] = v; },
   appendChild: function (n) { this.kids.push(n); return n; },
@@ -809,17 +811,23 @@ setTimeout(function () {{
         return json.loads(out.stdout)
 
     def open_with_hash(self, index: dict, hash_text: str, fetch_ok: bool = True,
-                       origin: str = "https://example.com") -> dict:
-        """#1555: ページを URL のフラグメント付きで開いた直後（読み込み完了後）の入力欄と結果欄を返す。"""
+                       origin: str = "https://example.com", typed_before_load: str | None = None,
+                       submit_before_load: bool = False, click_search_again: bool = False) -> dict:
+        """#1555: ページを URL のフラグメント付きで開いた直後（読み込み完了後）の入力欄と結果欄を返す。
+
+        #1557: typed_before_load はデータの読み込み完了前に入力欄へ入れる値（submit_before_load なら
+        そのまま「根拠を表示」も押す）。click_search_again は読み込み後に「別の銘柄を調べる」を押す。
+        """
         config = json.loads(brc._config_json().replace("<\\/", "</"))
         harness = """
-function Node(tag) { this.tag = tag; this.attrs = {}; this.kids = []; this.own = ''; this.on = {}; this.value = ''; this.focused = 0; }
+function Node(tag) { this.tag = tag; this.id = tag.charAt(0) === '#' ? tag.slice(1) : ''; this.attrs = {}; this.kids = []; this.own = ''; this.on = {}; this.value = ''; this.focused = 0; this.scrolled = 0; this.selected = 0; }
 Node.prototype = {
   setAttribute: function (k, v) { this.attrs[k] = v; },
   appendChild: function (n) { this.kids.push(n); return n; },
   addEventListener: function (k, f) { this.on[k] = f; },
   focus: function () { this.focused += 1; },
-  scrollIntoView: function () {},
+  select: function () { this.selected += 1; },
+  scrollIntoView: function () { this.scrolled += 1; },
   set textContent(v) { this.own = v; this.kids = []; },
   get textContent() { return this.own + this.kids.map(function (k) { return k.textContent; }).join(''); }
 };
@@ -843,14 +851,36 @@ document.getElementById('risk-check-config').textContent = JSON.stringify(CONFIG
         harness = (
             f"const CONFIG = {json.dumps(config, ensure_ascii=False)};\nconst INDEX = {json.dumps(index, ensure_ascii=False)};\n"
             f"const HASH = {json.dumps(hash_text, ensure_ascii=False)};\nconst FETCH_OK = {json.dumps(fetch_ok)};\n"
-            f"const ORIGIN = {json.dumps(origin)};\n"
+            f"const ORIGIN = {json.dumps(origin)};\nconst TYPED = {json.dumps(typed_before_load, ensure_ascii=False)};\n"
+            f"const SUBMIT = {json.dumps(submit_before_load)};\nconst CLICK_AGAIN = {json.dumps(click_search_again)};\n"
+            "process.on('unhandledRejection', function (e) { process.stderr.write('UNHANDLED ' + e); process.exit(3); });\n"
             + harness + brc.SCRIPT + """
+// 読み込み（fetch の Promise）の完了より前に、利用者が入力・送信した状態を作る。
+if (TYPED !== null) {
+  nodes['risk-check-code'].value = TYPED;
+  if (SUBMIT) { nodes['risk-check-form'].on.submit({ preventDefault: function () {} }); }
+}
 setTimeout(function () {
   const out = [];
-  (function walk(n) { out.push({ tag: n.tag, cls: n.attrs['class'] || '', state: n.attrs['data-state'] || '', text: n.textContent }); n.kids.forEach(walk); })(
-    nodes['risk-check-result']);
-  process.stdout.write(JSON.stringify({ ready: nodes['risk-check'].attrs['data-ready'] || '', input: nodes['risk-check-code'].value,
-    focused: nodes['risk-check-result'].focused, href: LOCATION.href, fetched: fetched, drawn: out }));
+  const links = [];
+  (function walk(n) {
+    out.push({ tag: n.tag, cls: n.attrs['class'] || '', state: n.attrs['data-state'] || '', text: n.textContent });
+    if (n.tag === 'a') { links.push(n); }
+    n.kids.forEach(walk);
+  })(nodes['risk-check-result']);
+  const inputNode = nodes['risk-check-code'];
+  const before = { focused: inputNode.focused, scrolled: inputNode.scrolled, selected: inputNode.selected };
+  let prevented = 0;
+  if (CLICK_AGAIN) {
+    const again = links.filter(function (a) { return a.textContent === '別の銘柄を調べる'; });
+    if (again.length !== 1) { throw new Error('search-again link count: ' + again.length); }
+    again[0].on.click({ preventDefault: function () { prevented += 1; } });
+  }
+  process.stdout.write(JSON.stringify({ ready: nodes['risk-check'].attrs['data-ready'] || '', input: inputNode.value,
+    focused: nodes['risk-check-result'].focused, href: LOCATION.href, fetched: fetched, drawn: out,
+    links: links.map(function (a) { return { href: a.attrs.href, target: a.attrs.target || '', text: a.textContent }; }),
+    inputFocused: inputNode.focused - before.focused, inputScrolled: inputNode.scrolled - before.scrolled,
+    inputSelected: inputNode.selected - before.selected, prevented: prevented }));
 }, 0);
 """)
         with tempfile.TemporaryDirectory() as tmp:
@@ -922,6 +952,62 @@ setTimeout(function () {
         opened = self.open_with_hash(INDEX, "#code=1234")
         self.assertEqual("1234", opened["input"])
         self.assertIn("根拠なし", [node["text"] for node in opened["drawn"]])
+
+    def test_code_typed_before_load_is_not_overwritten_by_the_fragment(self):
+        # #1557（❤️レイ P3-2 / ⭐️ミナ D-P3-2）: 読み込み完了前に入れた別のコードを、フラグメントで上書きしない。
+        typed = self.open_with_hash(INDEX, "#code=9999", typed_before_load="1234")
+        self.assertEqual(("true", "1234"), (typed["ready"], typed["input"]))
+        self.assertEqual([""], [node["text"] for node in typed["drawn"]])
+        self.assertEqual(0, typed["focused"])
+        # 入れて「根拠を表示」まで押していても、読み込み完了時に 9999 の結果へ差し替えない。
+        pressed = self.open_with_hash(INDEX, "#code=9999", typed_before_load="1234", submit_before_load=True)
+        self.assertEqual("1234", pressed["input"])
+        texts = [node["text"] for node in pressed["drawn"]]
+        self.assertFalse(any(text.startswith("9999 ") for text in texts), texts)
+        # 押したときの表示は今の「根拠を表示」の経路のまま（読み込み前なので既存の失敗表示）。
+        self.assertIn(brc.TEXT["load_failed"], texts)
+        self.assertEqual("https://example.com/risk-check/#code=9999", pressed["href"])
+
+    def test_empty_or_same_code_typed_before_load_still_shows_the_fragment_code(self):
+        expected = [node["text"] for node in self.render_texts(INDEX, "9999")]
+        for typed in ("", "   ", "9999", "９９９９", " 9999 "):
+            with self.subTest(typed=typed):
+                opened = self.open_with_hash(INDEX, "#code=9999", typed_before_load=typed)
+                self.assertEqual(("true", "9999"), (opened["ready"], opened["input"]))
+                self.assertEqual(expected, [node["text"] for node in opened["drawn"]])
+                self.assertGreaterEqual(opened["focused"], 1)
+
+    def test_search_again_link_sits_by_the_heading_and_moves_to_the_input(self):
+        # #1557（⭐️ミナ D-P3-1）: 結果の見出し（銘柄名・基準日）の近くに置き、入力欄を指す。
+        for hash_text, heading in (("#code=9999", "9999 "), ("#code=1234", "1234 ")):
+            with self.subTest(hash_text=hash_text):
+                opened = self.open_with_hash(INDEX, hash_text, click_search_again=True)
+                again = [a for a in opened["links"] if a["text"] == "別の銘柄を調べる"]
+                self.assertEqual([{"href": "#risk-check-code", "target": "", "text": "別の銘柄を調べる"}], again)
+                drawn = opened["drawn"]
+                card = next(n for n in drawn if n["cls"] == "codex-summary-card")
+                # 見出しカード（銘柄名・基準日）の中の最後の行。結果欄で最初のカード。
+                self.assertIs(card, drawn[1])
+                self.assertTrue(card["text"].startswith(heading), card["text"])
+                self.assertIn("根拠データの基準日: ", card["text"])
+                self.assertTrue(card["text"].endswith("別の銘柄を調べる"), card["text"])
+                # 押すと入力欄へフォーカスして見える位置へ移り、ページ内リンクの既定動作（フラグメントの書き換え）は止める。
+                self.assertEqual((1, 1, 1, 1), (opened["prevented"], opened["inputFocused"],
+                                                opened["inputScrolled"], opened["inputSelected"]))
+                self.assertEqual("https://example.com/risk-check/" + hash_text, opened["href"])
+        # 「根拠を表示」から出した結果にも同じリンクがある。
+        self.assertIn("別の銘柄を調べる", [node["text"] for node in self.render_texts(INDEX, "9999")])
+
+    def test_render_error_from_fragment_falls_back_to_the_existing_failure(self):
+        # #1557（❤️レイ P3-3）: フラグメントからの表示で render() が例外を出しても、未処理にせず
+        # 既存の「読み込めません」の表示にする（unhandledRejection はハーネスが終了コード 3 にする）。
+        broken = copy.deepcopy(INDEX)
+        broken["securities"]["9999"]["direct"] = "壊れた値"
+        opened = self.open_with_hash(broken, "#code=9999")
+        self.assertEqual(("true", "9999"), (opened["ready"], opened["input"]))
+        texts = [node["text"] for node in opened["drawn"]]
+        self.assertEqual(["読み込めません" + brc.TEXT["load_failed"], "読み込めません", brc.TEXT["load_failed"]], texts[1:])
+        self.assertGreaterEqual(opened["focused"], 1)
 
     def test_hypotheses_are_drawn_on_the_screen(self):
         # #1424 S5c（❤️レイ P3-1）: 表示モデルだけでなく、画面に描く所まで確かめる。
@@ -1270,7 +1356,8 @@ setTimeout(function () {
                 self.assertEqual(rel["title"], f"登録されているつながり（{m}件）")
                 # 画面では銘柄名と基準日のカードの中、基準日の次に1回だけ出る。
                 head = self._head_texts(index, "9999")
-                self.assertEqual(["根拠データの基準日: 2026-12-09", expected], head)
+                # #1557: 見出しカードの最後に「別の銘柄を調べる」。
+                self.assertEqual(["根拠データの基準日: 2026-12-09", expected, "別の銘柄を調べる"], head)
                 texts = [node["text"] for node in self.render_texts(index, "9999")]
                 self.assertEqual(1, texts.count(expected))
 
@@ -1295,7 +1382,7 @@ setTimeout(function () {
             with self.subTest(label):
                 view = self.run_core(index, code)
                 self.assertIsNone(view.get("relationSummary"))
-                self.assertEqual(["根拠データの基準日: 2026-12-09"], self._head_texts(index, code))
+                self.assertEqual(["根拠データの基準日: 2026-12-09", "別の銘柄を調べる"], self._head_texts(index, code))
 
     def test_not_found_does_not_repeat_that_the_security_is_missing(self):
         ok = {"status": "OK", "last_updated": "2026-12-08"}
