@@ -73,7 +73,18 @@ concurrency:
 
 jobs:
   build:
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    # #1551: AI Morning Analyst also commits the checked morning dataset to main
+    # when only the AI report fails (#1549 / #1550), but that run still ends in
+    # `failure`. Build after that failure too, so Home shows today's morning data
+    # in the morning. Market Phase failure / any cancelled or skipped run still
+    # does not build. When nothing was committed, this publishes the same main
+    # as the 08:40 JST schedule build.
+    if: >-
+      github.event_name != 'workflow_run' ||
+      github.event.workflow_run.conclusion == 'success' ||
+      (github.event_name == 'workflow_run' &&
+      github.event.workflow_run.name == 'AI Morning Analyst' &&
+      github.event.workflow_run.conclusion == 'failure')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
