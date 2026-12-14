@@ -70,8 +70,13 @@ class MobileDensityPrimitivesContractTests(unittest.TestCase):
 
     def test_theme_toggle_has_mobile_clearance(self):
         # #1536: 108px では本文の右端に重なっていたため、ヘッダーのブランド行の右端へ移した。
-        self.assertIn(".theme-toggle { top: 0; right: 10px; z-index: 16; }", self.mobile)
+        # #1544: 641〜760px でも同じ位置にするため、規則を 640px ブロックの直前の 760px ブロックへ移した。
+        marker = "@media (max-width: 760px) {"
+        start = self.css.index(marker)
+        tablet = self.css[start:self.css.index("@media (max-width: 640px) {")]
+        self.assertIn(".theme-toggle { top: 0; right: 10px; z-index: 16; }", tablet)
         self.assertNotIn("top: 108px", self.mobile)
+        self.assertNotIn(".theme-toggle", self.mobile)
         self.assertIn(".site-header", self.mobile)
         self.assertIn("gap: .4rem", self.mobile)
 

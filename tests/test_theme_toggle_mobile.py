@@ -1,6 +1,6 @@
-"""#1536: スマートフォン幅でテーマ切替ボタンが本文に重ならないことの CSS 契約。
+"""#1536 / #1544: 760px 以下でテーマ切替ボタンが本文に重ならないことの CSS 契約。
 
-実描画での確認（320 / 390 / 1280 × light / dark、本文の行の矩形との重なり件数）は PR に添付する。
+実描画での確認（320 / 390 / 680 / 700 / 760 / 1280 × light / dark、本文の行の矩形との重なり件数）は PR に添付する。
 ここでは、その結果を支える CSS の取り決めが崩れないことだけを固定する。
 """
 
@@ -60,13 +60,27 @@ class ThemeToggleMobileTests(unittest.TestCase):
     def setUpClass(cls):
         cls.book = BOOK_CSS.read_text(encoding="utf-8")
         cls.design = DESIGN_CSS.read_text(encoding="utf-8")
-        cls.mobile = media_block(cls.book, "max-width: 640px")
+        # #1544: 共通ヘッダーがブランド行の右端を空ける幅（design-system.css の 760px 以下）にそろえる。
+        cls.mobile = media_block(cls.book, "max-width: 760px")
         cls.toggle = rule(cls.mobile, ".theme-toggle")
 
     def test_mobile_toggle_sits_in_header_row_not_over_body(self):
         # 本文（main.book-shell）はヘッダーの下を流れる。ボタンを画面上端（ヘッダーのブランド行）に置く。
         self.assertEqual("0", decl(self.toggle, "top"))
         self.assertNotIn("108px", self.mobile)
+
+    def test_toggle_breakpoint_matches_shared_header_reservation(self):
+        # #1544: 641〜760px で従来位置（top: 78px）に残り、章ナビの下に潜っていた。
+        # ボタンを動かす幅と、共通ヘッダーが場所を空ける幅を同じ 760px にする。
+        self.assertIn("padding-right: 2.75rem", media_block(self.design, "max-width: 760px", self.design.index("@media (max-width: 760px) {") + 1))
+        self.assertIn(".theme-toggle { top: 0; right: 10px; z-index: 16; }", self.mobile)
+        # 640px 以下の共通ブロックで別の位置に上書きしない（帯域ごとに位置が割れないように）。
+        self.assertNotIn(".theme-toggle", media_block(self.book, "max-width: 640px"))
+        # 760px 以下の位置規則は基本の位置規則より後にある（カスケードで勝つ）。
+        self.assertLess(
+            self.book.index(".theme-toggle { top: 78px; font-size: 1.1rem; }"),
+            self.book.index("@media (max-width: 760px) {"),
+        )
 
     def test_mobile_toggle_is_above_sticky_header_and_below_progress(self):
         z = int(decl(self.toggle, "z-index"))
