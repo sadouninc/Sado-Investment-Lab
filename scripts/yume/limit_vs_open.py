@@ -17,7 +17,8 @@
 判定対象外（比較値を出さず、理由別に件数だけ数える）:
 - ``CANCELLED``（取消）、``INSUFFICIENT_CASH``（資金不足）
 - データ不足: ``PRICE_MISSING``・``UNKNOWN``、または対象日の始値・終値が日足に無い
-- その他: 上記以外の状態（``INVALID_ORDER``・``PENDING`` など）。状態ごとの件数も出す
+- その他: 上記以外の状態（``INVALID_ORDER``・``PENDING`` など）や、台帳の契約にない side・order_type。
+  状態ごとの件数も出す
 対象外の種類（複数日有効の指値・成行・売り）は判定対象外とは分けて、種類ごとの件数だけ出す。
 
 これは仮想運用の研究用の比較値であり、正式の台帳・損益・資金には合算しない。投資判断・
@@ -50,6 +51,8 @@ NOTES = (
 
 EXCLUDED_REASONS = ("CANCELLED", "INSUFFICIENT_CASH", "DATA_MISSING", "OTHER")
 NOT_APPLICABLE_KINDS = ("BUY_LIMIT_MULTI_DAY", "BUY_MARKET", "SELL")
+KNOWN_SIDES = ("BUY", "SELL")
+KNOWN_ORDER_TYPES = ("MARKET_NEXT_OPEN", "LIMIT")
 
 
 class InputError(ValueError):
@@ -71,10 +74,14 @@ def _number(value: Any) -> Decimal:
 
 
 def _kind(order: dict[str, Any]) -> str | None:
-    """1日限りの現物買い指値なら None、それ以外は対象外の種類。"""
-    if order.get("side") != "BUY":
+    """1日限りの現物買い指値なら None、それ以外は対象外の種類（未知の値は UNKNOWN_KIND）。"""
+    side = order.get("side")
+    order_type = order.get("order_type")
+    if side not in KNOWN_SIDES or order_type not in KNOWN_ORDER_TYPES:
+        return "UNKNOWN_KIND"  # 台帳の契約にない値は種類に紛れさせず、判定対象外（OTHER）に出す
+    if side == "SELL":
         return "SELL"
-    if order.get("order_type") != "LIMIT":
+    if order_type == "MARKET_NEXT_OPEN":
         return "BUY_MARKET"
     first = order.get("effective_from")
     if first is None or first != order.get("valid_until"):
@@ -128,6 +135,9 @@ def compare(ledger: Any, prices_dir: Path) -> dict[str, Any]:
 
     for order in orders:
         kind = _kind(order)
+        if kind == "UNKNOWN_KIND":
+            exclude(order, "OTHER", f"UNKNOWN_KIND:{order.get('side')}/{order.get('order_type')}")
+            continue
         if kind is not None:
             not_applicable[kind] += 1
             continue

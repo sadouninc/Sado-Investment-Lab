@@ -14,7 +14,7 @@ import json
 import subprocess
 import sys
 from datetime import date
-from decimal import Decimal
+from decimal import ROUND_HALF_EVEN, Decimal
 from pathlib import Path
 
 import jsonschema
@@ -157,6 +157,18 @@ def test_other_statuses_and_missing_fill_are_other(ledger):
     assert {row["decision_id"] for row in result["rows"]} == {_oid(5), _oid(10)}
 
 
+def test_unknown_side_or_order_type_is_other_not_a_known_kind(ledger):
+    edited = copy.deepcopy(ledger)
+    by_id = {order["decision_id"]: order for order in edited["orders"]}
+    by_id[_oid(13)]["side"] = None  # 売り → 契約にない side
+    by_id[_oid(12)]["order_type"] = "STOP"  # 成行 → 契約にない order_type
+    result = lv.compare(edited, PRICES)
+    assert result["not_applicable_counts"] == {"BUY_LIMIT_MULTI_DAY": 1, "BUY_MARKET": 0, "SELL": 0}
+    assert result["excluded_other_by_status"] == {"UNKNOWN_KIND:BUY/STOP": 1, "UNKNOWN_KIND:None/LIMIT": 1}
+    assert result["excluded_counts"]["OTHER"] == 2
+    assert len(result["rows"]) == 5
+
+
 def test_missing_open_or_close_in_prices_is_data_missing(ledger, tmp_path):
     prices = tmp_path / "prices"
     prices.mkdir()
@@ -186,7 +198,7 @@ def test_summary_matches_rows(result):
         summary = result["summary"][key]
         assert summary["count"] == len(chosen)
         assert Decimal(summary["difference_total_jpy"]) == total
-        assert Decimal(summary["difference_mean_jpy"]) == (total / len(chosen)).quantize(Decimal("0.000001"))
+        assert Decimal(summary["difference_mean_jpy"]) == (total / len(chosen)).quantize(Decimal("0.000001"), rounding=ROUND_HALF_EVEN)
     assert result["summary"]["filled"]["count"] + result["summary"]["expired"]["count"] == result["summary"]["all"]["count"]
     assert result["summary"]["all"] == {"count": 5, "difference_total_jpy": "9.219", "difference_mean_jpy": "1.8438"}
 
