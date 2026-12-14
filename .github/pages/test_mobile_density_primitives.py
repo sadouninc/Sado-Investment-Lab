@@ -69,7 +69,9 @@ class MobileDensityPrimitivesContractTests(unittest.TestCase):
         self.assertIn("max-width: calc(100vw - 20px)", narrow)
 
     def test_theme_toggle_has_mobile_clearance(self):
-        self.assertIn(".theme-toggle { top: 108px; right: 12px; }", self.mobile)
+        # #1536: 108px では本文の右端に重なっていたため、ヘッダーのブランド行の右端へ移した。
+        self.assertIn(".theme-toggle { top: 0; right: 10px; z-index: 16; }", self.mobile)
+        self.assertNotIn("top: 108px", self.mobile)
         self.assertIn(".site-header", self.mobile)
         self.assertIn("gap: .4rem", self.mobile)
 
