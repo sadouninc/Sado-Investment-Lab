@@ -27,7 +27,7 @@
 <body>
 <div id="sado-pr-preview-banner" role="status" aria-label="Pull request preview">
   <strong>PR PREVIEW · #1560 · NOT PRODUCTION</strong>
-  <span>Head 7a94b2fc7644 · Built 2026-12-14T13:16:48Z</span>
+  <span>Head 8d13c9753717 · Built 2026-12-14T13:37:36Z</span>
 </div>
 <style>
   #sado-pr-preview-banner {
@@ -831,6 +831,9 @@ if (typeof document !== 'undefined') {
     var loadError = false;
     // #1559: 読み込み完了前に「根拠を表示」が押されたか（完了時にその時点の入力欄の値で出す）。
     var pendingRequest = false;
+    // #1559（❤️レイ 6331553238 P3-1）: 読み込みが終わったか（成功・失敗とも）。index の値では判定しない
+    // （データが JSON の null などでも「読み込み中」のまま終わらないようにする）。
+    var loaded = false;
 
     function el(tag, attrs, text) {
       var node = document.createElement(tag);
@@ -1124,7 +1127,7 @@ if (typeof document !== 'undefined') {
     // #1559: 利用者の表示要求（フォーム送信・既知銘柄ボタン）。読み込み完了前なら読み込み中と出して、
     // 完了時に出す。
     function requestRender(raw) {
-      if (!index && !loadError) {
+      if (!loaded) {
         pendingRequest = true;
         showLoading();
         return;
@@ -1219,6 +1222,7 @@ if (typeof document !== 'undefined') {
     // その時点の入力欄の値で出す（利用者の入力を優先する #1557 の規則と同じ。入力欄が空か、
     // フラグメントと同じ値なら showHashCode() と同じ表示）。要求がなければ従来の showHashCode()。
     function afterLoad() {
+      loaded = true;
       if (!pendingRequest) { showHashCode(); return; }
       pendingRequest = false;
       var typed = core.normalizeCode(input.value);
