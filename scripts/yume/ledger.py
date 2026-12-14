@@ -129,6 +129,31 @@ def _price(value: Decimal | None) -> float | None:
     return float(value.quantize(Decimal("0.0001"), rounding=ROUND_HALF_EVEN))
 
 
+def _post_fill_extreme(side: str, price: Decimal, bar: Bar) -> dict[str, Any]:
+    """約定日の中で、約定した後に付いた有利方向の値（買い = 高値、売り = 安値）。
+
+    始値で約定したら当日の高値（売りは安値）がそのまま約定後の値になる。日中に指値で
+    約定した場合は、日足だけでは約定の前後どちらで高値（安値）が付いたか分からないので、
+    値は出さず範囲だけを出す。分からない端は推測で埋めず ``None`` にする。
+    """
+    at_open = price == bar.open
+    extreme = bar.high if side == "BUY" else bar.low
+    if at_open:
+        return {
+            "status": "OK" if extreme is not None else "UNKNOWN",
+            "value": _price(extreme),
+            "range_low": None,
+            "range_high": None,
+        }
+    if side == "BUY":
+        low = max(price, bar.close) if bar.close is not None else None
+        high = bar.high
+    else:
+        low = bar.low
+        high = min(price, bar.close) if bar.close is not None else None
+    return {"status": "UNKNOWN", "value": None, "range_low": _price(low), "range_high": _price(high)}
+
+
 def _units(value: Decimal | None) -> float | None:
     if value is None:
         return None
@@ -832,6 +857,8 @@ class _Engine:
                 "cost_jpy": _money(cost),
                 "cash_change_jpy": _money(-(notional + cost) if order.side == "BUY" else notional - cost),
                 "price_source": "OPEN" if price == bar.open else "LIMIT",
+                "fill_timing": "AT_OPEN" if price == bar.open else "INTRADAY",
+                "post_fill_extreme": _post_fill_extreme(order.side, price, bar),
             }
             fills.append(order.fill)
 

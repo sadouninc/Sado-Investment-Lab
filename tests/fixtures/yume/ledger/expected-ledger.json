@@ -113,7 +113,14 @@
       "cost_jpy": 300.0,
       "date": "2026-12-14",
       "decision_id": "YD-20261213-02",
+      "fill_timing": "AT_OPEN",
       "notional_jpy": 300000.0,
+      "post_fill_extreme": {
+        "range_high": null,
+        "range_low": null,
+        "status": "OK",
+        "value": 1000.0
+      },
       "price": 1000.0,
       "price_source": "OPEN",
       "quantity": 300,
@@ -125,7 +132,14 @@
       "cost_jpy": 240.0,
       "date": "2026-12-15",
       "decision_id": "YD-20261213-03",
+      "fill_timing": "INTRADAY",
       "notional_jpy": 240000.0,
+      "post_fill_extreme": {
+        "range_high": 505.0,
+        "range_low": 490.0,
+        "status": "UNKNOWN",
+        "value": null
+      },
       "price": 480.0,
       "price_source": "LIMIT",
       "quantity": 500,
@@ -137,7 +151,14 @@
       "cost_jpy": 105.0,
       "date": "2026-12-17",
       "decision_id": "YD-20261213-04",
+      "fill_timing": "INTRADAY",
       "notional_jpy": 105000.0,
+      "post_fill_extreme": {
+        "range_high": 1040.0,
+        "range_low": 1010.0,
+        "status": "UNKNOWN",
+        "value": null
+      },
       "price": 1050.0,
       "price_source": "LIMIT",
       "quantity": 100,
