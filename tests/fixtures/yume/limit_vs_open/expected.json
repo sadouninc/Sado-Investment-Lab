@@ -51,8 +51,8 @@
   ],
   "open_feasibility_counts": {
     "FEASIBLE": 5,
-    "INSUFFICIENT": 0,
-    "UNKNOWN": 0
+    "INSUFFICIENT": 1,
+    "UNKNOWN": 1
   },
   "rows": [
     {
@@ -124,6 +124,23 @@
       "usable_cash_before_jpy": "3999699.7"
     },
     {
+      "close": "108",
+      "code": "9101",
+      "date": "2026-12-14",
+      "decision_id": "YD-20261213-14",
+      "difference_jpy": "-110299.5",
+      "fill_price": null,
+      "limit_price": "100",
+      "limit_side_jpy": "0",
+      "open": "105",
+      "open_feasibility": "INSUFFICIENT",
+      "open_required_jpy": "4004500.5",
+      "open_side_jpy": "110299.5",
+      "quantity": "38100",
+      "status": "EXPIRED",
+      "usable_cash_before_jpy": "3999599.6"
+    },
+    {
       "close": "101",
       "code": "9108",
       "date": "2026-12-15",
@@ -139,20 +156,37 @@
       "quantity": "2",
       "status": "FILLED",
       "usable_cash_before_jpy": "3999502.5"
+    },
+    {
+      "close": "100",
+      "code": "9101",
+      "date": "2026-12-16",
+      "decision_id": "YD-20261213-15",
+      "difference_jpy": "0.1",
+      "fill_price": null,
+      "limit_price": "99",
+      "limit_side_jpy": "0",
+      "open": "100",
+      "open_feasibility": "UNKNOWN",
+      "open_required_jpy": "100.1",
+      "open_side_jpy": "-0.1",
+      "quantity": "1",
+      "status": "EXPIRED",
+      "usable_cash_before_jpy": null
     }
   ],
   "schema": "yume-limit-vs-open-v1",
   "source_schema": "yume-ledger-v1",
   "summary": {
     "all": {
-      "count": 5,
-      "difference_mean_jpy": "1.8438",
-      "difference_total_jpy": "9.219"
+      "count": 7,
+      "difference_mean_jpy": "-15755.740143",
+      "difference_total_jpy": "-110290.181"
     },
     "expired": {
-      "count": 2,
-      "difference_mean_jpy": "0.105",
-      "difference_total_jpy": "0.21"
+      "count": 4,
+      "difference_mean_jpy": "-27574.7975",
+      "difference_total_jpy": "-110299.19"
     },
     "filled": {
       "count": 3,
