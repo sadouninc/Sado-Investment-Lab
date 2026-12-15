@@ -899,7 +899,7 @@ setTimeout(function () {
   process.stdout.write(JSON.stringify({ ready: nodes['risk-check'].attrs['data-ready'] || '', input: inputNode.value,
     focused: nodes['risk-check-result'].focused, href: LOCATION.href, fetched: fetched, drawn: out,
     loading_drawn: loadingDrawn, loading_focused: loadingFocused,
-    links: links.map(function (a) { return { href: a.attrs.href, target: a.attrs.target || '', text: a.textContent }; }),
+    links: links.map(function (a) { return { href: a.attrs.href, target: a.attrs.target || '', text: a.textContent, cls: a.attrs['class'] || '' }; }),
     inputFocused: inputNode.focused - before.focused, inputScrolled: inputNode.scrolled - before.scrolled,
     inputSelected: inputNode.selected - before.selected, prevented: prevented }));
 }, 0);
@@ -1083,7 +1083,8 @@ setTimeout(function () {
             with self.subTest(hash_text=hash_text):
                 opened = self.open_with_hash(INDEX, hash_text, click_search_again=True)
                 again = [a for a in opened["links"] if a["text"] == "別の銘柄を調べる"]
-                self.assertEqual([{"href": "#risk-check-code", "target": "", "text": "別の銘柄を調べる"}], again)
+                self.assertEqual([{"href": "#risk-check-code", "target": "", "text": "別の銘柄を調べる",
+                                   "cls": "risk-check-again"}], again)
                 drawn = opened["drawn"]
                 card = next(n for n in drawn if n["cls"] == "codex-summary-card")
                 # 見出しカード（銘柄名・基準日）の中の最後の行。結果欄で最初のカード。
@@ -1097,6 +1098,23 @@ setTimeout(function () {
                 self.assertEqual("https://example.com/risk-check/" + hash_text, opened["href"])
         # 「根拠を表示」から出した結果にも同じリンクがある。
         self.assertIn("別の銘柄を調べる", [node["text"] for node in self.render_texts(INDEX, "9999")])
+
+    def test_search_again_link_has_a_tap_target_as_tall_as_the_input(self):
+        # #1561（⭐️ミナ D-P3-3）: 当たり判定の高さを入力欄と同じ 2.75rem 以上にする。文字の見た目は変えない。
+        rule = re.search(r"\n\.risk-check-again \{([^}]*)\}", brc.STYLE).group(1)
+        height = re.search(r"(?:^|;)\s*min-height:\s*([0-9.]+)rem", rule)
+        self.assertIsNotNone(height, rule)
+        self.assertGreaterEqual(float(height.group(1)), 2.75)
+        self.assertIn("display: inline-flex;", rule)
+        self.assertIn("align-items: center;", rule)
+        # ボタン風の枠・背景・文字の大きさ・色は付けない（リンクの見た目のまま）。
+        for prop in ("border", "background", "font-size", "color", "text-decoration"):
+            self.assertNotRegex(rule, rf"(?:^|;)\s*{prop}\b", prop)
+        # 行の段落は上下の余白を足さない（見出しカードが縦に伸びすぎない）。
+        self.assertIn(".risk-check-again-row { margin: 0; }", brc.STYLE)
+        body = brc.SCRIPT
+        self.assertIn("el('a', { href: '#' + input.id, 'class': 'risk-check-again' }, '別の銘柄を調べる')", body)
+        self.assertIn("el('p', { 'class': 'codex-card-question risk-check-again-row' })", body)
 
     def test_render_error_from_fragment_falls_back_to_the_existing_failure(self):
         # #1557（❤️レイ P3-3）: フラグメントからの表示で render() が例外を出しても、未処理にせず
