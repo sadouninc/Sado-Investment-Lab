@@ -16,7 +16,7 @@ def main() -> None:
     if not api_key:
         raise RuntimeError("OPENAI_API_KEY is not set")
 
-    model = os.environ.get("OPENAI_MODEL", "gpt-5")
+    model = os.environ.get("OPENAI_MODEL", "gpt-6.2-sol")
     client = OpenAI(api_key=api_key)
 
     response = client.responses.create(

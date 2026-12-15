@@ -12,7 +12,7 @@ from typing import Any
 from urllib import error, request
 
 API_URL = "https://api.openai.com/v1/responses"
-DEFAULT_MODEL = os.environ.get("OPENAI_MODEL", "gpt-5")
+DEFAULT_MODEL = os.environ.get("OPENAI_MODEL", "gpt-6.2-sol")
 DATE_RE = re.compile(r"\b(20\d{2}-\d{2}-\d{2})\b")
 
 SYSTEM_PROMPT = """You are the Daily Knowledge Integration Planner for Sado Investment Lab.
