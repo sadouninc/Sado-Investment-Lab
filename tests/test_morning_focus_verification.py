@@ -368,9 +368,11 @@ class ReportFocusRenderingTests(unittest.TestCase):
         })
         self.assertNotIn("注目: 4063", index)
         self.assertNotIn(VERIFIED, index)
-        # Latest card speaks for today; past cards speak for their own date.
+        # Latest card speaks for today; past cards without verified pairs carry no
+        # focus row, and the list explains that once under the past heading (#1573).
         self.assertEqual(index.count(f"注目: {LABEL}{POINTER}"), 1)
-        self.assertEqual(index.count(f"注目: {DATED_LABEL}{POINTER}"), 2)
+        self.assertEqual(index.count(f"注目: {DATED_LABEL}{POINTER}"), 0)
+        self.assertEqual(index.count(PAGES.PAST_FOCUS_NOTE), 1)
         # Unverified AI security names never appear on list cards.
         self.assertNotIn("4063", index)
         self.assertNotIn("信越化学工業", index)

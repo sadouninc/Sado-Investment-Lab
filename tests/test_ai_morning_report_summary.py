@@ -99,6 +99,18 @@ class ExtractionRuleTests(unittest.TestCase):
                 self.assertEqual(MODULE.compact_summary(f"- {tag} 日経225 +1%\n"), f"{tag} 日経225 +1%")
         self.assertEqual(MODULE._heading("[前提/事実] 本文"), ("前提/事実", "本文"))
 
+    def test_only_markdown_headings_are_skipped(self):
+        # ❤️レイ P3-1 (#1573): a body line starting with "#" is not a heading.
+        self.assertEqual(MODULE._section_items("#1 日銀会合を通過。\n"), [(0, "#1 日銀会合を通過。")])
+        self.assertEqual(MODULE.compact_summary("## 見出し\n#1 日銀会合を通過。\n"), "#1 日銀会合を通過。")
+        self.assertEqual(MODULE.card_headline(_section("#1 日銀会合を通過。\n")), "#1 日銀会合を通過。")
+        for heading in ("# 見出し", "## 見出し", "###### 見出し", "#\t見出し"):
+            with self.subTest(heading=heading):
+                self.assertEqual(MODULE._section_items(f"{heading}\n- 本文。\n"), [(0, "本文。")])
+        # Seven "#" is not an ATX heading; "#tag" without a space is body text.
+        self.assertEqual(MODULE._section_items("####### 七つ\n"), [(0, "####### 七つ")])
+        self.assertEqual(MODULE._section_items("#tag 本文\n"), [(0, "#tag 本文")])
+
     def test_headline_order_interpretation_then_market_then_strategy(self):
         both = _section("- 日経 +1%\n- 補足（解釈）\n  - グロース優位。\n", "- 押し目を待つ。\n")
         self.assertEqual(MODULE.card_headline(both), "グロース優位。")
@@ -142,19 +154,57 @@ class ListPageTests(unittest.TestCase):
         self.assertIn("市場: 日経225: 60,012.33", latest)
         self.assertIn("戦略: データ品質 PARTIAL", latest)
         self.assertIn("注目: 今日の検証済み注目銘柄は未確定", latest)
-        # Past card: date, one sentence, focus line as before, data state.
+        # Past card: date, one sentence in the body color, data state (#1573).
         start = history.index("<strong>2026-12-08</strong>")
         card = history[history.rindex("<a ", 0, start) :]
         card = card[: card.index("</a>")]
-        self.assertIn("<span>海外でテック・半導体弱含み、ボラ上昇。<br>", card)
-        self.assertIn("注目: 当日時点の検証済み注目銘柄は未確定", card)
-        self.assertIn("データ状態: 確認できません", card)
+        self.assertIn(
+            '<span><span style="color:var(--ink);">海外でテック・半導体弱含み、ボラ上昇。</span><br>'
+            "データ状態: 確認できません</span>",
+            card,
+        )
+        # No verified pairs that day: no focus row on the card (⭐️ミナ D-P2-1).
+        self.assertNotIn("注目", card)
+        # The list says once, under the past heading, that only verified days show focus.
+        self.assertEqual(index.count(MODULE.PAST_FOCUS_NOTE), 1)
+        self.assertLess(history.index(MODULE.PAST_FOCUS_NOTE), history.index('<div class="content-grid">'))
+        self.assertNotIn(MODULE.PAST_FOCUS_NOTE, latest)
+        self.assertNotIn("当日時点の検証済み注目銘柄は未確定", index)
         self.assertNotIn("市場:", card)
         self.assertNotIn("戦略:", card)
         self.assertIn("/reports/morning/2026-12-08/", card)
         for word in OLD_HEADING_SUMMARIES:
             self.assertNotIn(f"市場: {word}<", index)
             self.assertNotIn(f"戦略: {word}<", index)
+
+    def test_past_card_shows_focus_only_for_verified_pairs(self):
+        summary = {"headline": "半導体が主導。", "watch": "4063 信越化学工業"}
+        verified = MODULE.past_card_detail(summary, "OK", verified_pairs=(("6622", "ダイヘン"),))
+        self.assertEqual(
+            verified,
+            '<span style="color:var(--ink);">半導体が主導。</span><br>'
+            "注目（候補データで検証済み・投資推奨ではありません）: 6622 ダイヘン<br>"
+            "データ状態: 取得済み",
+        )
+        unverified = MODULE.past_card_detail(summary, "OK")
+        self.assertEqual(unverified, '<span style="color:var(--ink);">半導体が主導。</span><br>データ状態: 取得済み')
+        self.assertNotIn("信越", unverified)
+        self.assertNotIn("注目", unverified)
+
+    def test_past_card_headline_is_escaped_inside_the_lead_span(self):
+        detail = MODULE.past_card_detail({"headline": "<b>A&B</b>"}, "OK")
+        self.assertTrue(detail.startswith('<span style="color:var(--ink);">&lt;b&gt;A&amp;B&lt;/b&gt;</span><br>'))
+        self.assertTrue(MODULE.past_card_detail({}, "OK").startswith(f'<span style="color:var(--ink);">{MODULE.NO_HEADLINE_LABEL}</span>'))
+
+    def test_latest_card_is_unchanged(self):
+        summary = {"market": "日経 +1%", "strategy": "押し目。", "watch": "x", "headline": "見出し。"}
+        detail = MODULE.card_detail(summary, "OK", latest=True)
+        self.assertEqual(
+            detail,
+            "市場: 日経 +1%<br>戦略: 押し目。<br>"
+            "注目: 今日の検証済み注目銘柄は未確定（未検証のAI候補メモは詳細ページで確認）<br>データ状態: 取得済み",
+        )
+        self.assertNotIn("--ink", detail)
 
 
 if __name__ == "__main__":
