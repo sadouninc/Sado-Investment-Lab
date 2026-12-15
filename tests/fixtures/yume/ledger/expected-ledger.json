@@ -206,6 +206,7 @@
       "reserve_price_date": "2026-12-11",
       "side": "BUY",
       "status": "FILLED",
+      "usable_cash_before_jpy": 4000000.0,
       "valid_until": null
     },
     {
@@ -228,6 +229,7 @@
       "reserve_price_date": null,
       "side": "BUY",
       "status": "FILLED",
+      "usable_cash_before_jpy": 3699700.0,
       "valid_until": "2026-12-22"
     },
     {
@@ -250,6 +252,7 @@
       "reserve_price_date": null,
       "side": "SELL",
       "status": "FILLED",
+      "usable_cash_before_jpy": null,
       "valid_until": "2026-12-24"
     }
   ],

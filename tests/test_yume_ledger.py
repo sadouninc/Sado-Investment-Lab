@@ -932,6 +932,78 @@ def test_same_input_same_bytes_regardless_of_record_order(market):
 
 
 # ---------------------------------------------------------------------------
+# #1577: 予約判定の時点の使える現金（自分の予約を足す前）の記録
+# ---------------------------------------------------------------------------
+
+def test_usable_cash_before_is_recorded_before_own_reservation(market):
+    # test_insufficient_cash_includes_reservations と同じ注文。判定・予約は変えず、記録だけ足す
+    market.stock("9001", _flat(5000))
+    records = [
+        _start(),
+        _order(2, "2026-12-13T22:00:00Z", "BUY", "9001", 500),  # 予約 2,502,500
+        _order(3, "2026-12-13T22:30:00Z", "BUY", "9001", 300),  # 1,501,500 > 1,497,500 → 資金不足
+        _order(4, "2026-12-13T23:00:00Z", "BUY", "9001", 1000),
+    ]
+    orders = _orders(_ledger(market, *records))
+    assert orders[_oid(2)]["status"] == "FILLED"
+    assert orders[_oid(2)]["usable_cash_before_jpy"] == 4000000.0
+    # 資金不足の注文も、値が決まっていれば出す（資金不足の注文の予約は足されない）
+    assert orders[_oid(3)]["status"] == "INSUFFICIENT_CASH"
+    assert orders[_oid(3)]["usable_cash_before_jpy"] == 4000000.0 - 2502500.0
+    assert orders[_oid(4)]["status"] == "INSUFFICIENT_CASH"
+    assert orders[_oid(4)]["usable_cash_before_jpy"] == 4000000.0 - 2502500.0
+
+
+def test_usable_cash_before_is_null_for_sells(market):
+    market.stock("9001", _flat(1000))
+    records = [
+        _start(),
+        _order(2, BEFORE_OPEN_1214, "BUY", "9001", 100),
+        _order(3, "2026-12-14T07:00:00Z", "SELL", "9001", 100),
+    ]
+    orders = _orders(_ledger(market, *records))
+    assert orders[_oid(2)]["usable_cash_before_jpy"] == 4000000.0
+    assert orders[_oid(3)]["status"] == "FILLED"
+    assert orders[_oid(3)]["usable_cash_before_jpy"] is None
+
+
+def test_usable_cash_before_is_null_while_any_order_is_undetermined(market):
+    # 2 は欠けた日足で止まる（決められない）。3 は買えるが、その時点の余力は 2 の結果しだいなので null
+    _gap_market(market)
+    market.stock("9002", _flat(1000))
+    records = [
+        _start(),
+        _order(2, BEFORE_OPEN_1214, "BUY", "9001", 3000, limit=850, valid_until="2026-12-16"),
+        _order(3, "2026-12-17T03:00:00Z", "BUY", "9002", 1000),
+    ]
+    orders = _orders(_ledger(market, *records, as_of="2026-12-21"))
+    assert orders[_oid(2)]["usable_cash_before_jpy"] == 4000000.0  # 判定の時点ではまだ決められない注文は無い
+    assert orders[_oid(2)]["status"] == "PRICE_MISSING"
+    assert orders[_oid(3)]["status"] == "FILLED"
+    assert orders[_oid(3)]["usable_cash_before_jpy"] is None
+
+
+def test_usable_cash_before_is_null_when_reservation_was_not_judged(market):
+    # 単元違反（予約判定の前に INVALID_ORDER）と、予約の終値が無い成行（判定の前に止まる）
+    market.stock("9001", _flat(1000))
+    orders = _orders(
+        _ledger(market, _start(), _order(2, BEFORE_OPEN_1214, "BUY", "9001", 150), _order(3, BEFORE_OPEN_1214, "BUY", "9009", 100))
+    )
+    assert orders[_oid(2)]["status"] == "INVALID_ORDER"
+    assert orders[_oid(2)]["usable_cash_before_jpy"] is None
+    assert orders[_oid(3)]["status"] == "PRICE_MISSING"
+    assert orders[_oid(3)]["usable_cash_before_jpy"] is None
+
+
+def test_schema_requires_usable_cash_before(market):
+    market.stock("9001", _flat(1000))
+    ledger = json.loads(yl.dumps(_ledger(market, _start(), _order(2, BEFORE_OPEN_1214, "BUY", "9001", 100))))
+    del ledger["orders"][0]["usable_cash_before_jpy"]
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(ledger, SCHEMA)
+
+
+# ---------------------------------------------------------------------------
 # CLI と fixture（tests/fixtures/yume/ledger/）
 # ---------------------------------------------------------------------------
 

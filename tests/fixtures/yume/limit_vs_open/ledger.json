@@ -262,6 +262,7 @@
       "reserve_price_date": null,
       "side": "BUY",
       "status": "CANCELLED",
+      "usable_cash_before_jpy": 4000000.0,
       "valid_until": "2026-12-14"
     },
     {
@@ -284,6 +285,7 @@
       "reserve_price_date": null,
       "side": "BUY",
       "status": "EXPIRED",
+      "usable_cash_before_jpy": 4000000.0,
       "valid_until": "2026-12-14"
     },
     {
@@ -306,6 +308,7 @@
       "reserve_price_date": null,
       "side": "BUY",
       "status": "EXPIRED",
+      "usable_cash_before_jpy": 3999899.9,
       "valid_until": "2026-12-14"
     },
     {
@@ -328,6 +331,7 @@
       "reserve_price_date": null,
       "side": "BUY",
       "status": "FILLED",
+      "usable_cash_before_jpy": 3999799.8,
       "valid_until": "2026-12-14"
     },
     {
@@ -350,6 +354,7 @@
       "reserve_price_date": null,
       "side": "BUY",
       "status": "FILLED",
+      "usable_cash_before_jpy": 3999699.7,
       "valid_until": "2026-12-14"
     },
     {
@@ -374,6 +379,7 @@
       "reserve_price_date": null,
       "side": "BUY",
       "status": "INSUFFICIENT_CASH",
+      "usable_cash_before_jpy": 3999599.6,
       "valid_until": "2026-12-14"
     },
     {
@@ -399,6 +405,7 @@
       "reserve_price_date": null,
       "side": "BUY",
       "status": "PRICE_MISSING",
+      "usable_cash_before_jpy": 3999802.8,
       "valid_until": "2026-12-15"
     },
     {
@@ -421,6 +428,7 @@
       "reserve_price_date": null,
       "side": "BUY",
       "status": "FILLED",
+      "usable_cash_before_jpy": 3999502.5,
       "valid_until": "2026-12-15"
     },
     {
@@ -443,6 +451,7 @@
       "reserve_price_date": null,
       "side": "BUY",
       "status": "FILLED",
+      "usable_cash_before_jpy": 3999302.3,
       "valid_until": "2026-12-18"
     },
     {
@@ -465,6 +474,7 @@
       "reserve_price_date": "2026-12-14",
       "side": "BUY",
       "status": "FILLED",
+      "usable_cash_before_jpy": 3999203.2,
       "valid_until": null
     },
     {
@@ -487,6 +497,7 @@
       "reserve_price_date": null,
       "side": "SELL",
       "status": "EXPIRED",
+      "usable_cash_before_jpy": null,
       "valid_until": "2026-12-15"
     }
   ],

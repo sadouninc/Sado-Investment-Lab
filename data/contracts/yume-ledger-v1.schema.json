@@ -105,7 +105,8 @@
       "required": [
         "decision_id", "comment_id", "recorded_at", "side", "code", "quantity", "order_type", "limit_price",
         "valid_until", "status", "reasons", "effective_from", "closed_on", "basis_factor", "basis_status",
-        "quantity_basis", "limit_price_basis", "reservation_jpy", "reserve_price", "reserve_price_date"
+        "quantity_basis", "limit_price_basis", "reservation_jpy", "reserve_price", "reserve_price_date",
+        "usable_cash_before_jpy"
       ],
       "properties": {
         "decision_id": {"$ref": "#/$defs/decision_id"},
@@ -128,6 +129,7 @@
         "quantity_basis": {"type": ["integer", "null"]},
         "limit_price_basis": {"type": ["number", "null"]},
         "reservation_jpy": {"type": ["number", "null"]},
+        "usable_cash_before_jpy": {"type": ["number", "null"]},
         "reserve_price": {"type": ["number", "null"]},
         "reserve_price_date": {"$ref": "#/$defs/nullable_date"}
       }
