@@ -335,18 +335,44 @@ def test_same_second_survives_carry_forward():
     assert second["records"][0]["lookahead_same_second_items"] == ["information[0].fetched_at"]
 
 
+def _without_evidence_fields(output: dict) -> dict:
+    stripped = copy.deepcopy(output)
+    for record in stripped["records"]:
+        record.pop("evidence_status", None)
+        record.pop("evidence_linked_by", None)
+    return stripped
+
+
 def test_existing_outputs_unchanged_by_same_second_field(run1, run2):
     # 該当なしの記録には項目を出さない: #1542 前（main 6c58c0a）の出力と1バイトも変わらない。
+    # #1589 で POSTMORTEM に足した evidence_status を除くと、#1589 前の出力と1バイトも変わらない。
     import hashlib
 
-    assert hashlib.sha256(yume.dumps(run1).encode("utf-8")).hexdigest() == (
+    assert hashlib.sha256(yume.dumps(_without_evidence_fields(run1)).encode("utf-8")).hexdigest() == (
         "582c5b64dcd0c3a9b31b0b885ccf26f8a8bae81a52c45f1d521fae657e7f038a"
     )
-    assert hashlib.sha256(yume.dumps(run2).encode("utf-8")).hexdigest() == (
+    assert hashlib.sha256(yume.dumps(_without_evidence_fields(run2)).encode("utf-8")).hexdigest() == (
         "9ece15d5c0b5f918803dc53881893efd012cab5008dace0dcbe0130551ac0584"
     )
     for record in run1["records"] + run2["records"]:
         assert "lookahead_same_second_items" not in record
+
+
+def test_existing_outputs_with_evidence_status(run1, run2):
+    # #1589 後の出力そのもの。違いは POSTMORTEM（1012・1017、fill_evidence = "ledger:none"）の
+    # evidence_status = LINKED だけ。
+    import hashlib
+
+    assert hashlib.sha256(yume.dumps(run1).encode("utf-8")).hexdigest() == (
+        "b771b98909ada3e9f09b37144be27fd7be655cd77a75aeb6a23413d8e93d35a1"
+    )
+    assert hashlib.sha256(yume.dumps(run2).encode("utf-8")).hexdigest() == (
+        "190b2c0e72573f28f8a3f98a947c93f0b0ca6a6da20d36fdc7e07fd2db1886bf"
+    )
+    for output in (run1, run2):
+        with_status = {r["comment_id"]: r["evidence_status"] for r in output["records"] if "evidence_status" in r}
+        assert with_status == {1012: "LINKED", 1017: "LINKED"}
+        assert all("evidence_linked_by" not in r for r in output["records"])
 
 
 @pytest.mark.parametrize(
@@ -599,3 +625,201 @@ def test_cli_rejects_bad_input(tmp_path):
     result = subprocess.run(cmd, cwd=REPO, capture_output=True, text=True, check=False)
     assert result.returncode == 2
     assert not out.exists()
+
+
+# ---------------------------------------------------------------------------
+# #1589（💰ユメ YR-20261215-04）: fill_evidence が null の POSTMORTEM は「証跡待ち」
+# ---------------------------------------------------------------------------
+
+def _postmortem(decision_id: str = "YD-20261213-03", target: str = "YD-20261213-02", **override) -> dict:
+    decision = {
+        "schema": "yume-decision-v1",
+        "decision_id": decision_id,
+        "type": "POSTMORTEM",
+        "target_decision_id": target,
+        "fill_evidence": None,
+        "result": "台帳待ち",
+        "hypothesis_outcome": "UNRESOLVED",
+        "decision_quality": "合成",
+        "luck_vs_skill": "合成",
+        "improvement_requests": [],
+        "lab_contribution_hypothesis": "合成",
+    }
+    decision.update(override)
+    return decision
+
+
+def _evidence_fix(decision_id: str = "YD-20261213-04", target: str = "YD-20261213-03", **fix) -> dict:
+    item = {"field": "fill_evidence", "before": None, "after": "ledger:fills/YD-20261213-02", "reason": "正式台帳ができた"}
+    item.update(fix)
+    return {
+        "schema": "yume-decision-v1",
+        "decision_id": decision_id,
+        "type": "CORRECTION",
+        "target_decision_id": target,
+        "corrections": [item],
+    }
+
+
+def _pending_comments(*extra: dict) -> list[dict]:
+    comments = [
+        _comment(1, "2026-12-13T00:00:00Z", START),
+        _comment(2, "2026-12-13T00:01:00Z", _order("YD-20261213-02")),
+        _comment(3, "2026-12-14T09:00:00Z", _postmortem()),
+    ]
+    return comments + list(extra)
+
+
+def _record(output: dict, cid: int) -> dict:
+    return {record["comment_id"]: record for record in output["records"]}[cid]
+
+
+def test_null_fill_evidence_is_taken_in_as_pending():
+    out = yume.ingest(_pending_comments())
+    assert out["rejected"] == []
+    record = _record(out, 3)
+    assert record["status"] == "OK"
+    assert record["evidence_status"] == "PENDING"
+    assert "evidence_linked_by" not in record
+    assert record["decision"]["fill_evidence"] is None
+    # START・ORDER には付けない
+    assert "evidence_status" not in _record(out, 1) and "evidence_status" not in _record(out, 2)
+
+
+def test_missing_fill_evidence_key_is_still_missing_fields():
+    decision = _postmortem()
+    del decision["fill_evidence"]
+    out = yume.ingest([_comment(3, "2026-12-14T09:00:00Z", decision)])
+    assert out["records"] == []
+    assert out["rejected"][0]["reason"] == "MISSING_FIELDS"
+    assert out["rejected"][0]["details"] == ["fill_evidence"]
+
+
+@pytest.mark.parametrize("value", ["", "  "])
+def test_blank_fill_evidence_is_invalid(value):
+    out = yume.ingest([_comment(3, "2026-12-14T09:00:00Z", _postmortem(fill_evidence=value))])
+    assert out["records"] == []
+    assert out["rejected"][0]["reason"] == "INVALID_FIELDS"
+    assert out["rejected"][0]["details"] == ["fill_evidence"]
+
+
+@pytest.mark.parametrize("key", ["result", "decision_quality", "luck_vs_skill", "lab_contribution_hypothesis"])
+def test_other_postmortem_fields_are_still_required_when_null(key):
+    out = yume.ingest([_comment(3, "2026-12-14T09:00:00Z", _postmortem(**{key: None}))])
+    assert out["rejected"][0]["reason"] == "MISSING_FIELDS"
+    assert out["rejected"][0]["details"] == [key]
+
+
+def test_written_fill_evidence_is_linked():
+    out = yume.ingest(_pending_comments()[:2] + [_comment(3, "2026-12-14T09:00:00Z", _postmortem(fill_evidence="ledger:x"))])
+    record = _record(out, 3)
+    assert record["evidence_status"] == "LINKED"
+    assert "evidence_linked_by" not in record
+
+
+def test_correction_links_pending_postmortem_without_rewriting_it():
+    pending = yume.ingest(_pending_comments())
+    out = yume.ingest(_pending_comments(_comment(4, "2026-12-16T09:00:00Z", _evidence_fix())))
+    record = _record(out, 3)
+    assert record["evidence_status"] == "LINKED"
+    assert record["evidence_linked_by"] == "YD-20261213-04"
+    # 元の記録（判断の中身・ハッシュ・状態）は変わらない
+    before = _record(pending, 3)
+    for key in ("decision", "body_sha256", "status", "status_reasons", "recorded_at"):
+        assert record[key] == before[key]
+    assert record["decision"]["fill_evidence"] is None
+    assert _record(out, 4)["status"] == "OK"
+    assert "evidence_status" not in _record(out, 4)
+
+
+def test_link_survives_carry_forward():
+    comments = _pending_comments(_comment(4, "2026-12-16T09:00:00Z", _evidence_fix()))
+    first = yume.ingest(comments)
+    second = yume.ingest(comments, previous=json.loads(yume.dumps(first)))
+    assert yume.dumps(second) == yume.dumps(first)
+    # 前回 LINKED でも、今回 CORRECTION が無ければ決め直して PENDING（前回の値は使わない）
+    third = yume.ingest(_pending_comments(), previous=json.loads(yume.dumps(_without_evidence_fields(first))))
+    record = _record(third, 3)
+    assert record["evidence_status"] == "PENDING"
+    deleted = _record(third, 4)
+    assert deleted["status"] == "SOURCE_DELETED"
+
+
+@pytest.mark.parametrize(
+    "fix",
+    [
+        {"field": "result"},  # fill_evidence 以外の訂正
+        {"before": "ledger:old"},  # null からの追記ではない
+        {"after": None},  # 参照が無い
+        {"after": " "},  # 空白だけの参照
+    ],
+)
+def test_correction_that_does_not_add_evidence_does_not_link(fix):
+    out = yume.ingest(_pending_comments(_comment(4, "2026-12-16T09:00:00Z", _evidence_fix(**fix))))
+    assert _record(out, 3)["evidence_status"] == "PENDING"
+    assert "evidence_linked_by" not in _record(out, 3)
+
+
+def test_correction_that_is_not_ok_does_not_link():
+    # 編集されたコメント（EDITED）や参照先より前の CORRECTION（ORPHAN）は結びつけない
+    edited = _comment(4, "2026-12-16T09:00:00Z", _evidence_fix(), updated="2026-12-16T09:05:00Z")
+    out = yume.ingest(_pending_comments(edited))
+    assert _record(out, 4)["status"] == "EDITED"
+    assert _record(out, 3)["evidence_status"] == "PENDING"
+    early = _comment(4, "2026-12-14T08:00:00Z", _evidence_fix())
+    out = yume.ingest(_pending_comments(early))
+    assert _record(out, 4)["status"] == "ORPHAN"
+    assert _record(out, 3)["evidence_status"] == "PENDING"
+
+
+def test_correction_to_a_non_postmortem_does_not_link():
+    fix = _evidence_fix(target="YD-20261213-02")
+    out = yume.ingest(_pending_comments(_comment(4, "2026-12-16T09:00:00Z", fix)))
+    assert _record(out, 4)["status"] == "OK"
+    assert "evidence_status" not in _record(out, 2)
+    assert _record(out, 3)["evidence_status"] == "PENDING"
+
+
+def test_first_link_is_kept():
+    out = yume.ingest(_pending_comments(
+        _comment(4, "2026-12-16T09:00:00Z", _evidence_fix("YD-20261213-04")),
+        _comment(5, "2026-12-17T09:00:00Z", _evidence_fix("YD-20261213-05", before="ledger:fills/YD-20261213-02", after="ledger:y")),
+        _comment(6, "2026-12-18T09:00:00Z", _evidence_fix("YD-20261213-06")),
+    ))
+    assert _record(out, 3)["evidence_linked_by"] == "YD-20261213-04"
+
+
+def test_pending_postmortem_does_not_change_the_ledger():
+    # POSTMORTEM は約定の対象外: 証跡待ちの記録を足しても E2 の台帳は1バイトも変わらない
+    from datetime import date
+
+    from scripts import corporate_actions as ca
+    from scripts.yume import ledger as yl
+
+    fixture = FIXTURE / "limit_vs_open"
+    decisions = json.loads((fixture / "decisions.json").read_text(encoding="utf-8"))
+    target = next(r["decision_id"] for r in decisions["records"] if r["type"] == "ORDER")
+    postmortem = yume.ingest([
+        _comment(9001, "2026-12-13T23:59:00Z", _postmortem("YD-20261213-90", target)),
+    ])["records"][0]
+    assert postmortem["evidence_status"] == "PENDING"
+    with_pending = copy.deepcopy(decisions)
+    with_pending["records"].append(dict(postmortem, status="OK", status_reasons=[]))
+
+    def build(source: dict) -> dict:
+        return yl.build_ledger(
+            source,
+            fixture / "prices",
+            fixture / "benchmark-1306.csv",
+            date(2026, 12, 18),
+            corporate_actions=ca.load_corporate_actions({"schema_version": 1, "actions": []}),
+            unit_sizes=json.loads((fixture / "unit-sizes.json").read_text(encoding="utf-8")),
+        )
+
+    base = build(decisions)
+    built = build(with_pending)
+    # 違いは「約定に使わなかった記録」（ignored）に POSTMORTEM が1件載ることだけ
+    added = [item for item in built["ignored"] if item not in base["ignored"]]
+    assert [(item["decision_id"], item["type"]) for item in added] == [("YD-20261213-90", "POSTMORTEM")]
+    built["ignored"] = [item for item in built["ignored"] if item not in added]
+    assert yl.dumps(built) == yl.dumps(base)

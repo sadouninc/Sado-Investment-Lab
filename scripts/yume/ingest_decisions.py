@@ -11,6 +11,11 @@
 - ``records``: 取り込めた記録。``status`` が ``OK`` のものだけが約定の対象になる。
 - ``rejected``: 記録として取り出せなかったコメント（名乗り違い・ブロックなし・
   JSON 不正・必須項目の欠けなど）と、🎐リンの運用記録（``OPERATOR_NOTE``）。
+- ``POSTMORTEM`` の記録には ``evidence_status`` を付ける（契約 v1.1、#1589）。
+  ``fill_evidence`` を明示的に ``null`` と書いたものは ``PENDING``（証跡待ち）、
+  参照が書かれていれば ``LINKED``。後から ``CORRECTION``（``fill_evidence`` を
+  ``null`` → 参照）で結びつけたら ``LINKED`` にし、その ``CORRECTION`` の
+  ``decision_id`` を ``evidence_linked_by`` に残す（元の記録は書き換えない）。
 
 前回の出力（``--previous``）を渡すと、すでに取り込んだ記録の中身
 （``body_sha256``）が変わっていれば ``EDITED`` にし、最初に取り込んだ版を残す。
@@ -54,6 +59,10 @@ DECISION_TYPES = ("START", "ORDER", "CANCEL", "SKIP", "HOLD", "POSTMORTEM", "COR
 TARGETED_TYPES = ("CANCEL", "POSTMORTEM", "CORRECTION")
 JUDGEMENT_TYPES = ("ORDER", "SKIP", "HOLD")
 HYPOTHESIS_OUTCOMES = ("CONFIRMED", "FALSIFIED", "UNRESOLVED")
+# POSTMORTEM の約定の参照（契約 §3、v1.1）。正式台帳ができる前は null と書いてよい。
+EVIDENCE_FIELD = "fill_evidence"
+EVIDENCE_PENDING = "PENDING"
+EVIDENCE_LINKED = "LINKED"
 
 # 状態の優先順位（先にあるものが record["status"] になる）。全部は status_reasons に残す。
 STATUS_PRECEDENCE = (
@@ -246,7 +255,13 @@ def _validate(decision: dict[str, Any]) -> tuple[list[str], list[str]]:
         _validate_judgement(decision, kind, need, missing, invalid)
 
     if kind == "POSTMORTEM":
-        for key in ("fill_evidence", "result", "decision_quality", "luck_vs_skill", "lab_contribution_hypothesis"):
+        # fill_evidence はキーがあって値が null なら欠落ではなく「証跡待ち」（v1.1、#1589）。
+        # キーが無いものは欠落、空文字は参照として使えないので不正。
+        if EVIDENCE_FIELD not in decision:
+            missing.append(EVIDENCE_FIELD)
+        elif isinstance(decision[EVIDENCE_FIELD], str) and not decision[EVIDENCE_FIELD].strip():
+            invalid.append(EVIDENCE_FIELD)
+        for key in ("result", "decision_quality", "luck_vs_skill", "lab_contribution_hypothesis"):
             need(key)
         if need("hypothesis_outcome") and decision["hypothesis_outcome"] not in HYPOTHESIS_OUTCOMES:
             invalid.append("hypothesis_outcome")
@@ -257,6 +272,28 @@ def _validate(decision: dict[str, Any]) -> tuple[list[str], list[str]]:
     if "information" in decision and kind not in JUDGEMENT_TYPES:
         _validate_information(decision.get("information"), invalid, allow_empty=True)
     return missing, invalid
+
+
+def _is_evidence_reference(value: Any) -> bool:
+    """約定の参照として扱える値（null と空文字・空白だけの文字列は不可）。"""
+    if value is None:
+        return False
+    return not (isinstance(value, str) and not value.strip())
+
+
+def _evidence_link(decision: dict[str, Any]) -> bool:
+    """CORRECTION が ``fill_evidence`` を null から参照へ追記するものなら True。"""
+    corrections = decision.get("corrections")
+    if not isinstance(corrections, list):
+        return False
+    return any(
+        isinstance(item, dict)
+        and item.get("field") == EVIDENCE_FIELD
+        and "before" in item
+        and item["before"] is None
+        and _is_evidence_reference(item.get("after"))
+        for item in corrections
+    )
 
 
 def _validate_corrections(value: Any, invalid: list[str]) -> None:
@@ -557,6 +594,8 @@ def ingest(comments: list[Any], previous: Any = None) -> dict[str, Any]:
     records.sort(key=order_key)
 
     seen_decisions: set[str] = set()
+    # decision_id → 最初に取り込んだ POSTMORTEM の記録（DUPLICATE は対象にしない）。
+    postmortems: dict[str, dict[str, Any]] = {}
     start_seen = False
     for item in records:
         record = item["record"]
@@ -584,6 +623,19 @@ def ingest(comments: list[Any], previous: Any = None) -> dict[str, Any]:
         if lookahead_same_second:
             # 同じ秒の中の項目は判定できないので LOOKAHEAD_SUSPECT のまま、理由を区別して残す（#1542）。
             record["lookahead_same_second_items"] = lookahead_same_second
+        if record["type"] == "POSTMORTEM":
+            # 毎回 decision から決め直す（前回の出力の値は使わない）。
+            record["evidence_status"] = (
+                EVIDENCE_LINKED if _is_evidence_reference(decision.get(EVIDENCE_FIELD)) else EVIDENCE_PENDING
+            )
+            if "DUPLICATE" not in reasons:
+                postmortems.setdefault(record["decision_id"], record)
+        elif record["type"] == "CORRECTION" and record["status"] == "OK" and _evidence_link(decision):
+            # 状態が OK の CORRECTION だけが結びつける（編集・先読みの疑いなどがあれば証跡待ちのまま）。
+            target = postmortems.get(decision.get("target_decision_id"))
+            if target is not None and target["evidence_status"] == EVIDENCE_PENDING:
+                target["evidence_status"] = EVIDENCE_LINKED
+                target["evidence_linked_by"] = record["decision_id"]
 
     rejected.sort(key=lambda item: (item["recorded_at"], item["comment_id"]))
     return {

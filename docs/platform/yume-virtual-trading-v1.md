@@ -90,6 +90,8 @@
 
 `target_decision_id`、`fill_evidence`（台帳の約定記録への参照）、`result`（損益・費用は台帳の値を参照）、`hypothesis_outcome`（`CONFIRMED` / `FALSIFIED` / `UNRESOLVED`）、`decision_quality`（結果と切り離した判断の質）、`luck_vs_skill`（運・市場要因と判断の寄与の区別）、`improvement_requests[]`（#1532 の要求 ID）、`lab_contribution_hypothesis`（Lab の研究が役立ったかの仮説。因果は比較実験で別に検証する）。**利益が出たことだけで判断が正しかったとしない。**
 
+正式台帳ができる前は約定記録を参照できないため、`fill_evidence` は `null` と書いてよい（キーは省略しない）。そのとき取り込み側はこの記録を「証跡待ち」（`evidence_status: PENDING`）として残し、約定・損益には使わない。台帳ができたら、同じ POSTMORTEM を対象に `CORRECTION`（`field: "fill_evidence"`、`before: null`、`after: 参照`）を追記して結びつける（`evidence_status: LINKED`、元の記録は書き換えない）。
+
 ## 4. 約定と損益（Lab のコードが機械的に計算する）
 
 ユメは約定を自己申告しない。台帳は、#1531 の記録と市場データから次のルールで計算する。
@@ -129,3 +131,4 @@
 ## 7. 版
 
 - v1（2026-12-13）: 初版。現物の買い・売りのみ、日足、片道 0.10%、配当・税なし。日中の取引は将来の別版。
+- v1.1（2026-12-15）: `POSTMORTEM` の `fill_evidence` に `null`（証跡待ち）を認め、後から `CORRECTION` で参照を追記する手順を追加（§3、依頼 YR-20261215-04、#1589）。計算ルール（§4）は変更なし。
