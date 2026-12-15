@@ -72,7 +72,9 @@ jobs:
             if git push origin HEAD:main; then
               exit 0
             fi
-            git pull --rebase origin main
+            if [ "$attempt" -lt 3 ]; then
+              git pull --rebase origin main
+            fi
           done
           echo "push failed after retries" >&2
           exit 1
