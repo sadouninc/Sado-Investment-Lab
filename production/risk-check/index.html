@@ -159,6 +159,8 @@
 .risk-check-note { margin: .15rem 0 0 0; color: var(--codex-text-primary); white-space: pre-line; overflow-wrap: anywhere; }
 #risk-check .codex-evidence__meta { margin: .15rem 0; overflow-wrap: anywhere; }
 #risk-check-known .codex-action { min-height: 2.4rem; font-size: .85rem; }
+.risk-check-again-row { margin: 0; }
+.risk-check-again { display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0 var(--codex-space-1); margin-left: calc(-1 * var(--codex-space-1)); }
 #risk-check-result { padding: var(--codex-space-1); border-radius: var(--codex-radius-sm); scroll-margin-top: 6rem; }
 #risk-check-result:focus { outline: 3px solid var(--codex-accent-brass); outline-offset: 3px; }
 .risk-check-coverage-details { margin: var(--codex-space-2) 0 0 0; }
@@ -1122,14 +1124,15 @@ if (typeof document !== 'undefined') {
     // #1557（⭐️ミナ D-P3-1）: 結果へ移った後でも、入力欄へ戻って別の銘柄を入れられるようにする。
     // ページ内リンクの既定動作（URL のフラグメントの書き換え）は止め、入力欄へ移るだけにする。
     function searchAgainLink() {
-      var a = el('a', { href: '#' + input.id }, '別の銘柄を調べる');
+      // #1561（⭐️ミナ D-P3-3）: 文字の見た目は変えず、当たり判定だけ入力欄と同じ高さ（2.75rem）にする。
+      var a = el('a', { href: '#' + input.id, 'class': 'risk-check-again' }, '別の銘柄を調べる');
       a.addEventListener('click', function (event) {
         event.preventDefault();
         input.focus();
         input.scrollIntoView({ block: 'center' });
         if (input.select) { input.select(); }
       });
-      var p = el('p', { 'class': 'codex-card-question' });
+      var p = el('p', { 'class': 'codex-card-question risk-check-again-row' });
       p.appendChild(a);
       return p;
     }
