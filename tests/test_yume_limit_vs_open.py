@@ -1,6 +1,6 @@
 """#1569: 💰ユメの1日限りの買い指値と同じ日の寄り成行の比較値（合成データのみ）。
 
-担当: 🪐ソラ（SORA_SCHEDULED）。handoff #1569（💰ユメ YR-20261215-02）。
+担当: 🪐ソラ（SORA_SCHEDULED）。handoff #1569（💰ユメ YR-20261215-02）、#1571（#1570 レビュー P3 の follow-up）。
 
 日足・判断記録はすべて合成で、実在の銘柄・判断ではない（コード 9xxx は合成用）。
 固定データ ``tests/fixtures/yume/limit_vs_open/`` は、合成の判断記録（decisions.json）から
@@ -167,6 +167,75 @@ def test_unknown_side_or_order_type_is_other_not_a_known_kind(ledger):
     assert result["excluded_other_by_status"] == {"UNKNOWN_KIND:BUY/STOP": 1, "UNKNOWN_KIND:None/LIMIT": 1}
     assert result["excluded_counts"]["OTHER"] == 2
     assert len(result["rows"]) == 5
+
+
+def test_not_placed_buy_limit_is_other_not_multi_day(ledger):
+    # #1571 P3-1: effective_from が null（台帳上まだ発注されていない）の買い指値は、
+    # 複数日指値の種類に数えず、判定対象外 OTHER の NOT_PLACED:<status> に出す
+    edited = copy.deepcopy(ledger)
+    order = {order["decision_id"]: order for order in edited["orders"]}[_oid(3)]
+    order["effective_from"] = None
+    order["status"] = "PENDING"
+    result = lv.compare(edited, PRICES)
+    assert result["not_applicable_counts"] == {"BUY_LIMIT_MULTI_DAY": 1, "BUY_MARKET": 1, "SELL": 1}
+    assert result["excluded_other_by_status"] == {"NOT_PLACED:PENDING": 1}
+    assert result["excluded_counts"]["OTHER"] == 1
+    item = next(item for item in result["excluded"] if item["decision_id"] == _oid(3))
+    assert item == {
+        "decision_id": _oid(3),
+        "code": order["code"],
+        "date": None,
+        "status": "PENDING",
+        "reason": "OTHER",
+        "detail": "NOT_PLACED:PENDING",
+    }
+    assert _oid(3) not in _rows(result)
+    assert len(result["rows"]) == 4
+
+
+def test_multi_day_limit_with_effective_from_stays_multi_day(result, ledger):
+    # effective_from があり valid_until と異なる買い指値（YD-…-11）は従来どおり複数日指値
+    order = {order["decision_id"]: order for order in ledger["orders"]}[_oid(11)]
+    assert order["effective_from"] is not None and order["effective_from"] != order["valid_until"]
+    assert result["not_applicable_counts"]["BUY_LIMIT_MULTI_DAY"] == 1
+    assert _oid(11) not in {item["decision_id"] for item in result["excluded"]}
+
+
+def _zero_quantity_ledger(ledger: dict) -> dict:
+    edited = copy.deepcopy(ledger)
+    own = [fill for fill in edited["fills"] if fill["decision_id"] == _oid(4)]
+    assert own
+    for fill in own:
+        fill["quantity"] = 0
+    return edited
+
+
+def test_filled_with_zero_quantity_is_other_not_a_crash(ledger):
+    # #1571 P3-2: 約定数量の合計が 0 だと約定値（代金 ÷ 数量）を出せないため、判定対象外 OTHER に出す
+    result = lv.compare(_zero_quantity_ledger(ledger), PRICES)
+    assert result["excluded_other_by_status"] == {"FILL_QUANTITY_ZERO": 1}
+    assert result["excluded_counts"]["OTHER"] == 1
+    details = {item["decision_id"]: (item["reason"], item["detail"]) for item in result["excluded"]}
+    assert details[_oid(4)] == ("OTHER", "FILL_QUANTITY_ZERO")
+    assert _oid(4) not in _rows(result)
+    assert result["summary"]["filled"]["count"] == 2
+
+
+def test_cli_exits_zero_on_fill_quantity_zero(ledger, tmp_path):
+    source = tmp_path / "ledger.json"
+    source.write_text(json.dumps(_zero_quantity_ledger(ledger), ensure_ascii=False), encoding="utf-8")
+    out = tmp_path / "out.json"
+    done = subprocess.run(
+        [sys.executable, "-m", "scripts.yume.limit_vs_open", "--ledger", str(source), "--prices-dir", str(PRICES), "--output", str(out)],
+        cwd=REPO,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr
+    assert "Traceback" not in done.stderr
+    written = json.loads(out.read_text(encoding="utf-8"))
+    assert written["excluded_other_by_status"] == {"FILL_QUANTITY_ZERO": 1}
 
 
 def test_missing_open_or_close_in_prices_is_data_missing(ledger, tmp_path):

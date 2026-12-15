@@ -1,6 +1,7 @@
 """#1569: 💰ユメの1日限りの買い指値と、同じ日の寄り成行の比較値（研究用）。
 
-担当: 🪐ソラ（SORA_SCHEDULED）。handoff #1569（💰ユメ YR-20261215-02、親 #1530）。
+担当: 🪐ソラ（SORA_SCHEDULED）。handoff #1569（💰ユメ YR-20261215-02、親 #1530）、
+#1571（#1570 レビュー P3 の follow-up：未発注の買い指値と約定数量 0 の扱い）。
 
 台帳（``yume-ledger-v1``、E2 ``scripts/yume/ledger.py`` の出力）と日足 CSV から、
 **1日限りの現物買い指値**（``side=BUY``・``order_type=LIMIT``・``effective_from`` =
@@ -18,7 +19,9 @@
 - ``CANCELLED``（取消）、``INSUFFICIENT_CASH``（資金不足）
 - データ不足: ``PRICE_MISSING``・``UNKNOWN``、または対象日の始値・終値が日足に無い
 - その他: 上記以外の状態（``INVALID_ORDER``・``PENDING`` など）や、台帳の契約にない side・order_type。
-  状態ごとの件数も出す
+  状態ごとの件数も出す。``effective_from`` が null の買い指値（台帳上まだ発注されていない、または
+  発注前に止まった）は種類を決められないため ``NOT_PLACED:<status>``、対象日の約定数量の合計が 0 の
+  約定は ``FILL_QUANTITY_ZERO`` としてここに入れる
 対象外の種類（複数日有効の指値・成行・売り）は判定対象外とは分けて、種類ごとの件数だけ出す。
 
 これは仮想運用の研究用の比較値であり、正式の台帳・損益・資金には合算しない。投資判断・
@@ -74,7 +77,11 @@ def _number(value: Any) -> Decimal:
 
 
 def _kind(order: dict[str, Any]) -> str | None:
-    """1日限りの現物買い指値なら None、それ以外は対象外の種類（未知の値は UNKNOWN_KIND）。"""
+    """1日限りの現物買い指値なら None、それ以外は対象外の種類。
+
+    未知の side・order_type は UNKNOWN_KIND、``effective_from`` が null の買い指値は NOT_PLACED
+    （どちらも種類の件数には入れず、判定対象外 OTHER に出す）。
+    """
     side = order.get("side")
     order_type = order.get("order_type")
     if side not in KNOWN_SIDES or order_type not in KNOWN_ORDER_TYPES:
@@ -84,7 +91,9 @@ def _kind(order: dict[str, Any]) -> str | None:
     if order_type == "MARKET_NEXT_OPEN":
         return "BUY_MARKET"
     first = order.get("effective_from")
-    if first is None or first != order.get("valid_until"):
+    if first is None:
+        return "NOT_PLACED"  # 未発注のまま（または発注前に止まった）買い指値は1日か複数日かを決めない
+    if first != order.get("valid_until"):
         return "BUY_LIMIT_MULTI_DAY"
     return None
 
@@ -138,6 +147,9 @@ def compare(ledger: Any, prices_dir: Path) -> dict[str, Any]:
         if kind == "UNKNOWN_KIND":
             exclude(order, "OTHER", f"UNKNOWN_KIND:{order.get('side')}/{order.get('order_type')}")
             continue
+        if kind == "NOT_PLACED":
+            exclude(order, "OTHER", f"NOT_PLACED:{order.get('status')}")
+            continue
         if kind is not None:
             not_applicable[kind] += 1
             continue
@@ -165,6 +177,9 @@ def compare(ledger: Any, prices_dir: Path) -> dict[str, Any]:
                 exclude(order, "OTHER", "FILL_MISSING")
                 continue
             quantity = sum((_number(fill["quantity"]) for fill in own), Decimal(0))
+            if quantity == 0:
+                exclude(order, "OTHER", "FILL_QUANTITY_ZERO")  # 約定値（代金 ÷ 数量）を出せない
+                continue
             notional = sum((_number(fill["quantity"]) * _number(fill["price"]) for fill in own), Decimal(0))
             limit_side = quantity * bar.close - notional - notional * COST_RATE
             fill_price = notional / quantity
