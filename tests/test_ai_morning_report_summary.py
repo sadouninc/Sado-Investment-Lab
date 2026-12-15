@@ -149,12 +149,13 @@ class ListPageTests(unittest.TestCase):
             diag_dir.mkdir()
             for day in REGRESSION_DAYS:
                 (report_dir / f"{day}.md").write_text(_report(day), encoding="utf-8")
-            saved = MODULE.REPORT_DIR, MODULE.DIAG_DIR, MODULE.SITE
+            saved = MODULE.REPORT_DIR, MODULE.DIAG_DIR, MODULE.SITE, MODULE.MORNING_DATASET
             try:
                 MODULE.REPORT_DIR, MODULE.DIAG_DIR, MODULE.SITE = report_dir, diag_dir, site
+                MODULE.MORNING_DATASET = root / "no-morning-dataset.json"
                 MODULE.build()
             finally:
-                MODULE.REPORT_DIR, MODULE.DIAG_DIR, MODULE.SITE = saved
+                MODULE.REPORT_DIR, MODULE.DIAG_DIR, MODULE.SITE, MODULE.MORNING_DATASET = saved
             index = (site / "reports" / "morning" / "index.md").read_text(encoding="utf-8")
 
         latest, history = index.split("## 過去のレポート", 1)

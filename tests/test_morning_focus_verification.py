@@ -284,12 +284,13 @@ class ReportFocusRenderingTests(unittest.TestCase):
                 (report_dir / f"{day}.md").write_text(text, encoding="utf-8")
                 if diagnostics is not None:
                     (diag_dir / f"{day}.json").write_text(json.dumps(diagnostics), encoding="utf-8")
-            saved = PAGES.REPORT_DIR, PAGES.DIAG_DIR, PAGES.SITE
+            saved = PAGES.REPORT_DIR, PAGES.DIAG_DIR, PAGES.SITE, PAGES.MORNING_DATASET
             try:
                 PAGES.REPORT_DIR, PAGES.DIAG_DIR, PAGES.SITE = report_dir, diag_dir, site
+                PAGES.MORNING_DATASET = root / "no-morning-dataset.json"
                 PAGES.build()
             finally:
-                PAGES.REPORT_DIR, PAGES.DIAG_DIR, PAGES.SITE = saved
+                PAGES.REPORT_DIR, PAGES.DIAG_DIR, PAGES.SITE, PAGES.MORNING_DATASET = saved
             index = (site / "reports" / "morning" / "index.md").read_text(encoding="utf-8")
             pages = {
                 day: (site / "reports" / "morning" / day / "index.md").read_text(encoding="utf-8")
@@ -425,12 +426,13 @@ class ReportFocusRenderingTests(unittest.TestCase):
             report_dir.mkdir()
             source = report_dir / f"{DAY}.md"
             source.write_text(text, encoding="utf-8")
-            saved = PAGES.REPORT_DIR, PAGES.DIAG_DIR, PAGES.SITE
+            saved = PAGES.REPORT_DIR, PAGES.DIAG_DIR, PAGES.SITE, PAGES.MORNING_DATASET
             try:
                 PAGES.REPORT_DIR, PAGES.DIAG_DIR, PAGES.SITE = report_dir, root / "diag", root / "site"
+                PAGES.MORNING_DATASET = root / "no-morning-dataset.json"
                 PAGES.build()
             finally:
-                PAGES.REPORT_DIR, PAGES.DIAG_DIR, PAGES.SITE = saved
+                PAGES.REPORT_DIR, PAGES.DIAG_DIR, PAGES.SITE, PAGES.MORNING_DATASET = saved
             self.assertEqual(source.read_text(encoding="utf-8"), text)
 
 

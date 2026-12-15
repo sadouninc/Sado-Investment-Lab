@@ -2,10 +2,9 @@ from __future__ import annotations
 
 import importlib.util
 import json
-from pathlib import Path
 import tempfile
 import unittest
-
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 MODULE_PATH = ROOT / ".github" / "pages" / "build_ai_morning_reports.py"
@@ -81,12 +80,16 @@ class MorningReportCardTests(unittest.TestCase):
                 json.dumps(diagnostics), encoding="utf-8"
             )
 
+            # #1579: no morning dataset here, so the list does not depend on the repo's data day.
             old_report_dir, old_diag_dir, old_site = MODULE.REPORT_DIR, MODULE.DIAG_DIR, MODULE.SITE
+            old_dataset = MODULE.MORNING_DATASET
             try:
                 MODULE.REPORT_DIR, MODULE.DIAG_DIR, MODULE.SITE = report_dir, diag_dir, site
+                MODULE.MORNING_DATASET = root / "no-morning-dataset.json"
                 MODULE.build()
             finally:
                 MODULE.REPORT_DIR, MODULE.DIAG_DIR, MODULE.SITE = old_report_dir, old_diag_dir, old_site
+                MODULE.MORNING_DATASET = old_dataset
 
             index = (site / "reports" / "morning" / "index.md").read_text(encoding="utf-8")
             detail = (site / "reports" / "morning" / "2026-08-09" / "index.md").read_text(encoding="utf-8")
@@ -121,12 +124,16 @@ class MorningReportCardTests(unittest.TestCase):
             (report_dir / "2026-08-09.md").write_text(REPORT, encoding="utf-8")
             (report_dir / "2026-08-08.md").write_text(older, encoding="utf-8")
 
+            # #1579: no morning dataset here, so the list does not depend on the repo's data day.
             old_report_dir, old_diag_dir, old_site = MODULE.REPORT_DIR, MODULE.DIAG_DIR, MODULE.SITE
+            old_dataset = MODULE.MORNING_DATASET
             try:
                 MODULE.REPORT_DIR, MODULE.DIAG_DIR, MODULE.SITE = report_dir, diag_dir, site
+                MODULE.MORNING_DATASET = root / "no-morning-dataset.json"
                 MODULE.build()
             finally:
                 MODULE.REPORT_DIR, MODULE.DIAG_DIR, MODULE.SITE = old_report_dir, old_diag_dir, old_site
+                MODULE.MORNING_DATASET = old_dataset
 
             index = (site / "reports" / "morning" / "index.md").read_text(encoding="utf-8")
             self.assertEqual(index.count("最新レポート 2026-08-09"), 1)
