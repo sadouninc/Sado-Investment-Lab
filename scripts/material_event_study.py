@@ -106,7 +106,8 @@ SAME_EVENT = "SAME_EVENT"
 IN_WINDOW = "IN_WINDOW"
 MARKET_DAY = "MARKET_DAY"
 
-# S1 §8 の列。`event_id`〜`meets_disclosure_threshold` は S2 の値をそのまま写す（time_known を除く）。
+# S1 §8 の列。`event_id`〜`meets_disclosure_threshold` は S2 の値をそのまま写す。ただし time_known は
+# 読めた時刻の有無で書き直す（S2 が true でも disclosed_at が日付だけ・読めないときは false にする）。
 INPUT_COLUMNS = (
     "event_id",
     "code",
@@ -507,6 +508,8 @@ def compute_row(row: EventRow, ctx: StudyContext) -> None:
     d0 = first_tradable_day(disc, cal)
     c_pre = pre_close_day(disc, cal)
     row.d_star, row.c_pre = d0, c_pre
+    # 重なりの区間の終わり（S1 §6）は 1306 の暦で決まり、銘柄の日足の有無に依らない。
+    row.d_end = cal.offset(d0, max(HORIZONS) - 1) if d0 is not None else None
     out["c_pre_date"] = c_pre.isoformat() if c_pre else ""
     stock = ctx.prices.get(row.code)
     market = ctx.market
@@ -524,6 +527,8 @@ def compute_row(row: EventRow, ctx: StudyContext) -> None:
     out["d_star_shift"] = str(shift)
     if shift:
         common.append(NO_OPEN)
+    if shift:
+        row.d_end = cal.offset(d, max(HORIZONS) - 1) if d is not None else None
     if d is None or d not in stock:
         common.append(PRICE_MISSING)
         out["d_star"] = d.isoformat() if d else ""
@@ -593,8 +598,8 @@ _CLOSE_INSTANT = CLOSE_BOUNDARY
 
 
 def _window_of(row: EventRow) -> tuple[datetime | None, datetime | None] | None:
-    """`C_pre` の大引け後〜`D*+4` の大引けまで（S1 §6）。端が不明なら開いた区間。"""
-    if row.d_star_used is None and row.d_star is None:
+    """`C_pre` の大引け後〜`D*+4` の大引けまで（S1 §6）。端が暦の外で決まらないときだけ開いた区間。"""
+    if row.d_star is None:
         return None
     start = datetime.combine(row.c_pre, _CLOSE_INSTANT) if row.c_pre else None
     end = datetime.combine(row.d_end, _CLOSE_INSTANT) if row.d_end else None

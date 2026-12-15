@@ -457,6 +457,31 @@ def test_in_window_with_unknown_time_uses_whole_day():
     assert "IN_WINDOW:B" in rows[0].out["overlap"]
 
 
+def test_missing_stock_bar_on_d_star_keeps_window_from_calendar():
+    # ❤️レイ review 6355597999 P2-1: D* の日足が欠けても区間の終わりは暦の D*+4。
+    # 40 取引日後の別イベントを IN_WINDOW にしない。
+    prices = scenario()
+    del prices[CODE][DAYS[30]]
+    rows, summary = run([event("A", disclosed_at=at(29, "16:00")), event("B")], prices)
+    a, b = rows
+    assert a.out["undetermined_reason"] == "PRICE_MISSING"
+    assert a.d_end == DAYS[34]
+    assert a.out["overlap"] == "" and b.out["overlap"] == ""
+    assert b.out["direction_1d"] == "UP"
+    assert [s["overlap"] for s in summary["sections"]] == ["none"]
+    # 区間（i29 15:30 後〜i34 15:30）に入る別イベントは従来どおり IN_WINDOW
+    rows, _ = run([event("A", disclosed_at=at(29, "16:00")), event("C", disclosed_at=at(33, "10:00"))], prices)
+    assert "IN_WINDOW:C" in rows[0].out["overlap"]
+
+
+def test_no_open_shift_moves_window_end():
+    prices = scenario()
+    prices[CODE][DAYS[71]] = mes.Bar(None, None, None, F(100), F(0))
+    rows, _ = run([event("A"), event("B", disclosed_at=at(76, "10:00"))], prices)
+    assert rows[0].d_end == DAYS[76]  # 送った先 i72 から数えて5日目
+    assert "IN_WINDOW:B" in rows[0].out["overlap"]
+
+
 def test_market_day_from_economic_json():
     # 米国 08:30 ET（-05:00）= 日本時間 22:30 → 翌営業日（i71）が A の D* と同じ
     economic = {
@@ -572,7 +597,8 @@ def test_malformed_price_values_are_not_interpolated(tmp_path):
         "bad-date,1,1,1,1,1,1\n"
         "2030-01-10,-5,1,1,inf,1,1\n"
         "2030-01-11,100,101,99,100,1,10\n"
-        "2030-01-11,100,101,99,101,1,10\n",
+        "2030-01-11,100,101,99,101,1,10\n"
+        "2030-01-11,100,101,99,102,1,10\n",
         encoding="utf-8",
     )
     bars = mes.load_price_csv(path)
@@ -580,7 +606,7 @@ def test_malformed_price_values_are_not_interpolated(tmp_path):
     assert bars[date(2030, 1, 8)].open is None and bars[date(2030, 1, 8)].close is None
     assert bars[date(2030, 1, 9)] == mes.Bar(None, None, None, None, None)
     assert bars[date(2030, 1, 10)].open is None and bars[date(2030, 1, 10)].close is None
-    assert bars[date(2030, 1, 11)].close is None  # 同じ日付の2行は欠けとする
+    assert bars[date(2030, 1, 11)] == mes.Bar(None, None, None, None, None)  # 同じ日付が2行以上なら欠け
     assert len(bars) == 5
     assert mes.load_price_csv(tmp_path / "missing.csv") is None
 
