@@ -84,7 +84,7 @@ _HEADING_TAG_RE = re.compile(r"^[\[［]([^\]］]{1,20})[\]］]\s*(.*)$")
 _MAX_PARENT_HEADING_CHARS = 40
 CARD_HEADLINE_LIMIT = 70
 NO_HEADLINE_LABEL = "要約なし — 本文で確認"
-_MARKDOWN_HEADING_RE = re.compile(r"^#{1,6}\s")
+_MARKDOWN_HEADING_RE = re.compile(r"^#{1,6}(?:\s|$)")
 
 
 def _clean_line(raw: str) -> str:
@@ -101,7 +101,8 @@ def _clean_line(raw: str) -> str:
 def _section_items(text: str) -> list[tuple[int, str]]:
     """(indent, cleaned text) of each non-empty line; Markdown headings are skipped.
 
-    Only ATX headings (``#`` to ``######`` followed by a space) are headings.
+    Only ATX headings (``#`` to ``######`` followed by a space or the end of
+    the line) are headings, so an empty ``##`` line is skipped too (#1575).
     A body line such as ``#1 日銀会合を通過。`` is kept (❤️レイ P3-1, #1573).
     """
     items: list[tuple[int, str]] = []
