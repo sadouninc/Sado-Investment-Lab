@@ -3,32 +3,32 @@
     "phase": null,
     "indices": {
       "nikkei_225": {
-        "value": 58683.56,
+        "value": 58328.98828125,
         "previous_close": 57564.609375,
-        "change": 1118.9506249999977,
-        "change_pct": 1.943816933961428,
-        "as_of": "2026-12-14T00:00:00+00:00",
-        "value_source": "meta.regularMarketPrice",
+        "change": 764.37890625,
+        "change_pct": 1.3278625783257128,
+        "as_of": "2026-12-15T00:00:00+00:00",
+        "value_source": "chart.close",
         "latest_bar": {
-          "session_date": "2026-12-14",
-          "close_missing": true,
-          "meta_session_date": "2026-12-14"
+          "session_date": "2026-12-15",
+          "close_missing": false,
+          "meta_session_date": "2026-12-15"
         },
         "symbol": "^N225",
         "kind": "index",
         "source": "Yahoo Finance chart endpoint"
       },
       "topix": {
-        "value": 401.3999938964844,
-        "previous_close": 396.8999938964844,
-        "change": 4.5,
-        "change_pct": 1.1337868655079009,
-        "as_of": "2026-12-14T00:00:00+00:00",
+        "value": 399.0,
+        "previous_close": 401.3999938964844,
+        "change": -2.399993896484375,
+        "change_pct": -0.5979058128992649,
+        "as_of": "2026-12-15T00:00:00+00:00",
         "value_source": "chart.close",
         "latest_bar": {
-          "session_date": "2026-12-14",
+          "session_date": "2026-12-15",
           "close_missing": false,
-          "meta_session_date": "2026-12-14"
+          "meta_session_date": "2026-12-15"
         },
         "symbol": "1306.T",
         "kind": "etf_proxy",
@@ -36,16 +36,16 @@
         "source": "Yahoo Finance chart endpoint"
       },
       "growth_250_proxy": {
-        "value": 549.0,
-        "previous_close": 537.2999877929688,
-        "change": 11.70001220703125,
-        "change_pct": 2.1775567602542867,
-        "as_of": "2026-12-14T00:00:00+00:00",
+        "value": 548.4000244140625,
+        "previous_close": 549.0,
+        "change": -0.5999755859375,
+        "change_pct": -0.10928517048041893,
+        "as_of": "2026-12-15T00:00:00+00:00",
         "value_source": "chart.close",
         "latest_bar": {
-          "session_date": "2026-12-14",
+          "session_date": "2026-12-15",
           "close_missing": false,
-          "meta_session_date": "2026-12-14"
+          "meta_session_date": "2026-12-15"
         },
         "symbol": "2516.T",
         "kind": "etf_proxy",
@@ -135,16 +135,16 @@
     },
     "macro": {
       "usdjpy": {
-        "value": 161.81399536132812,
-        "previous_close": 161.55999755859375,
-        "change": 0.253997802734375,
-        "change_pct": 0.15721577529874398,
-        "as_of": "2026-12-14T23:47:52+00:00",
+        "value": 161.8769989013672,
+        "previous_close": 161.41000366210938,
+        "change": 0.4669952392578125,
+        "change_pct": 0.28932236457624133,
+        "as_of": "2026-12-15T00:00:00+00:00",
         "value_source": "chart.close",
         "latest_bar": {
-          "session_date": "2026-12-14",
+          "session_date": "2026-12-15",
           "close_missing": false,
-          "meta_session_date": "2026-12-14"
+          "meta_session_date": "2026-12-15"
         },
         "symbol": "JPY=X",
         "kind": "fx",
@@ -167,11 +167,11 @@
         "source": "Yahoo Finance chart endpoint"
       },
       "wti": {
-        "value": 77.29000091552734,
+        "value": 77.44999694824219,
         "previous_close": 77.19999694824219,
-        "change": 0.09000396728515625,
-        "change_pct": 0.11658545445992483,
-        "as_of": "2026-12-14T05:00:00+00:00",
+        "change": 0.25,
+        "change_pct": 0.3238342096925334,
+        "as_of": "2026-12-15T00:31:09+00:00",
         "value_source": "chart.close",
         "latest_bar": {
           "session_date": "2026-12-14",
@@ -686,7 +686,7 @@
   "investor_dna": {
     "schema_version": 2,
     "model_version": "investor-dna-v0.2",
-    "generated_at": "2026-12-14T23:47:52+00:00",
+    "generated_at": "2026-12-15T00:41:16+00:00",
     "source_updated_date": "2026-08-06",
     "principle": "Compatibility is an unresolved pattern to explain, not a permanent label.",
     "investor_profile": {
@@ -10340,7 +10340,7 @@
       "name": "market",
       "source": "https://query1.finance.yahoo.com/v8/finance/chart/",
       "source_reference": "https://query1.finance.yahoo.com/v8/finance/chart/",
-      "as_of": "2026-12-14T23:47:52+00:00",
+      "as_of": "2026-12-15T00:31:09+00:00",
       "status": "OK",
       "reason": null,
       "age_days": null,
@@ -10426,7 +10426,7 @@
     }
   ],
   "schema_version": "1.0",
-  "generated_at": "2026-12-14T23:47:54+00:00",
+  "generated_at": "2026-12-15T00:41:18+00:00",
   "as_of": "2026-12-15",
   "data_quality": {
     "status": "PARTIAL",
@@ -10955,99 +10955,6 @@
       "input_problem": null
     }
   },
-  "previous_snapshot": {
-    "as_of": "2026-12-11",
-    "generated_at": "2026-12-10T23:47:33+00:00",
-    "source_status": [
-      {
-        "name": "candidates",
-        "status": "OK",
-        "as_of": "2026-12-11",
-        "reason": null
-      }
-    ],
-    "candidates": [
-      {
-        "security_code": "6232",
-        "company_name": "ACSL",
-        "status": "NOT_STARTED",
-        "rank": 1,
-        "total_priority": 82.86,
-        "last_researched_at": null
-      },
-      {
-        "security_code": "278A",
-        "company_name": "Terra Drone",
-        "status": "NOT_STARTED",
-        "rank": 2,
-        "total_priority": 81.43,
-        "last_researched_at": null
-      },
-      {
-        "security_code": "7011",
-        "company_name": "三菱重工業",
-        "status": "NOT_STARTED",
-        "rank": 3,
-        "total_priority": 66.79,
-        "last_researched_at": null
-      },
-      {
-        "security_code": "6504",
-        "company_name": "富士電機",
-        "status": "NOT_STARTED",
-        "rank": 4,
-        "total_priority": 60.0,
-        "last_researched_at": null
-      },
-      {
-        "security_code": "6622",
-        "company_name": "ダイヘン",
-        "status": "STALE",
-        "rank": 5,
-        "total_priority": 55.0,
-        "last_researched_at": "2026-08-08"
-      },
-      {
-        "security_code": "7806",
-        "company_name": "MTG",
-        "status": "NOT_STARTED",
-        "rank": 6,
-        "total_priority": 52.27,
-        "last_researched_at": null
-      },
-      {
-        "security_code": "4204",
-        "company_name": "積水化学工業",
-        "status": "NOT_STARTED",
-        "rank": 7,
-        "total_priority": 51.07,
-        "last_researched_at": null
-      },
-      {
-        "security_code": "6376",
-        "company_name": "日機装",
-        "status": "NOT_STARTED",
-        "rank": 8,
-        "total_priority": 40.45,
-        "last_researched_at": null
-      },
-      {
-        "security_code": "3110",
-        "company_name": "日東紡",
-        "status": "STALE",
-        "rank": null,
-        "total_priority": null,
-        "last_researched_at": "2026-08-06"
-      },
-      {
-        "security_code": "4063",
-        "company_name": "信越化学工業",
-        "status": "STALE",
-        "rank": null,
-        "total_priority": null,
-        "last_researched_at": "2026-08-02"
-      }
-    ]
-  },
-  "previous_snapshot_status": "OK"
+  "previous_snapshot": null,
+  "previous_snapshot_status": "SAME_DAY"
 }
