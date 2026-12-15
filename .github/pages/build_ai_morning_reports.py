@@ -84,6 +84,7 @@ _HEADING_TAG_RE = re.compile(r"^[\[［]([^\]］]{1,20})[\]］]\s*(.*)$")
 _MAX_PARENT_HEADING_CHARS = 40
 CARD_HEADLINE_LIMIT = 70
 NO_HEADLINE_LABEL = "要約なし — 本文で確認"
+_MARKDOWN_HEADING_RE = re.compile(r"^#{1,6}\s")
 
 
 def _clean_line(raw: str) -> str:
@@ -98,11 +99,15 @@ def _clean_line(raw: str) -> str:
 
 
 def _section_items(text: str) -> list[tuple[int, str]]:
-    """(indent, cleaned text) of each non-empty line; Markdown headings are skipped."""
+    """(indent, cleaned text) of each non-empty line; Markdown headings are skipped.
+
+    Only ATX headings (``#`` to ``######`` followed by a space) are headings.
+    A body line such as ``#1 日銀会合を通過。`` is kept (❤️レイ P3-1, #1573).
+    """
     items: list[tuple[int, str]] = []
     for raw in text.splitlines():
         stripped = raw.strip()
-        if not stripped or stripped.startswith("#"):
+        if not stripped or _MARKDOWN_HEADING_RE.match(stripped):
             continue
         line = _clean_line(raw)
         if line:
@@ -240,6 +245,10 @@ UNVERIFIED_FOCUS_LABEL = "今日の検証済み注目銘柄は未確定"
 DATED_UNVERIFIED_FOCUS_LABEL = "当日時点の検証済み注目銘柄は未確定"
 VERIFIED_FOCUS_LABEL = "注目（候補データで検証済み・投資推奨ではありません）"
 UNVERIFIED_MEMO_POINTER = "（未検証のAI候補メモは詳細ページで確認）"
+# Shown once under the past-report heading instead of on every past card (⭐️ミナ D-P2-1, #1573).
+PAST_FOCUS_NOTE = "過去の日の注目銘柄は、検証済みの日だけ表示します。未検証のAI候補メモは各日の詳細ページで確認できます。"
+# Existing book.css body-color token; no new color or class (⭐️ミナ D-P3-1, #1573).
+_PAST_HEADLINE_STYLE = "color:var(--ink);"
 SECURITY_CODE_RE = re.compile(r"^[0-9][0-9A-Z][0-9][0-9A-Z]$")
 _WATCH_HEADING_RE = re.compile(r"^##\s+(?:注目銘柄|Key Watch|Watchlist)\s*$", re.MULTILINE)
 _MAX_NAME_CHARS = 60
@@ -549,12 +558,19 @@ def past_card_detail(
     *,
     verified_pairs: tuple[VerifiedPair, ...] = (),
 ) -> str:
-    """A past card: the day's one-sentence point, the focus line as before, and the data state (#1563)."""
-    rows = [summary.get("headline") or NO_HEADLINE_LABEL]
-    if verified_pairs or summary.get("watch"):
-        rows.append(watch_line(summary, pairs=verified_pairs, latest=False))
-    rows.append(dataset_status_label(status))
-    return "<br>".join(html.escape(row) for row in rows)
+    """A past card: the day's one-sentence point, verified focus only, and the data state (#1563, #1573).
+
+    The sentence is the lead and uses the body color (existing ``--ink`` token);
+    focus and data state keep the card's supplementary color. A day without
+    verified pairs gets no focus row: the list explains that once, above the
+    past cards (``PAST_FOCUS_NOTE``), and unverified AI names never appear here.
+    """
+    headline = html.escape(summary.get("headline") or NO_HEADLINE_LABEL)
+    rows = [f'<span style="{_PAST_HEADLINE_STYLE}">{headline}</span>']
+    if verified_pairs:
+        rows.append(html.escape(watch_line(summary, pairs=verified_pairs, latest=False)))
+    rows.append(html.escape(dataset_status_label(status)))
+    return "<br>".join(rows)
 
 
 def latest_report_card(
@@ -635,7 +651,12 @@ def build() -> None:
     if latest:
         index += latest_report_card(*latest) + "\n"
         if cards:
-            index += "## 過去のレポート\n\n<div class=\"content-grid\">\n" + "\n".join(cards) + "\n</div>\n\n"
+            index += (
+                "## 過去のレポート\n\n"
+                f'<p class="muted">{html.escape(PAST_FOCUS_NOTE)}</p>\n\n'
+                "<div class=\"content-grid\">\n"
+            )
+            index += "\n".join(cards) + "\n</div>\n\n"
         index += (
             "<details class=\"codex-disclosure\">\n"
             "<summary>このレポートについて</summary>\n"
