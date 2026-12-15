@@ -1,12 +1,12 @@
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta, timezone
 import html
 import importlib.util
 import json
 import math
-from pathlib import Path
 import re
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SITE = ROOT / "site-src"
@@ -574,6 +574,24 @@ def past_card_detail(
     return "<br>".join(rows)
 
 
+LATEST_HEADING = "今日まず見る"
+# #1579: the newest report is older than the morning data, so today's report was not generated.
+STALE_LATEST_HEADING = "最新のレポート（本日分は未生成）"
+
+
+def stale_latest_note(day: str, dataset_as_of: object) -> str:
+    """The one-line notice when the newest report is older than the morning data's day (#1579).
+
+    The reference day is the dataset's ``as_of`` only, never the build clock, so the
+    same input gives the same page. An unreadable ``as_of`` or report day, an equal
+    day, or a report newer than the data gives no notice (nothing is guessed).
+    """
+    as_of, report_day = _iso_date(dataset_as_of), _iso_date(day)
+    if as_of is None or report_day is None or report_day >= as_of:
+        return ""
+    return f"本日（{as_of.isoformat()}）の朝レポートは生成されていません。以下は {report_day.isoformat()} の内容です。"
+
+
 def latest_report_card(
     day: str,
     url: str,
@@ -581,14 +599,27 @@ def latest_report_card(
     status: object,
     generated_at: object = None,
     verified_pairs: tuple[VerifiedPair, ...] = (),
+    dataset_as_of: object = None,
 ) -> str:
-    """Render the latest decision-oriented report before any implementation explanation."""
+    """Render the latest decision-oriented report before any implementation explanation.
+
+    When the newest report is older than the morning data (#1579), the heading and a
+    first line in the card say it is not today's report, and the focus row uses the
+    dated label instead of the one that points at today.
+    """
+    note = stale_latest_note(day, dataset_as_of)
+    heading = STALE_LATEST_HEADING if note else LATEST_HEADING
+    lead = f'<span style="{_PAST_HEADLINE_STYLE}">{html.escape(note)}</span>' if note else ""
+    detail = card_detail(
+        summary, status, generated_at=generated_at, verified_pairs=verified_pairs, latest=not note
+    )
     return (
         '<section aria-labelledby="morning-latest">\n'
-        '<h2 id="morning-latest">今日まず見る</h2>\n'
+        f'<h2 id="morning-latest">{heading}</h2>\n'
         f'<a class="content-card" href="{{{{ \'{url}\' | relative_url }}}}">'
+        f"{lead}"
         f'<strong>最新レポート {html.escape(day)}</strong>'
-        f'<span>{card_detail(summary, status, generated_at=generated_at, verified_pairs=verified_pairs, latest=True)}</span></a>\n'
+        f"<span>{detail}</span></a>\n"
         '</section>\n'
     )
 
@@ -650,7 +681,7 @@ def build() -> None:
     )
     index += "# 朝の市場レポート\n\n"
     if latest:
-        index += latest_report_card(*latest) + "\n"
+        index += latest_report_card(*latest, dataset_as_of=dataset.get("as_of")) + "\n"
         if cards:
             index += (
                 "## 過去のレポート\n\n"
