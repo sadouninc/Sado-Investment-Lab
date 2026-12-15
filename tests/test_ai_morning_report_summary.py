@@ -111,6 +111,14 @@ class ExtractionRuleTests(unittest.TestCase):
         self.assertEqual(MODULE._section_items("####### 七つ\n"), [(0, "####### 七つ")])
         self.assertEqual(MODULE._section_items("#tag 本文\n"), [(0, "#tag 本文")])
 
+    def test_empty_markdown_headings_are_skipped(self):
+        # ❤️レイ P3-1 (#1575): "##" alone is an ATX heading, also with trailing spaces.
+        for heading in ("#", "##", "###", "####", "#####", "######", "## ", "###   ", "#\t"):
+            with self.subTest(heading=heading):
+                self.assertEqual(MODULE._section_items(f"{heading}\n- 本文。\n"), [(0, "本文。")])
+                self.assertEqual(MODULE.compact_summary(f"{heading}\n日銀会合を通過。\n"), "日銀会合を通過。")
+        self.assertEqual(MODULE._section_items("#######\n"), [(0, "#######")])
+
     def test_headline_order_interpretation_then_market_then_strategy(self):
         both = _section("- 日経 +1%\n- 補足（解釈）\n  - グロース優位。\n", "- 押し目を待つ。\n")
         self.assertEqual(MODULE.card_headline(both), "グロース優位。")
