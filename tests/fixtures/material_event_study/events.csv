@@ -1,0 +1,5 @@
+event_id,code,disclosed_at,time_known,source_url,source_tier,category,other_detail,novelty,novelty_checked,prior_source,gap_basis,expectation_gap,gap_sign,meets_disclosure_threshold,pilot,spec_version
+FX-001,9991,2030-04-15 16:00,true,https://example.invalid/disclosure,PRIMARY,EARNINGS;FORECAST_REVISION,,NEW,fictional,,progress_vs_prior_year;revision_ratio,6,POSITIVE,,false,rei-1545-s1-v1
+FX-002,9991,日付不明,true,https://example.invalid/disclosure,PRIMARY,EARNINGS,,NEW,fictional,,progress_vs_prior_year,6,POSITIVE,,false,rei-1545-s1-v1
+FX-003,9993,2030-04-15 16:00,true,https://example.invalid/disclosure,PRIMARY,EARNINGS,,NEW,fictional,,progress_vs_prior_year,6,POSITIVE,,false,rei-1545-s1-v1
+FX-004,9992,2030-04-15 16:00,true,https://example.invalid/disclosure,PRIMARY,EARNINGS,,NEW,fictional,,progress_vs_prior_year,UNKNOWN,UNKNOWN,,true,rei-1545-s1-v1
