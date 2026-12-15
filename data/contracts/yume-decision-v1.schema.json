@@ -109,7 +109,7 @@
           "lab_contribution_hypothesis"
         ],
         "properties": {
-          "fill_evidence": {"not": {"type": "null"}},
+          "fill_evidence": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/non_empty_string"}]},
           "result": {"not": {"type": "null"}},
           "hypothesis_outcome": {"enum": ["CONFIRMED", "FALSIFIED", "UNRESOLVED"]},
           "decision_quality": {"not": {"type": "null"}},

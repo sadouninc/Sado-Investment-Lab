@@ -256,10 +256,11 @@ def _validate(decision: dict[str, Any]) -> tuple[list[str], list[str]]:
 
     if kind == "POSTMORTEM":
         # fill_evidence はキーがあって値が null なら欠落ではなく「証跡待ち」（v1.1、#1589）。
-        # キーが無いものは欠落、空文字は参照として使えないので不正。
+        # キーが無いものは欠落。null 以外で参照（空白以外を含む文字列）でないもの
+        # （空文字・空白だけ・数値・真偽値・配列・オブジェクト）は不正（v1.2、#1593）。
         if EVIDENCE_FIELD not in decision:
             missing.append(EVIDENCE_FIELD)
-        elif isinstance(decision[EVIDENCE_FIELD], str) and not decision[EVIDENCE_FIELD].strip():
+        elif decision[EVIDENCE_FIELD] is not None and not _is_evidence_reference(decision[EVIDENCE_FIELD]):
             invalid.append(EVIDENCE_FIELD)
         for key in ("result", "decision_quality", "luck_vs_skill", "lab_contribution_hypothesis"):
             need(key)
@@ -275,20 +276,26 @@ def _validate(decision: dict[str, Any]) -> tuple[list[str], list[str]]:
 
 
 def _is_evidence_reference(value: Any) -> bool:
-    """約定の参照として扱える値（null と空文字・空白だけの文字列は不可）。"""
-    if value is None:
-        return False
-    return not (isinstance(value, str) and not value.strip())
+    """約定の参照として扱える値: 空白以外を含む文字列だけ（v1.2、#1593）。
+
+    null・空文字・空白だけの文字列・文字列以外の型（0・false・[]・{} など）は参照ではない。
+    """
+    return _non_empty_str(value)
 
 
 def _evidence_link(decision: dict[str, Any]) -> bool:
-    """CORRECTION が ``fill_evidence`` を null から参照へ追記するものなら True。"""
+    """CORRECTION が ``fill_evidence`` を null から参照へ追記するものなら True。
+
+    ``field`` は ``_validate_corrections`` と同じく前後の空白と大文字・小文字を無視して照合する。
+    ``after`` が参照（文字列）でなければ結びつけない（PENDING のまま、fail-closed）。
+    """
     corrections = decision.get("corrections")
     if not isinstance(corrections, list):
         return False
     return any(
         isinstance(item, dict)
-        and item.get("field") == EVIDENCE_FIELD
+        and isinstance(item.get("field"), str)
+        and item["field"].strip().lower() == EVIDENCE_FIELD
         and "before" in item
         and item["before"] is None
         and _is_evidence_reference(item.get("after"))
