@@ -703,7 +703,10 @@ def test_blank_fill_evidence_is_invalid(value):
     assert out["rejected"][0]["details"] == ["fill_evidence"]
 
 
-@pytest.mark.parametrize("key", ["result", "decision_quality", "luck_vs_skill", "lab_contribution_hypothesis"])
+@pytest.mark.parametrize(
+    "key",
+    ["result", "decision_quality", "luck_vs_skill", "lab_contribution_hypothesis", "hypothesis_outcome", "improvement_requests"],
+)
 def test_other_postmortem_fields_are_still_required_when_null(key):
     out = yume.ingest([_comment(3, "2026-12-14T09:00:00Z", _postmortem(**{key: None}))])
     assert out["rejected"][0]["reason"] == "MISSING_FIELDS"
@@ -783,10 +786,23 @@ def test_correction_to_a_non_postmortem_does_not_link():
 def test_first_link_is_kept():
     out = yume.ingest(_pending_comments(
         _comment(4, "2026-12-16T09:00:00Z", _evidence_fix("YD-20261213-04")),
-        _comment(5, "2026-12-17T09:00:00Z", _evidence_fix("YD-20261213-05", before="ledger:fills/YD-20261213-02", after="ledger:y")),
+        # 5・6 も結びつけの条件（before null → 参照）を満たす OK の CORRECTION だが、すでに LINKED なので上書きしない
+        _comment(5, "2026-12-17T09:00:00Z", _evidence_fix("YD-20261213-05", after="ledger:y")),
         _comment(6, "2026-12-18T09:00:00Z", _evidence_fix("YD-20261213-06")),
     ))
+    assert [_record(out, cid)["status"] for cid in (4, 5, 6)] == ["OK", "OK", "OK"]
     assert _record(out, 3)["evidence_linked_by"] == "YD-20261213-04"
+
+
+def test_correction_does_not_link_a_postmortem_that_is_not_ok():
+    # 編集された POSTMORTEM（EDITED）は、OK の CORRECTION があっても証跡待ちのまま
+    edited = _comment(3, "2026-12-14T09:00:00Z", _postmortem(), updated="2026-12-14T09:05:00Z")
+    comments = _pending_comments()[:2] + [edited, _comment(4, "2026-12-16T09:00:00Z", _evidence_fix())]
+    out = yume.ingest(comments)
+    assert _record(out, 3)["status"] == "EDITED"
+    assert _record(out, 4)["status"] == "OK"
+    assert _record(out, 3)["evidence_status"] == "PENDING"
+    assert "evidence_linked_by" not in _record(out, 3)
 
 
 def test_pending_postmortem_does_not_change_the_ledger():

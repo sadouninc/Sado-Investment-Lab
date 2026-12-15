@@ -632,8 +632,9 @@ def ingest(comments: list[Any], previous: Any = None) -> dict[str, Any]:
                 postmortems.setdefault(record["decision_id"], record)
         elif record["type"] == "CORRECTION" and record["status"] == "OK" and _evidence_link(decision):
             # 状態が OK の CORRECTION だけが結びつける（編集・先読みの疑いなどがあれば証跡待ちのまま）。
+            # 結びつける先も状態が OK の POSTMORTEM だけ（EDITED・ORPHAN などは証跡待ちのまま）。
             target = postmortems.get(decision.get("target_decision_id"))
-            if target is not None and target["evidence_status"] == EVIDENCE_PENDING:
+            if target is not None and target["status"] == "OK" and target["evidence_status"] == EVIDENCE_PENDING:
                 target["evidence_status"] = EVIDENCE_LINKED
                 target["evidence_linked_by"] = record["decision_id"]
 
