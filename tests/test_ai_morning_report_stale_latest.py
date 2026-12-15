@@ -73,7 +73,7 @@ class StaleLatestReportTests(unittest.TestCase):
     def test_older_report_than_dataset_is_marked_as_not_today(self):
         index = build_index("2026-12-11", {"as_of": "2026-12-15"})
         self.assertNotIn("今日まず見る", index)
-        self.assertIn('<h2 id="morning-latest">最新のレポート（本日分は未生成）</h2>', index)
+        self.assertIn('<h2 id="morning-latest">最新のレポート<wbr>（本日分は未生成）</h2>', index)
         self.assertIn(NOTE, index)
         self.assertIn("最新レポート 2026-12-11", index)
         self.assertIn(DATED_FOCUS, index)

@@ -576,7 +576,7 @@ def past_card_detail(
 
 LATEST_HEADING = "今日まず見る"
 # #1579: the newest report is older than the morning data, so today's report was not generated.
-STALE_LATEST_HEADING = "最新のレポート（本日分は未生成）"
+STALE_LATEST_HEADING = "最新のレポート<wbr>（本日分は未生成）"
 
 
 def stale_latest_note(day: str, dataset_as_of: object) -> str:
