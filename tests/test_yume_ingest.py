@@ -839,3 +839,67 @@ def test_pending_postmortem_does_not_change_the_ledger():
     assert [(item["decision_id"], item["type"]) for item in added] == [("YD-20261213-90", "POSTMORTEM")]
     built["ignored"] = [item for item in built["ignored"] if item not in added]
     assert yl.dumps(built) == yl.dumps(base)
+
+
+# ---------------------------------------------------------------------------
+# #1593（PR #1591 ❤️レイ P3）: fill_evidence は「null 可・空文字不可・参照は文字列」
+# スキーマと取り込み側の判定をそろえる。
+# ---------------------------------------------------------------------------
+
+def _schema_validator():
+    return jsonschema.Draft202012Validator(json.loads(SCHEMA.read_text(encoding="utf-8")))
+
+
+@pytest.mark.parametrize(
+    ("value", "ok"),
+    [
+        (None, True),
+        ("ledger:fills/YD-20261213-02", True),
+        ("", False),
+        ("  ", False),
+        (0, False),
+        (1, False),
+        (False, False),
+        (True, False),
+        ([], False),
+        (["ledger:x"], False),
+        ({}, False),
+        ({"ref": "ledger:x"}, False),
+    ],
+)
+def test_schema_and_ingest_agree_on_fill_evidence(value, ok):
+    decision = _postmortem(fill_evidence=value)
+    assert _schema_validator().is_valid(decision) is ok
+    out = yume.ingest(_pending_comments()[:2] + [_comment(3, "2026-12-14T09:00:00Z", decision)])
+    if ok:
+        assert out["rejected"] == []
+        assert _record(out, 3)["status"] == "OK"
+        assert _record(out, 3)["evidence_status"] == ("PENDING" if value is None else "LINKED")
+    else:
+        assert [r["comment_id"] for r in out["records"]] == [1, 2]
+        assert [(r["comment_id"], r["reason"], r["details"]) for r in out["rejected"]] == [
+            (3, "INVALID_FIELDS", ["fill_evidence"])
+        ]
+
+
+@pytest.mark.parametrize("after", [0, 1, False, True, [], ["ledger:x"], {}, {"ref": "ledger:x"}])
+def test_correction_with_non_string_after_stays_pending(after):
+    out = yume.ingest(_pending_comments(_comment(4, "2026-12-16T09:00:00Z", _evidence_fix(after=after))))
+    # CORRECTION 自体は形として正しい（after の型は訂正一般では制限しない）が、結びつけない
+    assert _record(out, 4)["status"] == "OK"
+    assert _record(out, 3)["evidence_status"] == "PENDING"
+    assert "evidence_linked_by" not in _record(out, 3)
+
+
+@pytest.mark.parametrize("field", [" Fill_Evidence ", "FILL_EVIDENCE", "fill_evidence\n"])
+def test_correction_field_is_matched_like_validation(field):
+    out = yume.ingest(_pending_comments(_comment(4, "2026-12-16T09:00:00Z", _evidence_fix(field=field))))
+    assert _record(out, 4)["status"] == "OK"
+    assert _record(out, 3)["evidence_status"] == "LINKED"
+    assert _record(out, 3)["evidence_linked_by"] == "YD-20261213-04"
+
+
+@pytest.mark.parametrize("field", ["fill evidence", "fill_evidences", "fill-evidence"])
+def test_correction_field_must_still_name_fill_evidence(field):
+    out = yume.ingest(_pending_comments(_comment(4, "2026-12-16T09:00:00Z", _evidence_fix(field=field))))
+    assert _record(out, 3)["evidence_status"] == "PENDING"
