@@ -86,7 +86,7 @@
           "state": "COLD"
         },
         "reliable_first_post_policy_inflow": "2026-03-31",
-        "reliable_first_post_policy_warming": null,
+        "reliable_first_post_policy_warming": "2026-12-15",
         "reliable_strongest_post_policy_state": "OVERHEATED",
         "reliable_strongest_pre_policy_state": "OVERHEATED",
         "state_at_or_before_policy": {
@@ -139,7 +139,7 @@
           "state": "OVERHEATED"
         },
         "reliable_first_post_policy_inflow": null,
-        "reliable_first_post_policy_warming": null,
+        "reliable_first_post_policy_warming": "2026-12-15",
         "reliable_strongest_post_policy_state": "OVERHEATED",
         "reliable_strongest_pre_policy_state": "OVERHEATED",
         "state_at_or_before_policy": {
@@ -192,7 +192,7 @@
           "state": "OVERHEATED"
         },
         "reliable_first_post_policy_inflow": null,
-        "reliable_first_post_policy_warming": null,
+        "reliable_first_post_policy_warming": "2026-12-15",
         "reliable_strongest_post_policy_state": "OVERHEATED",
         "reliable_strongest_pre_policy_state": "OVERHEATED",
         "state_at_or_before_policy": {
@@ -207,7 +207,7 @@
     {
       "date": "2026-06-30",
       "evaluation": {
-        "classification": "MARKET_LEADS",
+        "classification": "REACCELERATION_AFTER_POLICY",
         "data_quality": "OK",
         "limitations": [
           "BENCHMARK_PROXY",
@@ -217,8 +217,8 @@
         ],
         "policy_evidence_in_market_score": false,
         "policy_t0": "2026-06-30",
-        "post_policy_persistence": false,
-        "post_policy_reacceleration": false,
+        "post_policy_persistence": true,
+        "post_policy_reacceleration": true,
         "raw_first": {
           "first_market_date": "2025-01-15",
           "inflow_date": "2026-03-31",
@@ -245,8 +245,8 @@
           "state": "COLD"
         },
         "reliable_first_post_policy_inflow": null,
-        "reliable_first_post_policy_warming": null,
-        "reliable_strongest_post_policy_state": "COLD",
+        "reliable_first_post_policy_warming": "2026-12-15",
+        "reliable_strongest_post_policy_state": "WARMING",
         "reliable_strongest_pre_policy_state": "OVERHEATED",
         "state_at_or_before_policy": {
           "as_of": "2026-06-30",
@@ -260,7 +260,7 @@
     {
       "date": "2026-07-21",
       "evaluation": {
-        "classification": "MARKET_LEADS",
+        "classification": "REACCELERATION_AFTER_POLICY",
         "data_quality": "OK",
         "limitations": [
           "BENCHMARK_PROXY",
@@ -270,8 +270,8 @@
         ],
         "policy_evidence_in_market_score": false,
         "policy_t0": "2026-07-21",
-        "post_policy_persistence": false,
-        "post_policy_reacceleration": false,
+        "post_policy_persistence": true,
+        "post_policy_reacceleration": true,
         "raw_first": {
           "first_market_date": "2025-01-15",
           "inflow_date": "2026-03-31",
@@ -298,8 +298,8 @@
           "state": "COLD"
         },
         "reliable_first_post_policy_inflow": null,
-        "reliable_first_post_policy_warming": null,
-        "reliable_strongest_post_policy_state": "COLD",
+        "reliable_first_post_policy_warming": "2026-12-15",
+        "reliable_strongest_post_policy_state": "WARMING",
         "reliable_strongest_pre_policy_state": "OVERHEATED",
         "state_at_or_before_policy": {
           "as_of": "2026-07-21",
