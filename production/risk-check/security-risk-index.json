@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "as_of": "2026-12-15",
+  "as_of": "2026-12-16",
   "notice": "購入前リスクチェック用の根拠一覧（read model）。売買推奨・判定ラベル・点数ではない。項目がないこと、情報源が MISSING / STALE であることは「リスクなし」を意味しない。関係は1段だけたどる。",
   "freshness_rules": {
     "item_stale_after_days": 30,
@@ -92,7 +92,7 @@
           "occurred_at": "2026-08-13",
           "fetched_at": null,
           "freshness": "STALE",
-          "age_days": 124,
+          "age_days": 125,
           "confidence": "UNKNOWN"
         },
         {
@@ -111,30 +111,12 @@
           "occurred_at": "2026-11-26",
           "fetched_at": "2026-12-10T11:20:00Z",
           "freshness": "FRESH",
-          "age_days": 19,
+          "age_days": 20,
           "confidence": "UNKNOWN"
         }
       ],
       "indirect": [],
-      "upcoming": [
-        {
-          "kind": "EVENT",
-          "source": "events:earnings",
-          "summary": "Terra Drone 2027年1月期 第3四半期決算発表",
-          "source_url": "https://terra-drone.net/ir/ir-calendar/",
-          "source_urls": [
-            "https://terra-drone.net/ir/ir-calendar/"
-          ],
-          "source_ref": [],
-          "occurred_at": null,
-          "fetched_at": "2026-12-11T08:45:00Z",
-          "freshness": "FRESH",
-          "age_days": 4,
-          "confidence": "UNKNOWN",
-          "event_date": "2026-12-15",
-          "event_status": "CONFIRMED"
-        }
-      ],
+      "upcoming": [],
       "relations": [],
       "coverage": {
         "developing_signals": {
@@ -209,7 +191,7 @@
             "source_status": "OK"
           },
           "events:earnings": {
-            "count": 1,
+            "count": 0,
             "source_status": "OK"
           },
           "events:economic": {
@@ -256,7 +238,7 @@
           "occurred_at": "2026-08-12T12:24:28+00:00",
           "fetched_at": null,
           "freshness": "STALE",
-          "age_days": 125,
+          "age_days": 126,
           "confidence": "UNKNOWN",
           "signal_id": "signal:hormuz-supply-chain-cost-transmission:2026-08-12:1727cb0d6c1c",
           "via": {
@@ -273,7 +255,7 @@
             "observed_at": "2024-02-06",
             "fetched_at": "2026-12-09T11:40:00+09:00",
             "freshness": "STALE",
-            "age_days": 1043,
+            "age_days": 1044,
             "confidence": "SUPPORTING",
             "added_by": "❤️レイ [REI_CLAUDE_SCHEDULED] #1400"
           },
@@ -299,7 +281,7 @@
           "observed_at": "2026-12-03",
           "fetched_at": "2026-12-09T11:40:00+09:00",
           "freshness": "FRESH",
-          "age_days": 12,
+          "age_days": 13,
           "confidence": "UNVERIFIED",
           "added_by": "❤️レイ [REI_CLAUDE_SCHEDULED] #1400",
           "linked_items": 0
@@ -318,7 +300,7 @@
           "observed_at": "2026-11-26",
           "fetched_at": "2026-12-09T11:40:00+09:00",
           "freshness": "FRESH",
-          "age_days": 19,
+          "age_days": 20,
           "confidence": "CONFIRMED",
           "added_by": "❤️レイ [REI_CLAUDE_SCHEDULED] #1400",
           "linked_items": 0
@@ -337,7 +319,7 @@
           "observed_at": "2026-11-25",
           "fetched_at": "2026-12-09T11:40:00+09:00",
           "freshness": "FRESH",
-          "age_days": 20,
+          "age_days": 21,
           "confidence": "UNVERIFIED",
           "added_by": "❤️レイ [REI_CLAUDE_SCHEDULED] #1400",
           "linked_items": 0
@@ -356,7 +338,7 @@
           "observed_at": "2024-02-06",
           "fetched_at": "2026-12-09T11:40:00+09:00",
           "freshness": "STALE",
-          "age_days": 1043,
+          "age_days": 1044,
           "confidence": "SUPPORTING",
           "added_by": "❤️レイ [REI_CLAUDE_SCHEDULED] #1400",
           "linked_items": 1
@@ -481,7 +463,7 @@
           "occurred_at": "2026-08-12T12:24:28+00:00",
           "fetched_at": null,
           "freshness": "STALE",
-          "age_days": 125,
+          "age_days": 126,
           "confidence": "UNKNOWN",
           "signal_id": "signal:hormuz-supply-chain-cost-transmission:2026-08-12:1727cb0d6c1c"
         }
@@ -609,7 +591,7 @@
           "occurred_at": "2026-12-01",
           "fetched_at": "2026-12-07T11:20:00Z",
           "freshness": "FRESH",
-          "age_days": 14,
+          "age_days": 15,
           "confidence": "UNKNOWN"
         }
       ],
@@ -732,7 +714,7 @@
           "occurred_at": "2026-08-13",
           "fetched_at": null,
           "freshness": "STALE",
-          "age_days": 124,
+          "age_days": 125,
           "confidence": "UNKNOWN"
         },
         {
@@ -747,7 +729,7 @@
           "occurred_at": "2026-11-13",
           "fetched_at": "2026-12-01T14:30:00Z",
           "freshness": "STALE",
-          "age_days": 32,
+          "age_days": 33,
           "confidence": "UNKNOWN"
         },
         {
@@ -764,7 +746,7 @@
           "occurred_at": "2026-11-13",
           "fetched_at": "2026-12-11T11:18:00Z",
           "freshness": "STALE",
-          "age_days": 32,
+          "age_days": 33,
           "confidence": "UNKNOWN"
         }
       ],
@@ -889,7 +871,7 @@
           "occurred_at": null,
           "fetched_at": "2026-12-10T13:43:00Z",
           "freshness": "FRESH",
-          "age_days": 5,
+          "age_days": 6,
           "confidence": "UNKNOWN",
           "event_date": "2027-02-12",
           "event_status": "CONFIRMED"
@@ -1012,7 +994,7 @@
           "occurred_at": "2026-11-13",
           "fetched_at": "2026-12-01T14:00:00Z",
           "freshness": "STALE",
-          "age_days": 32,
+          "age_days": 33,
           "confidence": "UNKNOWN"
         }
       ],
@@ -1135,7 +1117,7 @@
           "occurred_at": "2026-07-30",
           "fetched_at": "2026-12-07T11:20:00Z",
           "freshness": "STALE",
-          "age_days": 138,
+          "age_days": 139,
           "confidence": "UNKNOWN"
         }
       ],
@@ -1258,7 +1240,7 @@
           "occurred_at": "2026-11-05",
           "fetched_at": "2026-12-01T14:20:00Z",
           "freshness": "STALE",
-          "age_days": 40,
+          "age_days": 41,
           "confidence": "UNKNOWN"
         }
       ],
@@ -1414,7 +1396,7 @@
           "occurred_at": "2026-11-06",
           "fetched_at": "2026-12-01T14:00:00Z",
           "freshness": "STALE",
-          "age_days": 39,
+          "age_days": 40,
           "confidence": "UNKNOWN"
         },
         {
@@ -1429,7 +1411,7 @@
           "occurred_at": "2026-11-06",
           "fetched_at": "2026-12-10T11:20:00Z",
           "freshness": "STALE",
-          "age_days": 39,
+          "age_days": 40,
           "confidence": "UNKNOWN"
         }
       ],
@@ -1552,7 +1534,7 @@
           "occurred_at": "2026-11-11",
           "fetched_at": "2026-12-01T14:00:00Z",
           "freshness": "STALE",
-          "age_days": 34,
+          "age_days": 35,
           "confidence": "UNKNOWN"
         }
       ],
