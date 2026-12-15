@@ -155,7 +155,7 @@ def test_other_statuses_and_missing_fill_are_other(ledger):
     result = lv.compare(edited, PRICES)
     assert result["excluded_counts"]["OTHER"] == 3
     assert result["excluded_other_by_status"] == {"FILL_MISSING": 1, "INVALID_ORDER": 1, "PENDING": 1}
-    assert {row["decision_id"] for row in result["rows"]} == {_oid(5), _oid(10)}
+    assert {row["decision_id"] for row in result["rows"]} == {_oid(5), _oid(10), _oid(14), _oid(15)}
 
 
 def test_unknown_side_or_order_type_is_other_not_a_known_kind(ledger):
@@ -167,7 +167,7 @@ def test_unknown_side_or_order_type_is_other_not_a_known_kind(ledger):
     assert result["not_applicable_counts"] == {"BUY_LIMIT_MULTI_DAY": 1, "BUY_MARKET": 0, "SELL": 0}
     assert result["excluded_other_by_status"] == {"UNKNOWN_KIND:BUY/STOP": 1, "UNKNOWN_KIND:None/LIMIT": 1}
     assert result["excluded_counts"]["OTHER"] == 2
-    assert len(result["rows"]) == 5
+    assert len(result["rows"]) == 7
 
 
 def test_not_placed_buy_limit_is_other_not_multi_day(ledger):
@@ -191,7 +191,7 @@ def test_not_placed_buy_limit_is_other_not_multi_day(ledger):
         "detail": "NOT_PLACED:PENDING",
     }
     assert _oid(3) not in _rows(result)
-    assert len(result["rows"]) == 4
+    assert len(result["rows"]) == 6
 
 
 def test_multi_day_limit_with_effective_from_stays_multi_day(result, ledger):
@@ -253,7 +253,9 @@ def test_missing_open_or_close_in_prices_is_data_missing(ledger, tmp_path):
     details = {item["decision_id"]: (item["reason"], item["detail"]) for item in result["excluded"]}
     assert details[_oid(2)] == ("DATA_MISSING", "NO_OPEN_OR_CLOSE")
     assert details[_oid(3)] == ("DATA_MISSING", "NO_PRICE_FILE")
-    assert result["excluded_counts"]["DATA_MISSING"] == 3
+    # 同じ 9101・12/14 の余力不足の行（YD-…-14）も始値が無いので DATA_MISSING
+    assert details[_oid(14)] == ("DATA_MISSING", "NO_OPEN_OR_CLOSE")
+    assert result["excluded_counts"]["DATA_MISSING"] == 4
 
 
 # ---------------------------------------------------------------------------
@@ -275,7 +277,8 @@ def test_open_order_beyond_usable_cash_is_insufficient(ledger):
     assert Decimal(row["open_required_jpy"]) == Decimal("105.105")
     assert row["usable_cash_before_jpy"] == "101"
     assert row["open_feasibility"] == "INSUFFICIENT"
-    assert result["open_feasibility_counts"] == {"FEASIBLE": 4, "INSUFFICIENT": 1, "UNKNOWN": 0}
+    # 固定データの INSUFFICIENT 1（YD-…-14）・UNKNOWN 1（YD-…-15）に加えて YD-…-02 が INSUFFICIENT
+    assert result["open_feasibility_counts"] == {"FEASIBLE": 4, "INSUFFICIENT": 2, "UNKNOWN": 1}
     # 実行可能な集計には入らない。理論差の集計は変わらない
     assert result["summary_feasible"]["expired"]["count"] == 1
     assert result["summary_feasible"]["all"]["count"] == 4
@@ -299,7 +302,7 @@ def test_null_usable_cash_is_unknown_and_counted_apart_from_insufficient(ledger)
     assert rows[_oid(2)]["open_feasibility"] == "UNKNOWN"
     assert rows[_oid(2)]["usable_cash_before_jpy"] is None
     assert rows[_oid(3)]["open_feasibility"] == "INSUFFICIENT"
-    assert result["open_feasibility_counts"] == {"FEASIBLE": 3, "INSUFFICIENT": 1, "UNKNOWN": 1}
+    assert result["open_feasibility_counts"] == {"FEASIBLE": 3, "INSUFFICIENT": 2, "UNKNOWN": 2}
     assert result["summary_feasible"]["expired"] == {"count": 0, "difference_total_jpy": "0", "difference_mean_jpy": None}
     assert result["summary_feasible"]["all"]["count"] == 3
 
@@ -310,15 +313,16 @@ def test_ledger_without_usable_cash_key_is_unknown_not_feasible(ledger):
     for order in edited["orders"]:
         order.pop("usable_cash_before_jpy", None)
     result = lv.compare(edited, PRICES)
-    assert result["open_feasibility_counts"] == {"FEASIBLE": 0, "INSUFFICIENT": 0, "UNKNOWN": 5}
+    assert result["open_feasibility_counts"] == {"FEASIBLE": 0, "INSUFFICIENT": 0, "UNKNOWN": 7}
     assert result["summary_feasible"]["all"]["count"] == 0
     assert result["summary"] == lv.compare(ledger, PRICES)["summary"]
 
 
-def test_fixture_rows_are_all_feasible_and_quantity_is_carried(result):
+def test_fixture_feasibility_counts_and_quantity_is_carried(result):
     rows = _rows(result)
-    assert result["open_feasibility_counts"] == {"FEASIBLE": 5, "INSUFFICIENT": 0, "UNKNOWN": 0}
-    assert result["summary_feasible"] == result["summary"]
+    # #1585 P3-1: 固定データに余力不足 1 行・余力不明 1 行を含める
+    assert result["open_feasibility_counts"] == {"FEASIBLE": 5, "INSUFFICIENT": 1, "UNKNOWN": 1}
+    assert {cid for cid in (2, 3, 4, 5, 10, 14, 15) if rows[_oid(cid)]["open_feasibility"] == "FEASIBLE"} == {2, 3, 4, 5, 10}
     # 2株・始値 102 → 必要額 102 × 2 × 1.001
     assert Decimal(rows[_oid(10)]["open_required_jpy"]) == Decimal("204.204")
     for row in result["rows"]:
@@ -349,7 +353,9 @@ def test_summary_matches_rows(result):
         assert Decimal(summary["difference_total_jpy"]) == total
         assert Decimal(summary["difference_mean_jpy"]) == (total / len(chosen)).quantize(Decimal("0.000001"), rounding=ROUND_HALF_EVEN)
     assert result["summary"]["filled"]["count"] + result["summary"]["expired"]["count"] == result["summary"]["all"]["count"]
-    assert result["summary"]["all"] == {"count": 5, "difference_total_jpy": "9.219", "difference_mean_jpy": "1.8438"}
+    assert result["summary"]["all"] == {"count": 7, "difference_total_jpy": "-110290.181", "difference_mean_jpy": "-15755.740143"}
+    # 実行可能な集計は余力不足・余力不明の 2 行を含まない（#1585 の前の 5 行と同じ値）
+    assert result["summary_feasible"]["all"] == {"count": 5, "difference_total_jpy": "9.219", "difference_mean_jpy": "1.8438"}
 
 
 def test_empty_groups_have_no_mean(ledger):
@@ -440,3 +446,57 @@ def test_feasible_note_follows_reserve_rate(monkeypatch):
         monkeypatch.undo()
         importlib.reload(lv)
     assert lv.NOTES[5] == FEASIBLE_NOTE
+
+
+# ---------------------------------------------------------------------------
+# #1585 P3-1: 固定データ（golden）の余力不足・余力不明の行
+# ---------------------------------------------------------------------------
+
+def test_fixture_insufficient_row_is_in_summary_but_not_in_feasible(result):
+    # 9101・12/14、買い指値 100 × 38,100 株（予約額 3,813,810 ≤ 余力 3,999,599.6 で受付、失効）。
+    # 寄り成行の必要額 105 × 38,100 × 1.001 = 4,004,500.5 > 余力 → INSUFFICIENT
+    row = _rows(result)[_oid(14)]
+    assert row["status"] == "EXPIRED"
+    assert row["usable_cash_before_jpy"] == "3999599.6"
+    assert row["open_required_jpy"] == "4004500.5"
+    assert row["open_feasibility"] == "INSUFFICIENT"
+    assert Decimal(row["difference_jpy"]) == Decimal("-110299.5")
+
+
+def test_fixture_unknown_row_is_in_summary_but_not_in_feasible(result):
+    # 9101・12/16、買い指値 99 × 1 株。記録時点で 9107 の PRICE_MISSING により余力が未確定 → UNKNOWN
+    row = _rows(result)[_oid(15)]
+    assert row["status"] == "EXPIRED"
+    assert row["usable_cash_before_jpy"] is None
+    assert row["open_feasibility"] == "UNKNOWN"
+    assert Decimal(row["difference_jpy"]) == Decimal("0.1")
+
+
+def test_fixture_summary_includes_and_feasible_summary_excludes_the_two_rows(result):
+    rows = _rows(result)
+    expired_total = sum(
+        (Decimal(rows[_oid(cid)]["difference_jpy"]) for cid in (2, 3, 14, 15)), Decimal(0)
+    )
+    assert result["summary"]["expired"]["count"] == 4
+    assert Decimal(result["summary"]["expired"]["difference_total_jpy"]) == expired_total
+    assert result["summary_feasible"]["expired"] == {"count": 2, "difference_total_jpy": "0.21", "difference_mean_jpy": "0.105"}
+    assert result["summary_feasible"]["filled"] == result["summary"]["filled"]
+
+
+def test_added_decisions_do_not_change_the_existing_ledger_rows(ledger):
+    # 追加した 2 件以外の注文・約定・日次・現金は、追加前の固定データから作る台帳と同じ
+    decisions = _load("decisions.json")
+    added = {_oid(14), _oid(15)}
+    base = copy.deepcopy(decisions)
+    base["records"] = [record for record in base["records"] if record["decision_id"] not in added]
+    built = yl.build_ledger(
+        base,
+        PRICES,
+        FIXTURE / "benchmark-1306.csv",
+        AS_OF,
+        corporate_actions=EMPTY_TABLE,
+        unit_sizes=_load("unit-sizes.json"),
+    )
+    without = copy.deepcopy(ledger)
+    without["orders"] = [order for order in without["orders"] if order["decision_id"] not in added]
+    assert built == without
