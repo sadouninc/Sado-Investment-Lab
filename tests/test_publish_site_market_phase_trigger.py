@@ -9,13 +9,16 @@ main に commit する（#1549 / #1550）が、run は failure で終わる。�
 ときだけ build を走らせ、朝のうちに Home へ当日分を出す。Market Phase の failure・
 cancelled・skipped では従来どおり走らないことも固定する。
 
+#1582: build `if` に書かれた workflow 名の文字列が、実際の workflow ファイルの
+`name:` と一致することを固定する。改名されたら `if` 側も黙って外れずテストで落ちる。
+
 担当: 🪐ソラ
 """
 from __future__ import annotations
 
-from pathlib import Path
 import re
 import unittest
+from pathlib import Path
 
 import yaml
 
@@ -42,6 +45,23 @@ _CONTEXT_PATHS = (
 )
 
 
+_RUN_NAME = re.compile(r"github\.event\.workflow_run\.name\s*==\s*'([^']*)'")
+_FAILURE_RUN_NAME = re.compile(
+    r"github\.event\.workflow_run\.name\s*==\s*'([^']*)'\s*&&\s*"
+    r"github\.event\.workflow_run\.conclusion\s*==\s*'failure'"
+)
+
+
+def _workflow_file_names() -> set[str]:
+    """`name:` of every workflow file actually in .github/workflows."""
+    names = set()
+    for path in sorted([*WORKFLOWS.glob("*.yml"), *WORKFLOWS.glob("*.yaml")]):
+        workflow = _load(path)
+        if isinstance(workflow, dict) and isinstance(workflow.get("name"), str):
+            names.add(workflow["name"])
+    return names
+
+
 def _evaluate(condition: str, event_name: str, run_name: str = "", conclusion: str = "") -> bool:
     """Evaluate the build `if` for one event (only ==, !=, &&, ||, parentheses)."""
     values = {
@@ -58,7 +78,7 @@ def _evaluate(condition: str, event_name: str, run_name: str = "", conclusion: s
     leftover = re.sub(r"'[^']*'|==|!=|\band\b|\bor\b|[()\s]", "", expression)
     if leftover:
         raise AssertionError(f"unsupported construct in build if: {leftover!r}")
-    return bool(eval(expression, {"__builtins__": {}}, {}))  # noqa: S307 - sanitised above
+    return bool(eval(expression, {"__builtins__": {}}, {}))  # sanitised above
 
 
 class PublishSiteMarketPhaseTriggerTest(unittest.TestCase):
@@ -92,6 +112,21 @@ class PublishSiteMarketPhaseTriggerTest(unittest.TestCase):
         self.assertNotIn("skipped", condition)
         self.assertNotIn("always()", condition)
         self.assertNotIn("failure()", condition)
+
+    def test_failure_branch_names_the_actual_morning_analyst_workflow(self) -> None:
+        condition = self.publish["jobs"]["build"]["if"]
+        failure_names = _FAILURE_RUN_NAME.findall(condition)
+        self.assertEqual(failure_names, [_load(MORNING_ANALYST)["name"]])
+
+    def test_every_workflow_name_in_build_if_is_a_real_triggering_workflow(self) -> None:
+        condition = self.publish["jobs"]["build"]["if"]
+        names = _RUN_NAME.findall(condition)
+        self.assertTrue(names, "build if no longer names any workflow_run")
+        actual = _workflow_file_names()
+        for name in names:
+            with self.subTest(name=name):
+                self.assertIn(name, self.workflow_run["workflows"])
+                self.assertIn(name, actual)
 
     def test_build_condition_by_event(self) -> None:
         condition = self.publish["jobs"]["build"]["if"]
