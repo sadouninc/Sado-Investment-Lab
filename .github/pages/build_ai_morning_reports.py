@@ -576,7 +576,9 @@ def past_card_detail(
 
 LATEST_HEADING = "今日まず見る"
 # #1579: the newest report is older than the morning data, so today's report was not generated.
-STALE_LATEST_HEADING = "最新のレポート<wbr>（本日分は未生成）"
+# #1584: keep the bracketed part on one line so a phone-width heading breaks before it,
+# not inside 「未生成」 (same inline style as the Home dates; no class, CSS or color).
+STALE_LATEST_HEADING = '最新のレポート<span style="white-space:nowrap;">（本日分は未生成）</span>'
 
 
 def stale_latest_note(day: str, dataset_as_of: object) -> str:

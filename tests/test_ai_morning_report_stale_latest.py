@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -30,6 +31,7 @@ REPORT = """# 朝の市場レポート
 
 NOTE = "本日（2026-12-15）の朝レポートは生成されていません。以下は 2026-12-11 の内容です。"
 TODAY_FOCUS = "注目: 今日の検証済み注目銘柄は未確定（未検証のAI候補メモは詳細ページで確認）"
+STALE_HEADING = '最新のレポート<span style="white-space:nowrap;">（本日分は未生成）</span>'
 DATED_FOCUS = "注目: 当日時点の検証済み注目銘柄は未確定（未検証のAI候補メモは詳細ページで確認）"
 _MISSING = object()
 
@@ -73,7 +75,7 @@ class StaleLatestReportTests(unittest.TestCase):
     def test_older_report_than_dataset_is_marked_as_not_today(self):
         index = build_index("2026-12-11", {"as_of": "2026-12-15"})
         self.assertNotIn("今日まず見る", index)
-        self.assertIn('<h2 id="morning-latest">最新のレポート<wbr>（本日分は未生成）</h2>', index)
+        self.assertIn(f'<h2 id="morning-latest">{STALE_HEADING}</h2>', index)
         self.assertIn(NOTE, index)
         self.assertIn("最新レポート 2026-12-11", index)
         self.assertIn(DATED_FOCUS, index)
@@ -84,6 +86,17 @@ class StaleLatestReportTests(unittest.TestCase):
         self.assertLess(card.index(NOTE), card.index("市場: 日経225は小動き。"))
         # Existing body-color token only; no new class.
         self.assertIn(f'<span style="color:var(--ink);">{NOTE}</span>', card)
+
+    def test_stale_heading_keeps_the_bracketed_part_on_one_line(self):
+        # #1584: the bracketed part is wrapped so a phone-width heading breaks before it,
+        # and the readable text (the accessible name of the section) does not change.
+        index = build_index("2026-12-11", {"as_of": "2026-12-15"})
+        start = index.index('<h2 id="morning-latest">')
+        heading = index[start : index.index("</h2>", start)]
+        self.assertIn('<span style="white-space:nowrap;">（本日分は未生成）</span>', heading)
+        self.assertNotIn("<wbr>", heading)
+        self.assertNotIn("class=", heading)
+        self.assertEqual(re.sub(r"<[^>]+>", "", heading), "最新のレポート（本日分は未生成）")
 
     def test_same_day_report_keeps_current_display(self):
         self.assert_current_display(build_index("2026-12-15", {"as_of": "2026-12-15"}), "2026-12-15")
