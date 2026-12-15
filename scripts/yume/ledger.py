@@ -312,6 +312,9 @@ class Order:
     reserved: Decimal = Decimal(0)
     potential: Decimal | None = None  # UNKNOWN にした買いの必要額（後の判定の最悪の場合に使う）
     reservation: Decimal | None = None  # 計上した予約額（記録用。約定・失効・取り消し後も残す）
+    # #1577: 買いの予約を判定した時点の使える現金（自分の予約を足す前）。決められない注文があった・
+    # 売り・予約判定まで進まなかった注文は None（復元できない値は推測しない）。判定には使わない記録用。
+    usable_cash_before: Decimal | None = None
     reserve_price: Decimal | None = None
     reserve_price_date: date | None = None
     fill: dict[str, Any] | None = None
@@ -337,6 +340,7 @@ class Order:
             "quantity_basis": self.quantity_basis,
             "limit_price_basis": _price(self.limit_basis),
             "reservation_jpy": _money(self.reservation),
+            "usable_cash_before_jpy": _money(self.usable_cash_before),
             "reserve_price": _price(self.reserve_price),
             "reserve_price_date": self.reserve_price_date.isoformat() if self.reserve_price_date else None,
         }
@@ -727,7 +731,10 @@ class _Engine:
                     order.reserve_price_date = close_day
                 order.reserve_price = reserve_price
                 amount = reserve_price * order.quantity_basis * RESERVE_RATE
-                verdict, ids = judge_buy(order, amount, cash - unsettled - reserved)
+                free = cash - unsettled - reserved
+                if not undetermined:
+                    order.usable_cash_before = free  # #1577: 記録だけ（判定・現金・予約は変えない）
+                verdict, ids = judge_buy(order, amount, free)
                 if verdict == "UNKNOWN":
                     # 予約は足さない。この買いの必要額は、後の買いの最悪の場合から引く（judge_buy）。
                     order.potential = amount

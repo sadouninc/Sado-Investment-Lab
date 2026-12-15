@@ -256,6 +256,85 @@ def test_missing_open_or_close_in_prices_is_data_missing(ledger, tmp_path):
 
 
 # ---------------------------------------------------------------------------
+# #1577: 寄り成行を実際に買えたか（💰ユメ YR-20261215-03 の架空例、1株・指値 100）
+# ---------------------------------------------------------------------------
+
+def _with_usable(ledger: dict, cid: int, usable) -> dict:
+    edited = copy.deepcopy(ledger)
+    order = {order["decision_id"]: order for order in edited["orders"]}[_oid(cid)]
+    order["usable_cash_before_jpy"] = usable
+    return edited
+
+
+def test_open_order_beyond_usable_cash_is_insufficient(ledger):
+    # 始値 105・安値 101・終値 108（失効）、余力 101 → 理論差 −2.895、必要額 105.105 > 101
+    result = lv.compare(_with_usable(ledger, 2, 101), PRICES)
+    row = _rows(result)[_oid(2)]
+    assert Decimal(row["difference_jpy"]) == Decimal("-2.895")
+    assert Decimal(row["open_required_jpy"]) == Decimal("105.105")
+    assert row["usable_cash_before_jpy"] == "101"
+    assert row["open_feasibility"] == "INSUFFICIENT"
+    assert result["open_feasibility_counts"] == {"FEASIBLE": 4, "INSUFFICIENT": 1, "UNKNOWN": 0}
+    # 実行可能な集計には入らない。理論差の集計は変わらない
+    assert result["summary_feasible"]["expired"]["count"] == 1
+    assert result["summary_feasible"]["all"]["count"] == 4
+    assert Decimal(result["summary_feasible"]["all"]["difference_total_jpy"]) == Decimal("9.219") + Decimal("2.895")
+    assert result["summary"] == lv.compare(ledger, PRICES)["summary"]
+
+
+def test_open_order_equal_to_usable_cash_is_feasible(ledger):
+    result = lv.compare(_with_usable(ledger, 2, 105.105), PRICES)
+    row = _rows(result)[_oid(2)]
+    assert row["open_feasibility"] == "FEASIBLE"
+    assert result["summary_feasible"]["expired"]["count"] == 2
+    # 実行可能な集計に −2.895 が入る（失効は 2 と 3 の 2 件：−2.895 + 3.105）
+    assert Decimal(result["summary_feasible"]["expired"]["difference_total_jpy"]) == Decimal("-2.895") + Decimal("3.105")
+
+
+def test_null_usable_cash_is_unknown_and_counted_apart_from_insufficient(ledger):
+    edited = _with_usable(_with_usable(ledger, 2, None), 3, 101)
+    result = lv.compare(edited, PRICES)
+    rows = _rows(result)
+    assert rows[_oid(2)]["open_feasibility"] == "UNKNOWN"
+    assert rows[_oid(2)]["usable_cash_before_jpy"] is None
+    assert rows[_oid(3)]["open_feasibility"] == "INSUFFICIENT"
+    assert result["open_feasibility_counts"] == {"FEASIBLE": 3, "INSUFFICIENT": 1, "UNKNOWN": 1}
+    assert result["summary_feasible"]["expired"] == {"count": 0, "difference_total_jpy": "0", "difference_mean_jpy": None}
+    assert result["summary_feasible"]["all"]["count"] == 3
+
+
+def test_ledger_without_usable_cash_key_is_unknown_not_feasible(ledger):
+    # 台帳にその値が無い（#1577 より前の台帳）ときは推測しない
+    edited = copy.deepcopy(ledger)
+    for order in edited["orders"]:
+        order.pop("usable_cash_before_jpy", None)
+    result = lv.compare(edited, PRICES)
+    assert result["open_feasibility_counts"] == {"FEASIBLE": 0, "INSUFFICIENT": 0, "UNKNOWN": 5}
+    assert result["summary_feasible"]["all"]["count"] == 0
+    assert result["summary"] == lv.compare(ledger, PRICES)["summary"]
+
+
+def test_fixture_rows_are_all_feasible_and_quantity_is_carried(result):
+    rows = _rows(result)
+    assert result["open_feasibility_counts"] == {"FEASIBLE": 5, "INSUFFICIENT": 0, "UNKNOWN": 0}
+    assert result["summary_feasible"] == result["summary"]
+    # 2株・始値 102 → 必要額 102 × 2 × 1.001
+    assert Decimal(rows[_oid(10)]["open_required_jpy"]) == Decimal("204.204")
+    for row in result["rows"]:
+        assert Decimal(row["open_required_jpy"]) == Decimal(row["open"]) * Decimal(row["quantity"]) * Decimal("1.001")
+
+
+def test_feasible_summary_matches_feasible_rows(ledger):
+    result = lv.compare(_with_usable(ledger, 4, 1), PRICES)
+    feasible = [row for row in result["rows"] if row["open_feasibility"] == "FEASIBLE"]
+    for key, status in (("filled", "FILLED"), ("expired", "EXPIRED"), ("all", None)):
+        chosen = [row for row in feasible if status is None or row["status"] == status]
+        total = sum((Decimal(row["difference_jpy"]) for row in chosen), Decimal(0))
+        assert result["summary_feasible"][key]["count"] == len(chosen)
+        assert Decimal(result["summary_feasible"][key]["difference_total_jpy"]) == total
+
+
+# ---------------------------------------------------------------------------
 # 集計・出力の形
 # ---------------------------------------------------------------------------
 
@@ -288,7 +367,7 @@ def test_output_matches_fixture_and_is_byte_stable(result):
 
 def test_values_are_plain_decimal_strings(result):
     for row in result["rows"]:
-        for key in ("limit_side_jpy", "open_side_jpy", "difference_jpy", "open", "close", "quantity"):
+        for key in ("limit_side_jpy", "open_side_jpy", "difference_jpy", "open", "close", "quantity", "open_required_jpy"):
             assert isinstance(row[key], str) and "E" not in row[key] and "e" not in row[key]
 
 

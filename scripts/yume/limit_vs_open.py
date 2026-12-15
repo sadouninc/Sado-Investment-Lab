@@ -24,6 +24,16 @@
   約定は ``FILL_QUANTITY_ZERO`` としてここに入れる
 対象外の種類（複数日有効の指値・成行・売り）は判定対象外とは分けて、種類ごとの件数だけ出す。
 
+寄り成行を実際に買えたか（#1577、💰ユメ YR-20261215-03）:
+上の比較値は「同じ数量を寄り成行で買えた」前提の理論差。指値の予約額が資金内でも、始値で買う
+成行の必要額だけが余力を超える日がある。行ごとに次を足し、理論差（``summary``）とは別に、
+実際に成行で買えた行だけの集計（``summary_feasible``）を出す。
+- ``open_required_jpy`` = 始値 × 数量 × ``RESERVE_RATE``（1.001、台帳の予約額と同じ式）
+- ``usable_cash_before_jpy`` = 台帳の注文の同名の値（予約判定の時点・自分の予約を足す前の使える現金）
+- ``open_feasibility``: ``FEASIBLE``（必要額 ≤ 余力）／``INSUFFICIENT``（必要額 > 余力）／
+  ``UNKNOWN``（余力が null、または台帳にその値が無い）。``INSUFFICIENT`` と ``UNKNOWN`` は別に数え、
+  どちらも ``summary_feasible`` には入れない
+
 これは仮想運用の研究用の比較値であり、正式の台帳・損益・資金には合算しない。投資判断・
 売買推奨ではない。日足は台帳の ``as_of`` より後を読まない。
 """
@@ -42,6 +52,7 @@ from scripts.yume import ledger as yl
 OUTPUT_SCHEMA = "yume-limit-vs-open-v1"
 LEDGER_SCHEMA = yl.OUTPUT_SCHEMA
 COST_RATE: Decimal = yl.COST_RATE
+RESERVE_RATE: Decimal = yl.RESERVE_RATE
 MEAN_QUANT = Decimal("0.000001")
 
 NOTES = (
@@ -50,12 +61,18 @@ NOTES = (
     "約定値・約定数量は台帳の fills（CSV の株数の基準）。寄り成行側は同じ数量を対象日の始値で買った場合",
     "日足の高値・安値に指値が届いたことを約定とみなす台帳の仮定をそのまま使う（実際の約定の保証ではない）",
     "平均は合計 ÷ 件数を小数6桁（偶数丸め）で表示する。行と合計は丸めない",
+    (
+        "summary は寄り成行を同じ数量で買えた前提の理論差。summary_feasible は寄り成行の必要額"
+        "（始値 × 数量 × 1.001）が余力以下だった行（FEASIBLE）だけの集計"
+    ),
+    "余力は予約判定の時点（自分の予約を足す前）の値。同じ日の寄りまでのほかの約定による変化は含めない",
 )
 
 EXCLUDED_REASONS = ("CANCELLED", "INSUFFICIENT_CASH", "DATA_MISSING", "OTHER")
 NOT_APPLICABLE_KINDS = ("BUY_LIMIT_MULTI_DAY", "BUY_MARKET", "SELL")
 KNOWN_SIDES = ("BUY", "SELL")
 KNOWN_ORDER_TYPES = ("MARKET_NEXT_OPEN", "LIMIT")
+FEASIBILITIES = ("FEASIBLE", "INSUFFICIENT", "UNKNOWN")
 
 
 class InputError(ValueError):
@@ -96,6 +113,13 @@ def _kind(order: dict[str, Any]) -> str | None:
     if first != order.get("valid_until"):
         return "BUY_LIMIT_MULTI_DAY"
     return None
+
+
+def _feasibility(required: Decimal, usable: Decimal | None) -> str:
+    """寄り成行の必要額が余力に収まるか（等しいときは買える）。余力が分からなければ UNKNOWN。"""
+    if usable is None:
+        return "UNKNOWN"
+    return "FEASIBLE" if required <= usable else "INSUFFICIENT"
 
 
 def _summary(rows: list[dict[str, Any]], values: list[Decimal]) -> dict[str, Any]:
@@ -193,6 +217,9 @@ def compare(ledger: Any, prices_dir: Path) -> dict[str, Any]:
 
         open_notional = bar.open * quantity
         open_side = quantity * bar.close - open_notional - open_notional * COST_RATE
+        open_required = open_notional * RESERVE_RATE
+        raw_usable = order.get("usable_cash_before_jpy")
+        usable = None if raw_usable is None else _number(raw_usable)
         rows.append(
             {
                 "decision_id": order.get("decision_id"),
@@ -207,6 +234,9 @@ def compare(ledger: Any, prices_dir: Path) -> dict[str, Any]:
                 "limit_side_jpy": _text(limit_side),
                 "open_side_jpy": _text(open_side),
                 "difference_jpy": _text(limit_side - open_side),
+                "open_required_jpy": _text(open_required),
+                "usable_cash_before_jpy": None if usable is None else _text(usable),
+                "open_feasibility": _feasibility(open_required, usable),
                 "_difference": limit_side - open_side,
             }
         )
@@ -214,11 +244,24 @@ def compare(ledger: Any, prices_dir: Path) -> dict[str, Any]:
     rows.sort(key=lambda row: (row["date"], str(row["decision_id"])))
     excluded.sort(key=lambda row: (str(row["date"]), str(row["decision_id"])))
 
-    def group(status: str | None) -> dict[str, Any]:
-        chosen = [row for row in rows if status is None or row["status"] == status]
+    def group(status: str | None, feasible_only: bool = False) -> dict[str, Any]:
+        chosen = [
+            row
+            for row in rows
+            if (status is None or row["status"] == status)
+            and (not feasible_only or row["open_feasibility"] == "FEASIBLE")
+        ]
         return _summary(chosen, [row["_difference"] for row in chosen])
 
     summary = {"filled": group("FILLED"), "expired": group("EXPIRED"), "all": group(None)}
+    summary_feasible = {
+        "filled": group("FILLED", True),
+        "expired": group("EXPIRED", True),
+        "all": group(None, True),
+    }
+    feasibility_counts = {name: 0 for name in FEASIBILITIES}
+    for row in rows:
+        feasibility_counts[row["open_feasibility"]] += 1
     for row in rows:
         del row["_difference"]
 
@@ -235,6 +278,8 @@ def compare(ledger: Any, prices_dir: Path) -> dict[str, Any]:
         "notes": list(NOTES),
         "rows": rows,
         "summary": summary,
+        "summary_feasible": summary_feasible,
+        "open_feasibility_counts": feasibility_counts,
         "excluded": excluded,
         "excluded_counts": excluded_counts,
         "excluded_other_by_status": dict(sorted(other_by_status.items())),

@@ -45,8 +45,15 @@
     "評価は対象日の終値で行う（その後の値動きは含めない）。費用は買いの片道 0.10% のみで、売りの費用は双方とも入れない",
     "約定値・約定数量は台帳の fills（CSV の株数の基準）。寄り成行側は同じ数量を対象日の始値で買った場合",
     "日足の高値・安値に指値が届いたことを約定とみなす台帳の仮定をそのまま使う（実際の約定の保証ではない）",
-    "平均は合計 ÷ 件数を小数6桁（偶数丸め）で表示する。行と合計は丸めない"
+    "平均は合計 ÷ 件数を小数6桁（偶数丸め）で表示する。行と合計は丸めない",
+    "summary は寄り成行を同じ数量で買えた前提の理論差。summary_feasible は寄り成行の必要額（始値 × 数量 × 1.001）が余力以下だった行（FEASIBLE）だけの集計",
+    "余力は予約判定の時点（自分の予約を足す前）の値。同じ日の寄りまでのほかの約定による変化は含めない"
   ],
+  "open_feasibility_counts": {
+    "FEASIBLE": 5,
+    "INSUFFICIENT": 0,
+    "UNKNOWN": 0
+  },
   "rows": [
     {
       "close": "108",
@@ -58,9 +65,12 @@
       "limit_price": "100",
       "limit_side_jpy": "0",
       "open": "105",
+      "open_feasibility": "FEASIBLE",
+      "open_required_jpy": "105.105",
       "open_side_jpy": "2.895",
       "quantity": "1",
-      "status": "EXPIRED"
+      "status": "EXPIRED",
+      "usable_cash_before_jpy": "4000000"
     },
     {
       "close": "102",
@@ -72,9 +82,12 @@
       "limit_price": "100",
       "limit_side_jpy": "0",
       "open": "105",
+      "open_feasibility": "FEASIBLE",
+      "open_required_jpy": "105.105",
       "open_side_jpy": "-3.105",
       "quantity": "1",
-      "status": "EXPIRED"
+      "status": "EXPIRED",
+      "usable_cash_before_jpy": "3999899.9"
     },
     {
       "close": "103",
@@ -86,9 +99,12 @@
       "limit_price": "100",
       "limit_side_jpy": "2.9",
       "open": "105",
+      "open_feasibility": "FEASIBLE",
+      "open_required_jpy": "105.105",
       "open_side_jpy": "-2.105",
       "quantity": "1",
-      "status": "FILLED"
+      "status": "FILLED",
+      "usable_cash_before_jpy": "3999799.8"
     },
     {
       "close": "103",
@@ -100,9 +116,12 @@
       "limit_price": "100",
       "limit_side_jpy": "5.903",
       "open": "97",
+      "open_feasibility": "FEASIBLE",
+      "open_required_jpy": "97.097",
       "open_side_jpy": "5.903",
       "quantity": "1",
-      "status": "FILLED"
+      "status": "FILLED",
+      "usable_cash_before_jpy": "3999699.7"
     },
     {
       "close": "101",
@@ -114,14 +133,34 @@
       "limit_price": "100",
       "limit_side_jpy": "1.8",
       "open": "102",
+      "open_feasibility": "FEASIBLE",
+      "open_required_jpy": "204.204",
       "open_side_jpy": "-2.204",
       "quantity": "2",
-      "status": "FILLED"
+      "status": "FILLED",
+      "usable_cash_before_jpy": "3999502.5"
     }
   ],
   "schema": "yume-limit-vs-open-v1",
   "source_schema": "yume-ledger-v1",
   "summary": {
+    "all": {
+      "count": 5,
+      "difference_mean_jpy": "1.8438",
+      "difference_total_jpy": "9.219"
+    },
+    "expired": {
+      "count": 2,
+      "difference_mean_jpy": "0.105",
+      "difference_total_jpy": "0.21"
+    },
+    "filled": {
+      "count": 3,
+      "difference_mean_jpy": "3.003",
+      "difference_total_jpy": "9.009"
+    }
+  },
+  "summary_feasible": {
     "all": {
       "count": 5,
       "difference_mean_jpy": "1.8438",
