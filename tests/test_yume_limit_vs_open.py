@@ -10,6 +10,7 @@ E2 の ``build_ledger`` で台帳（ledger.json）を作り、その台帳と日
 from __future__ import annotations
 
 import copy
+import importlib
 import json
 import subprocess
 import sys
@@ -411,3 +412,31 @@ def test_cli_fails_on_wrong_schema(tmp_path):
     )
     assert done.returncode == 2
     assert not (tmp_path / "out.json").exists()
+
+
+# ---------------------------------------------------------------------------
+# #1585 P3-2: 説明文（NOTES）の率は RESERVE_RATE から作る
+# ---------------------------------------------------------------------------
+
+FEASIBLE_NOTE = (
+    "summary は寄り成行を同じ数量で買えた前提の理論差。summary_feasible は寄り成行の必要額"
+    "（始値 × 数量 × 1.001）が余力以下だった行（FEASIBLE）だけの集計"
+)
+
+
+def test_feasible_note_text_is_unchanged():
+    # 表示される文字列は直書きだったときと1文字も変わらない
+    assert lv.NOTES[5] == FEASIBLE_NOTE
+    assert sum(note.count("1.001") for note in lv.NOTES) == 1
+
+
+def test_feasible_note_follows_reserve_rate(monkeypatch):
+    monkeypatch.setattr(yl, "RESERVE_RATE", Decimal("1.0020"))
+    reloaded = importlib.reload(lv)
+    try:
+        assert "（始値 × 数量 × 1.002）" in reloaded.NOTES[5]
+        assert "1.001" not in reloaded.NOTES[5]
+    finally:
+        monkeypatch.undo()
+        importlib.reload(lv)
+    assert lv.NOTES[5] == FEASIBLE_NOTE
