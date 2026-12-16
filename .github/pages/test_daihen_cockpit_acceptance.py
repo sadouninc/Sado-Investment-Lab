@@ -133,9 +133,9 @@ class DaihenCockpitMachineAcceptanceTests(unittest.TestCase):
 
     def test_known_cta_resolves_and_unknown_routes_fail_closed(self):
         self.assertIn("/companies/infrastructure/6622-daihen/", self.page)
-        self.assertIn("Forward PER専用ページはまだありません", self.page)
-        self.assertIn("仮説専用ページはまだありません", self.page)
-        self.assertIn("Decision History専用ページはまだありません", self.page)
+        self.assertIn("このページの第2節（Bear / Base / Bull とForward PER）にあります", self.page)
+        self.assertIn('このページの<a href="#hypothesis-status">第4節</a>で、成立条件・反証条件と最新の観測を見られます', self.page)
+        self.assertIn("このページの第6節にあります", self.page)
         self.assertNotIn("/forward-per/6622", self.page)
         self.assertNotIn("/hypothesis/6622", self.page)
         self.assertNotIn("/decision-history/6622", self.page)
