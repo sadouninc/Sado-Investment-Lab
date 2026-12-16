@@ -35,7 +35,7 @@ class LiveCockpitShellTests(unittest.TestCase):
         identity = rendered.index("テスト電機 / 9999")
         delta = rendered.index("前回から何が変わった？")
         expectation = rendered.index("市場期待データは現在取得できません")
-        thesis = rendered.index("Warning / Thesis Health")
+        thesis = rendered.index("今の投資仮説は？（注意点と仮説の健全性）")
         self.assertLess(identity, delta)
         self.assertLess(delta, expectation)
         self.assertLess(expectation, thesis)
@@ -57,7 +57,7 @@ class LiveCockpitShellTests(unittest.TestCase):
         )
         self.assertIn("対象企業を取得できません / UNKNOWN", rendered)
         self.assertIn("株価基準日: 取得できません", rendered)
-        self.assertIn("Health: <code>取得できません</code>", rendered)
+        self.assertIn("仮説の健全性: <code>取得できません</code>", rendered)
 
     def test_decision_loop_links_only_to_existing_routes(self):
         rendered = MODULE.render_first_view(self._view())

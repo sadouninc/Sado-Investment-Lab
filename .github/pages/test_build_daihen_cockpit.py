@@ -81,7 +81,7 @@ class DaihenCockpitPageTests(unittest.TestCase):
         self.assertIn("なぜ今日見る？", page)
         self.assertIn("前回から何が変わった？", page)
         self.assertIn("市場期待との差は？", page)
-        self.assertIn("Warning / Thesis Health", page)
+        self.assertIn("今の投資仮説は？（注意点と仮説の健全性）", page)
         self.assertIn("株価情報が古い場合", page)
         self.assertIn("二次データによる観測可能なproxy", page)
         self.assertIn("この画面は売買指示を生成しません", page)
@@ -91,7 +91,7 @@ class DaihenCockpitPageTests(unittest.TestCase):
         identity = page.index("ダイヘン / 6622")
         delta = page.index("前回から何が変わった？")
         expectations = page.index("市場期待との差は？")
-        thesis = page.index("Warning / Thesis Health")
+        thesis = page.index("今の投資仮説は？（注意点と仮説の健全性）")
         self.assertLess(identity, delta)
         self.assertLess(delta, expectations)
         self.assertLess(expectations, thesis)
@@ -308,7 +308,7 @@ class DaihenCockpitDataDateTests(unittest.TestCase):
         # hypothesis: は専用ページが無いのでリンクを作らず、どこで見られるかを書く (#1607)
         hypothesis_line = next(line for line in body.splitlines() if "**投資仮説**" in line)
         self.assertNotIn("<a ", hypothesis_line)
-        self.assertIn("このページ内の該当の節で確認できます", hypothesis_line)
+        self.assertIn("このページの第4節で確認できます", hypothesis_line)
         self.assertNotIn("専用ページはまだありません", body)
 
     def test_section7_links_are_resolver_hrefs_or_primary_sources_only(self):
@@ -341,10 +341,44 @@ class DaihenCockpitDataDateTests(unittest.TestCase):
             html_out = MODULE._ref_links(["company-research:6622:x"])
         self.assertNotIn("<a ", html_out)
         self.assertNotIn("it's", html_out)
-        self.assertIn("このページ内の該当の節で確認できます", html_out)
+        self.assertIn("参照なし（専用の画面は未接続）", html_out)
         self.assertNotIn("専用ページはまだありません", html_out)
         self.assertTrue(MODULE._is_linkable_href("/companies/infrastructure/6622-daihen/"))
         self.assertFalse(MODULE._is_linkable_href("javascript:alert(1)"))
+
+    def test_ref_links_names_the_section_only_for_unrouted_refs(self):
+        # #1609 (⭐️ミナ D-P3-1 / ❤️レイ P3-1): name the section of this page.
+        from scripts.cockpit_ref_resolver import ResolvedRef
+
+        unrouted = ResolvedRef(ref="hypothesis:6622:x", href=None, kind="HYPOTHESIS", label="投資仮説")
+        with mock.patch.object(MODULE, "resolve_cockpit_ref", return_value=unrouted):
+            named = MODULE._ref_links(["hypothesis:6622:x"], "第4節")
+            unnamed = MODULE._ref_links(["hypothesis:6622:x"])
+        self.assertEqual(named, '<span class="muted">このページの第4節で確認できます</span>')
+        self.assertEqual(unnamed, '<span class="muted">参照なし（専用の画面は未接続）</span>')
+        self.assertNotIn("第", unnamed)
+        # A line with a real link gets no section note.
+        linked = MODULE._ref_links(["company-research:6622:FY2027-Q3"], "第6節")
+        self.assertIn("<a ", linked)
+        self.assertNotIn("で確認できます", linked)
+        # Empty refs keep the existing 「参照なし」.
+        self.assertEqual(MODULE._ref_links([], "第1節"), '<span class="muted">参照なし</span>')
+        # The hint is escaped like any other text.
+        with mock.patch.object(MODULE, "resolve_cockpit_ref", return_value=unrouted):
+            self.assertNotIn("<b>", MODULE._ref_links(["hypothesis:6622:x"], "<b>"))
+
+    def test_section7_names_the_section_that_shows_each_item(self):
+        # #1609: if none of a line's refs has a page, each line names the
+        # numbered section of this page that shows that content.
+        from scripts.cockpit_ref_resolver import ResolvedRef
+
+        unrouted = ResolvedRef(ref="x", href=None, kind="CANONICAL_UNROUTED", label="専用ページ未生成")
+        with mock.patch.object(MODULE, "resolve_cockpit_ref", return_value=unrouted):
+            body = MODULE._next_check_places(MODULE.load_model())
+        expected = {"**利益予想の根拠**": "第1節", "**次の決算で確かめること**": "第6節", "**投資仮説**": "第4節"}
+        for label, section in expected.items():
+            line = next(line for line in body.splitlines() if label in line)
+            self.assertIn(f"このページの{section}で確認できます", line)
 
     def test_section7_does_not_invent_a_checkpoint_date(self):
         body, _ = self._section7()
@@ -445,7 +479,7 @@ class HypothesisStatusSectionTests(unittest.TestCase):
 
     def test_existing_section4_parts_are_kept_before_the_ledger_table(self):
         section = self._section4(_hyp_status([_hyp_row()]))
-        for part in ("### Must happen", "### 反証・無効化条件", "支える根拠:", "反する根拠:"):
+        for part in ("### 起きる必要があること（Must happen）", "### 反証・無効化条件", "支える根拠:", "反する根拠:"):
             self.assertIn(part, section)
             self.assertLess(section.index(part), section.index("### 仮説の状態（台帳）"))
 
@@ -518,7 +552,7 @@ class HypothesisStatusSectionTests(unittest.TestCase):
         error = self._section4(_hyp_status(None, status="ERROR", reason="OSError: x"))
         self.assertIn("仮説台帳を読み込めませんでした（OSError: x）", error)
         self.assertNotIn("<table>", section)
-        self.assertIn("### Must happen", section)
+        self.assertIn("### 起きる必要があること（Must happen）", section)
 
     def test_unreadable_ledger_becomes_error_not_exception(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -838,7 +872,7 @@ class FixedRecordDisplayTests(unittest.TestCase):
         model = _model()
         model["hypothesis"]["health"] = None
         page = self._page(model)
-        self.assertIn("Health: <code>取得できません</code>", page)
+        self.assertIn("仮説の健全性: <code>取得できません</code>", page)
         self.assertNotIn("記録上の値・判定日", page)
 
 
