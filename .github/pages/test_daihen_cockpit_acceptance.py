@@ -134,11 +134,36 @@ class DaihenCockpitMachineAcceptanceTests(unittest.TestCase):
     def test_known_cta_resolves_and_unknown_routes_fail_closed(self):
         self.assertIn("/companies/infrastructure/6622-daihen/", self.page)
         self.assertIn("このページの第2節（Bear / Base / Bull とForward PER）にあります", self.page)
-        self.assertIn('このページの<a href="#hypothesis-status">第4節</a>で、成立条件・反証条件と最新の観測を見られます', self.page)
+        self.assertIn('このページの第4節にあります（成立条件・反証条件は節の冒頭、最新の観測は<a href="#hypothesis-status">仮説の状態</a>）', self.page)
         self.assertIn("このページの第6節にあります", self.page)
         self.assertNotIn("/forward-per/6622", self.page)
         self.assertNotIn("/hypothesis/6622", self.page)
         self.assertNotIn("/decision-history/6622", self.page)
+
+    def test_whole_page_has_no_internal_words(self):
+        # #1607 (#1336 D5): the published build path must not show internal
+        # words anywhere on the page, not only in the drill-down block.
+        for word in (
+            "Canonical",
+            "route",
+            "backend contract",
+            "専用ページはまだありません",
+            "Supporting evidence",
+            "Challenging evidence",
+            "比較ref",
+        ):
+            self.assertNotIn(word, self.page)
+        self.assertIn("支える根拠:", self.page)
+        self.assertIn("反する根拠:", self.page)
+        self.assertIn("比較に使った記録: <code>decision-comparison:6622:", self.page)
+        self.assertIn("既存の記録を読み取り専用でまとめ、", self.page)
+
+    def test_hypothesis_link_text_matches_its_landing(self):
+        # #1607 (D-P3-1): #hypothesis-status sits right before 「仮説の状態（台帳）」.
+        line = next(line for line in self.page.splitlines() if line.startswith("- 投資仮説: "))
+        self.assertEqual(re.findall(r'<a href="([^"]+)">([^<]+)</a>', line)[0], ("#hypothesis-status", "仮説の状態"))
+        anchor_at = self.page.index('id="hypothesis-status"')
+        self.assertIn("仮説の状態（台帳）", self.page[anchor_at:anchor_at + 400])
 
     def test_split_adjusted_price_and_per_are_current(self):
         valuation = self.model["valuation"]

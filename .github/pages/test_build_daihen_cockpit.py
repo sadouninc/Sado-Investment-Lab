@@ -305,10 +305,11 @@ class DaihenCockpitDataDateTests(unittest.TestCase):
             self.assertIn(f"**{label}**", body)
         self.assertGreaterEqual(body.count("何を:"), 3)
         self.assertGreaterEqual(body.count("なぜ:"), 3)
-        # hypothesis: は専用ページが無いのでリンクを作らず、その旨を書く
+        # hypothesis: は専用ページが無いのでリンクを作らず、どこで見られるかを書く (#1607)
         hypothesis_line = next(line for line in body.splitlines() if "**投資仮説**" in line)
         self.assertNotIn("<a ", hypothesis_line)
-        self.assertIn("専用ページはまだありません", hypothesis_line)
+        self.assertIn("このページ内の該当の節で確認できます", hypothesis_line)
+        self.assertNotIn("専用ページはまだありません", body)
 
     def test_section7_links_are_resolver_hrefs_or_primary_sources_only(self):
         model = MODULE.load_model()
@@ -340,7 +341,8 @@ class DaihenCockpitDataDateTests(unittest.TestCase):
             html_out = MODULE._ref_links(["company-research:6622:x"])
         self.assertNotIn("<a ", html_out)
         self.assertNotIn("it's", html_out)
-        self.assertIn("専用ページはまだありません", html_out)
+        self.assertIn("このページ内の該当の節で確認できます", html_out)
+        self.assertNotIn("専用ページはまだありません", html_out)
         self.assertTrue(MODULE._is_linkable_href("/companies/infrastructure/6622-daihen/"))
         self.assertFalse(MODULE._is_linkable_href("javascript:alert(1)"))
 
@@ -443,7 +445,7 @@ class HypothesisStatusSectionTests(unittest.TestCase):
 
     def test_existing_section4_parts_are_kept_before_the_ledger_table(self):
         section = self._section4(_hyp_status([_hyp_row()]))
-        for part in ("### Must happen", "### 反証・無効化条件", "Supporting evidence:", "Challenging evidence:"):
+        for part in ("### Must happen", "### 反証・無効化条件", "支える根拠:", "反する根拠:"):
             self.assertIn(part, section)
             self.assertLess(section.index(part), section.index("### 仮説の状態（台帳）"))
 
