@@ -83,7 +83,7 @@ def _block(model: Mapping[str, Any]) -> str:
             ),
             "- 投資仮説: "
             + _guide_with_optional_link(
-                f'このページの<a href="#{HYPOTHESIS_ANCHOR}">第4節</a>で、成立条件・反証条件と最新の観測を見られます',
+                f'このページの第4節にあります（成立条件・反証条件は節の冒頭、最新の観測は<a href="#{HYPOTHESIS_ANCHOR}">仮説の状態</a>）',
                 "仮説の詳細を開く",
                 hypothesis_refs,
             ),

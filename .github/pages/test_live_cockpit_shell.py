@@ -70,9 +70,12 @@ class LiveCockpitShellTests(unittest.TestCase):
 
     def test_snapshot_ui_gap_is_explicit_not_fabricated(self):
         rendered = MODULE.render_first_view(self._view())
-        self.assertIn("Decision Snapshotのbackend contractは既存", rendered)
-        self.assertIn("専用Pages routeはまだ接続されていません", rendered)
-        self.assertIn("存在しない画面を生成済みとは扱いません", rendered)
+        self.assertIn("判断の記録（Decision Snapshot）を見る専用のページはまだありません", rendered)
+        self.assertIn("存在しない画面へのリンクは作りません", rendered)
+        self.assertIn("の順に、それぞれの画面へ進みます。", rendered)
+        # #1607: no internal words in the decision loop.
+        for word in ("Canonical", "route", "backend contract"):
+            self.assertNotIn(word, rendered)
 
 
 if __name__ == "__main__":

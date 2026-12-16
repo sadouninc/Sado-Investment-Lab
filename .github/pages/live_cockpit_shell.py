@@ -42,12 +42,12 @@ def render_first_view(view: LiveCockpitFirstView) -> str:
 </div>
 <div class=\"content-card cockpit-decision-loop\">
   <strong>判断ループ — 次にどこを見る？</strong>
-  <p>意味を確認 → 根拠を掘る → 売買前のPF影響を確認 → 判断・取引を記録、の順に既存Canonical画面へ進みます。</p>
+  <p>意味を確認 → 根拠を掘る → 売買前のPF影響を確認 → 判断・取引を記録、の順に、それぞれの画面へ進みます。</p>
   <div class=\"codex-action-row\">
     <a class=\"codex-action codex-action--secondary\" href=\"{{{{ '/concepts/investment-decision-cockpit/' | relative_url }}}}\">Cockpitの見方を確認</a>
     <a class=\"codex-action codex-action--secondary\" href=\"{{{{ '/companies/' | relative_url }}}}\">企業研究・Evidenceを見る</a>
     <a class=\"codex-action codex-action--primary\" href=\"{{{{ '/risk-preflight/' | relative_url }}}}\">売買前のPF影響を確認</a>
     <a class=\"codex-action codex-action--secondary\" href=\"{{{{ '/trade-journal/' | relative_url }}}}\">判断・取引の記録を見る</a>
   </div>
-  <span class=\"muted\">Decision Snapshotのbackend contractは既存ですが、専用Pages routeはまだ接続されていません。存在しない画面を生成済みとは扱いません。</span>
+  <span class=\"muted\">判断の記録（Decision Snapshot）を見る専用のページはまだありません。存在しない画面へのリンクは作りません。</span>
 </div>"""

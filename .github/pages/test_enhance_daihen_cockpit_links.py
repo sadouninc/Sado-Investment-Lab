@@ -51,8 +51,12 @@ class DaihenCockpitLinkTests(unittest.TestCase):
         model = BUILDER.load_model()
         page = ENHANCER.enhance_page(BUILDER.page_content(model), model)
         hypothesis_line = next(line for line in _drilldown_block(page).splitlines() if line.startswith("- 投資仮説: "))
-        self.assertIn('<a href="#hypothesis-status">第4節</a>', hypothesis_line)
-        self.assertIn("成立条件・反証条件と最新の観測", hypothesis_line)
+        # #1607 (D-P3-1): the link text matches where it lands (the ledger
+        # status table), and the line says where the conditions are.
+        self.assertIn('<a href="#hypothesis-status">仮説の状態</a>', hypothesis_line)
+        self.assertIn("このページの第4節にあります", hypothesis_line)
+        self.assertIn("成立条件・反証条件は節の冒頭", hypothesis_line)
+        self.assertNotIn('<a href="#hypothesis-status">第4節</a>', hypothesis_line)
         # The anchor already exists on the page; the enhancer adds no new id.
         self.assertEqual(page.count('id="hypothesis-status"'), 1)
         self.assertNotIn(" id=", _drilldown_block(page))

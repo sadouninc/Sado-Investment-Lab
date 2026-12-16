@@ -378,7 +378,7 @@ def _scenario_delta_html(model: Mapping[str, Any]) -> str:
       <tr><th>EPS（{_e(target_year)}）</th><td>{_e(previous_eps)}</td><td>{_e(current_eps)}</td></tr>
       <tr><th>予想PER</th><td>{_e(previous_per)}</td><td>{_e(current_per)}</td></tr>
     </tbody></table></div><p>今回は最新の株価ではありません。</p></details>
-  <span class="muted">前回の値は、元データに記録がある場合だけ表示します。現在値から過去値を逆算しません。比較ref: {_refs([history.get('comparison_ref')] if history.get('comparison_ref') else [])}</span>
+  <span class="muted">前回の値は、元データに記録がある場合だけ表示します。現在値から過去値を逆算しません。比較に使った記録: {_refs([history.get('comparison_ref')] if history.get('comparison_ref') else [])}</span>
 </div>
 """
 
@@ -658,8 +658,10 @@ def _ref_links(refs: Any) -> str:
         seen.add(resolved.href)
         href = f"{{{{ '{resolved.href}' | relative_url }}}}" if resolved.href.startswith("/") else _e(resolved.href)
         links.append(f'<a href="{href}">{_e(resolved.label)}を開く</a>')
-    if has_unrouted:
-        links.append('<span class="muted">専用ページはまだありません</span>')
+    if has_unrouted and not links:
+        # #1607: no dedicated page exists for these refs; say where the
+        # content can be seen instead of an internal "no page" notice.
+        links.append('<span class="muted">このページ内の該当の節で確認できます</span>')
     return " / ".join(links)
 
 
@@ -954,7 +956,7 @@ permalink: /decision-cockpit/daihen/
 {_record_basis(model, hypothesis_status)}
 
 {judgment_summary_html}
-<div class="notice-card"><strong>この画面は売買指示を生成しません。</strong><br>既存Canonical outputを読み取り専用でまとめ、判断に必要な不足・古さ・要確認事項を隠さず表示します。</div>
+<div class="notice-card"><strong>この画面は売買指示を生成しません。</strong><br>既存の記録を読み取り専用でまとめ、判断に必要な不足・古さ・要確認事項を隠さず表示します。</div>
 {first_view_html}
 
 ## ⚠ 先に確認する注意点
@@ -1001,8 +1003,8 @@ Source: {_refs(earnings.get('source_refs'))}
 {_list(hypothesis.get('must_happen'), '取得できません')}
 ### 反証・無効化条件
 {_list(hypothesis.get('invalidation_conditions'), '取得できません')}
-Supporting evidence: {_refs(hypothesis.get('supporting_evidence_refs'))}  
-Challenging evidence: {_refs(hypothesis.get('challenging_evidence_refs'))}
+支える根拠: {_refs(hypothesis.get('supporting_evidence_refs'))}  
+反する根拠: {_refs(hypothesis.get('challenging_evidence_refs'))}
 
 {HYPOTHESIS_STATUS_ANCHOR}{hypothesis_status_html}
 
