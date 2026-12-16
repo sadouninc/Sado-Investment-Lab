@@ -641,7 +641,9 @@ def _is_linkable_href(href: str | None) -> bool:
     return href.startswith("https://")
 
 
-def _ref_links(refs: Any) -> str:
+def _ref_links(refs: Any, section_hint: str | None = None) -> str:
+    """参照をリンクにする。専用の画面が無い参照だけの行は、section_hint（例: 「第4節」）で
+    このページのどの節で見られるかを名指しする。節が分からないときは存在しない節を案内しない（#1609）。"""
     values = [str(ref) for ref in list(refs or []) if str(ref).strip()]
     if not values:
         return '<span class="muted">参照なし</span>'
@@ -659,9 +661,13 @@ def _ref_links(refs: Any) -> str:
         href = f"{{{{ '{resolved.href}' | relative_url }}}}" if resolved.href.startswith("/") else _e(resolved.href)
         links.append(f'<a href="{href}">{_e(resolved.label)}を開く</a>')
     if has_unrouted and not links:
-        # #1607: no dedicated page exists for these refs; say where the
-        # content can be seen instead of an internal "no page" notice.
-        links.append('<span class="muted">このページ内の該当の節で確認できます</span>')
+        # #1607 / #1609: no dedicated page exists for these refs; name the
+        # section of this page where the content can be seen. Without a
+        # section, do not point at a section that may not exist.
+        if section_hint:
+            links.append(f'<span class="muted">このページの{_e(section_hint)}で確認できます</span>')
+        else:
+            links.append('<span class="muted">参照なし（専用の画面は未接続）</span>')
     return " / ".join(links)
 
 
@@ -706,9 +712,9 @@ def _next_check_places(model: Mapping[str, Any]) -> str:
     earnings = model["earnings_driver"]
     hypothesis = model["hypothesis"]
     return f"""
-- **利益予想の根拠** — 何を: Base 純利益・EPS の前提にした利益ドライバー。なぜ: 第1節の数字がどの前提から来ているかを確かめるため。 {_ref_links(earnings.get('driver_refs'))}
-- **次の決算で確かめること** — 何を: 次の決算で予想と実績を比べる項目。なぜ: 利益予想と投資仮説を見直す必要があるかを判断するため。 {_next_check_date(review)} / {_ref_links(review.get('next_checkpoint_refs'))}
-- **投資仮説** — 何を: 第4節の Must happen と反証条件の出所。なぜ: 仮説が何に基づくかを確かめ、崩れていないかを判断するため。 {_ref_links(hypothesis.get('source_refs'))}
+- **利益予想の根拠** — 何を: Base 純利益・EPS の前提にした利益ドライバー。なぜ: 第1節の数字がどの前提から来ているかを確かめるため。 {_ref_links(earnings.get('driver_refs'), '第1節')}
+- **次の決算で確かめること** — 何を: 次の決算で予想と実績を比べる項目。なぜ: 利益予想と投資仮説を見直す必要があるかを判断するため。 {_next_check_date(review)} / {_ref_links(review.get('next_checkpoint_refs'), '第6節')}
+- **投資仮説** — 何を: 第4節の Must happen と反証条件の出所。なぜ: 仮説が何に基づくかを確かめ、崩れていないかを判断するため。 {_ref_links(hypothesis.get('source_refs'), '第4節')}
 - **一次資料** — 会社開示や株価など、元になった外部の資料。 {_primary_source_links(model.get('source_refs'))}
 
 <details class="cockpit-next-check-refs">
@@ -999,7 +1005,7 @@ Source: {_refs(earnings.get('source_refs'))}
 **Consensusは二次データによる観測可能なproxyであり、市場全体の真の期待とは断定しません。取得できない場合もgap=0や「差なし」とは表示しません。**
 
 ## 4. 投資仮説は生きているか
-### Must happen
+### 起きる必要があること（Must happen）
 {_list(hypothesis.get('must_happen'), '取得できません')}
 ### 反証・無効化条件
 {_list(hypothesis.get('invalidation_conditions'), '取得できません')}

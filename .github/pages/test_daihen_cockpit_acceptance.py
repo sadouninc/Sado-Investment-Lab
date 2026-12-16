@@ -158,6 +158,28 @@ class DaihenCockpitMachineAcceptanceTests(unittest.TestCase):
         self.assertIn("比較に使った記録: <code>decision-comparison:6622:", self.page)
         self.assertIn("既存の記録を読み取り専用でまとめ、", self.page)
 
+    def test_whole_page_has_no_leftover_english_labels(self):
+        # #1609 (#1336 D5, ⭐️ミナ D-P3-1 / D-P3-2): remaining English labels in
+        # the first view, the decision loop and section 7 are Japanese-first.
+        for word in (
+            "Thesis Health",
+            "Warning /",
+            "確認すべきwarning",
+            "Cockpitの見方",
+            "Evidenceを見る",
+            "このページ内の該当の節",
+        ):
+            self.assertNotIn(word, self.page)
+        self.assertIn("今の投資仮説は？（注意点と仮説の健全性）", self.page)
+        self.assertIn("仮説の健全性: <code>INTACT", self.page)
+        self.assertIn("確認すべき注意点: ", self.page)
+        self.assertIn(">この画面の見方</a>", self.page)
+        self.assertIn(">企業研究と根拠を見る</a>", self.page)
+        self.assertIn("### 起きる必要があること（Must happen）", self.page)
+        self.assertNotIn("### Must happen", self.page)
+        hypothesis_line = next(line for line in self.page.splitlines() if line.startswith("- **投資仮説**"))
+        self.assertIn("このページの第4節で確認できます", hypothesis_line)
+
     def test_hypothesis_link_text_matches_its_landing(self):
         # #1607 (D-P3-1): #hypothesis-status sits right before 「仮説の状態（台帳）」.
         line = next(line for line in self.page.splitlines() if line.startswith("- 投資仮説: "))
