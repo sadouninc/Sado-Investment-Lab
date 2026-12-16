@@ -1028,7 +1028,7 @@ Challenging evidence: {_refs(hypothesis.get('challenging_evidence_refs'))}
 5. 市場期待データは利用可能か
 6. 何が起きたら仮説が崩れるか
 7. 次にどこを確認するか
-<p class="muted">Generated from #257 PR-A read model. Presentation layer only / no upstream write-back.</p>
+<p class="muted">この画面は記録の表示だけで、元のデータは書き換えません。</p>
 """
 
 
