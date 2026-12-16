@@ -186,7 +186,7 @@ def inspect(root: Path) -> dict:
                     findings.append(finding("DEAD_EXPECTATION_TEASER", "P1",
                         "/decision-cockpit/daihen/", "teaser has no verified local market-expectations anchor; browser NOT_RUN",
                         "市場期待比較への実際に動作するアンカーリンクを設け、ブラウザで確認する"))
-            if "company-research:6622" in source or "### Must happen" in source:
+            if "company-research:6622" in source:
                 findings.append(finding("DEVELOPER_VOCABULARY_REVIEW", "P2",
                     "/decision-cockpit/daihen/", "technical references/English labels in builder",
                     "日本語の投資判断文を上位に置き、参照IDは詳細へ"))

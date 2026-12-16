@@ -110,7 +110,7 @@ class DaihenCockpitPageTests(unittest.TestCase):
         snapshot = model["decision_history"]["historical_snapshot_ref"]
         page = MODULE.page_content(model)
         self.assertIn(snapshot, page)
-        self.assertIn("過去snapshotを現在のResearch / Valuationで書き換えません", page)
+        self.assertIn("過去の記録（snapshot）を、今の研究や株価評価で書き換えません", page)
         self.assertNotIn("買い推奨", page)
         self.assertNotIn("売り推奨", page)
 
@@ -142,7 +142,7 @@ class DaihenCockpitPageTests(unittest.TestCase):
         self.assertEqual(delta.valuation_direction, "NARROWED")
         self.assertIn("Scenario: Base維持", page)
         self.assertIn("業績見通し", page)
-        self.assertIn("Valuation余地", page)
+        self.assertIn("株価評価の余地", page)
         self.assertIn("前回と今回の記録の詳細値", page)
         self.assertIn("progressive-disclosure", page)
         self.assertIn("delta-indicator", page)

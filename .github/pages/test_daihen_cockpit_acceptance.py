@@ -90,7 +90,7 @@ class DaihenCockpitMachineAcceptanceTests(unittest.TestCase):
         first_view = self.page.split("## ⚠ 先に確認する注意点", 1)[0]
         self.assertIn("市場予想 161.20円", first_view)
         self.assertIn("会社予想 169.42円 (+5.1%)", first_view)
-        self.assertIn("Sado Base 144.02円 (-10.7%)", first_view)
+        self.assertIn("サドの基本シナリオ（Sado Base） 144.02円 (-10.7%)", first_view)
         self.assertIn('href="#market-expectations"', first_view)
         self.assertIn('id="market-expectations"', self.page)
 
@@ -186,6 +186,45 @@ class DaihenCockpitMachineAcceptanceTests(unittest.TestCase):
         self.assertEqual(re.findall(r'<a href="([^"]+)">([^<]+)</a>', line)[0], ("#hypothesis-status", "仮説の状態"))
         anchor_at = self.page.index('id="hypothesis-status"')
         self.assertIn("仮説の状態（台帳）", self.page[anchor_at:anchor_at + 400])
+
+    def test_sections_two_three_and_seven_use_japanese_labels(self):
+        # #1612 (Mina D-P3-1 / D-P3-2): headings, labels and explanations in
+        # sections 2, 3 and 7 are Japanese-first; data inside <code> may stay English.
+        # "Scenario: Base維持" is intentionally not listed here: publish-site.yml
+        # greps that exact string, so changing the chip needs a separate workflow PR.
+        visible = re.sub(r"<code>.*?</code>", "", self.page, flags=re.S)
+        for word in (
+            "Valuation余地",
+            "External Consensus",
+            "Consensus coverage",
+            "Revision direction",
+            "Latest Actual",
+            "Company Guidance",
+            "Consensusとの差",
+            "Research / Valuation",
+            "第4節の Must happen",
+        ):
+            self.assertNotIn(word, visible)
+        section_two = self.page.split("## 2. ", 1)[1].split("## 3. ", 1)[0]
+        self.assertIn("- 出典: ", section_two)
+        self.assertNotIn("- Source:", section_two)
+        section_three = self.page.split("## 3. 市場期待との差", 1)[1].split("## 4.", 1)[0]
+        for label in (
+            "<th>市場予想との差</th>",
+            "<tr><th>市場予想（コンセンサス）</th>",
+            "<tr><th>サドの基本シナリオ</th>",
+            "- 市場予想の人数: **5名** / 幅 **",
+            "- 予想の修正方向: **",
+            "- 会社予想: ",
+            "- 市場予想: ",
+            "- サドの基本シナリオ: ",
+            "- 直近の実績: ",
+        ):
+            self.assertIn(label, section_three)
+        self.assertIn('<div><strong>株価評価の余地</strong>', self.page)
+        self.assertIn("過去の記録（snapshot）を、今の研究や株価評価で書き換えません。", self.page)
+        hypothesis_line = next(line for line in self.page.splitlines() if line.startswith("- **投資仮説**"))
+        self.assertIn("第4節の『起きる必要があること』と反証条件の出所", hypothesis_line)
 
     def test_split_adjusted_price_and_per_are_current(self):
         valuation = self.model["valuation"]
@@ -342,7 +381,7 @@ class DaihenCockpitMachineAcceptanceTests(unittest.TestCase):
         self.assertNotEqual(history["historical_snapshot_ref"], history["comparison_ref"])
         self.assertIn(history["historical_snapshot_ref"], self.page)
         self.assertIn(history["comparison_ref"], self.page)
-        self.assertIn("過去snapshotを現在のResearch / Valuationで書き換えません", self.page)
+        self.assertIn("過去の記録（snapshot）を、今の研究や株価評価で書き換えません", self.page)
 
     def test_section_six_prioritizes_japanese_decision_summary_before_refs(self):
         section = self.page.split("## 6. 前回判断と現在を分けて確認", 1)[1].split("## 7.", 1)[0]
