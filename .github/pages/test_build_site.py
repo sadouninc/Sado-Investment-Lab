@@ -8,7 +8,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 
@@ -606,7 +606,7 @@ class TradeJournalIndexDataDateTest(unittest.TestCase):
         page = self.index()
 
         self.assertEqual(page.count(self.GAP_NOTICE), 1)
-        self.assertIn("2026-11-26 以降の売買は、まだこの日誌に反映されていません", page)
+        self.assertIn("<strong>2026-11-26 以降の売買は未反映</strong>", page)
         self.assertIn("記録が無いことは、売買が無かったことを意味しません。", page)
         data_date = page.index('<p class="codex-data-date">')
         notice = page.index(self.GAP_NOTICE)
@@ -619,13 +619,30 @@ class TradeJournalIndexDataDateTest(unittest.TestCase):
         # 既存の data-date 表示は変わらない（8日前）。
         self.assertIn("8日前", page)
 
-    def test_gap_notice_with_real_entries(self) -> None:
+    def test_gap_notice_with_real_entries_follows_7_day_rule(self) -> None:
+        # 実データ（リポジトリ内の日誌）で生成する。件数・日付が変わっても落ちないよう、
+        # どちらの分岐を通ったかは assertion メッセージに出す（#1603、❤️レイ P3-2）。
         latest = max(entry.day for entry in self.original_discover())
+        days = (self.GENERATED_ON - latest).days
         page = self.index()
-        if (self.GENERATED_ON - latest).days > build_site.TRADE_JOURNAL_STALE_DAYS:
-            self.assertEqual(page.count(self.GAP_NOTICE), 1)
+        if days > build_site.TRADE_JOURNAL_STALE_DAYS:
+            since = (latest + timedelta(days=1)).isoformat()
+            self.assertEqual(
+                page.count(self.GAP_NOTICE),
+                1,
+                msg=f"分岐: 出る（実データの最新 {latest} は生成日の {days} 日前 > 7日）",
+            )
+            self.assertIn(
+                f"<strong>{since} 以降の売買は未反映</strong>",
+                page,
+                msg=f"分岐: 出る（見出しの日付は最新の翌日 {since}）",
+            )
         else:
-            self.assertNotIn(self.GAP_NOTICE, page)
+            self.assertNotIn(
+                self.GAP_NOTICE,
+                page,
+                msg=f"分岐: 出ない（実データの最新 {latest} は生成日の {days} 日前 <= 7日）",
+            )
 
     def test_gap_notice_not_shown_within_7_days(self) -> None:
         for latest in (date(2026, 11, 26), date(2026, 12, 3)):  # ちょうど7日前・当日
@@ -633,13 +650,13 @@ class TradeJournalIndexDataDateTest(unittest.TestCase):
                 self.use_entries(date(2026, 11, 1), latest)
                 page = self.index()
                 self.assertNotIn(self.GAP_NOTICE, page)
-                self.assertNotIn("反映されていません", page)
+                self.assertNotIn("以降の売買は未反映", page)
 
     def test_gap_notice_not_shown_for_zero_entries(self) -> None:
         build_site.discover_journal_entries = list
         page = self.index()
         self.assertNotIn(self.GAP_NOTICE, page)
-        self.assertNotIn("反映されていません", page)
+        self.assertNotIn("以降の売買は未反映", page)
 
 
 class ProgressDashboardBuildTest(unittest.TestCase):

@@ -6,7 +6,7 @@ import json
 import re
 import shutil
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 
@@ -1251,10 +1251,11 @@ def render_trade_journal_gap_notice(latest: date | None, generated_on: date) -> 
     """記録の空白を「売買が無かった」と読まれないよう注意書きを返す。条件外・0件は空文字（#1600）。"""
     if latest is None or (generated_on - latest).days <= TRADE_JOURNAL_STALE_DAYS:
         return ""
-    since = date.fromordinal(latest.toordinal() + 1).isoformat()
+    since = (latest + timedelta(days=1)).isoformat()
+    # #1603: 見出しは 320px でも1行に収まる長さにし、語の途中で折れないようにする。
     return (
         '<div class="codex-alert" data-state="stale">'
-        f"<strong>{since} 以降の売買は、まだこの日誌に反映されていません</strong>"
+        f"<strong>{since} 以降の売買は未反映</strong>"
         "<p>記録が無いことは、売買が無かったことを意味しません。</p></div>\n"
     )
 
