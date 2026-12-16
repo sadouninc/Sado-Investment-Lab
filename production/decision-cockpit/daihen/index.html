@@ -162,7 +162,7 @@
   </details>
 </section>
 
-<div class="notice-card"><strong>この画面は売買指示を生成しません。</strong><br />既存Canonical outputを読み取り専用でまとめ、判断に必要な不足・古さ・要確認事項を隠さず表示します。</div>
+<div class="notice-card"><strong>この画面は売買指示を生成しません。</strong><br />既存の記録を読み取り専用でまとめ、判断に必要な不足・古さ・要確認事項を隠さず表示します。</div>
 <div class="content-grid cockpit-first-view">
   <div class="content-card cockpit-identity-summary"><strong>ダイヘン / 6622</strong><span>情報鮮度: 株価は 2026-10-30 時点の記録（経過日数はページ先頭の「株価基準日」） / 一部情報不足 <code>PARTIAL</code></span><span class="muted">株価基準日: 2026-10-30</span></div>
   
@@ -180,7 +180,7 @@
       <tr><th>EPS（FY2027）</th><td>144.02円</td><td>144.02円</td></tr>
       <tr><th>予想PER</th><td>16.53倍</td><td>16.68倍</td></tr>
     </tbody></table></div><p>今回は最新の株価ではありません。</p></details>
-  <span class="muted">前回の値は、元データに記録がある場合だけ表示します。現在値から過去値を逆算しません。比較ref: <code>decision-comparison:6622:current-vs-latest</code></span>
+  <span class="muted">前回の値は、元データに記録がある場合だけ表示します。現在値から過去値を逆算しません。比較に使った記録: <code>decision-comparison:6622:current-vs-latest</code></span>
 </div>
 
   <div class="content-card cockpit-expectation-summary"><strong>市場期待との差は？</strong><span class="status-chip">一部情報不足 <code>PARTIAL</code></span><span>FY2027 EPS: 市場予想 161.20円 / 会社予想 169.42円 (+5.1%) / Sado Base 144.02円 (-10.7%)。 二次データのproxyであり、市場全体の真の期待とは断定しません。</span><a href="#market-expectations">市場予想・会社予想との比較を見る</a></div>
@@ -188,14 +188,14 @@
 </div>
 <div class="content-card cockpit-decision-loop">
   <strong>判断ループ — 次にどこを見る？</strong>
-  <p>意味を確認 → 根拠を掘る → 売買前のPF影響を確認 → 判断・取引を記録、の順に既存Canonical画面へ進みます。</p>
+  <p>意味を確認 → 根拠を掘る → 売買前のPF影響を確認 → 判断・取引を記録、の順に、それぞれの画面へ進みます。</p>
   <div class="codex-action-row">
     <a class="codex-action codex-action--secondary" href="/Sado-Investment-Lab/concepts/investment-decision-cockpit/">Cockpitの見方を確認</a>
     <a class="codex-action codex-action--secondary" href="/Sado-Investment-Lab/companies/">企業研究・Evidenceを見る</a>
     <a class="codex-action codex-action--primary" href="/Sado-Investment-Lab/risk-preflight/">売買前のPF影響を確認</a>
     <a class="codex-action codex-action--secondary" href="/Sado-Investment-Lab/trade-journal/">判断・取引の記録を見る</a>
   </div>
-  <span class="muted">Decision Snapshotのbackend contractは既存ですが、専用Pages routeはまだ接続されていません。存在しない画面を生成済みとは扱いません。</span>
+  <span class="muted">判断の記録（Decision Snapshot）を見る専用のページはまだありません。存在しない画面へのリンクは作りません。</span>
 </div>
 
 <h2 id="-先に確認する注意点">⚠ 先に確認する注意点</h2>
@@ -274,8 +274,8 @@ Source: <code>company-research:6622:2026-08-09</code> / <code>https://www.daihen
 <ul><li>Material Processingの高水準受注が売上・利益へ継続転換する</li><li>Energy Managementの受注増が後続四半期の売上・利益へ転換する</li></ul>
 <h3 id="反証無効化条件">反証・無効化条件</h3>
 <ul><li>Material Processing受注が急減しAI/DC投資の失速が確認される</li><li>Energy Management受注が長期間売上・利益へ転換しない</li></ul>
-<p>Supporting evidence: <code>company-research:6622:FY2027-Q1</code><br />
-Challenging evidence: <span class="muted">参照なし</span></p>
+<p>支える根拠: <code>company-research:6622:FY2027-Q1</code><br />
+反する根拠: <span class="muted">参照なし</span></p>
 
 <div id="hypothesis-status"></div>
 
@@ -322,7 +322,7 @@ Challenging evidence: <span class="muted">参照なし</span></p>
 <ul>
   <li><strong>利益予想の根拠</strong> — 何を: Base 純利益・EPS の前提にした利益ドライバー。なぜ: 第1節の数字がどの前提から来ているかを確かめるため。 <a href="/Sado-Investment-Lab/companies/infrastructure/6622-daihen/">ダイヘン企業研究を開く</a></li>
   <li><strong>次の決算で確かめること</strong> — 何を: 次の決算で予想と実績を比べる項目。なぜ: 利益予想と投資仮説を見直す必要があるかを判断するため。 <span class="muted">予定日はデータにありません</span> / <a href="/Sado-Investment-Lab/companies/infrastructure/6622-daihen/">ダイヘン企業研究を開く</a></li>
-  <li><strong>投資仮説</strong> — 何を: 第4節の Must happen と反証条件の出所。なぜ: 仮説が何に基づくかを確かめ、崩れていないかを判断するため。 <span class="muted">専用ページはまだありません</span></li>
+  <li><strong>投資仮説</strong> — 何を: 第4節の Must happen と反証条件の出所。なぜ: 仮説が何に基づくかを確かめ、崩れていないかを判断するため。 <span class="muted">このページ内の該当の節で確認できます</span></li>
   <li><strong>一次資料</strong> — 会社開示や株価など、元になった外部の資料。 <a href="https://finance.yahoo.co.jp/quote/6622.T/history">株価履歴（Yahoo!ファイナンス）</a> / <a href="https://twelvedata.com/markets/101127/stock/jpx/6622/analysis">Twelve Data</a> / <a href="https://www.daihen.co.jp/ir/ir_pdf/2026_0804_bunkatsu.pdf">会社開示 PDF 1</a> / <a href="https://www.daihen.co.jp/ir/summary_pdf/2026_1029_gyosekiyosou.pdf">会社開示 PDF 2</a></li>
 </ul>
 
@@ -346,7 +346,7 @@ Challenging evidence: <span class="muted">参照なし</span></p>
   <li>画面の見方: <a href="/Sado-Investment-Lab/concepts/investment-decision-cockpit/">この画面の見方・判断コックピットの読み方</a></li>
   <li>利益予想の根拠: <a href="/Sado-Investment-Lab/companies/infrastructure/6622-daihen/">ダイヘン企業研究を開く</a></li>
   <li>株価の割高・割安（予想PER）の根拠: このページの第2節（Bear / Base / Bull とForward PER）にあります</li>
-  <li>投資仮説: このページの<a href="#hypothesis-status">第4節</a>で、成立条件・反証条件と最新の観測を見られます</li>
+  <li>投資仮説: このページの第4節にあります（成立条件・反証条件は節の冒頭、最新の観測は<a href="#hypothesis-status">仮説の状態</a>）</li>
   <li>過去判断: このページの第6節にあります</li>
 </ul>
 
