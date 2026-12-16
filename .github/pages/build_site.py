@@ -1242,6 +1242,23 @@ def build_journal_page(entry: JournalEntry) -> str:
     return page
 
 
+# #1600: 最新の記録が生成日よりこの日数を超えて古いとき、空白を「未反映」と明示する
+# （週次の取引データ受け渡し＝Weekly Utility Loop の1周より長い空白）。
+TRADE_JOURNAL_STALE_DAYS = 7
+
+
+def render_trade_journal_gap_notice(latest: date | None, generated_on: date) -> str:
+    """記録の空白を「売買が無かった」と読まれないよう注意書きを返す。条件外・0件は空文字（#1600）。"""
+    if latest is None or (generated_on - latest).days <= TRADE_JOURNAL_STALE_DAYS:
+        return ""
+    since = date.fromordinal(latest.toordinal() + 1).isoformat()
+    return (
+        '<div class="codex-alert" data-state="stale">'
+        f"<strong>{since} 以降の売買は、まだこの日誌に反映されていません</strong>"
+        "<p>記録が無いことは、売買が無かったことを意味しません。</p></div>\n"
+    )
+
+
 def build_trade_journal(generated_on: date) -> None:
     """Trade Journal を生成する。``generated_on`` は ``main()`` で1回だけ決めた Pages の生成日（JST、#1189 I2）。"""
     from data_date import render_data_date
@@ -1268,6 +1285,10 @@ def build_trade_journal(generated_on: date) -> None:
     index += "\n" + render_data_date(
         latest.isoformat() if latest else None, generated_on, label="最新の記録の日付"
     ) + "\n"
+    # #1600: 空白が長いときだけ、data-date の直後に「未反映」を1つ出す（0件は出さない）。
+    gap_notice = render_trade_journal_gap_notice(latest, generated_on)
+    if gap_notice:
+        index += "\n" + gap_notice
     for year, months in sorted(groups.items(), reverse=True):
         index += f"\n## {year}\n"
         for month, month_entries in sorted(months.items(), reverse=True):

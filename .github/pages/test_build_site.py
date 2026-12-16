@@ -590,6 +590,56 @@ class TradeJournalIndexDataDateTest(unittest.TestCase):
         self.assertTrue(pages)
         for path in pages:
             self.assertNotIn("codex-data-date", path.read_text(encoding="utf-8"))
+            self.assertNotIn("codex-alert", path.read_text(encoding="utf-8"))
+
+    # #1600: 記録の空白を「未反映」と明示する（最新の記録が生成日より7日を超えて古いとき）。
+    GAP_NOTICE = '<div class="codex-alert" data-state="stale">'
+
+    def use_entries(self, *days: date) -> None:
+        build_site.discover_journal_entries = lambda: [
+            build_site.JournalEntry(day=day, content=f"# {day}\n", source=Path(f"{day}.md"))
+            for day in days
+        ]
+
+    def test_gap_notice_shown_once_right_after_data_date_when_older_than_7_days(self) -> None:
+        self.use_entries(date(2026, 11, 20), date(2026, 11, 25))  # 生成日の8日前が最新
+        page = self.index()
+
+        self.assertEqual(page.count(self.GAP_NOTICE), 1)
+        self.assertIn("2026-11-26 以降の売買は、まだこの日誌に反映されていません", page)
+        self.assertIn("記録が無いことは、売買が無かったことを意味しません。", page)
+        data_date = page.index('<p class="codex-data-date">')
+        notice = page.index(self.GAP_NOTICE)
+        self.assertLess(data_date, notice)
+        self.assertLess(notice, page.index("\n## 2026\n"))
+        # data-date の段落と注意書きの間にほかの要素を挟まない。
+        between = page[data_date:notice]
+        self.assertEqual(between.count("<p"), 1)
+        self.assertNotIn("<div", between)
+        # 既存の data-date 表示は変わらない（8日前）。
+        self.assertIn("8日前", page)
+
+    def test_gap_notice_with_real_entries(self) -> None:
+        latest = max(entry.day for entry in self.original_discover())
+        page = self.index()
+        if (self.GENERATED_ON - latest).days > build_site.TRADE_JOURNAL_STALE_DAYS:
+            self.assertEqual(page.count(self.GAP_NOTICE), 1)
+        else:
+            self.assertNotIn(self.GAP_NOTICE, page)
+
+    def test_gap_notice_not_shown_within_7_days(self) -> None:
+        for latest in (date(2026, 11, 26), date(2026, 12, 3)):  # ちょうど7日前・当日
+            with self.subTest(latest=latest):
+                self.use_entries(date(2026, 11, 1), latest)
+                page = self.index()
+                self.assertNotIn(self.GAP_NOTICE, page)
+                self.assertNotIn("反映されていません", page)
+
+    def test_gap_notice_not_shown_for_zero_entries(self) -> None:
+        build_site.discover_journal_entries = list
+        page = self.index()
+        self.assertNotIn(self.GAP_NOTICE, page)
+        self.assertNotIn("反映されていません", page)
 
 
 class ProgressDashboardBuildTest(unittest.TestCase):
