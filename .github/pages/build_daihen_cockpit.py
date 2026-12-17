@@ -402,7 +402,7 @@ def _expectation_first_view(expectations: Mapping[str, Any]) -> str:
             f"会社予想 {float(company):,.2f}円 ({float(company_gap) * 100:+.1f}%) / "
             f"サドの基本シナリオ（Sado Base） {float(sado):,.2f}円 ({float(sado_gap) * 100:+.1f}%)。"
         )
-    caveat = "二次データのproxyであり、市場全体の真の期待とは断定しません。"
+    caveat = "二次データから観測できる代わりの指標で、市場全体の本当の期待とは断定しません。"
     return (
         '<div class="content-card cockpit-expectation-summary">'
         f"<strong>市場期待との差は？</strong><span class=\"status-chip\">{_status(status)}</span>"
