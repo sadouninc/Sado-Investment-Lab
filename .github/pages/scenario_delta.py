@@ -66,12 +66,12 @@ def _summary_ja(
     if "UNKNOWN" in {earnings_direction, price_direction, valuation_direction}:
         return "前回との差分を確定するための情報が不足しています。"
     if earnings_direction == "IMPROVED" and price_direction == "IMPROVED" and valuation_direction == "NARROWED":
-        return "業績見通しは改善しましたが、株価上昇が大きく、valuation余地は縮小しています。"
+        return "業績見通しは改善しましたが、株価上昇が大きく、割安余地は縮小しています。"
     if earnings_direction == "IMPROVED" and valuation_direction == "EXPANDED":
-        return "業績見通しが改善し、valuation余地も拡大しています。"
+        return "業績見通しが改善し、割安余地も拡大しています。"
     if earnings_direction == "DETERIORATED" and valuation_direction == "NARROWED":
-        return "業績見通しが悪化し、valuation余地も縮小しています。"
-    return "前回判断からの業績・株価・valuation変化を確認してください。"
+        return "業績見通しが悪化し、割安余地も縮小しています。"
+    return "前回判断からの業績・株価・割安度の変化を確認してください。"
 
 
 def build_scenario_delta(previous: ScenarioSnapshot, current: ScenarioSnapshot) -> ScenarioDelta:

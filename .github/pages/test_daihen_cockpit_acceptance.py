@@ -245,6 +245,23 @@ class DaihenCockpitMachineAcceptanceTests(unittest.TestCase):
             section_three,
         )
 
+    def test_first_view_cards_have_no_proxy_or_valuation_outside_code(self):
+        # #1616 (#1336 D5, ❤️レイ PR #1615 P3-1, ⭐️ミナ D-P4-1 / D-P3-2): the
+        # "市場期待との差は？" caveat and the "前回から何が変わった？" summary are
+        # Japanese. Class names / attribute values and <code> are out of scope.
+        # The collapsed "内部状態コードを見る" block lists maintenance identifiers
+        # (e.g. the model key "valuation") on purpose and is excluded here.
+        page = re.sub(r'<details class="cockpit-attention-codes">.*?</details>', "", self.page, flags=re.S)
+        page = re.sub(r"<code>.*?</code>", "", page, flags=re.S)
+        visible = re.sub(r"<[^>]+>", " ", page)
+        for word in ("proxy", "valuation"):
+            self.assertNotIn(word, visible)
+        expectation_card = self.page.split('cockpit-expectation-summary">', 1)[1].split("</div>", 1)[0]
+        self.assertIn("二次データから観測できる代わりの指標で、市場全体の本当の期待とは断定しません。", expectation_card)
+        self.assertNotIn("proxyであり", self.page)
+        for old in ("valuation余地", "valuation変化"):
+            self.assertNotIn(old, self.page)
+
     def test_split_adjusted_price_and_per_are_current(self):
         valuation = self.model["valuation"]
         self.assertEqual(valuation["freshness"], "CURRENT")
