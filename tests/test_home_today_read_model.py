@@ -1026,6 +1026,10 @@ def _coverage_payload(missing: set[str], sessions: list[str] | None = None, *, s
     return payload
 
 
+# #1619 (A-2g): each name on a count line is one keep-all unit (same style as a row name).
+_CN = '<span style="display:inline-block;word-break:keep-all;overflow-wrap:anywhere;">'
+
+
 def _render_with_coverage(payload):
     return module.render_freshness(payload, coverage_by_source=payload["coverage_by_source"])
 
@@ -1101,13 +1105,16 @@ def test_not_yet_due_sessions_are_not_counted_as_missing():
 def test_incomplete_source_in_the_ok_group_gets_a_count_line_next_to_the_chips():
     payload = _coverage_payload({"2026-08-06"})
     rendered = _render_with_coverage(payload)
-    assert "取得状況に欠けがあるもの: 1件（セクター循環）" in rendered
+    count = f"取得状況に欠けがあるもの: 1件（{_CN}セクター循環</span>）"
+    assert count in rendered
     chips_end = rendered.index("</ul>", rendered.index("home-freshness-summary"))
-    count_at = rendered.index("取得状況に欠けがあるもの: 1件（セクター循環）")
+    count_at = rendered.index(count)
     assert chips_end < count_at < rendered.index("正常なデータ（")
-    # the gap row itself is inside the folded 正常 group, so the count line is the only hint above the fold
-    healthy = rendered.split("正常なデータ（", 1)[1]
-    assert "欠けた営業日 1日（8/6）" in healthy
+    # #1619: the gap row is no longer folded; it is listed outside under its own heading
+    outside, healthy = rendered.split("正常なデータ（1件）を見る", 1)
+    assert "上流は正常（OK）だが、営業日に欠けがあるデータ（1件）" in outside
+    assert "欠けた営業日 1日（8/6）" in outside
+    assert "<strong>セクター循環</strong>" not in healthy
 
 
 def test_duplicate_and_extra_observations_are_disclosed_not_counted_as_missing():
@@ -1130,7 +1137,7 @@ def test_duplicate_and_extra_observations_are_disclosed_not_counted_as_missing()
     assert _sector_line(rendered).endswith(
         " ・ 欠けた営業日 0日（ほかの取得の問題は「上流の理由（原文）」に記載）"
     )
-    assert "取得状況に欠けがあるもの: 1件（セクター循環）" in rendered
+    assert f"取得状況に欠けがあるもの: 1件（{_CN}セクター循環</span>）" in rendered
     disclosure = rendered.split("上流の理由（原文）を見る", 1)[1]
     assert "同じ営業日に同じ内容の観測が複数: 2026-08-07" in _visible(disclosure)
     assert "同じ営業日に内容の異なる観測: 2026-08-10" in _visible(disclosure)
@@ -1442,7 +1449,8 @@ def test_count_lines_name_sources_then_themes_with_hoka_and_separate_unconfirmed
     rendered = _render_themes(payload, monkeypatch)
     assert (
         '<p class="home-freshness-coverage-count">取得状況に欠けがあるもの: 4件'
-        "（セクター循環、AIデータセンター・電力インフラ、防衛ドローン・小型量産の国内調達 ほか 1件）</p>"
+        f"（{_CN}セクター循環</span>、{_CN}AIデータセンター・電力インフラ</span>、"
+        f"{_CN}防衛ドローン・小型量産の国内調達</span> ほか 1件）</p>"
     ) in rendered
     # market has no coverage (NOT_SUPPLIED) + theme:z UNKNOWN
     assert '<p class="home-freshness-coverage-count">取得状況が未確認のもの: 2件</p>' in rendered
@@ -1453,7 +1461,7 @@ def test_count_lines_name_sources_then_themes_with_hoka_and_separate_unconfirmed
 
 def test_count_line_without_hoka_when_three_or_fewer(monkeypatch):
     rendered = _render_themes(_theme_payload({_AI: _theme_cov({"2026-08-06"})}), monkeypatch)
-    assert "取得状況に欠けがあるもの: 1件（AIデータセンター・電力インフラ）</p>" in rendered
+    assert f"取得状況に欠けがあるもの: 1件（{_CN}AIデータセンター・電力インフラ</span>）</p>" in rendered
 
 
 def test_source_incomplete_without_list_is_unconfirmed_not_a_gap():
@@ -1726,3 +1734,103 @@ def test_heatmap_caveat_is_hidden_when_sector_states_are_not_shown():
         assert not _caveat_paragraphs(rendered)
         assert module.SECTOR_STATE_CAVEAT_LEAD not in rendered
         assert "issues/1466" not in rendered
+
+
+# --- #1619 (A-2g): upstream-OK rows with missing business days stay outside the fold ---
+
+_OK_GAP_HEADING = "上流は正常（OK）だが、営業日に欠けがあるデータ"
+
+
+def _ok_gap_payload():
+    """market OK (coverage not supplied), portfolio STALE, sector_rotation OK + GAP, investor_dna OK + COMPLETE."""
+    sessions = ["2026-08-05", "2026-08-06", "2026-08-07", "2026-08-10", "2026-08-11"]
+    payload = freshness_dataset(
+        {"market": "OK", "portfolio": "STALE", "sector_rotation": "OK", "investor_dna": "OK"}
+    )
+    payload["coverage_by_source"] = {
+        "sector_rotation": _sector_coverage("2026-08-11", sessions, {"2026-08-06"}),
+        "investor_dna": _sector_coverage("2026-08-11", sessions, set()),
+    }
+    return payload
+
+
+def _split_fold(rendered: str) -> tuple[str, str]:
+    outside, folded = re.split(r"正常なデータ（\d+件）を見る", rendered, maxsplit=1)
+    return outside, folded
+
+
+def test_ok_row_with_missing_days_is_listed_outside_the_fold():
+    rendered = _render_with_coverage(_ok_gap_payload())
+    outside, folded = _split_fold(rendered)
+    # (a) the OK + GAP row is outside the fold, under its own heading, and not inside it
+    assert f"<strong>{_OK_GAP_HEADING}（1件）</strong>" in outside
+    gap_list = outside.split(_OK_GAP_HEADING, 1)[1]
+    assert "<strong>セクター循環</strong>" in gap_list
+    assert "欠けた営業日 1日（8/6）" in gap_list
+    assert "<strong>セクター循環</strong>" not in folded
+    # placed after 確認が必要なデータ and before the theme section / fold
+    assert outside.index("確認が必要なデータ（1件）") < outside.index(_OK_GAP_HEADING)
+    # the row keeps its upstream OK chip (status is not rewritten)
+    assert '<span class="codex-status-chip" data-state="normal">正常 / OK</span>' in gap_list.split("</li>", 1)[0]
+
+
+def test_fold_count_excludes_rows_moved_outside_but_chips_do_not_change():
+    rendered = _render_with_coverage(_ok_gap_payload())
+    # (b) 3 upstream-OK rows, 1 moved outside -> the fold says 2
+    assert "正常なデータ（2件）を見る" in rendered
+    # (c) chip counts still follow upstream source_status
+    assert _summary_counts(rendered) == {"鮮度不足": 1, "正常": 3}
+
+
+def test_ok_rows_with_unconfirmed_coverage_stay_in_the_fold(monkeypatch):
+    original = module.project_freshness
+
+    def projection_with_unlisted_incomplete(dataset, **kwargs):
+        projected = original(dataset, **kwargs)
+        for row in projected["sources"]:
+            if row["name"] == "sector_rotation":
+                row["coverage_state"] = "INCOMPLETE"
+                row["missing_sessions"] = None  # INCOMPLETE without a list = 未確認, not a gap
+        return projected
+
+    monkeypatch.setattr(module, "project_freshness", projection_with_unlisted_incomplete)
+    rendered = _render_with_coverage(_ok_gap_payload())
+    outside, folded = _split_fold(rendered)
+    # (d) NOT_SUPPLIED (market) and INCOMPLETE-without-list (sector_rotation) stay folded
+    assert "<strong>市場</strong>" in folded and "<strong>市場</strong>" not in outside
+    assert "<strong>セクター循環</strong>" in folded and "<strong>セクター循環</strong>" not in outside
+    assert "正常なデータ（3件）を見る" in rendered
+    # (e) no OK + GAP row -> no new heading
+    assert _OK_GAP_HEADING not in rendered
+
+
+def test_no_ok_gap_rows_means_no_new_heading():
+    payload = _coverage_payload(set())
+    rendered = _render_with_coverage(payload)
+    # (e)
+    assert _OK_GAP_HEADING not in rendered
+    assert "正常なデータ（2件）を見る" in rendered
+
+
+def test_count_line_names_are_keep_all_units_and_stay_escaped(monkeypatch):
+    monkeypatch.setitem(module.THEME_NAMES_JA, "theme:<x>", "<b>名前</b>&")
+    rendered = _render_themes(
+        _theme_payload({"theme:<x>": _theme_cov({"2026-08-06"}), _AI: _theme_cov({"2026-08-06"})},
+                       coverage_missing={"2026-08-06"}),
+        monkeypatch,
+    )
+    line = rendered.split('<p class="home-freshness-coverage-count">', 1)[1].split("</p>", 1)[0]
+    # (f) every name is wrapped; wording, order (sources, then themes) and count are unchanged
+    assert line.startswith(f"取得状況に欠けがあるもの: 3件（{_CN}セクター循環</span>、")
+    assert f"{_CN}&lt;b&gt;名前&lt;/b&gt;&amp;</span>" in line
+    assert f"{_CN}AIデータセンター・電力インフラ</span>" in line
+    assert line.count(_CN) == 3 and line.endswith("</span>）")
+    assert "<b>" not in rendered
+
+
+def test_named_count_wraps_each_shown_name_and_keeps_the_hoka_rule():
+    html_text = module._named_count("取得状況に欠けがあるもの", ["a<b", "c", "d", "e", "f"])
+    assert html_text == (
+        f"取得状況に欠けがあるもの: 5件（{_CN}a&lt;b</span>、{_CN}c</span>、{_CN}d</span> ほか 2件）"
+    )
+    assert module._named_count("取得状況に欠けがあるもの", []) == "取得状況に欠けがあるもの: 0件"

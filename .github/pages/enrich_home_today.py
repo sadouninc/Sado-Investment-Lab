@@ -720,9 +720,17 @@ _COUNT_NAMES_SHOWN = 3
 
 
 def _named_count(label: str, names: list[str]) -> str:
-    text = f"{label}: {len(names)}件"
+    """Escaped HTML count line; each name is one keep-all unit.
+
+    #1619 (A-2g, ⭐️ミナ #1523 7804955104 P3): at 320px a name such as
+    「AIデータセンター・電力インフラ」 no longer breaks mid-word. Wording, order,
+    count and the 「ほか M件」 rule are unchanged; names are escaped first.
+    """
+    text = f"{_e(label)}: {len(names)}件"
     if names:
-        listed = "、".join(names[:_COUNT_NAMES_SHOWN])
+        listed = "、".join(
+            f'<span style="{_NAME_STYLE}">{_e(name)}</span>' for name in names[:_COUNT_NAMES_SHOWN]
+        )
         rest = len(names) - _COUNT_NAMES_SHOWN
         if rest > 0:
             listed += f" ほか {rest}件"
@@ -777,7 +785,7 @@ def render_freshness(
         if gap_names:
             summary_html += (
                 '<p class="home-freshness-coverage-count">'
-                f'{_e(_named_count("取得状況に欠けがあるもの", gap_names))}</p>'
+                f'{_named_count("取得状況に欠けがあるもの", gap_names)}</p>'
             )
         if unconfirmed:
             summary_html += (
@@ -785,7 +793,11 @@ def render_freshness(
                 f'取得状況が未確認のもの: {unconfirmed}件</p>'
             )
         problems = [row for key, _, _ in FRESHNESS_GROUPS if key != "OK" for row in grouped[key]]
-        healthy = grouped["OK"]
+        # #1619 (A-2g): an upstream-OK row with missing business days stays
+        # visible outside the fold. Its chip stays OK (status is not rewritten);
+        # UNCONFIRMED coverage is not a gap and stays folded (❤️レイ P3-3).
+        ok_gaps = [row for row in grouped["OK"] if _source_coverage_kind(row) == "GAP"]
+        healthy = [row for row in grouped["OK"] if _source_coverage_kind(row) != "GAP"]
         if problems:
             problems_html = (
                 f'<p><strong>確認が必要なデータ（{len(problems)}件）</strong></p>'
@@ -795,6 +807,13 @@ def render_freshness(
             )
         else:
             problems_html = '<p>確認が必要なデータはありません（上流の source_status がすべて OK）。</p>'
+        if ok_gaps:
+            problems_html += (
+                f'<p><strong>上流は正常（OK）だが、営業日に欠けがあるデータ（{len(ok_gaps)}件）</strong></p>'
+                f'<ul class="home-freshness-sources" style="{_SOURCE_LIST_STYLE}">'
+                + "".join(_freshness_row(row) for row in ok_gaps)
+                + '</ul>'
+            )
         healthy_html = (
             '<details class="codex-disclosure">'
             f'<summary>正常なデータ（{len(healthy)}件）を見る</summary>'
