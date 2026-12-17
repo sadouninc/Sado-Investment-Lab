@@ -370,7 +370,7 @@ def _scenario_delta_html(model: Mapping[str, Any]) -> str:
   <span>{_e(delta.summary_ja)}</span>
   <div class="content-grid scenario-delta-directions">
     <div><strong>業績見通し</strong><span class="delta-indicator">{_e(DIRECTION_JA[delta.earnings_direction])} <code>{_e(delta.earnings_direction)}</code></span></div>
-    <div><strong>株価評価の余地</strong><span class="delta-indicator">{_e(DIRECTION_JA[delta.valuation_direction])} <code>{_e(delta.valuation_direction)}</code></span></div>
+    <div><strong>割安余地</strong><span class="delta-indicator">{_e(DIRECTION_JA[delta.valuation_direction])} <code>{_e(delta.valuation_direction)}</code></span></div>
   </div>
   <details class="progressive-disclosure"><summary>前回と今回の記録の詳細値</summary><div class="table-scroll"><table>
     <thead><tr><th>指標</th><th>前回（{_e(previous_as_of)} の判断）</th><th>今回の記録（株価 {_e(price_as_of)}）</th></tr></thead><tbody>

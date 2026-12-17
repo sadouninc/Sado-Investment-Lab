@@ -221,7 +221,9 @@ class DaihenCockpitMachineAcceptanceTests(unittest.TestCase):
             "- 直近の実績: ",
         ):
             self.assertIn(label, section_three)
-        self.assertIn('<div><strong>株価評価の余地</strong>', self.page)
+        # #1623 (⭐️ミナ D-P4-3): 行見出しは要約文と同じ「割安余地」に揃えた。旧名は0件。
+        self.assertIn('<div><strong>割安余地</strong>', self.page)
+        self.assertNotIn("株価評価の余地", self.page)
         self.assertIn("過去の記録（snapshot）を、今の研究や株価評価で書き換えません。", self.page)
         hypothesis_line = next(line for line in self.page.splitlines() if line.startswith("- **投資仮説**"))
         self.assertIn("第4節の『起きる必要があること』と反証条件の出所", hypothesis_line)
