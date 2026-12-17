@@ -126,7 +126,7 @@ class DaihenCockpitMachineAcceptanceTests(unittest.TestCase):
         self.assertEqual(delta.price_direction, "IMPROVED")
         self.assertEqual(delta.valuation_direction, "NARROWED")
         first_view = self.page.split("## ⚠ 先に確認する注意点", 1)[0]
-        self.assertIn("Scenario: Base維持", first_view)
+        self.assertIn("シナリオ: Base維持", first_view)
         self.assertIn("144.02円", first_view)
         self.assertIn("16.53倍", first_view)
         self.assertIn("16.68倍", first_view)
@@ -190,8 +190,8 @@ class DaihenCockpitMachineAcceptanceTests(unittest.TestCase):
     def test_sections_two_three_and_seven_use_japanese_labels(self):
         # #1612 (Mina D-P3-1 / D-P3-2): headings, labels and explanations in
         # sections 2, 3 and 7 are Japanese-first; data inside <code> may stay English.
-        # "Scenario: Base維持" is intentionally not listed here: publish-site.yml
-        # greps that exact string, so changing the chip needs a separate workflow PR.
+        # The status chip and the remaining section 1 / 3 labels are covered by
+        # test_status_chip_source_and_consensus_note_are_japanese (#1614).
         visible = re.sub(r"<code>.*?</code>", "", self.page, flags=re.S)
         for word in (
             "Valuation余地",
@@ -211,7 +211,7 @@ class DaihenCockpitMachineAcceptanceTests(unittest.TestCase):
         section_three = self.page.split("## 3. 市場期待との差", 1)[1].split("## 4.", 1)[0]
         for label in (
             "<th>市場予想との差</th>",
-            "<tr><th>市場予想（コンセンサス）</th>",
+            "<tr><th>市場予想</th>",
             "<tr><th>サドの基本シナリオ</th>",
             "- 市場予想の人数: **5名** / 幅 **",
             "- 予想の修正方向: **",
@@ -225,6 +225,25 @@ class DaihenCockpitMachineAcceptanceTests(unittest.TestCase):
         self.assertIn("過去の記録（snapshot）を、今の研究や株価評価で書き換えません。", self.page)
         hypothesis_line = next(line for line in self.page.splitlines() if line.startswith("- **投資仮説**"))
         self.assertIn("第4節の『起きる必要があること』と反証条件の出所", hypothesis_line)
+
+    def test_status_chip_source_and_consensus_note_are_japanese(self):
+        # #1614 (#1336 D5, ❤️レイ PR #1613 P3-1 / P3-2, ⭐️ミナ D-P3-1): the
+        # status chip, section 1 source line and section 3 note are Japanese-first.
+        # publish-site.yml greps "シナリオ: Base維持" in the generated page.
+        visible = re.sub(r"<code>.*?</code>", "", self.page, flags=re.S)
+        for word in ("Scenario:", "Source:", "Consensusは二次データ", "観測可能なproxy"):
+            self.assertNotIn(word, visible)
+        self.assertIn('<span class="status-chip">シナリオ: Base維持</span>', self.page)
+        section_one = self.page.split("## 1. ", 1)[1].split("## 2. ", 1)[0]
+        self.assertIn("\n出典: ", section_one)
+        section_three = self.page.split("## 3. 市場期待との差", 1)[1].split("## 4.", 1)[0]
+        self.assertIn("<tr><th>市場予想</th>", section_three)
+        self.assertNotIn("<th>市場予想（コンセンサス）</th>", section_three)
+        self.assertIn(
+            "**市場予想（コンセンサス）は二次データから観測できる代わりの指標で、市場全体の本当の期待とは断定しません。"
+            "取得できない場合も、差を0や「差なし」とは表示しません。**",
+            section_three,
+        )
 
     def test_split_adjusted_price_and_per_are_current(self):
         valuation = self.model["valuation"]
@@ -246,7 +265,7 @@ class DaihenCockpitMachineAcceptanceTests(unittest.TestCase):
         self.assertIn("161.20円", self.page)
         self.assertIn("+5.1%", self.page)
         self.assertIn("-10.7%", self.page)
-        self.assertIn("二次データによる観測可能なproxy", self.page)
+        self.assertIn("市場予想（コンセンサス）は二次データから観測できる代わりの指標", self.page)
 
     def test_unavailable_consensus_still_fails_closed_without_zero_gap(self):
         model = copy.deepcopy(self.model)

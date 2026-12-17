@@ -366,7 +366,7 @@ def _scenario_delta_html(model: Mapping[str, Any]) -> str:
     return f"""
 <div class="content-card scenario-delta-summary">
   <strong>前回から何が変わった？</strong>
-  <span class="status-chip">Scenario: {_e(delta.scenario_transition)}</span>
+  <span class="status-chip">シナリオ: {_e(delta.scenario_transition)}</span>
   <span>{_e(delta.summary_ja)}</span>
   <div class="content-grid scenario-delta-directions">
     <div><strong>業績見通し</strong><span class="delta-indicator">{_e(DIRECTION_JA[delta.earnings_direction])} <code>{_e(delta.earnings_direction)}</code></span></div>
@@ -974,7 +974,7 @@ permalink: /decision-cockpit/daihen/
 ## 1. 利益予想 — なぜこのBase？
 <div class="content-grid"><div class="content-card"><strong>Base純利益</strong><span>{_e(base_profit_text)}</span><span>{_status(earnings.get('status'))}</span></div><div class="content-card"><strong>Base EPS</strong><span>{_e(base_eps_text)}</span><span>対象: {_e(base_eps.get('target_fiscal_year') or '不明')}</span></div><div class="content-card"><strong>会社予想 純利益</strong><span>{_e(guidance_text)}</span><span>説明coverage: <code>{_e(earnings.get('explanation_coverage') or 'UNKNOWN')}</code></span></div></div>
 根拠driver: {_refs(earnings.get('driver_refs'))}  
-Source: {_refs(earnings.get('source_refs'))}
+出典: {_refs(earnings.get('source_refs'))}
 > `PARTIAL` は完全導出を意味しません。説明できない部分をAIが補完していません。
 
 ## 2. Bear / Base / Bull とForward PER
@@ -992,7 +992,7 @@ Source: {_refs(earnings.get('source_refs'))}
 <div class="table-scroll"><table>
 <thead><tr><th>比較軸</th><th>FY2027 EPS</th><th>市場予想との差</th></tr></thead>
 <tbody>
-<tr><th>市場予想（コンセンサス）</th><td>{_e(f"{float(expectations['consensus_value']):,.2f}円" if expectations.get('consensus_value') is not None else "取得できません")}</td><td>基準</td></tr>
+<tr><th>市場予想</th><td>{_e(f"{float(expectations['consensus_value']):,.2f}円" if expectations.get('consensus_value') is not None else "取得できません")}</td><td>基準</td></tr>
 <tr><th>会社予想</th><td>{_e(f"{float(expectations['company_guidance_value']):,.2f}円" if expectations.get('company_guidance_value') is not None else "取得できません")}</td><td>{_e(f"{float(expectations['company_vs_consensus_pct']) * 100:+.1f}%" if expectations.get('company_vs_consensus_pct') is not None else "比較できません")}</td></tr>
 <tr><th>サドの基本シナリオ</th><td>{_e(f"{float(expectations['sado_base_value']):,.2f}円" if expectations.get('sado_base_value') is not None else "取得できません")}</td><td>{_e(f"{float(expectations['sado_vs_consensus_pct']) * 100:+.1f}%" if expectations.get('sado_vs_consensus_pct') is not None else "比較できません")}</td></tr>
 </tbody></table></div>
@@ -1002,7 +1002,7 @@ Source: {_refs(earnings.get('source_refs'))}
 - 市場予想: {_refs([expectations.get('external_consensus_ref')] if expectations.get('external_consensus_ref') else [])}
 - サドの基本シナリオ: {_refs([expectations.get('sado_base_ref')] if expectations.get('sado_base_ref') else [])}
 - 直近の実績: {_refs([expectations.get('latest_actual_ref')] if expectations.get('latest_actual_ref') else [])}
-**Consensusは二次データによる観測可能なproxyであり、市場全体の真の期待とは断定しません。取得できない場合もgap=0や「差なし」とは表示しません。**
+**市場予想（コンセンサス）は二次データから観測できる代わりの指標で、市場全体の本当の期待とは断定しません。取得できない場合も、差を0や「差なし」とは表示しません。**
 
 ## 4. 投資仮説は生きているか
 ### 起きる必要があること（Must happen）

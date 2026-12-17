@@ -83,7 +83,7 @@ class DaihenCockpitPageTests(unittest.TestCase):
         self.assertIn("市場期待との差は？", page)
         self.assertIn("今の投資仮説は？（注意点と仮説の健全性）", page)
         self.assertIn("株価情報が古い場合", page)
-        self.assertIn("二次データによる観測可能なproxy", page)
+        self.assertIn("二次データから観測できる代わりの指標", page)
         self.assertIn("この画面は売買指示を生成しません", page)
 
     def test_approved_first_view_hierarchy_is_preserved(self):
@@ -102,7 +102,7 @@ class DaihenCockpitPageTests(unittest.TestCase):
         page = MODULE.page_content(_model())
         self.assertIn("161.20円", page)
         self.assertIn("一部情報不足 <code>PARTIAL</code>", page)
-        self.assertIn("二次データによる観測可能なproxy", page)
+        self.assertIn("二次データから観測できる代わりの指標", page)
         self.assertNotIn("gap=0", page.split("## 3. 市場期待との差", 1)[0])
 
     def test_page_preserves_historical_snapshot_and_no_auto_trade_language(self):
@@ -140,7 +140,7 @@ class DaihenCockpitPageTests(unittest.TestCase):
         self.assertEqual(delta.earnings_direction, "UNCHANGED")
         self.assertEqual(delta.price_direction, "IMPROVED")
         self.assertEqual(delta.valuation_direction, "NARROWED")
-        self.assertIn("Scenario: Base維持", page)
+        self.assertIn("シナリオ: Base維持", page)
         self.assertIn("業績見通し", page)
         self.assertIn("株価評価の余地", page)
         self.assertIn("前回と今回の記録の詳細値", page)
@@ -253,7 +253,7 @@ class DaihenCockpitDataDateTests(unittest.TestCase):
     def test_publish_workflow_check_strings_still_present(self):
         page = MODULE.page_content(MODULE.load_model(), GENERATED_ON)
         self.assertIn("前回から何が変わった？", page)
-        self.assertIn("Scenario: Base維持", page)
+        self.assertIn("シナリオ: Base維持", page)
 
     def _build_into(self, tmp: str, generated_on=None):
         site = Path(tmp) / "site-src"
