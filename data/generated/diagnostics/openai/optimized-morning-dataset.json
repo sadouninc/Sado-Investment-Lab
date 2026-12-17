@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
-  "generated_at": "2026-12-16T23:47:16+00:00",
-  "as_of": "2026-12-17",
+  "generated_at": "2026-12-17T23:47:21+00:00",
+  "as_of": "2026-12-18",
   "data_quality": {
     "status": "PARTIAL",
     "completeness": 0.375,
@@ -18,18 +18,18 @@
     }
   },
   "warnings": [
-    "portfolio source is stale: portfolio snapshot is 131 days old (freshness limit 3)",
+    "portfolio source is stale: portfolio snapshot is 132 days old (freshness limit 3)",
     "capital source is missing: capital_snapshots table not found in canonical history database",
-    "investor_dna source is stale: investor_dna source is 133 days old (freshness limit 7)",
+    "investor_dna source is stale: investor_dna source is 134 days old (freshness limit 7)",
     "events source is partial: coverage is not explicitly complete",
-    "watchlist source is stale: watchlist input is 131 days old (freshness limit 3); old input(s): margin_positions 2026-12-01 (16 days), holdings 2026-08-08 (131 days)"
+    "watchlist source is stale: watchlist input is 132 days old (freshness limit 3); old input(s): margin_positions 2026-12-01 (17 days), holdings 2026-08-08 (132 days)"
   ],
   "source_status": [
     {
       "name": "market",
       "source": "https://query1.finance.yahoo.com/v8/finance/chart/",
       "source_reference": "https://query1.finance.yahoo.com/v8/finance/chart/",
-      "as_of": "2026-12-16T14:30:00+00:00",
+      "as_of": "2026-12-17T14:30:00+00:00",
       "status": "OK",
       "reason": null,
       "age_days": null,
@@ -42,8 +42,8 @@
       "source_reference": "data/portfolio/current.json",
       "as_of": "2026-08-08",
       "status": "STALE",
-      "reason": "portfolio snapshot is 131 days old (freshness limit 3)",
-      "age_days": 131,
+      "reason": "portfolio snapshot is 132 days old (freshness limit 3)",
+      "age_days": 132,
       "freshness_limit_days": 3,
       "reason_code": "age_exceeds_limit"
     },
@@ -62,7 +62,7 @@
       "name": "candidates",
       "source": "data/generated/public/candidate-selector.json",
       "source_reference": "data/generated/public/candidate-selector.json",
-      "as_of": "2026-12-17",
+      "as_of": "2026-12-18",
       "status": "OK",
       "reason": null,
       "age_days": null,
@@ -75,8 +75,8 @@
       "source_reference": "data/generated/public/investor-dna.json",
       "as_of": "2026-08-06",
       "status": "STALE",
-      "reason": "investor_dna source is 133 days old (freshness limit 7)",
-      "age_days": 133,
+      "reason": "investor_dna source is 134 days old (freshness limit 7)",
+      "age_days": 134,
       "freshness_limit_days": 7,
       "reason_code": "age_exceeds_limit"
     },
@@ -84,7 +84,7 @@
       "name": "events",
       "source": "data/events/calendar.json",
       "source_reference": "data/events/calendar.json",
-      "as_of": "2026-12-17",
+      "as_of": "2026-12-18",
       "status": "PARTIAL",
       "reason": "coverage is not explicitly complete",
       "age_days": null,
@@ -97,8 +97,8 @@
       "source_reference": "data/generated/public/candidate-selector.json, data/portfolio/margin-positions.json, data/portfolio/current.json",
       "as_of": "2026-08-08",
       "status": "STALE",
-      "reason": "watchlist input is 131 days old (freshness limit 3); old input(s): margin_positions 2026-12-01 (16 days), holdings 2026-08-08 (131 days)",
-      "age_days": 131,
+      "reason": "watchlist input is 132 days old (freshness limit 3); old input(s): margin_positions 2026-12-01 (17 days), holdings 2026-08-08 (132 days)",
+      "age_days": 132,
       "freshness_limit_days": 3,
       "reason_code": "age_exceeds_limit"
     },
@@ -106,7 +106,7 @@
       "name": "sector_rotation",
       "source": "data/generated/public/money-flow/sector-history.jsonl",
       "source_reference": "data/generated/public/money-flow/sector-history.jsonl",
-      "as_of": "2026-12-16",
+      "as_of": "2026-12-17",
       "status": "OK",
       "reason": null,
       "age_days": null,
@@ -118,32 +118,32 @@
     "phase": null,
     "indices": {
       "nikkei_225": {
-        "value": 58033.11,
-        "previous_close": 58198.2109375,
-        "change": -165.10093749999942,
-        "change_pct": -0.2836873072907756,
-        "as_of": "2026-12-16T00:00:00+00:00",
+        "value": 59765.96,
+        "previous_close": 58033.109375,
+        "change": 1732.8506249999991,
+        "change_pct": 2.9859689471446647,
+        "as_of": "2026-12-17T00:00:00+00:00",
         "value_source": "meta.regularMarketPrice",
         "latest_bar": {
-          "session_date": "2026-12-16",
+          "session_date": "2026-12-17",
           "close_missing": true,
-          "meta_session_date": "2026-12-16"
+          "meta_session_date": "2026-12-17"
         },
         "symbol": "^N225",
         "kind": "index",
         "source": "Yahoo Finance chart endpoint"
       },
       "topix": {
-        "value": 393.8999938964844,
-        "previous_close": 398.3999938964844,
-        "change": -4.5,
-        "change_pct": -1.129518089593452,
-        "as_of": "2026-12-16T00:00:00+00:00",
+        "value": 400.70001220703125,
+        "previous_close": 393.8999938964844,
+        "change": 6.800018310546875,
+        "change_pct": 1.7263311540781332,
+        "as_of": "2026-12-17T00:00:00+00:00",
         "value_source": "chart.close",
         "latest_bar": {
-          "session_date": "2026-12-16",
+          "session_date": "2026-12-17",
           "close_missing": false,
-          "meta_session_date": "2026-12-16"
+          "meta_session_date": "2026-12-17"
         },
         "symbol": "1306.T",
         "kind": "etf_proxy",
@@ -151,16 +151,16 @@
         "source": "Yahoo Finance chart endpoint"
       },
       "growth_250_proxy": {
-        "value": 535.2000122070312,
-        "previous_close": 542.4000244140625,
-        "change": -7.20001220703125,
-        "change_pct": -1.327435819127994,
-        "as_of": "2026-12-16T00:00:00+00:00",
+        "value": 547.2999877929688,
+        "previous_close": 535.2000122070312,
+        "change": 12.0999755859375,
+        "change_pct": 2.260832457017372,
+        "as_of": "2026-12-17T00:00:00+00:00",
         "value_source": "chart.close",
         "latest_bar": {
-          "session_date": "2026-12-16",
+          "session_date": "2026-12-17",
           "close_missing": false,
-          "meta_session_date": "2026-12-16"
+          "meta_session_date": "2026-12-17"
         },
         "symbol": "2516.T",
         "kind": "etf_proxy",
@@ -168,80 +168,80 @@
         "source": "Yahoo Finance chart endpoint"
       },
       "sp500": {
-        "value": 6974.080078125,
-        "previous_close": 6893.4599609375,
-        "change": 80.6201171875,
-        "change_pct": 1.1695159998657014,
-        "as_of": "2026-12-16T14:30:00+00:00",
+        "value": 7196.60009765625,
+        "previous_close": 6974.080078125,
+        "change": 222.52001953125,
+        "change_pct": 3.190671988829172,
+        "as_of": "2026-12-17T14:30:00+00:00",
         "value_source": "chart.close",
         "latest_bar": {
-          "session_date": "2026-12-16",
+          "session_date": "2026-12-17",
           "close_missing": false,
-          "meta_session_date": "2026-12-16"
+          "meta_session_date": "2026-12-17"
         },
         "symbol": "^GSPC",
         "kind": "index",
         "source": "Yahoo Finance chart endpoint"
       },
       "nasdaq": {
-        "value": 23448.498046875,
-        "previous_close": 23106.4296875,
-        "change": 342.068359375,
-        "change_pct": 1.4804033509341792,
-        "as_of": "2026-12-16T14:30:00+00:00",
+        "value": 24420.17578125,
+        "previous_close": 23448.5,
+        "change": 971.67578125,
+        "change_pct": 4.143871809497409,
+        "as_of": "2026-12-17T14:30:00+00:00",
         "value_source": "chart.close",
         "latest_bar": {
-          "session_date": "2026-12-16",
+          "session_date": "2026-12-17",
           "close_missing": false,
-          "meta_session_date": "2026-12-16"
+          "meta_session_date": "2026-12-17"
         },
         "symbol": "^IXIC",
         "kind": "index",
         "source": "Yahoo Finance chart endpoint"
       },
       "dow": {
-        "value": 47916.421875,
-        "previous_close": 47713.51171875,
-        "change": 202.91015625,
-        "change_pct": 0.4252677049764549,
-        "as_of": "2026-12-16T14:30:00+00:00",
+        "value": 48973.7890625,
+        "previous_close": 47916.421875,
+        "change": 1057.3671875,
+        "change_pct": 2.2066906211368686,
+        "as_of": "2026-12-17T14:30:00+00:00",
         "value_source": "chart.close",
         "latest_bar": {
-          "session_date": "2026-12-16",
+          "session_date": "2026-12-17",
           "close_missing": false,
-          "meta_session_date": "2026-12-16"
+          "meta_session_date": "2026-12-17"
         },
         "symbol": "^DJI",
         "kind": "index",
         "source": "Yahoo Finance chart endpoint"
       },
       "sox": {
-        "value": 9369.9296875,
-        "previous_close": 8840.1904296875,
-        "change": 529.7392578125,
-        "change_pct": 5.992396453740491,
-        "as_of": "2026-12-16T14:30:00+00:00",
+        "value": 10180.0341796875,
+        "previous_close": 9369.9296875,
+        "change": 810.1044921875,
+        "change_pct": 8.645790515036882,
+        "as_of": "2026-12-17T14:30:00+00:00",
         "value_source": "chart.close",
         "latest_bar": {
-          "session_date": "2026-12-16",
+          "session_date": "2026-12-17",
           "close_missing": false,
-          "meta_session_date": "2026-12-16"
+          "meta_session_date": "2026-12-17"
         },
         "symbol": "^SOX",
         "kind": "index",
         "source": "Yahoo Finance chart endpoint"
       },
       "vix": {
-        "value": 23.770000457763672,
-        "previous_close": 25.399999618530273,
-        "change": -1.6299991607666016,
-        "change_pct": -6.417319626955642,
-        "as_of": "2026-12-16T08:00:00+00:00",
+        "value": 20.3799991607666,
+        "previous_close": 23.770000457763672,
+        "change": -3.3900012969970703,
+        "change_pct": -14.261679561263282,
+        "as_of": "2026-12-17T08:00:00+00:00",
         "value_source": "chart.close",
         "latest_bar": {
-          "session_date": "2026-12-16",
+          "session_date": "2026-12-17",
           "close_missing": false,
-          "meta_session_date": "2026-12-16"
+          "meta_session_date": "2026-12-17"
         },
         "symbol": "^VIX",
         "kind": "index",
@@ -786,32 +786,6 @@
     ],
     "economic": [
       {
-        "title": "米消費者物価指数（CPI、2026年11月分）",
-        "date": "2026-12-10",
-        "scheduled_at": "2026-12-10T08:30:00-05:00",
-        "timezone": "America/New_York",
-        "country": "US",
-        "source_url": "https://www.bls.gov/schedule/news_release/cpi.htm",
-        "source_checked_at": "2026-12-01T14:40:00Z",
-        "status": "SCHEDULED",
-        "reference_period": "2026年11月",
-        "category": "economic",
-        "source": "repository-reviewed-economic"
-      },
-      {
-        "title": "日本銀行 短観（全国企業短期経済観測調査、2026年12月調査）概要",
-        "date": "2026-12-14",
-        "scheduled_at": "2026-12-14T08:50:00+09:00",
-        "timezone": "Asia/Tokyo",
-        "country": "JP",
-        "source_url": "https://www.boj.or.jp/about/calendar/index.htm",
-        "source_checked_at": "2026-12-03T08:45:00Z",
-        "status": "SCHEDULED",
-        "reference_period": "2026年12月調査",
-        "category": "economic",
-        "source": "repository-reviewed-economic"
-      },
-      {
         "title": "米生産者物価指数（PPI、2026年11月分）",
         "date": "2026-12-15",
         "scheduled_at": "2026-12-15T08:30:00-05:00",
@@ -914,6 +888,32 @@
         "reference_period": null,
         "category": "economic",
         "source": "repository-reviewed-economic"
+      },
+      {
+        "title": "米雇用統計（Employment Situation、2026年12月分）",
+        "date": "2027-01-08",
+        "scheduled_at": "2027-01-08T08:30:00-05:00",
+        "timezone": "America/New_York",
+        "country": "US",
+        "source_url": "https://www.bls.gov/schedule/news_release/empsit.htm",
+        "source_checked_at": "2026-12-01T14:40:00Z",
+        "status": "SCHEDULED",
+        "reference_period": "2026年12月",
+        "category": "economic",
+        "source": "repository-reviewed-economic"
+      },
+      {
+        "title": "米消費者物価指数（CPI、2026年12月分）",
+        "date": "2027-01-13",
+        "scheduled_at": "2027-01-13T08:30:00-05:00",
+        "timezone": "America/New_York",
+        "country": "US",
+        "source_url": "https://www.bls.gov/schedule/news_release/cpi.htm",
+        "source_checked_at": "2026-12-01T14:40:00Z",
+        "status": "SCHEDULED",
+        "reference_period": "2026年12月",
+        "category": "economic",
+        "source": "repository-reviewed-economic"
       }
     ],
     "policy": [
@@ -986,18 +986,6 @@
       }
     ],
     "market_calendar": [
-      {
-        "title": "日経225先物・TOPIX先物 取引最終日（2026年12月限）",
-        "date": "2026-12-10",
-        "timezone": "Asia/Tokyo",
-        "country": "JP",
-        "source_url": "https://www.jpx.co.jp/derivatives/rules/last-trading-day/index.html",
-        "source_checked_at": "2026-12-01T11:41:44Z",
-        "status": "SCHEDULED",
-        "source_note": "JPX 公表の取引最終日（添付 xlsx: 指数先物・オプション）。SQ日は公表一覧で確認できなかったため記載しない（推算しない）。",
-        "category": "market_calendar",
-        "source": "repository-reviewed-market_calendar"
-      },
       {
         "title": "東証 休業日（休業日）",
         "date": "2026-12-31",
@@ -1097,6 +1085,17 @@
         "status": "SCHEDULED",
         "category": "market_calendar",
         "source": "repository-reviewed-market_calendar"
+      },
+      {
+        "title": "東証 休業日（振替休日）",
+        "date": "2027-03-22",
+        "timezone": "Asia/Tokyo",
+        "country": "JP",
+        "source_url": "https://www.jpx.co.jp/corporate/about-jpx/calendar/index.html",
+        "source_checked_at": "2026-12-01T11:40:32Z",
+        "status": "SCHEDULED",
+        "category": "market_calendar",
+        "source": "repository-reviewed-market_calendar"
       }
     ],
     "company": [],
@@ -1109,8 +1108,7 @@
     },
     "source": "deterministic repository event aggregation",
     "upcoming_omitted_count": {
-      "economic": 18,
-      "market_calendar": 1
+      "economic": 16
     }
   },
   "watchlist": {
@@ -1122,7 +1120,7 @@
           "OWNER_PICK"
         ],
         "as_of": {
-          "OWNER_PICK": "2026-12-17"
+          "OWNER_PICK": "2026-12-18"
         },
         "holding_quantity": null,
         "margin": [],
@@ -1137,7 +1135,7 @@
           "MARGIN"
         ],
         "as_of": {
-          "CANDIDATE": "2026-12-17",
+          "CANDIDATE": "2026-12-18",
           "MARGIN": "2026-12-01"
         },
         "holding_quantity": null,
@@ -1158,7 +1156,7 @@
           "MARGIN"
         ],
         "as_of": {
-          "CANDIDATE": "2026-12-17",
+          "CANDIDATE": "2026-12-18",
           "MARGIN": "2026-12-01"
         },
         "holding_quantity": null,
@@ -1179,7 +1177,7 @@
           "MARGIN"
         ],
         "as_of": {
-          "CANDIDATE": "2026-12-17",
+          "CANDIDATE": "2026-12-18",
           "MARGIN": "2026-12-01"
         },
         "holding_quantity": null,
@@ -1200,7 +1198,7 @@
           "MARGIN"
         ],
         "as_of": {
-          "CANDIDATE": "2026-12-17",
+          "CANDIDATE": "2026-12-18",
           "MARGIN": "2026-12-01"
         },
         "holding_quantity": null,
@@ -1225,7 +1223,7 @@
           "MARGIN"
         ],
         "as_of": {
-          "CANDIDATE": "2026-12-17",
+          "CANDIDATE": "2026-12-18",
           "MARGIN": "2026-12-01"
         },
         "holding_quantity": null,
@@ -1246,7 +1244,7 @@
           "MARGIN"
         ],
         "as_of": {
-          "CANDIDATE": "2026-12-17",
+          "CANDIDATE": "2026-12-18",
           "MARGIN": "2026-12-01"
         },
         "holding_quantity": null,
@@ -1267,7 +1265,7 @@
           "MARGIN"
         ],
         "as_of": {
-          "CANDIDATE": "2026-12-17",
+          "CANDIDATE": "2026-12-18",
           "MARGIN": "2026-12-01"
         },
         "holding_quantity": null,
@@ -1287,7 +1285,7 @@
           "CANDIDATE"
         ],
         "as_of": {
-          "CANDIDATE": "2026-12-17"
+          "CANDIDATE": "2026-12-18"
         },
         "holding_quantity": null,
         "margin": [],
@@ -1302,7 +1300,7 @@
           "MARGIN"
         ],
         "as_of": {
-          "CANDIDATE": "2026-12-17",
+          "CANDIDATE": "2026-12-18",
           "MARGIN": "2026-12-01"
         },
         "holding_quantity": null,
@@ -1322,7 +1320,7 @@
           "CANDIDATE"
         ],
         "as_of": {
-          "CANDIDATE": "2026-12-17"
+          "CANDIDATE": "2026-12-18"
         },
         "holding_quantity": null,
         "margin": [],
@@ -1351,7 +1349,7 @@
     ],
     "inputs": {
       "candidates": {
-        "as_of": "2026-12-17"
+        "as_of": "2026-12-18"
       },
       "margin_positions": {
         "as_of": "2026-12-01"
