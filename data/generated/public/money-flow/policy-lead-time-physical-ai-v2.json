@@ -246,7 +246,7 @@
         },
         "reliable_first_post_policy_inflow": null,
         "reliable_first_post_policy_warming": "2026-12-15",
-        "reliable_strongest_post_policy_state": "WARMING",
+        "reliable_strongest_post_policy_state": "OVERHEATED",
         "reliable_strongest_pre_policy_state": "OVERHEATED",
         "state_at_or_before_policy": {
           "as_of": "2026-06-30",
@@ -299,7 +299,7 @@
         },
         "reliable_first_post_policy_inflow": null,
         "reliable_first_post_policy_warming": "2026-12-15",
-        "reliable_strongest_post_policy_state": "WARMING",
+        "reliable_strongest_post_policy_state": "OVERHEATED",
         "reliable_strongest_pre_policy_state": "OVERHEATED",
         "state_at_or_before_policy": {
           "as_of": "2026-07-21",
