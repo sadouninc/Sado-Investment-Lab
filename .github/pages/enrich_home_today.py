@@ -808,8 +808,12 @@ def render_freshness(
         else:
             problems_html = '<p>確認が必要なデータはありません（上流の source_status がすべて OK）。</p>'
         if ok_gaps:
+            # #1621 (A-2h): each phrase is one keep-all unit so a phone-width
+            # wrap falls between the phrases, never inside a word (⭐️ミナ D-P4-4).
             problems_html += (
-                f'<p><strong>上流は正常（OK）だが、営業日に欠けがあるデータ（{len(ok_gaps)}件）</strong></p>'
+                f'<p><strong><span style="{_NAME_STYLE}">上流は正常（OK）だが、</span>'
+                f'<span style="{_NAME_STYLE}">営業日に欠けがあるデータ（{len(ok_gaps)}件）</span>'
+                '</strong></p>'
                 f'<ul class="home-freshness-sources" style="{_SOURCE_LIST_STYLE}">'
                 + "".join(_freshness_row(row) for row in ok_gaps)
                 + '</ul>'
