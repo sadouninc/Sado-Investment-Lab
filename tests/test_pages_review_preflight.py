@@ -117,6 +117,23 @@ class PagesReviewPreflightTests(unittest.TestCase):
             report = inspect(root)
             self.assertIn("DEAD_EXPECTATION_TEASER", {f["rule"] for f in report["findings"]})
 
+    def test_developer_vocabulary_is_detected_by_research_ref_only(self):
+        # #1612 (Rei P3-1): the old "### Must happen" heading check was dead code;
+        # detection keeps working through the company-research:6622 reference.
+        with tempfile.TemporaryDirectory() as td:
+            root = self.fixture(Path(td), status="OK")
+            builder = root / ".github/pages/build_daihen_cockpit.py"
+            base = builder.read_text()
+            self.assertNotIn("DEVELOPER_VOCABULARY_REVIEW",
+                             {f["rule"] for f in inspect(root)["findings"]})
+            builder.write_text(base + "\nHEADING = '### Must happen'\n")
+            self.assertNotIn("DEVELOPER_VOCABULARY_REVIEW",
+                             {f["rule"] for f in inspect(root)["findings"]})
+            builder.write_text(base + "\nREF = 'company-research:6622'\n")
+            found = [f for f in inspect(root)["findings"] if f["rule"] == "DEVELOPER_VOCABULARY_REVIEW"]
+            self.assertEqual(1, len(found))
+            self.assertEqual("P2", found[0]["severity"])
+
     def test_missing_required_teaser_has_dedicated_finding(self):
         for rename, with_card in ((True, True), (False, False)):
             with self.subTest(rename=rename), tempfile.TemporaryDirectory() as td:

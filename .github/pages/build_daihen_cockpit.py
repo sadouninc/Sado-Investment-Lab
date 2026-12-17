@@ -370,7 +370,7 @@ def _scenario_delta_html(model: Mapping[str, Any]) -> str:
   <span>{_e(delta.summary_ja)}</span>
   <div class="content-grid scenario-delta-directions">
     <div><strong>業績見通し</strong><span class="delta-indicator">{_e(DIRECTION_JA[delta.earnings_direction])} <code>{_e(delta.earnings_direction)}</code></span></div>
-    <div><strong>Valuation余地</strong><span class="delta-indicator">{_e(DIRECTION_JA[delta.valuation_direction])} <code>{_e(delta.valuation_direction)}</code></span></div>
+    <div><strong>株価評価の余地</strong><span class="delta-indicator">{_e(DIRECTION_JA[delta.valuation_direction])} <code>{_e(delta.valuation_direction)}</code></span></div>
   </div>
   <details class="progressive-disclosure"><summary>前回と今回の記録の詳細値</summary><div class="table-scroll"><table>
     <thead><tr><th>指標</th><th>前回（{_e(previous_as_of)} の判断）</th><th>今回の記録（株価 {_e(price_as_of)}）</th></tr></thead><tbody>
@@ -400,7 +400,7 @@ def _expectation_first_view(expectations: Mapping[str, Any]) -> str:
         message = (
             f"FY2027 EPS: 市場予想 {float(consensus):,.2f}円 / "
             f"会社予想 {float(company):,.2f}円 ({float(company_gap) * 100:+.1f}%) / "
-            f"Sado Base {float(sado):,.2f}円 ({float(sado_gap) * 100:+.1f}%)。"
+            f"サドの基本シナリオ（Sado Base） {float(sado):,.2f}円 ({float(sado_gap) * 100:+.1f}%)。"
         )
     caveat = "二次データのproxyであり、市場全体の真の期待とは断定しません。"
     return (
@@ -531,7 +531,7 @@ def _decision_history_summary(model: Mapping[str, Any], earnings: Mapping[str, A
     <li>変更しない過去snapshot: {_refs([history.get('historical_snapshot_ref')] if history.get('historical_snapshot_ref') else [])}</li>
   </ul>
 </details>
-過去snapshotを現在のResearch / Valuationで書き換えません。
+過去の記録（snapshot）を、今の研究や株価評価で書き換えません。
 """
 
 
@@ -714,7 +714,7 @@ def _next_check_places(model: Mapping[str, Any]) -> str:
     return f"""
 - **利益予想の根拠** — 何を: Base 純利益・EPS の前提にした利益ドライバー。なぜ: 第1節の数字がどの前提から来ているかを確かめるため。 {_ref_links(earnings.get('driver_refs'), '第1節')}
 - **次の決算で確かめること** — 何を: 次の決算で予想と実績を比べる項目。なぜ: 利益予想と投資仮説を見直す必要があるかを判断するため。 {_next_check_date(review)} / {_ref_links(review.get('next_checkpoint_refs'), '第6節')}
-- **投資仮説** — 何を: 第4節の Must happen と反証条件の出所。なぜ: 仮説が何に基づくかを確かめ、崩れていないかを判断するため。 {_ref_links(hypothesis.get('source_refs'), '第4節')}
+- **投資仮説** — 何を: 第4節の『起きる必要があること』と反証条件の出所。なぜ: 仮説が何に基づくかを確かめ、崩れていないかを判断するため。 {_ref_links(hypothesis.get('source_refs'), '第4節')}
 - **一次資料** — 会社開示や株価など、元になった外部の資料。 {_primary_source_links(model.get('source_refs'))}
 
 <details class="cockpit-next-check-refs">
@@ -982,7 +982,7 @@ Source: {_refs(earnings.get('source_refs'))}
 - 株価基準日: **{_e(valuation.get('price_as_of') or '取得できません')}**
 - 対象年度: **{_e(valuation.get('target_fiscal_year') or '取得できません')}**
 - 状態: {_status(valuation.get('status'))} / 鮮度: {_freshness_text(valuation.get('freshness'), valuation.get('price_as_of'))}
-- Source: {_refs(valuation.get('source_refs'))}
+- 出典: {_refs(valuation.get('source_refs'))}
 **株価情報が古い場合、現在の割安度として無警告では使用しません。**
 
 <div id="market-expectations"></div>
@@ -990,18 +990,18 @@ Source: {_refs(earnings.get('source_refs'))}
 ## 3. 市場期待との差
 状態: {_status(expectations.get('status'))}
 <div class="table-scroll"><table>
-<thead><tr><th>比較軸</th><th>FY2027 EPS</th><th>Consensusとの差</th></tr></thead>
+<thead><tr><th>比較軸</th><th>FY2027 EPS</th><th>市場予想との差</th></tr></thead>
 <tbody>
-<tr><th>External Consensus</th><td>{_e(f"{float(expectations['consensus_value']):,.2f}円" if expectations.get('consensus_value') is not None else "取得できません")}</td><td>基準</td></tr>
+<tr><th>市場予想（コンセンサス）</th><td>{_e(f"{float(expectations['consensus_value']):,.2f}円" if expectations.get('consensus_value') is not None else "取得できません")}</td><td>基準</td></tr>
 <tr><th>会社予想</th><td>{_e(f"{float(expectations['company_guidance_value']):,.2f}円" if expectations.get('company_guidance_value') is not None else "取得できません")}</td><td>{_e(f"{float(expectations['company_vs_consensus_pct']) * 100:+.1f}%" if expectations.get('company_vs_consensus_pct') is not None else "比較できません")}</td></tr>
-<tr><th>Sado Base</th><td>{_e(f"{float(expectations['sado_base_value']):,.2f}円" if expectations.get('sado_base_value') is not None else "取得できません")}</td><td>{_e(f"{float(expectations['sado_vs_consensus_pct']) * 100:+.1f}%" if expectations.get('sado_vs_consensus_pct') is not None else "比較できません")}</td></tr>
+<tr><th>サドの基本シナリオ</th><td>{_e(f"{float(expectations['sado_base_value']):,.2f}円" if expectations.get('sado_base_value') is not None else "取得できません")}</td><td>{_e(f"{float(expectations['sado_vs_consensus_pct']) * 100:+.1f}%" if expectations.get('sado_vs_consensus_pct') is not None else "比較できません")}</td></tr>
 </tbody></table></div>
-- Consensus coverage: **{_e(expectations.get('analyst_count') or '不明')}名** / range **{_e(f"{float(expectations['consensus_low']):,.2f}〜{float(expectations['consensus_high']):,.2f}円" if expectations.get('consensus_low') is not None and expectations.get('consensus_high') is not None else "取得できません")}**
-- Revision direction: **{_e(expectations.get('direction') or 'UNKNOWN')}**
-- Company Guidance: {_refs([expectations.get('company_guidance_ref')] if expectations.get('company_guidance_ref') else [])}
-- External Consensus: {_refs([expectations.get('external_consensus_ref')] if expectations.get('external_consensus_ref') else [])}
-- Sado Base: {_refs([expectations.get('sado_base_ref')] if expectations.get('sado_base_ref') else [])}
-- Latest Actual: {_refs([expectations.get('latest_actual_ref')] if expectations.get('latest_actual_ref') else [])}
+- 市場予想の人数: **{_e(expectations.get('analyst_count') or '不明')}名** / 幅 **{_e(f"{float(expectations['consensus_low']):,.2f}〜{float(expectations['consensus_high']):,.2f}円" if expectations.get('consensus_low') is not None and expectations.get('consensus_high') is not None else "取得できません")}**
+- 予想の修正方向: **{_e(expectations.get('direction') or 'UNKNOWN')}**
+- 会社予想: {_refs([expectations.get('company_guidance_ref')] if expectations.get('company_guidance_ref') else [])}
+- 市場予想: {_refs([expectations.get('external_consensus_ref')] if expectations.get('external_consensus_ref') else [])}
+- サドの基本シナリオ: {_refs([expectations.get('sado_base_ref')] if expectations.get('sado_base_ref') else [])}
+- 直近の実績: {_refs([expectations.get('latest_actual_ref')] if expectations.get('latest_actual_ref') else [])}
 **Consensusは二次データによる観測可能なproxyであり、市場全体の真の期待とは断定しません。取得できない場合もgap=0や「差なし」とは表示しません。**
 
 ## 4. 投資仮説は生きているか
