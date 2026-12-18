@@ -48,10 +48,13 @@ class DaihenCockpitMachineAcceptanceTests(unittest.TestCase):
 
     def test_first_view_thesis_card_shows_ledger_observations_from_real_ledger(self):
         # #1625: 実際の台帳から作った1枚目の仮説カードに、健全性と同じカード内で観測の要約が出る。
-        card = self.page.split("cockpit-thesis-summary", 1)[1].split("</div>", 1)[0]
+        # 期待値とページを同じ生成日・同じ read model から作る（日付をまたいでも食い違わない）。
+        generated_on = BUILDER._today_jst()
+        status = BUILDER.load_hypothesis_status(generated_on)
+        page = ENHANCER.enhance_page(BUILDER.page_content(self.model, generated_on, status), self.model)
+        card = page.split("cockpit-thesis-summary", 1)[1].split("</div>", 1)[0]
         self.assertIn("仮説の健全性: <code>", card)
         self.assertIn('<a href="#hypothesis-status">第4節</a>', card)
-        status = BUILDER.load_hypothesis_status(BUILDER._today_jst())
         rows = (status.get("securities") or {}).get("6622") or [] if status.get("status") == "OK" else []
         if len(rows) == 1:
             row = rows[0]
