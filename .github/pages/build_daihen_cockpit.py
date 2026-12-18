@@ -818,13 +818,42 @@ def _ja_code(table: Mapping[str, str], value: Any) -> str:
 HYPOTHESIS_LABEL_COL_WIDTH = "8em"
 
 
+def _has_observations(row: Mapping[str, Any]) -> bool:
+    return bool(row.get("supporting") or 0) or bool(row.get("contradicting") or 0)
+
+
+def _observation_counts_text(row: Mapping[str, Any]) -> str:
+    """仮説1件の支持・反証の件数の語。第4節の表と1枚目の仮説カードで同じ語を使う（#1625）。"""
+    if not _has_observations(row):
+        return "観測なし（0件）"
+    return f"支持 {int(row.get('supporting') or 0)}件 / 反証 {int(row.get('contradicting') or 0)}件"
+
+
+NO_DATED_CHECK_TEXT = "日付の決まった確認点なし"
+
+
+def _first_view_observation_summary(status: Mapping[str, Any]) -> str:
+    """1枚目の仮説カードに添える台帳の観測の要約（#1625、🌙ルナ #1247 7833306506）。
+
+    第4節と同じ read model から作る。read model が OK でない・6622 の行がないときは「0件」と書かない。
+    仮説が複数のときは支持・反証の件数を合算・相殺しない（#130 H-B2）。仮説の数と観測のある仮説の数だけを出し、
+    仮説ごとの件数・次の確認日は第4節の表に任せる（1枚目のカードをスマートフォン幅で長くしないため）。
+    """
+    rows = list((status.get("securities") or {}).get(SECURITY_CODE) or []) if status.get("status") == "OK" else []
+    if not rows:
+        return "台帳の観測: 観測の有無を確認できません"
+    if len(rows) == 1:
+        row = rows[0]
+        next_check = row.get("next_check_date")
+        return (f"台帳の観測: {_e(_observation_counts_text(row))}<br>"
+                f"次の確認日: {_e(next_check) if next_check else NO_DATED_CHECK_TEXT}")
+    observed = sum(1 for row in rows if _has_observations(row))
+    return f"台帳の仮説: {len(rows)}件（観測あり {observed}件）"
+
+
 def _hypothesis_table(row: Mapping[str, Any]) -> str:
     """仮説1件 = 「項目 | 値」の2列の表（⭐️ミナ P2-1: スマートフォン幅で7列の表が1文字ずつ折れるため）。"""
-    supporting, contradicting = row.get("supporting") or 0, row.get("contradicting") or 0
-    if supporting == 0 and contradicting == 0:
-        counts = "観測なし（0件）"
-    else:
-        counts = f"支持 {int(supporting)}件 / 反証 {int(contradicting)}件"
+    counts = _observation_counts_text(row)
     latest = row.get("latest_observation_date")
     age = row.get("evidence_age_days")
     next_check = row.get("next_check_date")
@@ -836,7 +865,7 @@ def _hypothesis_table(row: Mapping[str, Any]) -> str:
         ("支持・反証の件数", f"{_e(counts)}<br>{_ja_code(EVIDENCE_STATE_JA, row.get('evidence_state'))}"),
         ("最新の観測日", _e(latest) if latest else "観測なし"),
         ("根拠の古さ", f"{int(age)}日" if age is not None else "観測なし"),
-        ("次の確認日", _e(next_check) if next_check else "日付の決まった確認点なし"),
+        ("次の確認日", _e(next_check) if next_check else NO_DATED_CHECK_TEXT),
         ("未設定の項目", _e(missing_text)),
     ]
     body = "\n".join(f'<tr><th scope="row">{label}</th><td>{value}</td></tr>' for label, value in items)
@@ -939,8 +968,11 @@ def page_content(
             expectation_html=expectation_html,
             thesis_health=str(health),
             hypothesis_status_html=(
-                f"{_status(hypothesis.get('status'))}。"
-                '今の観測の状況は<a href="#hypothesis-status">第4節</a>を見てください'
+                f"{_status(hypothesis.get('status'))}<br>"
+                # #1625: 健全性（記録上の値）の隣で、台帳の観測が0件かどうかを第4節まで下りずに読めるようにする。
+                # 新しいクラス・CSS は足さず、項目ごとに <br> で改行してスマートフォン幅でも見出し語から読めるようにする。
+                f"{_first_view_observation_summary(hypothesis_status)}"
+                '。詳しくは<a href="#hypothesis-status">第4節</a>'
             ),
             warning_count=warning_count,
         )
