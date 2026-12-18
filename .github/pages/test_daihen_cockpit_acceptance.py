@@ -46,6 +46,23 @@ class DaihenCockpitMachineAcceptanceTests(unittest.TestCase):
         self.assertIn("2026-10-29の通期業績予想上方修正と2026-10-01の1:5株式分割を反映し、利益ドライバーとForward PERを再確認する", first_view)
         self.assertIn("INTACT", first_view)
 
+    def test_first_view_thesis_card_shows_ledger_observations_from_real_ledger(self):
+        # #1625: 実際の台帳から作った1枚目の仮説カードに、健全性と同じカード内で観測の要約が出る。
+        card = self.page.split("cockpit-thesis-summary", 1)[1].split("</div>", 1)[0]
+        self.assertIn("仮説の健全性: <code>", card)
+        self.assertIn('<a href="#hypothesis-status">第4節</a>', card)
+        status = BUILDER.load_hypothesis_status(BUILDER._today_jst())
+        rows = (status.get("securities") or {}).get("6622") or [] if status.get("status") == "OK" else []
+        if len(rows) == 1:
+            row = rows[0]
+            self.assertIn(f"台帳の観測: {BUILDER._observation_counts_text(row)}", card)
+            self.assertIn(f"次の確認日: {row.get('next_check_date') or '日付の決まった確認点なし'}", card)
+        elif rows:
+            self.assertIn(f"台帳の仮説: {len(rows)}件", card)
+        else:
+            self.assertIn("台帳の観測: 観測の有無を確認できません", card)
+            self.assertNotIn("0件", card)
+
     def test_first_view_prioritizes_readable_judgment_summary(self):
         diagnostics = self.page.index("## ⚠ 先に確認する注意点")
         summary = self.page.index("30秒で分かる判断材料")

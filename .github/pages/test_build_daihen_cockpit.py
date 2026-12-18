@@ -889,7 +889,8 @@ class FixedRecordDisplayTests(unittest.TestCase):
         page = self._page()
         self.assertIn("INTACT（記録上の値・判定日の記録なし）", page)
         card = page.split("cockpit-thesis-summary", 1)[1].split("</div>", 1)[0]
-        self.assertIn('今の観測の状況は<a href="#hypothesis-status">第4節</a>', card)
+        # #1625: 1枚目の文言は「台帳の観測の要約＋第4節へのリンク」に変わった（第4節へのリンクは残す）。
+        self.assertIn('<a href="#hypothesis-status">第4節</a>', card)
 
     def test_missing_health_is_not_labelled_as_recorded(self):
         model = _model()
@@ -897,6 +898,85 @@ class FixedRecordDisplayTests(unittest.TestCase):
         page = self._page(model)
         self.assertIn("仮説の健全性: <code>取得できません</code>", page)
         self.assertNotIn("記録上の値・判定日", page)
+
+
+class FirstViewObservationSummaryTests(unittest.TestCase):
+    """#1625（#1336 D5、🌙ルナ #1247 7833306506）: 1枚目の仮説カードに台帳の観測の要約を、
+    「仮説の健全性」と同じカード内に出す。INTACT を「観測0件」と同じ視野に置き、健全と確認済みに読ませない。"""
+
+    def _card(self, hyp):
+        page = MODULE.page_content(_model(), GENERATED_ON, hyp)
+        self.assertEqual(page.count("cockpit-thesis-summary"), 1)
+        return page.split("cockpit-thesis-summary", 1)[1].split("</div>", 1)[0]
+
+    # (a) 今の実データ相当（仮説1件・支持0・反証0・次の確認日なし）
+    def test_zero_observations_are_beside_health_in_the_card(self):
+        card = self._card(_hyp_status([_hyp_row()]))
+        self.assertIn("仮説の健全性: <code>INTACT（記録上の値・判定日の記録なし）</code>", card)
+        self.assertIn("台帳の観測: 観測なし（0件）", card)
+        self.assertIn("次の確認日: 日付の決まった確認点なし", card)
+
+    def test_dated_next_check_is_shown(self):
+        card = self._card(_hyp_status([_hyp_row(next_check_date="2027-02-10")]))
+        self.assertIn("次の確認日: 2027-02-10", card)
+        self.assertNotIn("日付の決まった確認点なし", card)
+
+    def test_health_wording_is_not_rewritten(self):
+        # 観測0件でも健全性を「未判定」等に言い換えない（read model に判定の有無がないため）
+        card = self._card(_hyp_status([_hyp_row()]))
+        self.assertIn("<code>INTACT（記録上の値・判定日の記録なし）</code>", card)
+        self.assertNotIn("未判定", card)
+
+    # (b) 支持・反証あり
+    def test_supporting_and_contradicting_counts(self):
+        card = self._card(_hyp_status([_hyp_row(supporting=2, contradicting=1, evidence_state="BOTH_PRESENT",
+                                                next_check_date="2027-02-10")]))
+        self.assertIn("台帳の観測: 支持 2件 / 反証 1件", card)
+        self.assertNotIn("観測なし", card)
+
+    # (c) 仮説2件は合算・相殺しない
+    def test_multiple_hypotheses_are_not_summed(self):
+        rows = [_hyp_row(hypothesis_id="hyp-6622-a", supporting=3, evidence_state="SUPPORTING_ONLY"),
+                _hyp_row(hypothesis_id="hyp-6622-b", contradicting=2, evidence_state="CONTRADICTING_ONLY")]
+        card = self._card(_hyp_status(rows))
+        self.assertIn("台帳の仮説: 2件（観測あり 2件）", card)
+        for summed in ("支持 3件 / 反証 2件", "5件", "支持 3件", "反証 2件"):
+            self.assertNotIn(summed, card)
+        mixed = self._card(_hyp_status([_hyp_row(hypothesis_id="hyp-6622-a", supporting=1),
+                                        _hyp_row(hypothesis_id="hyp-6622-b")]))
+        self.assertIn("台帳の仮説: 2件（観測あり 1件）", mixed)
+
+    # (d) read model が OK でない、または 6622 の行がない → 0件と書かない
+    def test_unreadable_or_missing_is_not_zero(self):
+        cases = {"ERROR": _hyp_status(None, status="ERROR", reason="x"),
+                 "UNKNOWN": _hyp_status([_hyp_row()], status="UNKNOWN", reason="x"),
+                 "no_row": _hyp_status(None),
+                 "empty_rows": _hyp_status([])}
+        for name, hyp in cases.items():
+            with self.subTest(name):
+                card = self._card(hyp)
+                self.assertIn("台帳の観測: 観測の有無を確認できません", card)
+                self.assertNotIn("0件", card)
+                self.assertNotIn("観測なし", card)
+
+    # (e) 第4節へのリンクが残る
+    def test_link_to_section4_is_kept(self):
+        for hyp in (_hyp_status([_hyp_row()]), _hyp_status(None, status="ERROR", reason="x"),
+                    _hyp_status([_hyp_row(hypothesis_id="a"), _hyp_row(hypothesis_id="b")])):
+            with self.subTest(hyp=hyp["status"]):
+                self.assertIn('<a href="#hypothesis-status">第4節</a>', self._card(hyp))
+
+    def test_section4_words_match_the_card(self):
+        # 1枚目と第4節で同じ語（「観測なし（0件）」「日付の決まった確認点なし」）を使う
+        page = MODULE.page_content(_model(), GENERATED_ON, _hyp_status([_hyp_row()]))
+        section4 = page.split("### 仮説の状態（台帳）", 1)[1]
+        self.assertIn("観測なし（0件）", section4)
+        self.assertIn("日付の決まった確認点なし", section4)
+
+    def test_no_new_tokens_or_trade_words(self):
+        card = self._card(_hyp_status([_hyp_row()]))
+        for word in ("買い", "売り", "推奨", "点数", "class="):
+            self.assertNotIn(word, card.split("仮説状態:", 1)[1].split("確認すべき注意点", 1)[0])
 
 
 # #1501: 「次に確認すること」に添える、最新の決算開示・次回の決算日・購入前リスクチェックへの導線。
