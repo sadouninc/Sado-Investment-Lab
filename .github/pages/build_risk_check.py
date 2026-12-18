@@ -316,6 +316,12 @@ TEXT = {
     "scope_zero_summary": "（根拠が0件の情報源: {count}）",
     "rel_title": "登録されているつながり（{count}件）",
     "summary_relations": "この銘柄そのものの根拠: {direct}件。登録されているつながり: {relations}件（うち未確認 {unverified}件）。つながりは関係の記録で、この銘柄への影響を確かめたものではありません。",
+    # #1631: 先頭の要約に出す「この銘柄そのものの根拠」の内訳（件数は scope_details の明細と同じ）。
+    "summary_breakdown": "この銘柄そのものの根拠の内訳: {items}。",
+    "summary_breakdown_item": "{label}{count}件",
+    "summary_breakdown_none": "1件以上の根拠がある情報源はありません",
+    "summary_breakdown_earnings": "{label}: {count}",
+    "summary_breakdown_count_unknown": "件数不明",
     "rel_unavailable_heading": "登録されているつながり",
     "rel_unavailable_title": "確認できません",
     "rel_unavailable": "登録されているつながりを確認できませんでした（{reason}）。つながりがないという意味ではありません。",
@@ -967,6 +973,55 @@ function riskCheckCore(config) {
     });
   }
 
+  // #1631: 先頭の要約に「この銘柄そのものの根拠」の内訳を1行出す。件数・情報源名は
+  // scopeView() の scope.sources（折りたたみの明細）をそのまま使い、新しい数え方を作らない。
+  // 業績の変化は 0 件・件数不明でも必ず書く（0 件を「変化がない」と読ませない言い方を併記）。
+  // direct_by_source が無い古い index と not_found では出さない（推測で内訳を作らない）。
+  function directBreakdown(sec, scope) {
+    var bySource = sec && sec.research_scope && sec.research_scope.direct_by_source;
+    if (!bySource || typeof bySource !== 'object' || Array.isArray(bySource)) { return null; }
+    var t = config.text;
+    var earnings = null;
+    var items = [];
+    scope.sources.forEach(function (row) {
+      if (row.status === 'NOT_APPLICABLE' || row.key.indexOf('events:') === 0) { return; }
+      if (row.key === 'earnings_change') { earnings = row; }
+      if (typeof row.count === 'number' && row.count >= 1) {
+        items.push(fill(t.summary_breakdown_item, { label: row.label, count: row.count }));
+      }
+    });
+    // 画面では「情報源名＋件数」を折れない単位（既存の .risk-check-date）にし、折れるのは区切りと説明文だけ。
+    var parts = [];
+    var head = t.summary_breakdown.split('{items}');
+    parts.push({ text: head[0], unit: false });
+    if (items.length) {
+      items.forEach(function (item, i) {
+        if (i) { parts.push({ text: '・', unit: false }); }
+        parts.push({ text: item, unit: true });
+      });
+    } else {
+      parts.push({ text: t.summary_breakdown_none, unit: false });
+    }
+    parts.push({ text: head[1], unit: false });
+    var hasEarnings = earnings && typeof earnings.count === 'number' && earnings.count >= 1;
+    var earningsApplicable = !(bySource.earnings_change && bySource.earnings_change.source_status === 'NOT_APPLICABLE');
+    if (!hasEarnings && earningsApplicable) {
+      var n = earnings ? earnings.count : null;
+      parts.push({ text: fill(t.summary_breakdown_earnings, {
+        label: label(config.sourceLabels, 'earnings_change'),
+        count: n === null ? t.summary_breakdown_count_unknown : fill(t.scope_found, { count: n })
+      }), unit: true });
+      // 0 件・件数不明で情報源が OK でないときは状態を、確認できていない銘柄があるときはその注意を添える。
+      var note = (earnings && earnings.statusNote) || '';
+      if (n === 0 && unconfirmed((sec.coverage || {}).earnings_change)) {
+        note += '。' + unconfirmedText('earnings_change');
+      }
+      parts.push({ text: note + '。', unit: false });
+    }
+    parts = parts.filter(function (part) { return part.text !== ''; });
+    return { text: parts.map(function (part) { return part.text; }).join(''), parts: parts };
+  }
+
   function view(index, raw) {
     var code = normalizeCode(raw);
     if (!CODE_RE.test(code)) {
@@ -992,10 +1047,13 @@ function riskCheckCore(config) {
     var scope = scopeView(sec.research_scope, sec.coverage, false);
     var relations = relationsView(sec, scope);
     var hypotheses = hypothesesView(index, sec);
+    var breakdown = directBreakdown(sec, scope);
     var toView = function (item) { return itemView(item, securities); };
     return {
       status: 'found',
       relationSummary: relationSummary(sec, relations),
+      directBreakdown: breakdown ? breakdown.text : null,
+      directBreakdownParts: breakdown ? breakdown.parts : null,
       code: code,
       name: sec.name || null,
       asOf: asOf,
@@ -1382,6 +1440,14 @@ if (typeof document !== 'undefined') {
       head.appendChild(el('h2', null, v.code + ' ' + (v.name || '（銘柄名は根拠データにありません）')));
       head.appendChild(el('p', { 'class': 'codex-card-question' }, '根拠データの基準日: ' + (v.asOf || '不明')));
       if (v.relationSummary) { head.appendChild(el('p', { 'class': 'codex-card-question' }, v.relationSummary)); }
+      if (v.directBreakdownParts) {
+        var breakdownNode = el('p', { 'class': 'codex-card-question' });
+        v.directBreakdownParts.forEach(function (part) {
+          breakdownNode.appendChild(part.unit ? el('span', { 'class': 'risk-check-date' }, part.text)
+            : document.createTextNode(part.text));
+        });
+        head.appendChild(breakdownNode);
+      }
       head.appendChild(searchAgainLink());
       result.appendChild(head);
       if (v.status === 'not_found') {
