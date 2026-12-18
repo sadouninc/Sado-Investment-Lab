@@ -1605,6 +1605,18 @@ setTimeout(function () {
         missing = dict(self.BY_SOURCE_278A, earnings_change={"count": 0, "source_status": "MISSING"})
         text = self.run_core(self._breakdown_index(missing, earnings_confirmed=None), "9999")["directBreakdown"]
         self.assertTrue(text.endswith("業績の変化（🌅アサヒ）: 0件（情報源の状態: 見られなかった（MISSING））。"), text)
+        # STALE で確認できていない銘柄もある 0件は、状態と注意の両方を書く（折りたたみの明細と同じ。
+        # 古いことと、一部の銘柄を確認できていないことは別の事実で、どちらも落とさない。PR #1632 Amazon Q 指摘の固定）。
+        stale = dict(self.BY_SOURCE_278A, earnings_change={"count": 0, "source_status": "STALE"})
+        stale_index = self._breakdown_index(stale, earnings_confirmed=False)
+        stale_index["securities"]["9999"]["coverage"]["earnings_change"]["status"] = "STALE"
+        view = self.run_core(stale_index, "9999")
+        self.assertTrue(view["directBreakdown"].endswith(
+            "業績の変化（🌅アサヒ）: 0件（情報源の状態: 古い（STALE））。"
+            "一部の銘柄は確認できていません（この銘柄に変化がないという意味ではありません）。"), view["directBreakdown"])
+        row = next(r for r in view["scope"]["sources"] if r["key"] == "earnings_change")
+        self.assertIn(brc.TEXT["coverage_unconfirmed_other"], row["text"])
+        self.assertEqual("（情報源の状態: 古い（STALE））", row["statusNote"])
         # 確認できている情報源で 0件なら、0件だけを書く（「変化なし」などと言い換えない）。
         text = self.run_core(self._breakdown_index(self.BY_SOURCE_278A, earnings_confirmed=True), "9999")["directBreakdown"]
         self.assertTrue(text.endswith("業績の変化（🌅アサヒ）: 0件。"), text)
