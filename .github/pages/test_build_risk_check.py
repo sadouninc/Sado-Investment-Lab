@@ -1475,7 +1475,10 @@ setTimeout(function () {
                 # 画面では銘柄名と基準日のカードの中、基準日の次に1回だけ出る。
                 head = self._head_texts(index, "9999")
                 # #1557: 見出しカードの最後に「別の銘柄を調べる」。
-                self.assertEqual(["根拠データの基準日: 2026-12-09", expected, "別の銘柄を調べる"], head)
+                # #1631: 調査範囲（direct_by_source）がある銘柄では、件数の要約の次に内訳の1行が入る。
+                self.assertIsNotNone(view["directBreakdown"])
+                self.assertEqual(["根拠データの基準日: 2026-12-09", expected, view["directBreakdown"], "別の銘柄を調べる"],
+                                 head)
                 texts = [node["text"] for node in self.render_texts(index, "9999")]
                 self.assertEqual(1, texts.count(expected))
 
@@ -1500,7 +1503,137 @@ setTimeout(function () {
             with self.subTest(label):
                 view = self.run_core(index, code)
                 self.assertIsNone(view.get("relationSummary"))
-                self.assertEqual(["根拠データの基準日: 2026-12-09", "別の銘柄を調べる"], self._head_texts(index, code))
+                # #1631: つながりの要約は出ないが、調査範囲（direct_by_source）がある根拠データ内の銘柄には
+                # 内訳の1行は出る（つながりとは独立）。調査範囲のない古い JSON・根拠データに無い銘柄では出ない。
+                has_scope = code in index["securities"] and "research_scope" in index["securities"][code]
+                self.assertEqual(has_scope, bool(view.get("directBreakdown")))
+                breakdown = [view["directBreakdown"]] if has_scope else []
+                self.assertEqual(["根拠データの基準日: 2026-12-09", *breakdown, "別の銘柄を調べる"],
+                                 self._head_texts(index, code))
+
+    # ------------------------------------------------------------ #1631 先頭の要約の内訳
+
+    def _breakdown_index(self, by_source: dict | None, earnings_confirmed: bool | None = False) -> dict:
+        """278A 型: テーマ1件・研究ノート1件・業績の変化0件（確認できていない銘柄あり）。"""
+        index = copy.deepcopy(INDEX)
+        sec = index["securities"]["9999"]
+        sec["coverage"] = {
+            "news_theme": {"status": "OK", "last_updated": "2026-12-08"},
+            "research_notes": {"status": "OK", "last_updated": "2026-12-08"},
+            "earnings_change": {"status": "OK", "last_updated": "2026-12-16"},
+            "developing_signals": {"status": "OK", "last_updated": "2026-12-08"},
+            "events:earnings": {"status": "OK", "last_updated": "2026-12-08"},
+            "events:policy": {"status": "NOT_APPLICABLE", "last_updated": None},
+            "relations": {"status": "OK", "last_updated": "2026-12-08"},
+        }
+        if earnings_confirmed is not None:
+            sec["coverage"]["earnings_change"]["coverage_confirmed"] = earnings_confirmed
+        if by_source is not None:
+            sec["research_scope"] = {"relations": {"status": "NOT_CURATED", "count": 0, "source_status": "OK"},
+                                     "direct_by_source": by_source}
+        return index
+
+    BY_SOURCE_278A = {
+        "news_theme": {"count": 1, "source_status": "OK"},
+        "research_notes": {"count": 1, "source_status": "OK"},
+        "earnings_change": {"count": 0, "source_status": "OK"},
+        "developing_signals": {"count": 0, "source_status": "OK"},
+        "events:earnings": {"count": 1, "source_status": "OK"},
+        "events:policy": {"count": 0, "source_status": "NOT_APPLICABLE"},
+    }
+
+    def test_breakdown_names_theme_and_note_and_says_earnings_is_zero(self):
+        index = self._breakdown_index(self.BY_SOURCE_278A)
+        view = self.run_core(index, "9999")
+        expected = ("この銘柄そのものの根拠の内訳: テーマ・ニュース（🍁カエデ）1件・研究ノート（03_Companies）1件。"
+                    "業績の変化（🌅アサヒ）: 0件。一部の銘柄は確認できていません（この銘柄に変化がないという意味ではありません）。")
+        self.assertEqual(expected, view["directBreakdown"])
+        # 先頭の要約カードの中（基準日の次）に1回だけ出る。
+        self.assertEqual(["根拠データの基準日: 2026-12-09", expected, "別の銘柄を調べる"], self._head_texts(index, "9999"))
+        drawn = self.render_texts(index, "9999")
+        self.assertEqual(1, [node["text"] for node in drawn].count(expected))
+        # 「情報源名＋件数」は折れない単位（既存の .risk-check-date）。説明文は折れてよい。
+        units = ["テーマ・ニュース（🍁カエデ）1件", "研究ノート（03_Companies）1件", "業績の変化（🌅アサヒ）: 0件"]
+        self.assertEqual(units, [part["text"] for part in view["directBreakdownParts"] if part["unit"]])
+        self.assertEqual(expected, "".join(part["text"] for part in view["directBreakdownParts"]))
+        at = next(i for i, node in enumerate(drawn) if node["text"] == expected)
+        self.assertEqual(units, [node["text"] for node in drawn[at + 1:at + 1 + 2 * len(units) + 2]
+                                 if node["tag"] == "span" and node["cls"] == "risk-check-date"])
+        # 予定（events:*）・対象外は内訳に入れない。
+        self.assertNotIn("決算の予定", expected)
+        self.assertNotIn("政策の予定", expected)
+        for word in ("問題なし", "問題はありません", "リスクなし", "リスクはありません", "安全", "変化なし"):
+            self.assertNotIn(word, expected)
+
+    def test_breakdown_counts_match_the_folded_scope_details(self):
+        cases = {
+            "278A": self.BY_SOURCE_278A,
+            "多い": {"news_theme": {"count": 3, "source_status": "OK"},
+                     "earnings_change": {"count": 2, "source_status": "OK"},
+                     "developing_signals": {"count": 1, "source_status": "STALE"},
+                     "research_notes": {"count": 0, "source_status": "OK"}},
+        }
+        for name, by_source in cases.items():
+            with self.subTest(name):
+                view = self.run_core(self._breakdown_index(by_source), "9999")
+                # 内訳の並びは、折りたたみの明細（scope.sources）の件数・情報源名から作ったものと一致する。
+                rows = [row for row in view["scope"]["sources"]
+                        if row["status"] != "NOT_APPLICABLE" and not row["key"].startswith("events:")
+                        and isinstance(row["count"], int) and row["count"] >= 1]
+                self.assertTrue(rows)
+                for row in rows:
+                    self.assertEqual(f"{row['count']}件", row["text"])  # 明細の表示と同じ件数
+                listed = "この銘柄そのものの根拠の内訳: " + "・".join(f"{r['label']}{r['count']}件" for r in rows) + "。"
+                self.assertTrue(view["directBreakdown"].startswith(listed), view["directBreakdown"])
+                for row in view["scope"]["sources"]:
+                    self.assertEqual(by_source.get(row["key"], {}).get("count"), row["count"])
+        # 業績の変化が1件以上なら、内訳の並びに入り、0件の一文は付けない。
+        many = self.run_core(self._breakdown_index(cases["多い"]), "9999")["directBreakdown"]
+        self.assertIn("業績の変化（🌅アサヒ）2件", many)
+        self.assertNotIn("0件", many)
+
+    def test_breakdown_unknown_count_is_never_written_as_zero(self):
+        by_source = dict(self.BY_SOURCE_278A, earnings_change={"count": None, "source_status": "MISSING"})
+        text = self.run_core(self._breakdown_index(by_source, earnings_confirmed=None), "9999")["directBreakdown"]
+        self.assertIn("業績の変化（🌅アサヒ）: 件数不明（情報源の状態: 見られなかった（MISSING））。", text)
+        self.assertNotIn("0件", text)
+        # direct_by_source に業績の変化の行が無いときも 0件と書かない。
+        del by_source["earnings_change"]
+        text = self.run_core(self._breakdown_index(by_source, earnings_confirmed=None), "9999")["directBreakdown"]
+        self.assertTrue(text.endswith("業績の変化（🌅アサヒ）: 件数不明。"), text)
+        # 情報源が MISSING で 0件なら、状態を添える。
+        missing = dict(self.BY_SOURCE_278A, earnings_change={"count": 0, "source_status": "MISSING"})
+        text = self.run_core(self._breakdown_index(missing, earnings_confirmed=None), "9999")["directBreakdown"]
+        self.assertTrue(text.endswith("業績の変化（🌅アサヒ）: 0件（情報源の状態: 見られなかった（MISSING））。"), text)
+        # 確認できている情報源で 0件なら、0件だけを書く（「変化なし」などと言い換えない）。
+        text = self.run_core(self._breakdown_index(self.BY_SOURCE_278A, earnings_confirmed=True), "9999")["directBreakdown"]
+        self.assertTrue(text.endswith("業績の変化（🌅アサヒ）: 0件。"), text)
+
+    def test_breakdown_when_no_source_has_evidence(self):
+        zero = {key: {**row, "count": 0} for key, row in self.BY_SOURCE_278A.items()}
+        text = self.run_core(self._breakdown_index(zero), "9999")["directBreakdown"]
+        self.assertTrue(text.startswith("この銘柄そのものの根拠の内訳: 1件以上の根拠がある情報源はありません。"), text)
+        self.assertIn("業績の変化（🌅アサヒ）: 0件。", text)
+
+    def test_breakdown_not_shown_without_direct_by_source_or_for_unknown_code(self):
+        no_scope = self._breakdown_index(None)
+        scope_without_sources = self._breakdown_index(self.BY_SOURCE_278A)
+        del scope_without_sources["securities"]["9999"]["research_scope"]["direct_by_source"]
+        for label, index, code in (
+            ("調査範囲のない古い index", no_scope, "9999"),
+            ("direct_by_source の無い index", scope_without_sources, "9999"),
+            ("根拠データに無い銘柄", self._breakdown_index(self.BY_SOURCE_278A), "1234"),
+        ):
+            with self.subTest(label):
+                view = self.run_core(index, code)
+                self.assertIsNone(view.get("directBreakdown"))
+                texts = [node["text"] for node in self.render_texts(index, code)]
+                self.assertFalse([t for t in texts if "根拠の内訳" in t], texts)
+
+    def test_breakdown_skips_not_applicable_earnings(self):
+        by_source = dict(self.BY_SOURCE_278A, earnings_change={"count": 0, "source_status": "NOT_APPLICABLE"})
+        text = self.run_core(self._breakdown_index(by_source), "9999")["directBreakdown"]
+        self.assertNotIn("業績の変化", text)
 
     def test_not_found_does_not_repeat_that_the_security_is_missing(self):
         ok = {"status": "OK", "last_updated": "2026-12-08"}
