@@ -1112,7 +1112,8 @@ def test_incomplete_source_in_the_ok_group_gets_a_count_line_next_to_the_chips()
     assert chips_end < count_at < rendered.index("正常なデータ（")
     # #1619: the gap row is no longer folded; it is listed outside under its own heading
     outside, healthy = rendered.split("正常なデータ（1件）を見る", 1)
-    assert "上流は正常（OK）だが、営業日に欠けがあるデータ（1件）" in outside
+    # #1621: the heading is split into keep-all phrases; its visible text is unchanged
+    assert "上流は正常（OK）だが、営業日に欠けがあるデータ（1件）" in _visible(outside)
     assert "欠けた営業日 1日（8/6）" in outside
     assert "<strong>セクター循環</strong>" not in healthy
 
@@ -1739,6 +1740,12 @@ def test_heatmap_caveat_is_hidden_when_sector_states_are_not_shown():
 # --- #1619 (A-2g): upstream-OK rows with missing business days stay outside the fold ---
 
 _OK_GAP_HEADING = "上流は正常（OK）だが、営業日に欠けがあるデータ"
+# #1621 (A-2h): the heading is rendered as two keep-all phrases (⭐️ミナ D-P4-4)
+_OK_GAP_LEAD, _OK_GAP_TAIL = "上流は正常（OK）だが、", "営業日に欠けがあるデータ"
+
+
+def _ok_gap_heading_html(count: int) -> str:
+    return f"<p><strong>{_CN}{_OK_GAP_LEAD}</span>{_CN}{_OK_GAP_TAIL}（{count}件）</span></strong></p>"
 
 
 def _ok_gap_payload():
@@ -1763,13 +1770,13 @@ def test_ok_row_with_missing_days_is_listed_outside_the_fold():
     rendered = _render_with_coverage(_ok_gap_payload())
     outside, folded = _split_fold(rendered)
     # (a) the OK + GAP row is outside the fold, under its own heading, and not inside it
-    assert f"<strong>{_OK_GAP_HEADING}（1件）</strong>" in outside
-    gap_list = outside.split(_OK_GAP_HEADING, 1)[1]
+    assert _ok_gap_heading_html(1) in outside
+    gap_list = outside.split(_ok_gap_heading_html(1), 1)[1]
     assert "<strong>セクター循環</strong>" in gap_list
     assert "欠けた営業日 1日（8/6）" in gap_list
     assert "<strong>セクター循環</strong>" not in folded
     # placed after 確認が必要なデータ and before the theme section / fold
-    assert outside.index("確認が必要なデータ（1件）") < outside.index(_OK_GAP_HEADING)
+    assert outside.index("確認が必要なデータ（1件）") < outside.index(_ok_gap_heading_html(1))
     # the row keeps its upstream OK chip (status is not rewritten)
     assert '<span class="codex-status-chip" data-state="normal">正常 / OK</span>' in gap_list.split("</li>", 1)[0]
 
@@ -1801,15 +1808,30 @@ def test_ok_rows_with_unconfirmed_coverage_stay_in_the_fold(monkeypatch):
     assert "<strong>セクター循環</strong>" in folded and "<strong>セクター循環</strong>" not in outside
     assert "正常なデータ（3件）を見る" in rendered
     # (e) no OK + GAP row -> no new heading
-    assert _OK_GAP_HEADING not in rendered
+    assert _OK_GAP_HEADING not in _visible(rendered) and _OK_GAP_TAIL not in rendered
 
 
 def test_no_ok_gap_rows_means_no_new_heading():
     payload = _coverage_payload(set())
     rendered = _render_with_coverage(payload)
     # (e)
-    assert _OK_GAP_HEADING not in rendered
+    assert _OK_GAP_HEADING not in _visible(rendered) and _OK_GAP_TAIL not in rendered
     assert "正常なデータ（2件）を見る" in rendered
+
+
+def test_ok_gap_heading_phrases_are_keep_all_units_and_text_is_unchanged():
+    rendered = _render_with_coverage(_ok_gap_payload())
+    outside, _ = _split_fold(rendered)
+    heading = _ok_gap_heading_html(1)
+    # (a) each of the two phrases is its own keep-all unit, inside the unchanged <strong>
+    assert heading in outside
+    assert outside.count(heading) == 1
+    # (b) read as text, the heading is exactly what it was before #1621 (count included)
+    paragraphs = [p for p in re.findall(r"<p>(.*?)</p>", outside) if _OK_GAP_TAIL in p]
+    assert len(paragraphs) == 1
+    assert _visible(paragraphs[0]) == f"{_OK_GAP_HEADING}（1件）"
+    # the other headings are untouched (no keep-all wrapper on 確認が必要なデータ)
+    assert "<p><strong>確認が必要なデータ（1件）</strong></p>" in outside
 
 
 def test_count_line_names_are_keep_all_units_and_stay_escaped(monkeypatch):
