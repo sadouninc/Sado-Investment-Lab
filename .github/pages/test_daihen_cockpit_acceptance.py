@@ -24,6 +24,11 @@ BUILDER = _load("build_daihen_cockpit_for_acceptance", "build_daihen_cockpit.py"
 ENHANCER = _load("enhance_daihen_cockpit_links_for_acceptance", "enhance_daihen_cockpit_links.py")
 
 
+def _observation_scope(card: str) -> str:
+    """1枚目の仮説カードのうち「仮説状態:」から「確認すべき注意点」の手前まで（#1627 P3-3）。"""
+    return card.split("仮説状態:", 1)[1].split("確認すべき注意点", 1)[0]
+
+
 class DaihenCockpitMachineAcceptanceTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -64,7 +69,30 @@ class DaihenCockpitMachineAcceptanceTests(unittest.TestCase):
             self.assertIn(f"台帳の仮説: {len(rows)}件", card)
         else:
             self.assertIn("台帳の観測: 観測の有無を確認できません", card)
-            self.assertNotIn("0件", card)
+            # #1627（❤️レイ P3-3）: 「確認すべき注意点: N件」（10件・20件…）を検索範囲に含めない。
+            self.assertNotIn("0件", _observation_scope(card))
+        # #1627（⭐️ミナ D-P4-6）: 「詳しくは第4節」は語の途中で折れない1つの単位で出る。
+        self.assertIn(
+            '<span style="display:inline-block;word-break:keep-all;overflow-wrap:anywhere;">'
+            '詳しくは<a href="#hypothesis-status">第4節</a></span>',
+            card,
+        )
+
+    def test_real_ledger_card_check_ignores_ten_warnings_in_card_tail(self):
+        # #1627（❤️レイ P3-3）: 実台帳の read model のまま、注意点だけ 10件にしたカードで、
+        # 上の受け入れテストと同じ範囲の検査が「確認すべき注意点: 10件」で誤って失敗しないこと。
+        generated_on = BUILDER._today_jst()
+        model = copy.deepcopy(self.model)
+        model["earnings_driver"]["warnings"] = [f"SYNTHETIC_WARNING_{i}" for i in range(10)]
+        model["valuation"]["warnings"] = []
+        model["expectations"]["warnings"] = []
+        unreadable = {"schema": "investment_hypothesis_status_v1", "status": "ERROR", "reason": "synthetic",
+                      "securities": {}, "unlinked": []}
+        page = ENHANCER.enhance_page(BUILDER.page_content(model, generated_on, unreadable), model)
+        card = page.split("cockpit-thesis-summary", 1)[1].split("</div>", 1)[0]
+        self.assertIn("確認すべき注意点: 10件", card)
+        self.assertIn("台帳の観測: 観測の有無を確認できません", card)
+        self.assertNotIn("0件", _observation_scope(card))
 
     def test_first_view_prioritizes_readable_judgment_summary(self):
         diagnostics = self.page.index("## ⚠ 先に確認する注意点")

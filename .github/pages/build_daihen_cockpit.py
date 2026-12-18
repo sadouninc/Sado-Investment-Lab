@@ -972,7 +972,10 @@ def page_content(
                 # #1625: 健全性（記録上の値）の隣で、台帳の観測が0件かどうかを第4節まで下りずに読めるようにする。
                 # 新しいクラス・CSS は足さず、項目ごとに <br> で改行してスマートフォン幅でも見出し語から読めるようにする。
                 f"{_first_view_observation_summary(hypothesis_status)}"
-                '。詳しくは<a href="#hypothesis-status">第4節</a>'
+                # #1627（⭐️ミナ D-P4-6）: 「詳しくは第4節」を1つの keep-all 単位にし、320/390px で
+                # 「詳／しくは」「第4／節」と語の途中で折れないようにする（#1621 と同じインライン style、新しいクラスなし）。
+                '。<span style="display:inline-block;word-break:keep-all;overflow-wrap:anywhere;">'
+                '詳しくは<a href="#hypothesis-status">第4節</a></span>'
             ),
             warning_count=warning_count,
         )

@@ -461,6 +461,11 @@ def _hyp_row(**over):
     return row
 
 
+def _observation_scope(card):
+    """1枚目の仮説カードのうち「仮説状態:」から「確認すべき注意点」の手前まで（#1627 P3-3）。"""
+    return card.split("仮説状態:", 1)[1].split("確認すべき注意点", 1)[0]
+
+
 def _hyp_status(rows, status="OK", reason=None):
     return {"schema": "investment_hypothesis_status_v1", "status": status, "reason": reason,
             "as_of": "2026-12-03T23:59:59+09:00", "securities": {"6622": rows} if rows is not None else {},
@@ -956,7 +961,9 @@ class FirstViewObservationSummaryTests(unittest.TestCase):
             with self.subTest(name):
                 card = self._card(hyp)
                 self.assertIn("台帳の観測: 観測の有無を確認できません", card)
-                self.assertNotIn("0件", card)
+                # #1627（❤️レイ P3-3）: 検索範囲は「仮説状態:」から「確認すべき注意点」の手前まで。
+                # カード末尾の「確認すべき注意点: N件」が 10件・20件… のとき誤って失敗しないため。
+                self.assertNotIn("0件", _observation_scope(card))
                 self.assertNotIn("観測なし", card)
 
     # (e) 第4節へのリンクが残る
@@ -977,6 +984,31 @@ class FirstViewObservationSummaryTests(unittest.TestCase):
         card = self._card(_hyp_status([_hyp_row()]))
         for word in ("買い", "売り", "推奨", "点数", "class="):
             self.assertNotIn(word, card.split("仮説状態:", 1)[1].split("確認すべき注意点", 1)[0])
+
+    # #1627（❤️レイ P3-3）: 注意点が 10件のとき「確認すべき注意点: 10件」が出るが、(d) の検査はそれを拾わない。
+    def test_unreadable_check_ignores_ten_warnings_in_card_tail(self):
+        model = _model()
+        model["earnings_driver"]["warnings"] = [f"SYNTHETIC_WARNING_{i}" for i in range(10)]
+        model["valuation"]["warnings"] = []
+        model["expectations"]["warnings"] = []
+        page = MODULE.page_content(model, GENERATED_ON, _hyp_status(None, status="ERROR", reason="x"))
+        card = page.split("cockpit-thesis-summary", 1)[1].split("</div>", 1)[0]
+        self.assertIn("確認すべき注意点: 10件", card)  # 合成データが想定どおり 10件になっていること
+        self.assertIn("台帳の観測: 観測の有無を確認できません", card)
+        self.assertNotIn("0件", _observation_scope(card))
+        # 範囲内に「0件」が出れば引き続き検出する（検査は緩めていない）
+        self.assertIn("0件", _observation_scope(card.replace("観測の有無を確認できません", "観測なし（0件）")))
+
+    # #1627（⭐️ミナ D-P4-6）: 「詳しくは第4節」を1つの keep-all 単位にして、
+    # スマートフォン幅で「詳／しくは」「第4／節」と語の途中で折れないようにする。
+    def test_see_section4_link_is_one_keep_all_unit(self):
+        for hyp in (_hyp_status([_hyp_row()]), _hyp_status(None, status="ERROR", reason="x")):
+            card = self._card(hyp)
+            self.assertIn(
+                '<span style="display:inline-block;word-break:keep-all;overflow-wrap:anywhere;">'
+                '詳しくは<a href="#hypothesis-status">第4節</a></span>',
+                card,
+            )
 
 
 # #1501: 「次に確認すること」に添える、最新の決算開示・次回の決算日・購入前リスクチェックへの導線。
