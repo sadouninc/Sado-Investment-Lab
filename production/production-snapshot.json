@@ -1,12 +1,12 @@
 {
   "schema_version": "1.0",
   "production": true,
-  "source_sha": "1a7306c3af91cbf60fb6677fcfb1490d192aa847",
-  "source_ref": "main",
-  "run_id": 50265147119,
+  "source_sha": "24605ab64427cb4d424aaa5e29b6da775e4fa1c5",
+  "source_ref": "24605ab64427cb4d424aaa5e29b6da775e4fa1c5",
+  "run_id": 50280316827,
   "run_attempt": 1,
-  "event": "workflow_run",
-  "deployed_at": "2026-12-18T09:22:48Z",
+  "event": "push",
+  "deployed_at": "2026-12-18T10:55:48Z",
   "artifact_name": "github-pages",
   "base_path": "/Sado-Investment-Lab/",
   "rewritten": false
