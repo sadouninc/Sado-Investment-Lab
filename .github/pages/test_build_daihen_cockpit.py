@@ -142,7 +142,9 @@ class DaihenCockpitPageTests(unittest.TestCase):
         self.assertEqual(delta.valuation_direction, "NARROWED")
         self.assertIn("シナリオ: Base維持", page)
         self.assertIn("業績見通し", page)
-        self.assertIn("株価評価の余地", page)
+        # #1623 (#1336 D5, ⭐️ミナ D-P4-3): 行見出しは要約文と同じ「割安余地」に揃えた
+        # （旧「株価評価の余地」は同じ概念の別名で、要約の分岐文と同じカードに並んでいた）。
+        self.assertIn("<div><strong>割安余地</strong>", page)
         self.assertIn("前回と今回の記録の詳細値", page)
         self.assertIn("progressive-disclosure", page)
         self.assertIn("delta-indicator", page)
@@ -177,6 +179,27 @@ class DaihenCockpitPageTests(unittest.TestCase):
         self.assertIn("前回との差分を確定するための情報が不足しています。", page)
         self.assertIn("現在値から過去値を逆算しません", page)
         self.assertIn(model["decision_history"]["comparison_ref"], page)
+
+    def test_delta_card_uses_one_name_for_valuation_headroom(self):
+        # #1623 (#1336 D5, ⭐️ミナ D-P4-3): 「前回から何が変わった？」カードの行見出しと
+        # 要約の分岐文が同じ概念を別名で呼ばない。要約文（scenario_delta._summary_ja）は変えず、
+        # 行見出しを「割安余地」に揃える。分岐文が出る3つの組み合わせを合成データで作る。
+        cases = (
+            # (前回 EPS, 前回株価, 前回PER) → 期待する要約文
+            ((140.00, 2000, 15.00), "業績見通しは改善しましたが、株価上昇が大きく、割安余地は縮小しています。"),
+            ((140.00, 2402, 18.00), "業績見通しが改善し、割安余地も拡大しています。"),
+            ((150.00, 2402, 15.00), "業績見通しが悪化し、割安余地も縮小しています。"),
+        )
+        for (eps, price, per), summary in cases:
+            with self.subTest(summary=summary):
+                model = _model()
+                model["decision_history"]["previous_snapshot"].update({"eps": eps, "price": price, "forward_per": per})
+                self.assertEqual(MODULE._scenario_delta(model).summary_ja, summary)
+                card = MODULE._scenario_delta_html(model)
+                self.assertIn(summary, card)
+                self.assertIn("<div><strong>割安余地</strong>", card)
+                self.assertNotIn("株価評価の余地", card)
+                self.assertNotIn("株価評価の余地", MODULE.page_content(model))
 
 
 GENERATED_ON = date(2026, 12, 3)
