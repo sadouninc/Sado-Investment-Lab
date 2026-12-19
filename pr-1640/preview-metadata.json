@@ -1,0 +1,10 @@
+{
+  "schema_version": "1.0",
+  "preview": true,
+  "not_production": true,
+  "pull_request": 1640,
+  "head_sha": "5193d67ce040d7603c6b6964d24f3d62d5772329",
+  "built_at": "2026-12-19T01:20:40Z",
+  "namespace": "pr-1640",
+  "html_files": 161
+}
