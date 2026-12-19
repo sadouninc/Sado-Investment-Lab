@@ -149,3 +149,40 @@ Issue コメントの本文に埋め込んだ記録を取り出して §5 の re
 ### この slice で決めないこと
 
 許可リストの中身（どの Issue・どの印を載せてよいか。運用契約の変更として🎐リンが #1647 で決める）、GitHub API からの取得と収集の実行、workflow、Pages の画面、💰ユメへの入力、通知。平文の無害化は画面 slice の責務のまま（§3）。
+
+## 7. 画面（`.github/pages/build_research_feed.py`、#1662）
+
+§5 の read model（§6 の抽出器の出力でもよい）を Pages の1ページ `/research-feed/` に描く生成スクリプト。テスト: `.github/pages/test_build_research_feed.py`（合成データのみ。read model は `build_feed` で作る）。
+
+### 入力
+
+- `--feed <file>`: read model の JSON。**既定のパスは `data/research/feed/read-model.json`**（この slice ではまだ作らない）。
+- `--site-dir <dir>`: 出力先。既定 `site-src/research-feed`。出力は `index.md`（`permalink: /research-feed/`）。permalink が無ければ止まる（終了）。
+
+コマンド例: `python3 .github/pages/build_research_feed.py --feed feed.json --site-dir site-src/research-feed`
+
+### 空のとき・読めないとき
+
+| 入力 | 表示 |
+|---|---|
+| ファイルが無い | 「掲載元がまだ決まっていないため、速報はありません」（空の状態） |
+| JSON として読めない・`schema` が `research-feed-read-model-v1` でない・表示に使う項目の形が違う（1件でも） | 「速報を読み込めませんでした（理由）。速報が無いという意味ではありません」だけ。**中身は一切出さない** |
+| 読めたが `items` が0件 | 「表示できる速報はありません」と件数 |
+
+どの場合も「速報は担当の第一報で、レビュー前の内容を含みます。正式な成果は『正式証跡』のリンク先です。投資判断・売買推奨ではありません」を出す（読めたときは先頭）。
+
+### 1件のカード
+
+read model の並び（`feed_published_at` の新しい順）のまま出し、並べ替えない。出すもの: 状態（§2 を日本語で: 速報／調査中／レビュー待ち／検証済み／訂正／棄却）、重要度（高のときだけ目立たせる）、`research_id`・`revision`、要約、`warnings`（あれば注意の枠）、`supersedes`（「この版は revision N（状態）を置き換えています」）、銘柄、テーマ、担当、内容の時点（`event_as_of`、JST）と経過日数（`age_days`、`null` は「不明」）、掲載時刻（`feed_published_at`、JST）、投資仮説への影響、未確認事項、元の記録へのリンク（`source_url`）、正式証跡、`history`（折りたたみ）。
+
+- 状態の色は Design System（#320）の既存の `data-state` だけ: 速報・調査中・レビュー待ち＝`unknown`、検証済み＝`normal`、訂正＝`challenging`、棄却＝`critical`。表に無い状態はコードを「不明（…）」で出す。
+- 正式証跡: このリポジトリの PR は「PR #番号」のリンク、リポジトリ内の相対パスは GitHub 上のファイル（`blob/main/…`）へのリンク。それ以外は文字。
+- 末尾に `counts`（入力・表示・除外・重複）。`rejected` の中身は出さない（件数だけ）。
+
+### 無害化
+
+画面に出す文字列はすべて HTML と Liquid（`{{` / `{%`）の両方で文字のまま出す（§3 の平文を含む）。リンクは `https://` で始まり、空白・引用符・山かっこ・バッククォート・制御文字を含まないものだけ `href` にする。`http://`・`javascript:`・`data:` などは文字としてだけ出す。read model に無い値を他から計算しない（日時の JST への表記変換だけをする）。
+
+### この slice で決めないこと
+
+workflow への組み込みと公開、実データの収集、掲載元の許可リスト（公開範囲に関わるため🎐リンが #1647 で決め、merge 前に👑Owner へ報告）、ナビへの追加、`collect`（§6）の表示。
