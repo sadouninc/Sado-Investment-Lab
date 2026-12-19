@@ -17,6 +17,7 @@ on:
       - "data/masters/**"
       - "data/config/**"
       - "data/generated/public/trade-analysis-summary.json"
+      - "data/yume/summary.json"
       - "data/generated/public/money-flow/**"
       - "data/generated/diagnostics/openai/**"
       - "08_Trade_Analysis/**"
@@ -42,6 +43,7 @@ on:
       - "data/masters/**"
       - "data/config/**"
       - "data/generated/public/trade-analysis-summary.json"
+      - "data/yume/summary.json"
       - "data/generated/diagnostics/openai/**"
       - "08_Trade_Analysis/**"
       - "scripts/**"
@@ -130,6 +132,9 @@ jobs:
 
       - name: Publish risk check
         run: python3 .github/pages/build_risk_check.py
+
+      - name: Publish Yume virtual trading
+        run: python3 .github/pages/build_yume.py
 
       - name: Publish architecture docs
         run: python3 .github/pages/build_architecture.py
