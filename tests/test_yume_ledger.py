@@ -1280,6 +1280,190 @@ def test_status_reasons_check_flags_paths_outside_the_allowed_positions(snippet)
     assert problems, f"検出できなかった: {snippet!r}"
 
 
+# ---------------------------------------------------------------------------
+# #1671: REASON_* 名の再束縛を、モジュール直下の文字列定数の定義以外で失敗にする
+# ---------------------------------------------------------------------------
+
+
+def _reason_rebinding_problems(source: str) -> list[str]:
+    """``REASON_`` で始まる名前が束縛される位置を全部列挙し、許した形以外を問題にする（#1671、fail-closed）。
+
+    許すのは、モジュール直下の ``REASON_X = "<文字列リテラル>"``（単独の代入先、同じ名前は1回だけ）だけ。
+    次はすべて問題になる: 関数・クラス・``if`` などの中の代入、文字列リテラル以外の値、連鎖・タプル代入、
+    注釈つき代入、``+=``、``del``、``for`` / 内包表記の target、``with ... as``、walrus ``:=``、
+    ``except ... as``、``match`` のパターン、``global`` / ``nonlocal``、関数・lambda の引数名、
+    ``import`` / ``from ... import``（``as`` の有無を問わない）、``from ... import *``、
+    ``def`` / ``class`` の名前、型引数名。
+    ``_status_reasons_problems`` は ``REASON_*`` を名前だけで照合するので、この検査で名前が指す値を固定する。
+    """
+    import ast
+
+    tree = ast.parse(source)
+    problems: list[str] = []
+    module_defined: set[str] = set()
+
+    def is_reason(name: str | None) -> bool:
+        return isinstance(name, str) and name.startswith("REASON_")
+
+    def flag(node: ast.AST, what: str) -> None:
+        problems.append(f"L{getattr(node, 'lineno', '?')}: {what}")
+
+    # モジュール直下の許した定義（Assign ノード → 名前）
+    allowed_targets: set[int] = set()
+    for stmt in tree.body:
+        if (
+            isinstance(stmt, ast.Assign)
+            and len(stmt.targets) == 1
+            and isinstance(stmt.targets[0], ast.Name)
+            and is_reason(stmt.targets[0].id)
+            and isinstance(stmt.value, ast.Constant)
+            and isinstance(stmt.value.value, str)
+        ):
+            name = stmt.targets[0].id
+            if name in module_defined:
+                flag(stmt, f"{name} の2回目の定義: {ast.unparse(stmt)}")
+            module_defined.add(name)
+            allowed_targets.add(id(stmt.targets[0]))
+
+    type_param_types = tuple(
+        getattr(ast, n) for n in ("TypeVar", "ParamSpec", "TypeVarTuple") if hasattr(ast, n)
+    )
+    match_types = tuple(getattr(ast, n) for n in ("MatchAs", "MatchStar") if hasattr(ast, n))
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
+            if is_reason(node.id) and id(node) not in allowed_targets:
+                kind = "del" if isinstance(node.ctx, ast.Del) else "束縛"
+                flag(node, f"{node.id} の{kind}")
+        elif isinstance(node, (ast.Global, ast.Nonlocal)):
+            for name in node.names:
+                if is_reason(name):
+                    flag(node, f"{type(node).__name__.lower()} {name}")
+        elif isinstance(node, ast.arg):
+            if is_reason(node.arg):
+                flag(node, f"引数名 {node.arg}")
+        elif isinstance(node, (ast.Import, ast.ImportFrom)):
+            for alias in node.names:
+                if alias.name == "*":
+                    flag(node, f"import *: {ast.unparse(node)}")
+                    continue
+                bound = alias.asname or alias.name.split(".")[0]
+                if is_reason(bound):
+                    flag(node, f"import で {bound} を束縛: {ast.unparse(node)}")
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            if is_reason(node.name):
+                flag(node, f"def/class の名前 {node.name}")
+        elif isinstance(node, ast.ExceptHandler):
+            if is_reason(node.name):
+                flag(node, f"except ... as {node.name}")
+        elif match_types and isinstance(node, match_types):
+            if is_reason(node.name):
+                flag(node, f"match パターンの名前 {node.name}")
+        elif hasattr(ast, "MatchMapping") and isinstance(node, ast.MatchMapping):
+            if is_reason(node.rest):
+                flag(node, f"match パターンの名前 **{node.rest}")
+        elif type_param_types and isinstance(node, type_param_types) and is_reason(node.name):
+            flag(node, f"型引数名 {node.name}")
+
+    return problems
+
+
+def test_reason_names_are_bound_only_by_module_level_string_constants():
+    """現行の ledger.py では REASON_* 名の束縛はモジュール直下の文字列定数の定義だけ（#1671）。"""
+    problems = _reason_rebinding_problems(LEDGER_SOURCE.read_text(encoding="utf-8"))
+    assert problems == [], "REASON_* 名がモジュール直下の文字列定数以外で束縛されている: " + "; ".join(problems)
+
+
+SYNTHETIC_REASON_DEFS = 'REASON_A = "A"\nREASON_B = "B"\n'
+
+
+def test_reason_rebinding_check_accepts_module_level_string_constants():
+    source = SYNTHETIC_REASON_DEFS + SYNTHETIC_OK_SOURCE
+    assert _reason_rebinding_problems(source) == []
+    # 読み取り（参照・属性・in の左辺）は束縛ではない
+    assert _reason_rebinding_problems(source + "\nx = [REASON_A, mod.REASON_B]\ny = REASON_A in z\n") == []
+    # 同じ名前で始まらない名前は対象外
+    assert _reason_rebinding_problems(source + "\nNOT_REASON_A = 1\ndef f(reason_a):\n    pass\n") == []
+
+
+@pytest.mark.parametrize(
+    "snippet",
+    [
+        # 関数内の再束縛 → append（❤️レイ PR #1670 P3-1）
+        "def f(self):\n    REASON_A = 'NEW_CODE'\n    self.status_reasons.append(REASON_A)",
+        # 関数の引数名（位置・キーワード専用・*args・**kwargs・既定値つき・lambda）
+        "def f(self, REASON_A):\n    self.status_reasons.append(REASON_A)",
+        "def f(self, *, REASON_A='NEW_CODE'):\n    pass",
+        "def f(*REASON_A):\n    pass",
+        "def f(**REASON_A):\n    pass",
+        "g = lambda REASON_A: REASON_A",
+        # for の target・内包表記の target
+        "def f(self, xs):\n    for REASON_A in xs:\n        self.status_reasons.append(REASON_A)",
+        "codes = [REASON_A for REASON_A in xs]",
+        # walrus
+        "def f(self):\n    if (REASON_A := 'NEW_CODE'):\n        self.status_reasons.append(REASON_A)",
+        # モジュール直下でも文字列リテラル以外の値
+        "REASON_A = some_call()",
+        "REASON_A = 'NEW' + '_CODE'",
+        "REASON_A = f'{x}'",
+        "REASON_A = REASON_B",
+        # モジュール直下の同じ名前の2回目の定義
+        "REASON_A = 'NEW_CODE'",
+        # 連鎖・タプル・注釈つき・累算代入・del
+        "REASON_C = REASON_D = 'C'",
+        "REASON_C, REASON_D = 'C', 'D'",
+        "REASON_C: str = 'C'",
+        "REASON_A += '_X'",
+        "del REASON_A",
+        # モジュール直下でも if などのブロックの中
+        "if flag:\n    REASON_A = 'NEW_CODE'",
+        # クラスの中
+        "class K:\n    REASON_A = 'NEW_CODE'",
+        # with ... as / except ... as
+        "with open(p) as REASON_A:\n    pass",
+        "try:\n    pass\nexcept Exception as REASON_A:\n    pass",
+        # global / nonlocal
+        "def f():\n    global REASON_A\n    REASON_A = 'NEW_CODE'",
+        "def f():\n    global REASON_A",
+        "def f():\n    REASON_C = 'C'\n    def g():\n        nonlocal REASON_C",
+        # import（as の有無・from・*）
+        "from other import REASON_A",
+        "from other import x as REASON_A",
+        "import REASON_A",
+        "import other as REASON_A",
+        "from other import *",
+        # def / class の名前
+        "def REASON_A():\n    return 'NEW_CODE'",
+        "class REASON_A:\n    pass",
+        # match のパターン
+        "match x:\n    case REASON_A:\n        pass",
+        "match x:\n    case [*REASON_A]:\n        pass",
+        "match x:\n    case {**REASON_A}:\n        pass",
+        "match x:\n    case str() as REASON_A:\n        pass",
+    ],
+)
+def test_reason_rebinding_check_flags_bindings_outside_module_string_constants(snippet):
+    source = SYNTHETIC_REASON_DEFS + SYNTHETIC_OK_SOURCE + "\n" + snippet + "\n"
+    assert _reason_rebinding_problems(source), f"検出できなかった: {snippet!r}"
+    # 合成ソースから snippet を除くと問題0件（検出が snippet に由来することの確認）
+    assert _reason_rebinding_problems(SYNTHETIC_REASON_DEFS + SYNTHETIC_OK_SOURCE) == []
+
+
+@pytest.mark.skipif(sys.version_info < (3, 12), reason="型引数の構文は Python 3.12 以降")
+@pytest.mark.parametrize("snippet", ["def f[REASON_A](): pass", "class K[REASON_A]: pass", "type T[REASON_A] = list"])
+def test_reason_rebinding_check_flags_type_parameter_names(snippet):
+    assert _reason_rebinding_problems(SYNTHETIC_REASON_DEFS + snippet + "\n")
+
+
+def test_reason_rebinding_closes_the_gap_left_by_the_status_reasons_check():
+    """❤️レイ PR #1670 P3-1 の経路: #1669 の検査は通るが、#1671 の検査で失敗する。"""
+    snippet = "\nclass Other:\n    def g(self):\n        REASON_A = 'NEW_CODE'\n        self.status_reasons.append(REASON_A)\n"
+    source = SYNTHETIC_REASON_DEFS + SYNTHETIC_OK_SOURCE + snippet
+    problems, _ = _status_reasons_problems(source, SYNTHETIC_REASONS)
+    assert problems == []  # 名前だけの照合では見逃す
+    assert _reason_rebinding_problems(source)
+
+
 def test_emitted_status_reasons_are_in_the_code_list(market):
     ledgers = [
         yl.build_ledger(_decisions(_start()), market.dir, None, date(2026, 12, 18), corporate_actions=EMPTY_TABLE),
