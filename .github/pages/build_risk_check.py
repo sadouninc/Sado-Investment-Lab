@@ -798,7 +798,8 @@ function riskCheckCore(config) {
       folded: folded,
       foldTitle: folded.length ? fill(t.rel_more, { count: folded.length,
         unverified: folded.filter(function (item) { return item.unverified; }).length }) : null,
-      upcomingOnly: !(sec.indirect || []).length && rows.some(function (row) { return row.linked_items > 0; })
+      // #1649: 間接の根拠の欄と同じく object の要素だけ数える
+      upcomingOnly: !objectItems(sec.indirect).length && rows.some(function (row) { return row.linked_items > 0; })
     };
   }
 
@@ -1024,7 +1025,8 @@ function riskCheckCore(config) {
   // 根拠が 0 件でも仮説はある銘柄。画面の上で「0 件」だけに見えないようにする。
   function hypothesisNotice(hyp, sec) {
     var count = hyp.current.length + hyp.past.length;
-    if (!count || objectItems(sec.direct).length || (sec.indirect || []).length) { return null; }
+    // #1649: 直接・間接とも、各欄に出すものと同じ object の要素だけ数える
+    if (!count || objectItems(sec.direct).length || objectItems(sec.indirect).length) { return null; }
     return { title: fill(config.text.hyp_with_no_evidence_title, { count: count }), message: config.text.hyp_with_no_evidence };
   }
 
@@ -1198,8 +1200,8 @@ function riskCheckCore(config) {
       hypothesisNotice: hypothesisNotice(hypotheses, sec),
       direct: objectItems(sec.direct).map(toView),
       relations: relations,
-      indirect: (sec.indirect || []).map(toView),
-      upcoming: (sec.upcoming || []).map(toView),
+      indirect: objectItems(sec.indirect).map(toView),  // #1649: null・文字列・数値の要素は飛ばす（direct と同じ）
+      upcoming: objectItems(sec.upcoming).map(toView),
       emptyDirect: config.text.no_direct,
       emptyIndirect: emptyIndirectText(scope, relations),
       emptyUpcoming: config.text.no_upcoming,
