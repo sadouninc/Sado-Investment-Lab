@@ -21,12 +21,19 @@ from scripts.market_compass_state_evaluator import (
 from scripts.market_compass_universe_projection import (
     project_market_compass_universe,
 )
+from scripts.portfolio_source_reader import (
+    MARGIN_TYPES,
+    read_cash_source,
+    read_margin_source,
+)
 
 ROOT = Path(__file__).resolve().parents[2]
 SITE = ROOT / "site-src"
 OUTPUT_FILE = SITE / "research" / "market-compass" / "index.md"
 
 PORTFOLIO_FILE = ROOT / "data" / "portfolio" / "current.json"
+MARGIN_POSITIONS_FILE = ROOT / "data" / "portfolio" / "margin-positions.json"
+MARGIN_SIDE_LABELS = {"margin_long": "信用買", "margin_short": "信用売"}
 REENTRY_WATCH_FILE = ROOT / "06_Research" / "market_compass" / "w33_reentry_watch_v0_1.json"
 SUBSECTOR_MAPPING_FILE = ROOT / "data" / "masters" / "security-subsector-mapping-v1.json"
 
@@ -87,15 +94,37 @@ def load_json_file(path: Path) -> dict[str, Any] | None:
 
 
 def get_default_portfolio() -> dict[str, Any]:
+    """現物は ``current.json``（VERIFIED）、信用建玉は ``margin-positions.json``（DERIVED）から読む（#1232）。
+
+    推定の信用数量を確認済みの保有として扱わないため、``positions`` には現物だけを入れ、
+    信用建玉は ``margin_observation`` に出所と基準日つきで分けて持つ。``current.json`` に残る
+    旧形式の信用行は使わない。信用建玉を読めないときも「信用なし」とはみなさない。
+    """
     loaded = load_json_file(PORTFOLIO_FILE)
-    if loaded is not None:
-        return loaded
-    return {
-        "schema_version": 1,
-        "as_of": "UNKNOWN",
-        "verification_status": "PROVISIONAL",
-        "positions": [],
-    }
+    if loaded is None:
+        portfolio: dict[str, Any] = {
+            "schema_version": 1,
+            "as_of": "UNKNOWN",
+            "verification_status": "PROVISIONAL",
+            "positions": [],
+        }
+    else:
+        portfolio = dict(loaded)
+        try:
+            portfolio["positions"] = read_cash_source(PORTFOLIO_FILE)["positions"]
+        except (OSError, ValueError, TypeError):
+            rows = loaded.get("positions")
+            portfolio["positions"] = [
+                row for row in (rows if isinstance(rows, list) else [])
+                if not (isinstance(row, dict) and row.get("position_type") in MARGIN_TYPES)
+            ]
+    try:
+        margin = read_margin_source(MARGIN_POSITIONS_FILE)
+    except (OSError, ValueError, TypeError):
+        portfolio["margin_observation"] = {"status": "UNKNOWN", "as_of": None, "positions": None}
+    else:
+        portfolio["margin_observation"] = {"status": "DERIVED", **margin}
+    return portfolio
 
 
 def get_default_reentry_watch() -> dict[str, Any]:
@@ -157,6 +186,8 @@ def generate_market_compass_projection(
     evaluated["macro_state"] = reentry.get("macro_state", "UNKNOWN")
     # #1229 D: 売却済み銘柄の記録（W33 ファイル）そのものの観測日。節の「データの日付」に使う。
     evaluated["reentry_watch_as_of"] = reentry.get("as_of")
+    # #1232: 信用建玉（推定）は確認済みの保有と分けて、節2の注記にだけ出す。
+    evaluated["margin_observation"] = port.get("margin_observation")
     return evaluated
 
 
@@ -282,6 +313,41 @@ def _render_security_card(item: dict[str, Any], is_current_holding: bool) -> str
     return "\n".join(lines)
 
 
+def _render_margin_observation(observation: dict[str, Any] | None, generated_on: date | str) -> list[str]:
+    """節2の注記: 信用建玉は推定のため確認済みの保有に入れていないこと（#1232）。"""
+    if not isinstance(observation, dict):
+        return []
+    rows = observation.get("positions")
+    if observation.get("status") != "DERIVED" or not isinstance(rows, list):
+        return [
+            (
+                '      <p><strong>信用建玉:</strong> 観測を確認できません。この節に信用建玉が出ていなくても、'
+                'ゼロ（信用建玉なし）とはみなしません。</p>'
+            )
+        ]
+    date_line = "      " + render_data_date(observation.get("as_of"), generated_on, label="信用建玉の観測基準日")
+    if not rows:
+        return ['      <p><strong>信用建玉:</strong> なし（観測で建玉が0件）。</p>', date_line]
+    totals: dict[tuple[str, str, str], int] = {}
+    for row in rows:
+        key = (str(row.get("security_code")), str(row.get("security_name")), str(row.get("position_type")))
+        totals[key] = totals.get(key, 0) + int(row.get("quantity") or 0)
+    items = "、".join(
+        f"{html.escape(code)} {html.escape(name)}（{MARGIN_SIDE_LABELS.get(kind, '信用')} {quantity}株）"
+        for (code, name, kind), quantity in totals.items()
+    )
+    return [
+        (
+            f'      <p><strong>信用建玉（推定）:</strong> {len({code for code, _, _ in totals})}銘柄。'
+            '画面に株数が出ないため数量は推定で、この節の「確認済みの保有」には入れていません'
+            '（信用建玉がないという意味ではありません）。'
+            '出所: <code>data/portfolio/margin-positions.json</code></p>'
+        ),
+        f'      <p>{items}</p>',
+        date_line,
+    ]
+
+
 def render_market_compass_page(
     evaluated_universe: dict[str, Any],
     boj_status: str | None = None,
@@ -392,6 +458,7 @@ def render_market_compass_page(
     )
     if has_provisional:
         page.append('      <p>⚠️ <strong>注意:</strong> 現在のポートフォリオ状態は <code>PROVISIONAL</code> (仮確定) です。最新の約定明細照合まで <code>VERIFIED</code> として扱われません。</p>')
+    page.extend(_render_margin_observation(evaluated_universe.get("margin_observation"), generated_on))
     page.append('    </div>')
 
     if current_holdings:

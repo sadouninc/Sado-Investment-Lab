@@ -1,11 +1,13 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime
 from pathlib import Path
 import json
 import math
 import re
+
+from scripts.portfolio_source_reader import observation_status, read_cash_source, read_margin_source
 
 from .base import ProviderResult
 
@@ -29,7 +31,10 @@ class PortfolioProvider:
             return ProviderResult.unavailable(self.name, reason="canonical portfolio source not found", source_reference=str(self.path))
 
         if self.path.suffix.lower() == ".json":
-            return self._collect_canonical_json()
+            result = self._collect_canonical_json()
+            if self.path.name == "current.json" and self.path.parent.name == "portfolio":
+                return self._attach_margin_observation(result)
+            return result
 
         try:
             text = self.path.read_text(encoding="utf-8")
@@ -84,6 +89,39 @@ class PortfolioProvider:
         if age.days > self.max_age_days:
             return ProviderResult.stale_by_age(self.name, age_days=age.days, freshness_limit_days=self.max_age_days, as_of=as_of, source_reference=str(self.path), reason=f"portfolio snapshot is {age.days} days old (freshness limit {self.max_age_days})", data=payload)
         return ProviderResult.ok(self.name, payload, as_of=as_of, source_reference=str(self.path))
+
+    def _attach_margin_observation(self, result: ProviderResult) -> ProviderResult:
+        """Attach the DERIVED margin observation with its own date (#1232).
+
+        A fresh cash snapshot never hides a stale, future-dated or unreadable margin
+        observation: the result drops to PARTIAL and says margin is not treated as zero.
+        """
+        if not isinstance(result.data, dict):
+            return result
+        data = dict(result.data)
+        try:
+            read_cash_source(self.path)
+        except (OSError, ValueError, TypeError) as exc:
+            cash_problem = f"現物の観測を確認済みとして読めません（{exc.__class__.__name__}）"
+        else:
+            cash_problem = None
+        try:
+            margin = read_margin_source(self.path.with_name("margin-positions.json"))
+            status = observation_status(margin["as_of"], self.today or date.today(), self.max_age_days)
+            data["margin_observation"] = {**margin, "status": status}
+            reason = None if status == "CURRENT" else f"信用建玉：推定（基準日 {margin['as_of']}、{status}）"
+        except (OSError, ValueError, TypeError) as exc:
+            data["margin_observation"] = {"status": "UNKNOWN", "as_of": None, "positions": None}
+            reason = f"信用建玉の観測を確認できません（ゼロとはみなしません。{exc.__class__.__name__}）"
+        reason = "; ".join(r for r in (cash_problem, reason) if r)
+        if not reason:
+            return replace(result, data=data)
+        if result.status != "OK":
+            return replace(result, data=data, reason=f"{result.reason}; {reason}")
+        return ProviderResult.unavailable(
+            self.name, status="PARTIAL", as_of=result.as_of,
+            source_reference=result.source_reference, reason=reason, data=data,
+        )
 
     def _collect_canonical_json(self) -> ProviderResult:
         try:

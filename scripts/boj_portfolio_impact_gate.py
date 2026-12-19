@@ -7,7 +7,14 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from scripts.portfolio_source_reader import (
+    MARGIN_TYPES,
+    margin_label,
+    read_cash_source,
+    read_margin_source,
+)
 from src.sado_investment_lab.domain.boj_early_warning import classify_boj_signal
+
 CANONICAL_HOLDINGS_PATH = Path("data/portfolio/current.json")
 CANONICAL_RESEARCH_DIR = Path("06_Research/boj_evidence")
 
@@ -73,8 +80,49 @@ def load_canonical_research_sensitivities(research_dir: Path | str | None = None
 
 
 def load_canonical_holdings(path: Path | str | None = None) -> dict[str, Any]:
-    """Load canonical holdings from portfolio state SSoT (data/portfolio/current.json)."""
-    target = Path(path) if path else CANONICAL_HOLDINGS_PATH
+    """Load canonical holdings from portfolio state SSoT (data/portfolio/current.json).
+
+    With the default path, positions come from the shared source reader (#1232): cash rows
+    from ``current.json`` (VERIFIED) and margin rows from ``margin-positions.json`` (DERIVED),
+    each row carrying ``quantity_source`` and its own ``as_of``. An unreadable margin
+    observation is reported as PARTIAL, never as "no margin".
+    """
+    if not path:
+        return _with_source_reader(_load_holdings_file(CANONICAL_HOLDINGS_PATH))
+    return _load_holdings_file(Path(path))
+
+
+def _with_source_reader(result: dict[str, Any]) -> dict[str, Any]:
+    if result["status"] == "INVALID" or not CANONICAL_HOLDINGS_PATH.is_file():
+        return result
+    cash_path = CANONICAL_HOLDINGS_PATH
+    try:
+        cash_rows = read_cash_source(cash_path)["positions"]
+    except (OSError, ValueError, TypeError):
+        cash_rows = [
+            row for row in result["positions"]
+            if not (isinstance(row, dict) and row.get("position_type") in MARGIN_TYPES)
+        ]
+    try:
+        margin = read_margin_source(cash_path.with_name("margin-positions.json"))
+    except (OSError, ValueError, TypeError) as exc:
+        result = dict(result, positions=cash_rows,
+                      margin_observation={"status": "UNKNOWN", "as_of": None})
+        result["status"] = "PARTIAL"
+        result["reason"] = f"信用建玉の観測を確認できません（ゼロとはみなしません。{exc.__class__.__name__}）"
+        return result
+    positions = cash_rows + margin["positions"]
+    result = dict(result, positions=positions,
+                  margin_observation={"status": "DERIVED", "as_of": margin["as_of"]})
+    if margin["positions"]:
+        # Derived margin quantities must not sit under the cash file's VERIFIED status (Rei P2-1).
+        label = margin_label({"margin": margin})
+        result["status"] = "PARTIAL"
+        result["reason"] = label if cash_rows else f"現物の観測がなく、{label}のみ"
+    return result
+
+
+def _load_holdings_file(target: Path) -> dict[str, Any]:
     if not target.is_file():
         return {
             "status": "MISSING",
@@ -477,7 +525,11 @@ def evaluate_portfolio_boj_impact(
     effective_sens_map = sensitivity_map if sensitivity_map is not None else load_canonical_research_sensitivities(research_dir)
 
     projected_positions = [
-        project_position_impact(pos, signal_eval, sensitivity_map=effective_sens_map, risk_context=risk_context)
+        {
+            **project_position_impact(pos, signal_eval, sensitivity_map=effective_sens_map, risk_context=risk_context),
+            # #1232: keep each row's provenance (VERIFIED cash / DERIVED margin) in the output.
+            **{key: pos[key] for key in ("quantity_source", "as_of") if key in pos},
+        }
         for pos in raw_positions
         if isinstance(pos, dict)
     ]
@@ -495,6 +547,8 @@ def evaluate_portfolio_boj_impact(
         "schema_version": "1.0",
         "as_of": as_of,
         "holdings_status": holdings_status,
+        **({"holdings_reason": holdings_data["reason"]} if holdings_data.get("reason") else {}),
+        **({"margin_observation": holdings_data["margin_observation"]} if holdings_data.get("margin_observation") else {}),
         "boj_signal_state": signal_eval["effective_state"],
         "raw_signal_state": signal_eval["raw_state"],
         "primary_evidence_present": signal_eval["primary_evidence_present"],

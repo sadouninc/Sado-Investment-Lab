@@ -472,3 +472,74 @@ def test_card_details_summary_fallback_matches_merged_brass_token():
     rendered = _real_rendered()
     assert ".mc-card-details summary { font-size: 0.8rem; cursor: pointer; color: var(--codex-accent-brass, #7f6436);" in rendered
     assert "#8c6f3d" not in rendered
+
+
+def _write_portfolio_sources(tmp_path, margin):
+    current = tmp_path / "current.json"
+    current.write_text(
+        '{"as_of": "2026-12-04", "verification_status": "VERIFIED", "positions": ['
+        '{"security_code": "9999", "security_name": "現物", "quantity": 10, "position_type": "cash"},'
+        '{"security_code": "8888", "security_name": "旧信用", "quantity": 900, "position_type": "margin_long"}]}',
+        encoding="utf-8",
+    )
+    margin_path = tmp_path / "margin-positions.json"
+    if margin is not None:
+        margin_path.write_text(margin, encoding="utf-8")
+    return current, margin_path
+
+
+def test_margin_is_shown_as_derived_note_not_as_verified_holding(tmp_path, monkeypatch):
+    """#1232: 推定の信用建玉を「確認済みの保有」にせず、出所と基準日つきの注記にする。"""
+    current, margin_path = _write_portfolio_sources(
+        tmp_path,
+        '{"observed_at": "2026-12-01T08:03:00+09:00", "positions": ['
+        '{"security_code": "6622", "security_name": "ダイヘン", "side": "BUY", "quantity": 100, "quantity_source": "DERIVED"},'
+        '{"security_code": "6622", "security_name": "ダイヘン", "side": "BUY", "quantity": 200, "quantity_source": "DERIVED"},'
+        '{"security_code": "3291", "security_name": "売建", "side": "SELL", "quantity": 100, "quantity_source": "DERIVED"},'
+        '{"security_code": "3291", "security_name": "売建", "side": "BUY", "quantity": 100, "quantity_source": "DERIVED"}]}',
+    )
+    monkeypatch.setattr(bmc, "PORTFOLIO_FILE", current)
+    monkeypatch.setattr(bmc, "MARGIN_POSITIONS_FILE", margin_path)
+    portfolio = bmc.get_default_portfolio()
+    assert [p["security_code"] for p in portfolio["positions"]] == ["9999"]
+    assert portfolio["margin_observation"]["status"] == "DERIVED"
+    assert portfolio["margin_observation"]["as_of"] == "2026-12-01"
+
+    evaluated = bmc.generate_market_compass_projection(portfolio=portfolio, reentry_watch={"candidates": []})
+    assert [i["security_code"] for i in evaluated["current_holdings"]] == ["9999"]
+    rendered = bmc.render_market_compass_page(evaluated, generated_on="2026-12-19")
+    assert "信用建玉（推定）:</strong> 2銘柄" in rendered
+    assert "6622 ダイヘン（信用買 300株）" in rendered
+    assert "3291 売建（信用売 100株）" in rendered
+    assert "3291 売建（信用買 100株）" in rendered  # Rei P3-3: buy and sell of one code count as 1 security
+    assert '<time datetime="2026-12-01">' in rendered
+    assert "信用建玉がないという意味ではありません" in rendered
+    assert "旧信用" not in rendered
+
+
+def test_unreadable_margin_is_not_shown_as_no_margin(tmp_path, monkeypatch):
+    for margin in (None, '{"positions": []}'):
+        current, margin_path = _write_portfolio_sources(tmp_path, margin)
+        if margin is None and margin_path.exists():
+            margin_path.unlink()
+        monkeypatch.setattr(bmc, "PORTFOLIO_FILE", current)
+        monkeypatch.setattr(bmc, "MARGIN_POSITIONS_FILE", margin_path)
+        portfolio = bmc.get_default_portfolio()
+        assert portfolio["margin_observation"]["status"] == "UNKNOWN"
+        assert [p["security_code"] for p in portfolio["positions"]] == ["9999"]
+        evaluated = bmc.generate_market_compass_projection(portfolio=portfolio, reentry_watch={"candidates": []})
+        rendered = bmc.render_market_compass_page(evaluated, generated_on="2026-12-19")
+        assert "ゼロ（信用建玉なし）とはみなしません" in rendered
+
+
+def test_observed_zero_margin_says_none(tmp_path, monkeypatch):
+    current, margin_path = _write_portfolio_sources(
+        tmp_path, '{"observed_at": "2026-12-04T08:00:00+09:00", "positions": []}'
+    )
+    monkeypatch.setattr(bmc, "PORTFOLIO_FILE", current)
+    monkeypatch.setattr(bmc, "MARGIN_POSITIONS_FILE", margin_path)
+    evaluated = bmc.generate_market_compass_projection(
+        portfolio=bmc.get_default_portfolio(), reentry_watch={"candidates": []}
+    )
+    rendered = bmc.render_market_compass_page(evaluated, generated_on="2026-12-19")
+    assert "信用建玉:</strong> なし（観測で建玉が0件）" in rendered

@@ -331,3 +331,53 @@ def test_adapter_control_no_delta_no_unrelated_factor_manufactured():
     # This verifies no unrelated factor is manufactured
     assert result["effective_state"] == "GREEN"
     assert result.get("market_implied_probability_pct") == 35.0
+
+
+def _default_sources(tmp_path, monkeypatch, margin: str | None) -> None:
+    import scripts.boj_portfolio_impact_gate as gate
+
+    current = tmp_path / "current.json"
+    current.write_text(json.dumps({
+        "as_of": "2026-12-04", "verification_status": "VERIFIED", "positions": [
+            {"security_code": "9999", "security_name": "現物", "quantity": 10, "position_type": "cash"},
+            {"security_code": "8888", "security_name": "旧信用", "quantity": 900, "position_type": "margin_long"},
+        ]}), encoding="utf-8")
+    if margin is not None:
+        (tmp_path / "margin-positions.json").write_text(margin, encoding="utf-8")
+    monkeypatch.setattr(gate, "CANONICAL_HOLDINGS_PATH", current)
+
+
+def test_default_holdings_read_margin_from_its_own_source(tmp_path, monkeypatch) -> None:
+    """#1232: 信用は margin-positions.json から DERIVED として読み、旧形式の信用行は使わない。"""
+    _default_sources(tmp_path, monkeypatch, json.dumps({
+        "observed_at": "2026-12-01T08:03:00+09:00", "positions": [
+            {"security_code": "3291", "security_name": "売建", "side": "SELL", "quantity": 100,
+             "quantity_source": "DERIVED"}]}))
+    result = load_canonical_holdings()
+    rows = [(p["security_code"], p["position_type"], p["quantity_source"], p["as_of"]) for p in result["positions"]]
+    assert rows == [("9999", "cash", "VERIFIED", "2026-12-04"), ("3291", "margin_short", "DERIVED", "2026-12-01")]
+    assert result["margin_observation"] == {"status": "DERIVED", "as_of": "2026-12-01"}
+    assert result["status"] == "PARTIAL"
+    assert result["reason"] == "信用建玉：推定（基準日 2026-12-01、1銘柄）"
+    projected = evaluate_portfolio_boj_impact(holdings_input=result, boj_signal_input={"boj_state": "GREEN"}, sensitivity_map={})
+    # Rei P2-1: the gate's own output keeps each row's provenance and is not VERIFIED overall.
+    assert projected["holdings_status"] == "PARTIAL"
+    assert projected["holdings_reason"] == "信用建玉：推定（基準日 2026-12-01、1銘柄）"
+    assert projected["margin_observation"] == {"status": "DERIVED", "as_of": "2026-12-01"}
+    out = [(p["security_code"], p["quantity_source"], p["as_of"]) for p in projected["positions"]]
+    assert out == [("9999", "VERIFIED", "2026-12-04"), ("3291", "DERIVED", "2026-12-01")]
+
+
+def test_default_holdings_with_observed_zero_margin_stay_verified(tmp_path, monkeypatch) -> None:
+    _default_sources(tmp_path, monkeypatch, json.dumps({"observed_at": "2026-12-04T08:00:00+09:00", "positions": []}))
+    result = load_canonical_holdings()
+    assert result["status"] == "VERIFIED"
+    assert [p["security_code"] for p in result["positions"]] == ["9999"]
+
+
+def test_default_holdings_without_margin_observation_are_partial(tmp_path, monkeypatch) -> None:
+    _default_sources(tmp_path, monkeypatch, None)
+    result = load_canonical_holdings()
+    assert result["status"] == "PARTIAL"
+    assert "ゼロとはみなしません" in result["reason"]
+    assert [p["security_code"] for p in result["positions"]] == ["9999"]

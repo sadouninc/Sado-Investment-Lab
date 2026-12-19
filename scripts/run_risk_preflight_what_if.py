@@ -10,11 +10,15 @@ from time import perf_counter
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from scripts.portfolio_source_reader import margin_label, observation_status, read_portfolio_sources
 from scripts.risk_preflight_what_if import WhatIfIntentError, preview_what_if
 
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_PORTFOLIO = ROOT / "data" / "portfolio" / "current.json"
+MARGIN_FILE_NAME = "margin-positions.json"
+# Same freshness limit as the morning portfolio source (PortfolioProvider.max_age_days).
+MARGIN_ZERO_MAX_AGE_DAYS = 3
 
 
 def _optional_positive_float(value: str | None) -> float | None:
@@ -35,6 +39,41 @@ def _runtime_identity(*, request_id: str | None, captured_at: str) -> dict[str, 
         "workflow": os.environ.get("GITHUB_WORKFLOW"),
         "captured_at": captured_at,
     }
+
+
+def _canonical_portfolio_view(
+    portfolio: dict[str, Any], portfolio_path: Path, captured_at: str
+) -> tuple[dict[str, Any], str | None]:
+    """Portfolio for the canonical calculator, or an UNKNOWN message (#1232).
+
+    Cash comes from ``current.json`` (VERIFIED); margin only from ``margin-positions.json``
+    (DERIVED). Legacy margin rows left in ``current.json`` are not used. A DERIVED margin
+    quantity is never passed to the calculator as if it were verified, and a missing or
+    unreadable margin observation is never treated as zero margin.
+    """
+    try:
+        sources = read_portfolio_sources(portfolio_path, portfolio_path.with_name(MARGIN_FILE_NAME))
+    except (OSError, ValueError, TypeError) as exc:
+        return portfolio, (
+            "保有の観測（現物または信用建玉）を確認できないため、リスクは未確認です"
+            f"（信用建玉をゼロとはみなしません。{exc.__class__.__name__}）"
+        )
+    if sources["margin"]["positions"]:
+        return portfolio, (
+            f"{margin_label(sources)}。信用建玉の数量が推定のため、リスクは未確認です"
+            "（ゼロとはみなしません）"
+        )
+    captured = datetime.fromisoformat(captured_at).date()
+    margin_status = observation_status(sources["margin"]["as_of"], captured, MARGIN_ZERO_MAX_AGE_DAYS)
+    if margin_status != "CURRENT":
+        # An old "no margin" observation is not evidence of no margin today (Rei P3-2).
+        return portfolio, (
+            f"{margin_label(sources)}が{margin_status}のため、今も信用建玉がないとは確認できません。"
+            "リスクは未確認です（ゼロとはみなしません）"
+        )
+    view = dict(portfolio)
+    view["positions"] = list(sources["cash"]["positions"])
+    return view, None
 
 
 def build_runtime_result(
@@ -64,6 +103,14 @@ def build_runtime_result(
     }
 
     try:
+        if portfolio_path.resolve() == DEFAULT_PORTFOLIO.resolve():
+            portfolio, unknown_message = _canonical_portfolio_view(portfolio, portfolio_path, captured_at)
+            if unknown_message is not None:
+                return {
+                    "state": "UNKNOWN", "ephemeral": True, "is_order": False,
+                    "intent": intent, "message": unknown_message,
+                    "risk_preflight": None, "canonical_mutations": [], "runtime": runtime,
+                }
         result = preview_what_if(
             portfolio,
             intent,
