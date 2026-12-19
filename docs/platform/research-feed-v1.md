@@ -66,10 +66,11 @@ Work Contract: #1656（#1647 研究速報フィードの最初の slice「S0 デ
 `build_feed(entries, now)` が作る。入力の順番には依存しない。
 
 - 検証に通らない記録は表に出さず、`rejected` に `research_id`・`revision`・理由（日本語）を残す。
-- 同じ `research_id`・同じ `revision` で**内容が同じ**記録は1件にまとめる（`counts.duplicates` に数える）。**内容が違う**ときはどれが正しいか決められないので、その版を全部 `rejected` にする。
+- 同じ `research_id`・同じ `revision` で**内容が同じ**記録は1件にまとめる（まとめた件数を内容ごとに `counts.duplicates` に数える）。**内容が違う**ときはどれが正しいか決められないので、その版を内容ごとに1件ずつ全部 `rejected` にする（例: 内容 A が2件と B が1件なら、重複1件・除外2件。入力の順番によらない）。
 - 大きい `revision` の `feed_published_at` が小さい `revision` より前のときは**巻き戻り**として、その版を `rejected` にする。
 - 表に出すのは各 `research_id` の最大の `revision`。それより前の版は `history`（新しい順、`revision`・`status`・`feed_published_at`・`summary`）に残す。
 - 最新版が `corrected` / `retracted` で前の版があるときは `supersedes` に**直前の版**（受け付けた版のうち、最新版の1つ前の `revision`）の `revision` と `status` を付ける。それ以外は `null`。`flash → corrected → retracted` のように置き換えが続いたときも直前の版（この例では `corrected`）を指す。最初の版までさかのぼるときは `history` を使う。
+- 表に出した版より大きい `revision` が除外されたときは、その item の `warnings` に「revision N が除外されている」を付ける（取り下げや訂正の版が形式の誤りで落ちたときに、古い版が注意なしに最新として見えないようにする）。
 - `age_days` は `now` と `event_as_of` の差の日数（切り捨て）。`event_as_of` が `now` より未来なら `null` にして `warnings` に残す。
 - 並びは `feed_published_at` の新しい順（同時刻は `research_id` の逆順）。
 - `counts` に入力件数・表示件数・除外件数・重複件数を出す。

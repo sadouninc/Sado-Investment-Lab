@@ -302,7 +302,8 @@ def build_feed(entries: list[Any], now: datetime, *, merged_prs: set[int] | None
         raise ValueError("now はタイムゾーン付きの datetime にする")
 
     rejected: list[dict[str, Any]] = []
-    accepted: dict[str, list[dict[str, Any]]] = {}
+    # research_id → revision → 内容（正規化した JSON）→ (記録, 件数)
+    accepted: dict[str, dict[int, dict[str, tuple[dict[str, Any], int]]]] = {}
     duplicates = 0
 
     def reject(entry: Any, reasons: list[str]) -> None:
@@ -321,28 +322,28 @@ def build_feed(entries: list[Any], now: datetime, *, merged_prs: set[int] | None
         if errors:
             reject(entry, errors)
             continue
-        versions = accepted.setdefault(entry["research_id"], [])
-        same = [v for v in versions if v["revision"] == entry["revision"]]
-        if same and all(_canonical(v) == _canonical(entry) for v in same):
-            duplicates += 1  # 同じ内容の重複は1件にまとめる
-            continue
-        versions.append(entry)
+        contents = accepted.setdefault(entry["research_id"], {}).setdefault(entry["revision"], {})
+        key = _canonical(entry)
+        held, count = contents.get(key, (entry, 0))
+        contents[key] = (held, count + 1)
+
+    # 同じ内容の重複は内容ごとに1件にまとめて数える（入力の順番に依存しない）。
+    for by_revision in accepted.values():
+        for contents in by_revision.values():
+            duplicates += sum(count - 1 for _, count in contents.values())
 
     items: list[dict[str, Any]] = []
     for research_id in sorted(accepted):
-        versions = accepted[research_id]
-        # 同じ revision で内容が違う記録は、どれが正しいか決められないので全部除外する。
-        by_revision: dict[int, list[dict[str, Any]]] = {}
-        for v in versions:
-            by_revision.setdefault(v["revision"], []).append(v)
+        by_revision = accepted[research_id]
+        # 同じ revision で内容が違う記録は、どれが正しいか決められないので内容ごとに1件ずつ全部除外する。
         kept: list[dict[str, Any]] = []
         for revision in sorted(by_revision):
-            group = by_revision[revision]
-            if len(group) > 1:
-                for v in group:
-                    reject(v, [f"同じ revision {revision} に内容の違う記録がある"])
+            contents = by_revision[revision]
+            if len(contents) > 1:
+                for key in sorted(contents):
+                    reject(contents[key][0], [f"同じ revision {revision} に内容の違う記録がある"])
             else:
-                kept.append(group[0])
+                kept.append(next(iter(contents.values()))[0])
         # 巻き戻り: 大きい revision の公開時刻が、小さい revision より前。
         ordered: list[dict[str, Any]] = []
         for v in kept:
@@ -364,6 +365,20 @@ def build_feed(entries: list[Any], now: datetime, *, merged_prs: set[int] | None
         )
         item["warnings"] = entry_warnings(latest, now=now)
         items.append(item)
+
+    # 表に出した版より新しい版が除外されていれば、古い版が「最新」に見えないよう注意を付ける。
+    for item in items:
+        newer = sorted(
+            {
+                r["revision"]
+                for r in rejected
+                if r["research_id"] == item["research_id"]
+                and r["revision"] is not None
+                and r["revision"] > item["revision"]
+            }
+        )
+        for revision in newer:
+            item["warnings"].append(f"revision {revision} が除外されている（rejected を参照）。この版は最新ではない可能性がある")
 
     items.sort(key=lambda i: (parse_datetime(i["feed_published_at"]), i["research_id"]), reverse=True)
     rejected.sort(key=lambda r: (r["research_id"] or "", r["revision"] or 0, r["reasons"]))

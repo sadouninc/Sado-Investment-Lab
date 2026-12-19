@@ -255,6 +255,51 @@ def test_conflicting_same_revision_rejected():
     assert all("同じ revision 2" in r["reasons"][0] for r in feed["rejected"])
 
 
+@pytest.mark.parametrize("order", [(0, 1, 2), (0, 2, 1), (2, 0, 1), (1, 2, 0)])
+def test_conflict_counts_do_not_depend_on_order(order):
+    """❤️レイ P3-2: 内容 A が2件と B が1件 → 重複1件・除外2件（どの順番でも同じ）。"""
+    a = entry(revision=1, summary="A")
+    b = entry(revision=1, summary="B")
+    rows = [a, dict(a), b]
+    feed = rf.build_feed([rows[i] for i in order], NOW)
+    assert feed["items"] == []
+    assert feed["counts"] == {"input": 3, "items": 0, "rejected": 2, "duplicates": 1}
+    assert feed == rf.build_feed(rows, NOW)
+
+
+@pytest.mark.parametrize(
+    "newer",
+    [
+        entry(revision=2, status="retracted", score=1, feed_published_at="2026-12-17T10:00:00+09:00"),
+        entry(revision=2, status="corrected", feed_published_at="2026-12-16T09:00:00+09:00"),
+    ],
+    ids=["invalid", "rollback"],
+)
+def test_older_revision_warns_when_newer_one_rejected(newer):
+    """❤️レイ P3-1: 新しい版が除外されたら、表に出る古い版に注意を付ける。"""
+    v1 = entry(revision=1, status="flash", feed_published_at="2026-12-16T10:05:00+09:00")
+    feed = rf.build_feed([v1, newer], NOW)
+    (item,) = feed["items"]
+    assert item["revision"] == 1
+    assert any("revision 2 が除外されている" in w for w in item["warnings"])
+    assert [r["revision"] for r in feed["rejected"]] == [2]
+
+
+def test_older_revision_warns_when_newer_conflicts():
+    v1 = entry(revision=1)
+    v2a = entry(revision=2, summary="A", feed_published_at="2026-12-17T10:00:00+09:00")
+    v2b = entry(revision=2, summary="B", feed_published_at="2026-12-17T10:00:00+09:00")
+    (item,) = rf.build_feed([v1, v2a, v2b], NOW)["items"]
+    assert any("revision 2 が除外されている" in w for w in item["warnings"])
+
+
+def test_no_warning_when_only_older_revision_rejected():
+    v1 = entry(revision=1, score=1)
+    v2 = entry(revision=2, feed_published_at="2026-12-17T10:00:00+09:00")
+    (item,) = rf.build_feed([v1, v2], NOW)["items"]
+    assert item["revision"] == 2 and item["warnings"] == []
+
+
 def test_revision_rollback_rejected():
     v1 = entry(revision=1, feed_published_at="2026-12-17T10:00:00+09:00")
     v2 = entry(revision=2, summary="古い時刻の版2", feed_published_at="2026-12-16T11:00:00+09:00")
