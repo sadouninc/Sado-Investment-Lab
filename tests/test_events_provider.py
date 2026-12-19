@@ -406,5 +406,98 @@ class EventsProviderTest(unittest.TestCase):
         self.assertEqual("MISSING", row["status"])
 
 
+class EventsProviderPeriodEndTest(unittest.TestCase):
+    """#1644: the collector's period_end facts reach the Morning Dataset events."""
+
+    def payload(self, *, as_of: str = "2026-08-08", coverage: bool = True, **extra) -> dict:
+        payload = EventsProviderTest().complete_payload(as_of)
+        if not coverage:
+            payload["coverage"]["company"] = False
+        payload.update(extra)
+        return payload
+
+    def collect(self, payload: dict, today: date = date(2026, 8, 8)):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "calendar.json"
+            path.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+            return EventsProvider(path, today=today).collect()
+
+    SOON = [{"category": "economic", "kind": "PERIOD_ENDING_SOON", "period_end": "2026-08-20", "days_left": 12}]
+    ENDED = [{"category": "policy", "kind": "PERIOD_ENDED", "period_end": "2026-08-01"}]
+    BY_CATEGORY = {"earnings": None, "economic": "2026-08-20", "policy": "2026-08-01", "market_calendar": None, "company": None}
+
+    def test_passes_period_end_keys_through_unchanged(self):
+        result = self.collect(self.payload(period_end_by_category=self.BY_CATEGORY, period_end_warnings=[]))
+        self.assertEqual("OK", result.status)
+        self.assertIsNone(result.reason)  # no warnings -> no sentence
+        self.assertEqual(self.BY_CATEGORY, result.data["period_end_by_category"])
+        self.assertEqual([], result.data["period_end_warnings"])
+
+    def test_soon_warning_adds_one_japanese_sentence_and_keeps_ok(self):
+        result = self.collect(self.payload(period_end_by_category=self.BY_CATEGORY, period_end_warnings=self.SOON))
+        self.assertEqual("OK", result.status)
+        self.assertEqual("公式日程の収録期間の終わりが近い: economic 2026-08-20（残り 12 日）", result.reason)
+        self.assertEqual(self.SOON, result.data["period_end_warnings"])
+
+    def test_ended_and_soon_warnings_on_partial_keep_status_and_existing_reason(self):
+        result = self.collect(self.payload(coverage=False, period_end_warnings=self.ENDED + self.SOON))
+        self.assertEqual("PARTIAL", result.status)
+        self.assertEqual(
+            "coverage is not explicitly complete; "
+            "公式日程の収録期間が終わっている（この日より後の予定はファイルに無い）: policy 2026-08-01; "
+            "公式日程の収録期間の終わりが近い: economic 2026-08-20（残り 12 日）",
+            result.reason,
+        )
+
+    def test_stale_status_is_not_changed_by_warnings(self):
+        result = self.collect(self.payload(as_of="2026-08-05", period_end_warnings=self.SOON))
+        self.assertEqual("STALE", result.status)
+        self.assertTrue(result.reason.startswith("event calendar is 3 days old"))
+        self.assertTrue(result.reason.endswith("（残り 12 日）"))
+        self.assertEqual("age_exceeds_limit", result.reason_code)
+
+    def test_malformed_warnings_are_passed_through_without_a_sentence(self):
+        for warnings in ("soon", [1, "x", {"kind": "PERIOD_ENDING_SOON"}, {"category": "economic", "kind": "PERIOD_ENDING_SOON", "period_end": "2026-08-20", "days_left": True}]):
+            with self.subTest(warnings=warnings):
+                result = self.collect(self.payload(period_end_warnings=warnings))
+                self.assertEqual("OK", result.status)
+                self.assertIsNone(result.reason)
+                self.assertEqual(warnings, result.data["period_end_warnings"])
+
+    def test_calendars_without_period_end_keys_are_unchanged(self):
+        """Regression guard: pre-#1644 calendars keep status, reason and data keys."""
+        cases = [
+            (self.payload(), "OK", None),
+            (self.payload(coverage=False), "PARTIAL", "coverage is not explicitly complete"),
+            (self.payload(as_of="2026-08-05"), "STALE", "event calendar is 3 days old (freshness limit 1)"),
+        ]
+        for payload, status, reason in cases:
+            with self.subTest(status=status):
+                result = self.collect(payload)
+                self.assertEqual(status, result.status)
+                self.assertEqual(reason, result.reason)
+                self.assertEqual(
+                    {"earnings", "economic", "policy", "market_calendar", "company", "coverage", "source"},
+                    set(result.data),
+                )
+                self.assertEqual(payload["coverage"], result.data["coverage"])
+
+    def test_dataset_row_keeps_ok_and_carries_the_sentence(self):
+        from scripts.morning_dataset.generator import build_dataset_from_providers
+
+        payload = self.payload(period_end_by_category=self.BY_CATEGORY, period_end_warnings=self.SOON)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "calendar.json"
+            path.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+            dataset = build_dataset_from_providers(
+                [EventsProvider(path, today=date(2026, 8, 8))], as_of=date(2026, 8, 8)
+            )
+        json.dumps(dataset, ensure_ascii=False, allow_nan=False)
+        row = next(item for item in dataset["source_status"] if item["name"] == "events")
+        self.assertEqual("OK", row["status"])
+        self.assertIn("残り 12 日", row["reason"])
+        self.assertEqual(self.BY_CATEGORY, dataset["events"]["period_end_by_category"])
+
+
 if __name__ == "__main__":
     unittest.main()

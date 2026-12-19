@@ -1,6 +1,7 @@
 {
   "as_of": "2026-12-01",
   "coverage_confirmed": false,
+  "period_end": "2027-03-31",
   "coverage_note": "JPX の休業日一覧と取引最終日一覧から 2026-12〜2027-03 分のみ。SQ日は未記載。coverage_confirmed=false。",
   "events": [
     {
