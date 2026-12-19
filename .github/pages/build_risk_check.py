@@ -322,6 +322,9 @@ TEXT = {
     "summary_breakdown_none": "1件以上の根拠がある情報源はありません",
     "summary_breakdown_earnings": "{label}: {count}",
     "summary_breakdown_count_unknown": "件数不明",
+    # #1635: 内訳の次に、この銘柄そのものの根拠のうち日付がいちばん新しい1件の種類・日付・鮮度を1行出す。
+    # 種類は KIND_LABELS、日付は画面の他の日付と同じ formatJst、鮮度は FRESHNESS_STATES の label。
+    "summary_latest_direct": "いちばん新しい直接の根拠: {kind}（{date}、{freshness}）。",
     "rel_unavailable_heading": "登録されているつながり",
     "rel_unavailable_title": "確認できません",
     "rel_unavailable": "登録されているつながりを確認できませんでした（{reason}）。つながりがないという意味ではありません。",
@@ -1029,6 +1032,59 @@ function riskCheckCore(config) {
     return { text: parts.map(function (part) { return part.text; }).join(''), parts: parts };
   }
 
+  // #1635: occurred_at を JST の日付（YYYY-MM-DD）にする。読めない値は null（推測しない）。
+  // 日付だけの値は実在する日付か確かめ、時刻つきの値は画面と同じ formatJst の変換結果を使う。
+  function jstDateKey(value) {
+    if (typeof value !== 'string') { return null; }
+    var text = value.trim();
+    if (DATE_RE.test(text)) {
+      var d = new Date(Date.UTC(+text.slice(0, 4), +text.slice(5, 7) - 1, +text.slice(8, 10)));
+      var ok = d.getUTCFullYear() === +text.slice(0, 4) && d.getUTCMonth() === +text.slice(5, 7) - 1 &&
+        d.getUTCDate() === +text.slice(8, 10);
+      return ok ? text : null;
+    }
+    var shown = formatJst(text);
+    return shown && shown !== text && / JST$/.test(shown) ? shown.slice(0, 10) : null;
+  }
+
+  // #1635: 先頭の要約に「この銘柄そのものの根拠」のうち日付がいちばん新しい1件を1行出す。
+  // 同じ日付が複数あるときは、直接の根拠の欄（sec.direct の並び）で先に出るもの。
+  // occurred_at が読める項目が無いときは出さない（「材料がない」とは書かない。件数の文に任せる）。
+  // 種類・日付・鮮度はそれぞれ折れない単位（既存の .risk-check-date）にする（「テーマ・ニュース」も語の途中で折らない）。
+  function latestDirect(sec) {
+    var latest = null;
+    var latestKey = null;
+    (sec.direct || []).forEach(function (item) {
+      if (!item || typeof item !== 'object') { return; }
+      var key = jstDateKey(item.occurred_at);
+      if (key === null) { return; }
+      if (latestKey === null || key > latestKey) { latest = item; latestKey = key; }
+    });
+    if (!latest) { return null; }
+    var fresh = own(config.freshnessStates, latest.freshness) ? config.freshnessStates[latest.freshness]
+      : config.freshnessStates.UNKNOWN;
+    var values = {
+      kind: { text: label(config.kindLabels, latest.kind), unit: true },
+      date: { text: formatJst(latest.occurred_at.trim()), unit: true },
+      freshness: { text: fresh.label, unit: true }
+    };
+    // 文言に無い差し込み口は文字のまま残し、undefined を出さない（fill() と同じ扱い）。
+    var parts = [];
+    var template = String(config.text.summary_latest_direct);
+    var re = /\{(\w+)\}/g;
+    var last = 0;
+    var m;
+    while ((m = re.exec(template)) !== null) {
+      if (!own(values, m[1])) { continue; }
+      parts.push({ text: template.slice(last, m.index), unit: false });
+      parts.push(values[m[1]]);
+      last = m.index + m[0].length;
+    }
+    parts.push({ text: template.slice(last), unit: false });
+    parts = parts.filter(function (part) { return part.text !== ''; });
+    return { text: parts.map(function (part) { return part.text; }).join(''), parts: parts };
+  }
+
   function view(index, raw) {
     var code = normalizeCode(raw);
     if (!CODE_RE.test(code)) {
@@ -1055,12 +1111,15 @@ function riskCheckCore(config) {
     var relations = relationsView(sec, scope);
     var hypotheses = hypothesesView(index, sec);
     var breakdown = directBreakdown(sec, scope);
+    var newest = latestDirect(sec);
     var toView = function (item) { return itemView(item, securities); };
     return {
       status: 'found',
       relationSummary: relationSummary(sec, relations),
       directBreakdown: breakdown ? breakdown.text : null,
       directBreakdownParts: breakdown ? breakdown.parts : null,
+      latestDirect: newest ? newest.text : null,
+      latestDirectParts: newest ? newest.parts : null,
       code: code,
       name: sec.name || null,
       asOf: asOf,
@@ -1454,6 +1513,14 @@ if (typeof document !== 'undefined') {
             : document.createTextNode(part.text));
         });
         head.appendChild(breakdownNode);
+      }
+      if (v.latestDirectParts) {
+        var latestNode = el('p', { 'class': 'codex-card-question' });
+        v.latestDirectParts.forEach(function (part) {
+          latestNode.appendChild(part.unit ? el('span', { 'class': 'risk-check-date' }, part.text)
+            : document.createTextNode(part.text));
+        });
+        head.appendChild(latestNode);
       }
       head.appendChild(searchAgainLink());
       result.appendChild(head);

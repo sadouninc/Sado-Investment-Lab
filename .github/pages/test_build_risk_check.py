@@ -1452,6 +1452,9 @@ setTimeout(function () {
 
     # ------------------------------------------------------------ #1488 先頭の要約
 
+    # #1635: 合成データ INDEX の 9999 の直接の根拠（12/01 テーマ FRESH・08/01 研究ノート STALE）から出る行。
+    LATEST_IN_INDEX = "いちばん新しい直接の根拠: テーマ・ニュース（2026-12-01、新しい）。"
+
     def _head_texts(self, index: dict, code: str) -> list[str]:
         drawn = self.render_texts(index, code)
         at = next(i for i, n in enumerate(drawn) if n["cls"] == "codex-summary-card")
@@ -1479,8 +1482,10 @@ setTimeout(function () {
                 # #1557: 見出しカードの最後に「別の銘柄を調べる」。
                 # #1631: 調査範囲（direct_by_source）がある銘柄では、件数の要約の次に内訳の1行が入る。
                 self.assertIsNotNone(view["directBreakdown"])
-                self.assertEqual(["根拠データの基準日: 2026-12-09", expected, view["directBreakdown"], "別の銘柄を調べる"],
-                                 head)
+                # #1635: 内訳の次に、直接の根拠のうち日付がいちばん新しい1件の行が入る（合成データは 12/01 のテーマ）。
+                self.assertEqual(self.LATEST_IN_INDEX, view["latestDirect"])
+                self.assertEqual(["根拠データの基準日: 2026-12-09", expected, view["directBreakdown"],
+                                  view["latestDirect"], "別の銘柄を調べる"], head)
                 texts = [node["text"] for node in self.render_texts(index, "9999")]
                 self.assertEqual(1, texts.count(expected))
 
@@ -1510,7 +1515,10 @@ setTimeout(function () {
                 has_scope = code in index["securities"] and "research_scope" in index["securities"][code]
                 self.assertEqual(has_scope, bool(view.get("directBreakdown")))
                 breakdown = [view["directBreakdown"]] if has_scope else []
-                self.assertEqual(["根拠データの基準日: 2026-12-09", *breakdown, "別の銘柄を調べる"],
+                # #1635: 根拠データ内の銘柄（合成データの直接の根拠は日付つき）には、いちばん新しい根拠の行も出る。
+                latest = [self.LATEST_IN_INDEX] if code in index["securities"] else []
+                self.assertEqual(latest[0] if latest else None, view.get("latestDirect"))
+                self.assertEqual(["根拠データの基準日: 2026-12-09", *breakdown, *latest, "別の銘柄を調べる"],
                                  self._head_texts(index, code))
 
     # ------------------------------------------------------------ #1631 先頭の要約の内訳
@@ -1551,7 +1559,9 @@ setTimeout(function () {
                     "業績の変化（🌅アサヒ）: 0件。一部の銘柄は確認できていません（この銘柄に変化がないという意味ではありません）。")
         self.assertEqual(expected, view["directBreakdown"])
         # 先頭の要約カードの中（基準日の次）に1回だけ出る。
-        self.assertEqual(["根拠データの基準日: 2026-12-09", expected, "別の銘柄を調べる"], self._head_texts(index, "9999"))
+        # #1635: 内訳の次に、いちばん新しい直接の根拠の行（合成データは 12/01 のテーマ）が入る。
+        self.assertEqual(["根拠データの基準日: 2026-12-09", expected, self.LATEST_IN_INDEX, "別の銘柄を調べる"],
+                         self._head_texts(index, "9999"))
         drawn = self.render_texts(index, "9999")
         self.assertEqual(1, [node["text"] for node in drawn].count(expected))
         # 「情報源名＋件数」は折れない単位（既存の .risk-check-date）。説明文は折れてよい。
@@ -1701,6 +1711,111 @@ setTimeout(function () {
         by_source = dict(self.BY_SOURCE_278A, earnings_change={"count": 0, "source_status": "NOT_APPLICABLE"})
         text = self.run_core(self._breakdown_index(by_source), "9999")["directBreakdown"]
         self.assertNotIn("業績の変化", text)
+
+    # ------------------------------------------------------------ #1635 いちばん新しい直接の根拠
+
+    NOTE_278A = {
+        "kind": "RESEARCH_NOTE", "source": "research_notes", "summary": "合成: 研究ノート",
+        "source_url": None, "source_urls": [], "source_ref": ["03_Companies/X/9999_note.md"],
+        "occurred_at": "2026-08-13", "fetched_at": None,
+        "freshness": "STALE", "age_days": 125, "confidence": "UNKNOWN",
+    }
+    THEME_278A = {
+        "kind": "THEME_EVIDENCE", "source": "news_theme", "summary": "合成: テーマの記事",
+        "source_url": "https://example.com/t", "source_urls": ["https://example.com/t"], "source_ref": [],
+        "occurred_at": "2026-11-26", "fetched_at": "2026-11-27T00:00:00Z",
+        "freshness": "FRESH", "age_days": 22, "confidence": "UNKNOWN",
+    }
+    LATEST_278A = "いちばん新しい直接の根拠: テーマ・ニュース（2026-11-26、新しい）。"
+
+    def _latest_index(self, *direct: dict) -> dict:
+        index = self._breakdown_index(self.BY_SOURCE_278A)
+        index["securities"]["9999"]["direct"] = [copy.deepcopy(item) for item in direct]
+        return index
+
+    def test_latest_direct_names_kind_date_and_freshness_in_any_order(self):
+        for label, direct in (("ノート→テーマ", (self.NOTE_278A, self.THEME_278A)),
+                              ("テーマ→ノート", (self.THEME_278A, self.NOTE_278A))):
+            with self.subTest(label):
+                index = self._latest_index(*direct)
+                view = self.run_core(index, "9999")
+                self.assertEqual(self.LATEST_278A, view["latestDirect"])
+                # 種類・日付・鮮度は、根拠カードに出る文言と同じ。
+                card = next(item for item in view["direct"] if item["kind"] == "テーマ・ニュース")
+                self.assertIn(f"{card['kind']}（{card['occurredAt']}、{card['freshness']}）", view["latestDirect"])
+                # 先頭の要約カードの中、内訳の行の直後に1回だけ出る。
+                self.assertEqual(["根拠データの基準日: 2026-12-09", view["directBreakdown"], self.LATEST_278A,
+                                  "別の銘柄を調べる"], self._head_texts(index, "9999"))
+                drawn = self.render_texts(index, "9999")
+                self.assertEqual(1, [node["text"] for node in drawn].count(self.LATEST_278A))
+                # 種類・日付・鮮度はそれぞれ折れない単位（既存の .risk-check-date）。
+                units = [part["text"] for part in view["latestDirectParts"] if part["unit"]]
+                self.assertEqual(["テーマ・ニュース", "2026-11-26", "新しい"], units)
+                self.assertEqual(self.LATEST_278A, "".join(part["text"] for part in view["latestDirectParts"]))
+                at = next(i for i, n in enumerate(drawn) if n["text"] == self.LATEST_278A)
+                spans = [n["text"] for n in drawn[at + 1:at + 1 + len(view["latestDirectParts"])]
+                         if n["cls"] == "risk-check-date"]
+                self.assertEqual(units, spans)
+
+    def test_latest_direct_is_not_shown_without_dated_direct_evidence(self):
+        undated = [dict(self.THEME_278A, occurred_at=value)
+                   for value in (None, "", "不明", "2026-02-30", "2026-11-26T10:00:00", 20261126)]
+        for label, direct in (("直接の根拠 0件", ()), ("日付が読めない項目だけ", undated)):
+            with self.subTest(label):
+                index = self._latest_index(*direct)
+                view = self.run_core(index, "9999")
+                self.assertIsNone(view.get("latestDirect"))
+                self.assertIsNone(view.get("latestDirectParts"))
+                texts = [node["text"] for node in self.render_texts(index, "9999")]
+                self.assertFalse([t for t in texts if "いちばん新しい" in t], texts)
+                # 「材料がない」とは書かない（件数の文・内訳の行はそのまま）。
+                self.assertEqual(["根拠データの基準日: 2026-12-09", view["directBreakdown"], "別の銘柄を調べる"],
+                                 self._head_texts(index, "9999"))
+        # 根拠データに無い銘柄にも出さない。
+        self.assertIsNone(self.run_core(self._latest_index(self.THEME_278A), "1234").get("latestDirect"))
+        # 日付の読めない項目が混ざっていても、読める項目だけから選ぶ。
+        view = self.run_core(self._latest_index(*undated, self.NOTE_278A), "9999")
+        self.assertEqual("いちばん新しい直接の根拠: 研究ノート（2026-08-13、古い（STALE））。", view["latestDirect"])
+
+    def test_latest_direct_freshness_missing_or_unknown_is_not_guessed(self):
+        missing = dict(self.THEME_278A)
+        del missing["freshness"]
+        for label, item in (("欠落", missing), ("null", dict(self.THEME_278A, freshness=None)),
+                            ("未知の値", dict(self.THEME_278A, freshness="VERY_FRESH")),
+                            ("継承されたキー名", dict(self.THEME_278A, freshness="toString"))):
+            with self.subTest(label):
+                view = self.run_core(self._latest_index(self.NOTE_278A, item), "9999")
+                self.assertEqual("いちばん新しい直接の根拠: テーマ・ニュース（2026-11-26、鮮度不明（UNKNOWN））。",
+                                 view["latestDirect"])
+                self.assertEqual(["テーマ・ニュース", "2026-11-26", "鮮度不明（UNKNOWN）"],
+                                 [part["text"] for part in view["latestDirectParts"] if part["unit"]])
+
+    def test_latest_direct_same_date_uses_card_order_and_times_compare_in_jst(self):
+        signal = dict(self.THEME_278A, kind="DEVELOPING_SIGNAL", source="developing_signals")
+        # 同じ日付が複数あるときは、直接の根拠の欄で先に出るもの。
+        view = self.run_core(self._latest_index(self.NOTE_278A, signal, self.THEME_278A), "9999")
+        self.assertEqual("いちばん新しい直接の根拠: 進行中のシグナル（2026-11-26、新しい）。", view["latestDirect"])
+        view = self.run_core(self._latest_index(self.THEME_278A, signal), "9999")
+        self.assertEqual(self.LATEST_278A, view["latestDirect"])
+        # 時刻つきの値は JST の日付で比べ、表示は画面の他の日付と同じ formatJst の書式。
+        timed = dict(signal, occurred_at="2026-11-26T16:30:00Z")  # JST では 11/27 01:30
+        view = self.run_core(self._latest_index(self.THEME_278A, timed), "9999")
+        self.assertEqual("いちばん新しい直接の根拠: 進行中のシグナル（2026-11-27 01:30 JST、新しい）。",
+                         view["latestDirect"])
+        same_day = dict(signal, occurred_at="2026-11-26T10:00:00+09:00")  # JST でも 11/26 → 並び順で先の方
+        view = self.run_core(self._latest_index(self.THEME_278A, same_day), "9999")
+        self.assertEqual(self.LATEST_278A, view["latestDirect"])
+
+    def test_latest_direct_template_without_placeholders_never_says_undefined(self):
+        for template in ("いちばん新しい直接の根拠:", "{date}{unknown}"):
+            with self.subTest(template):
+                view = self.run_core(self._latest_index(self.THEME_278A), "9999",
+                                     text={"summary_latest_direct": template})
+                text = view["latestDirect"]
+                self.assertNotIn("undefined", text)
+                self.assertEqual(text, "".join(part["text"] for part in view["latestDirectParts"]))
+        self.assertEqual("2026-11-26{unknown}", text)
+        self.assertIn("summary_latest_direct", brc.TEXT)
 
     def test_not_found_does_not_repeat_that_the_security_is_missing(self):
         ok = {"status": "OK", "last_updated": "2026-12-08"}
