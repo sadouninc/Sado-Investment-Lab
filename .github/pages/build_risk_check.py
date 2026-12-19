@@ -80,6 +80,14 @@ S1 の read model（``scripts/risk_check/build_security_risk_index.py`` が作�
   （``coverage_note``）だけにし（#1488 でこの欄の繰り返しをやめた。注意の見た目は残す）、
   欠けがあれば「欠けている情報源があります」と欠けの注意を優先する。
 
+#1639 この銘柄を確かめたかを、情報源の状態と分けて出す（#1636 の ``security_confirmed``）:
+
+* 上の未確認の文を出す箇所（情報源の明細の行・この銘柄の 0 件の行・先頭の内訳の業績の変化）で、
+  この銘柄の ``coverage[source].security_confirmed`` が ``true`` なら「この銘柄は一次資料で確認済み」、
+  ``false`` なら「この銘柄はまだ確認できていません」と言う。キーが無い（不明）ときは今の文のまま。
+* 情報源の明細の行は、``true`` でも「ほかに確認できていない銘柄が残っている」ことを残す。
+* 要約の「欠けている側」の判定から外すのは ``true`` の情報源だけ。``false``・不明は今のまま。
+
 #1488 先頭の要約に、この銘柄そのものの根拠と、登録されたつながりの件数を分けて出す:
 
 * 根拠データにある銘柄で、つながりを確認でき 1 件以上あるときだけ、先頭に
@@ -310,6 +318,12 @@ TEXT = {
     "scope_zero_event": "この情報源では、この銘柄の今後の予定は見つかっていません",
     "coverage_unconfirmed": "一部の銘柄は日程を確認できていません（この銘柄に予定がないという意味ではありません）",
     "coverage_unconfirmed_other": "一部の銘柄は確認できていません（この銘柄に変化がないという意味ではありません）",
+    # #1639: この銘柄を確かめたか（security_confirmed）。キーが無いときは上の2つのまま。
+    # 最終文言は⭐️ミナの Design Gate で決める（PR では案）。
+    "coverage_security_confirmed": "この銘柄は一次資料で確認済み",
+    "coverage_security_confirmed_source": "この銘柄は一次資料で確認済み（ほかに確認できていない銘柄が残っています）",
+    "coverage_security_unconfirmed": "この銘柄はまだ日程を確認できていません（予定がないという意味ではありません）",
+    "coverage_security_unconfirmed_other": "この銘柄はまだ確認できていません（変化がないという意味ではありません）",
     "coverage_date_unknown": "更新日不明",
     "scope_not_applicable": "この情報源は銘柄に結び付く項目を持ちません",
     "scope_source_status": "情報源の状態: {status}",
@@ -507,6 +521,25 @@ function riskCheckCore(config) {
     return key.indexOf('events:') === 0 ? config.text.coverage_unconfirmed : config.text.coverage_unconfirmed_other;
   }
 
+  // #1639: この銘柄を確かめたか（securities[code].coverage[source].security_confirmed、#1636）。
+  // true / false のときだけ返し、キーが無い・それ以外の値は null（不明。false 扱いにしない）。
+  function securityConfirmed(row) {
+    return !!row && (row.security_confirmed === true || row.security_confirmed === false) ? row.security_confirmed : null;
+  }
+
+  // #1639: 今 unconfirmedText() を出している箇所の文。情報源の取得状態（unconfirmed）とは分けて、
+  // この銘柄を確かめたかどうかを主語にする。不明なら今の文のまま。
+  // sourceRow: 情報源の明細の行。true でも「情報源全体に未確認の銘柄が残る」ことはその行の文に残す。
+  function unconfirmedNote(row, key, sourceRow) {
+    var t = config.text;
+    var confirmed = securityConfirmed(row);
+    if (confirmed === true) { return sourceRow ? t.coverage_security_confirmed_source : t.coverage_security_confirmed; }
+    if (confirmed === false) {
+      return key.indexOf('events:') === 0 ? t.coverage_security_unconfirmed : t.coverage_security_unconfirmed_other;
+    }
+    return unconfirmedText(key);
+  }
+
   function coverageRows(coverage) {
     var rows = [];
     var gap = false;
@@ -517,7 +550,10 @@ function riskCheckCore(config) {
       var row = coverage[key] || {};
       var status = typeof row.status === 'string' ? row.status : 'UNKNOWN';
       var known = Object.prototype.hasOwnProperty.call(config.coverageStates, status) ? config.coverageStates[status] : null;
-      if (status === 'STALE' || status === 'MISSING' || !known || unconfirmed(row)) { gap = true; }
+      // #1639: この銘柄を一次資料で確かめた情報源（security_confirmed: true）だけは、未確認を理由に
+      // 欠けている側へ入れない。false・不明は今のまま欠けている側。
+      var partial = unconfirmed(row) && securityConfirmed(row) !== true;
+      if (status === 'STALE' || status === 'MISSING' || !known || partial) { gap = true; }
       var bucket = known ? status : 'UNKNOWN';
       counts[bucket] = (counts[bucket] || 0) + 1;
       // 名前の後のかっこ書き（担当名など）は、行を短くするために省く。
@@ -525,7 +561,7 @@ function riskCheckCore(config) {
       var updated = formatJst(row.last_updated);
       if (bucket === 'STALE') { addName(bucket, name + '（' + (updated || config.text.coverage_date_unknown) + '）'); }
       if (bucket === 'MISSING' || bucket === 'UNKNOWN') { addName(bucket, name); }
-      if (unconfirmed(row)) { addName('UNCONFIRMED', name); }
+      if (partial) { addName('UNCONFIRMED', name); }
       rows.push({
         key: key,
         label: label(config.sourceLabels, key),
@@ -534,7 +570,7 @@ function riskCheckCore(config) {
         state: known ? known.state : 'unknown',
         lastUpdated: updated,
         note: row.note || null,
-        unconfirmed: unconfirmed(row) ? unconfirmedText(key) : null
+        unconfirmed: unconfirmed(row) ? unconfirmedNote(row, key, true) : null
       });
     });
     if (!rows.length) { gap = true; }
@@ -627,7 +663,7 @@ function riskCheckCore(config) {
       } else if (n === 0) {
         // イベント系は「今後の予定」だけを数えている（❤️レイ 6261196423 P3）。
         text = key.indexOf('events:') === 0 ? t.scope_zero_event : t.scope_zero;
-        if (unconfirmed((coverage || {})[key])) { text += '。' + unconfirmedText(key); }
+        if (unconfirmed((coverage || {})[key])) { text += '。' + unconfirmedNote((coverage || {})[key], key, false); }
       } else {
         text = fill(t.scope_found, { count: n });
       }
@@ -1024,7 +1060,7 @@ function riskCheckCore(config) {
       // 0 件・件数不明で情報源が OK でないときは状態を、確認できていない銘柄があるときはその注意を添える。
       var note = (earnings && earnings.statusNote) || '';
       if (n === 0 && unconfirmed((sec.coverage || {}).earnings_change)) {
-        note += '。' + unconfirmedText('earnings_change');
+        note += '。' + unconfirmedNote((sec.coverage || {}).earnings_change, 'earnings_change', false);
       }
       parts.push({ text: note + '。', unit: false });
     }
