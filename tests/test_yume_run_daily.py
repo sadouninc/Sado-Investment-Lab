@@ -130,8 +130,11 @@ def test_end_to_end_fills_and_summary(tmp_path):
     assert (orders["YD-20261213-02"]["status"], orders["YD-20261213-02"]["fill_date"]) == ("FILLED", "2026-12-17")
     assert (orders["YD-20261215-01"]["status"], orders["YD-20261215-01"]["effective_from"]) == ("FILLED", "2026-12-16")
     assert orders["YD-20261215-01"]["fill_date"] == "2026-12-16"
-    assert [row["date"] for row in summary["daily"]] == ["2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18"]
-    assert [h["code"] for h in summary["holdings"]] == ["9001", "9002"]
+    # 🎐リン判断 #1588 7865787615 (E): 日々の成績・保有は公開要約に出さない（台帳には残る）。
+    assert "daily" not in summary and "holdings" not in summary
+    assert [row["date"] for row in ledger["daily"]] == ["2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18"]
+    assert [h["code"] for h in ledger["holdings"]] == ["9001", "9002"]
+    assert summary["order_counts"] == {"total": 3, "by_status": {"FILLED": 3}}
     # 公開側の E1 出力は運用記録（🎐リン）を取り込まず、判断の記録だけ。
     decisions = _load(_outputs(tmp_path)["decisions"])
     assert [r["decision_id"] for r in decisions["records"]] == [

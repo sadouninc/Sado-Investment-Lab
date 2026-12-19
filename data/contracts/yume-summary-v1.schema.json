@@ -2,12 +2,12 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "yume-summary-v1.schema.json",
   "title": "💰ユメ 仮想運用の公開用要約 v1（yume-summary-v1）",
-  "description": "作るのは scripts/yume/summary.py（#1530 E3、👑Owner 判断 案A: 計算は非公開・公開は要約だけ）。入力は非公開の明細つき台帳 yume-ledger-v1。日足（OHLC）と約定の明細（約定値・約定代金・取得単価・銘柄ごとの評価額）は含めない（取得元の規約 #1253 が未決）。評価額の円は出さない（❤️レイ P2-1 への🎐リン判断 #1588 7861261034: 約定値を逆算できないよう粒度を粗くする）。cum_return_pct・topix_cum_return_pct・holdings[].return_pct は％で小数1桁、cash_ratio_pct は整数の％（例 92 = 92%）。status は台帳の status（OK／PARTIAL／UNKNOWN）。仮想運用であり、実資金・実発注・投資助言ではない。配当・税は未計上。",
+  "description": "作るのは scripts/yume/summary.py（#1530 E3、👑Owner 判断 案A: 計算は非公開・公開は要約だけ）。入力は非公開の明細つき台帳 yume-ledger-v1。日足（OHLC）と約定の明細（約定値・約定代金・取得単価・銘柄ごとの評価額）は含めない（取得元の規約 #1253 が未決）。🎐リン判断 #1588 7865787615 の (E): 日々の成績の数値（評価額・累計損益率・TOPIX 比較・現金比率・保有銘柄の損益率）は約定値を逆算できるため含めない。含めるのは注文ごとの状態と日付・数量（数量は💰ユメが #1531 に公開で書いたもの）、状態ごとの件数、運用開始日、台帳の as_of・market_data_as_of・status。status は台帳の status（OK／PARTIAL／UNKNOWN）。仮想運用であり、実資金・実発注・投資助言ではない。配当・税は未計上。",
   "type": "object",
   "additionalProperties": false,
   "required": [
     "schema", "contract", "status", "status_reasons", "as_of", "market_data_as_of", "notes",
-    "start", "benchmark", "daily", "orders", "holdings"
+    "start", "order_counts", "orders"
   ],
   "properties": {
     "schema": {"const": "yume-summary-v1"},
@@ -35,33 +35,17 @@
         }
       ]
     },
-    "benchmark": {
-      "anyOf": [
-        {"type": "null"},
-        {
+    "order_counts": {
+      "description": "注文の件数（全体と状態ごと。0件の状態は出さない）",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["total", "by_status"],
+      "properties": {
+        "total": {"type": "integer", "minimum": 0},
+        "by_status": {
           "type": "object",
-          "additionalProperties": false,
-          "required": ["code", "start_day", "status"],
-          "properties": {
-            "code": {"const": "1306"},
-            "start_day": {"anyOf": [{"$ref": "#/$defs/date"}, {"type": "null"}]},
-            "status": {"enum": ["OK", "UNKNOWN"]}
-          }
-        }
-      ]
-    },
-    "daily": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": ["date", "status", "cum_return_pct", "topix_cum_return_pct", "cash_ratio_pct"],
-        "properties": {
-          "date": {"$ref": "#/$defs/date"},
-          "status": {"enum": ["OK", "UNKNOWN"]},
-          "cum_return_pct": {"$ref": "#/$defs/pct1"},
-          "topix_cum_return_pct": {"$ref": "#/$defs/pct1"},
-          "cash_ratio_pct": {"anyOf": [{"type": "integer", "minimum": 0, "maximum": 100}, {"type": "null"}]}
+          "propertyNames": {"$ref": "#/$defs/order_status"},
+          "additionalProperties": {"type": "integer", "minimum": 1}
         }
       }
     },
@@ -80,29 +64,11 @@
           "code": {"type": "string", "minLength": 1},
           "quantity": {"type": "integer", "minimum": 1},
           "order_type": {"enum": ["MARKET_NEXT_OPEN", "LIMIT"]},
-          "status": {
-            "enum": [
-              "PENDING", "FILLED", "EXPIRED", "CANCELLED", "INSUFFICIENT_CASH", "NO_POSITION",
-              "INVALID_ORDER", "PRICE_MISSING", "UNKNOWN"
-            ]
-          },
+          "status": {"$ref": "#/$defs/order_status"},
           "effective_from": {"anyOf": [{"$ref": "#/$defs/date"}, {"type": "null"}]},
           "closed_on": {"anyOf": [{"$ref": "#/$defs/date"}, {"type": "null"}]},
           "fill_date": {"anyOf": [{"$ref": "#/$defs/date"}, {"type": "null"}]},
           "fill_quantity": {"anyOf": [{"type": "integer", "minimum": 1}, {"type": "null"}]}
-        }
-      }
-    },
-    "holdings": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": ["code", "status", "return_pct"],
-        "properties": {
-          "code": {"type": "string", "minLength": 1},
-          "status": {"enum": ["OK", "UNKNOWN"]},
-          "return_pct": {"$ref": "#/$defs/pct1"}
         }
       }
     }
@@ -110,6 +76,11 @@
   "$defs": {
     "date": {"type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$"},
     "decision_id": {"type": "string", "pattern": "^YD-\\d{8}-\\d{2}$"},
-    "pct1": {"description": "％（小数1桁に丸めた値）", "anyOf": [{"type": "number"}, {"type": "null"}]}
+    "order_status": {
+      "enum": [
+        "PENDING", "FILLED", "EXPIRED", "CANCELLED", "INSUFFICIENT_CASH", "NO_POSITION",
+        "INVALID_ORDER", "PRICE_MISSING", "UNKNOWN"
+      ]
+    }
   }
 }

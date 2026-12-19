@@ -7,15 +7,15 @@
 出さない項目が混ざらないことは ``assert_publishable`` で最後にもう一度確かめる（混ざっていたら
 例外にして、要約を書かない）。
 
-公開する項目（❤️レイ P2-1 への🎐リン判断 #1588 7861261034 で、円の絶対値を出さず粒度を粗くした）:
-- 日々の累計損益率（``cum_return_pct``、初期資金比の％を小数1桁）と TOPIX（1306）の累計損益率
-  （``topix_cum_return_pct``、同じ丸め）、現金比率（``cash_ratio_pct``、整数の％）。評価額の円は出さない
-- 注文ごとの状態と約定日・約定数量（指値・約定値は出さない）
-- 保有銘柄ごとの損益率（``return_pct``、小数1桁の％。株数・取得単価・評価額は出さない）
-- 「配当・税 未計上」「指値約定は日足からの仮定」の注記、計算に使った日足の最終日
+公開する項目（🎐リン判断 #1588 7865787615 の (E)。日々の成績の数値は出さない）:
+- 注文ごとの ``decision_id``・売買・銘柄・注文数量・注文の種類（いずれも💰ユメが #1531 に公開で
+  書いた内容そのもの）と、状態・有効になった日・約定日・約定数量・終わった日
+- 状態ごとの件数の集計（``order_counts``）、運用開始日、台帳の ``as_of``・``market_data_as_of``・
+  ``status``・``status_reasons``（理由のコード）、注記
 
-丸めは「要約だけから約定値を推定したときの不確かさが、約定値の ±5% より小さくならない」ことを
-合成 fixture のテスト（tests/test_yume_summary.py の逆算テスト）で確かめる。
+日々の累計損益率・TOPIX（1306）比較・現金比率・保有銘柄ごとの損益率は、丸めても区分にしても
+約定値を逆算できる（#1588 7861676335・7862727531）ため出さない。成績と明細は非公開側でユメに
+届ける。成績の数値の公開は #1253 の結論の後に別 slice で決める。
 
 仮想運用であり、実資金・実発注・投資助言ではない。
 """
@@ -24,22 +24,20 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from decimal import ROUND_HALF_EVEN, Decimal
 from pathlib import Path
 from typing import Any
 
 OUTPUT_SCHEMA = "yume-summary-v1"
 LEDGER_SCHEMA = "yume-ledger-v1"
 CONTRACT = "docs/platform/yume-virtual-trading-v1.md"
-BENCHMARK_CODE = "1306"
 
 NOTES = (
     "配当・税 未計上（契約 v1 §4.6）",
     "指値約定は日足の高値・安値に指値が届いたことを約定とみなす仮定であり、実際の市場で約定したことの保証ではない（契約 v1 §4.9）",
     "費用は売買代金に対して片道 0.10% の仮定（契約 v1 §4.4）",
-    "TOPIX 比較は、運用開始の取引日の始値で初期資金の全額を 1306 に入れた場合（費用込み）",
-    "日足と約定の明細（約定値・取得単価・銘柄ごとの評価額）と評価額の円は公開しない（取得元の規約 #1253 が未決）。率は逆算を防ぐため粗く丸める（累計損益率・保有銘柄の損益率は小数1桁の％、現金比率は整数の％）",
-    "status が OK でない日の値は確定値ではない（日足の欠け・結果を決められない注文がある）",
+    "日足と約定の明細（約定値・約定代金・取得単価・銘柄ごとの評価額）は公開しない（取得元の規約 #1253 が未決）",
+    "成績の数値（評価額・累計損益率・TOPIX 比較・現金比率・保有銘柄の損益率）は約定値の逆算を防ぐため公開しない。成績と明細は非公開側で計算している（#1588）",
+    "status が OK でない台帳は確定値ではない（日足の欠け・結果を決められない注文がある）",
     "仮想運用であり、実資金・実発注・投資助言ではない",
 )
 
@@ -74,14 +72,16 @@ FORBIDDEN_KEYS = frozenset(
         "initial_cash_jpy",
         "excess_vs_benchmark_jpy",
         "total_jpy",
+        # 🎐リン判断 #1588 7865787615 (E): 日々の価格から作った数値は出さない
+        "cum_return_pct",
+        "topix_cum_return_pct",
+        "cash_ratio_pct",
+        "cash_ratio",
+        "return_pct",
+        "return_rate",
+        "excess_return_rate",
     }
 )
-
-# 🎐リン判断 #1588 7861261034: 累計損益率・保有銘柄の損益率は小数1桁の％、現金比率は整数の％。
-RETURN_PCT_PLACES = Decimal("0.1")
-CASH_PCT_PLACES = Decimal(1)
-HUNDRED = Decimal(100)
-
 
 class InputError(ValueError):
     """台帳の形が違う（要約を作れない）。"""
@@ -89,50 +89,6 @@ class InputError(ValueError):
 
 class PublishGuardError(RuntimeError):
     """要約に出さない項目が混ざっている（書き出さない）。"""
-
-
-def _dec(value: Any) -> Decimal | None:
-    if value is None or isinstance(value, bool) or not isinstance(value, (int, float)):
-        return None
-    return Decimal(str(value))
-
-
-def _return_pct(value: Decimal | None) -> float | None:
-    """率（0.0123）→ 小数1桁の％（1.2）。"""
-    if value is None:
-        return None
-    rounded = (value * HUNDRED).quantize(RETURN_PCT_PLACES, rounding=ROUND_HALF_EVEN)
-    return float(rounded) + 0.0  # -0.0 を 0.0 にそろえる
-
-
-def _cash_pct(value: Decimal | None) -> int | None:
-    """率（0.9243）→ 整数の％（92）。"""
-    if value is None:
-        return None
-    return int((value * HUNDRED).quantize(CASH_PCT_PLACES, rounding=ROUND_HALF_EVEN))
-
-
-def _ratio(numerator: Decimal | None, denominator: Decimal | None) -> Decimal | None:
-    if numerator is None or denominator is None or denominator == 0:
-        return None
-    return numerator / denominator
-
-
-def _daily(row: dict[str, Any], initial: Decimal | None) -> dict[str, Any]:
-    total = _dec(row.get("total_jpy"))
-    cash = _dec(row.get("cash_jpy"))
-    bench = _dec(row.get("benchmark_value_jpy"))
-    ret = _ratio(total, initial)
-    ret = ret - 1 if ret is not None else None
-    bench_ret = _ratio(bench, initial)
-    bench_ret = bench_ret - 1 if bench_ret is not None else None
-    return {
-        "date": row["date"],
-        "status": row["status"],
-        "cum_return_pct": _return_pct(ret),
-        "topix_cum_return_pct": _return_pct(bench_ret),
-        "cash_ratio_pct": _cash_pct(_ratio(cash, total)),
-    }
 
 
 def _order(order: dict[str, Any], fill: dict[str, Any] | None) -> dict[str, Any]:
@@ -150,15 +106,11 @@ def _order(order: dict[str, Any], fill: dict[str, Any] | None) -> dict[str, Any]
     }
 
 
-def _holding(holding: dict[str, Any]) -> dict[str, Any]:
-    value = _dec(holding.get("value_jpy"))
-    cost = _dec(holding.get("cost_jpy"))
-    ret = _ratio(value, cost)
-    return {
-        "code": holding["code"],
-        "status": "OK" if ret is not None else "UNKNOWN",
-        "return_pct": _return_pct(ret - 1) if ret is not None else None,
-    }
+def _order_counts(orders: list[dict[str, Any]]) -> dict[str, Any]:
+    by_status: dict[str, int] = {}
+    for order in orders:
+        by_status[order["status"]] = by_status.get(order["status"], 0) + 1
+    return {"total": len(orders), "by_status": dict(sorted(by_status.items()))}
 
 
 def build_summary(ledger: Any) -> dict[str, Any]:
@@ -169,9 +121,8 @@ def build_summary(ledger: Any) -> dict[str, Any]:
         if key not in ledger:
             raise InputError(f"ledger is missing {key!r}")
     start = ledger.get("start")
-    initial = _dec(start.get("initial_cash_jpy")) if isinstance(start, dict) else None
     fills = {fill["decision_id"]: fill for fill in ledger["fills"]}
-    benchmark = ledger.get("benchmark")
+    orders = [_order(order, fills.get(order["decision_id"])) for order in ledger["orders"]]
     summary = {
         "schema": OUTPUT_SCHEMA,
         "contract": CONTRACT,
@@ -189,18 +140,8 @@ def build_summary(ledger: Any) -> dict[str, Any]:
             if isinstance(start, dict)
             else None
         ),
-        "benchmark": (
-            {
-                "code": BENCHMARK_CODE,
-                "start_day": benchmark.get("start_day"),
-                "status": benchmark.get("status"),
-            }
-            if isinstance(benchmark, dict)
-            else None
-        ),
-        "daily": [_daily(row, initial) for row in ledger["daily"]],
-        "orders": [_order(order, fills.get(order["decision_id"])) for order in ledger["orders"]],
-        "holdings": [_holding(holding) for holding in ledger["holdings"]],
+        "order_counts": _order_counts(orders),
+        "orders": orders,
     }
     assert_publishable(summary)
     return summary
@@ -234,7 +175,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(dumps(summary), encoding="utf-8")
-    print(f"status={summary['status']} days={len(summary['daily'])} orders={len(summary['orders'])}")
+    print(f"status={summary['status']} orders={summary['order_counts']['total']}")
     return 0
 
 
