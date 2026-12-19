@@ -7,7 +7,9 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from scripts.portfolio_source_reader import MARGIN_TYPES, read_cash_source, read_margin_source
 from src.sado_investment_lab.domain.boj_early_warning import classify_boj_signal
+
 CANONICAL_HOLDINGS_PATH = Path("data/portfolio/current.json")
 CANONICAL_RESEARCH_DIR = Path("06_Research/boj_evidence")
 
@@ -73,8 +75,47 @@ def load_canonical_research_sensitivities(research_dir: Path | str | None = None
 
 
 def load_canonical_holdings(path: Path | str | None = None) -> dict[str, Any]:
-    """Load canonical holdings from portfolio state SSoT (data/portfolio/current.json)."""
-    target = Path(path) if path else CANONICAL_HOLDINGS_PATH
+    """Load canonical holdings from portfolio state SSoT (data/portfolio/current.json).
+
+    With the default path, positions come from the shared source reader (#1232): cash rows
+    from ``current.json`` (VERIFIED) and margin rows from ``margin-positions.json`` (DERIVED),
+    each row carrying ``quantity_source`` and its own ``as_of``. An unreadable margin
+    observation is reported as PARTIAL, never as "no margin".
+    """
+    if not path:
+        return _with_source_reader(_load_holdings_file(CANONICAL_HOLDINGS_PATH))
+    return _load_holdings_file(Path(path))
+
+
+def _with_source_reader(result: dict[str, Any]) -> dict[str, Any]:
+    if result["status"] == "INVALID" or not CANONICAL_HOLDINGS_PATH.is_file():
+        return result
+    cash_path = CANONICAL_HOLDINGS_PATH
+    try:
+        cash_rows = read_cash_source(cash_path)["positions"]
+    except (OSError, ValueError, TypeError):
+        cash_rows = [
+            row for row in result["positions"]
+            if not (isinstance(row, dict) and row.get("position_type") in MARGIN_TYPES)
+        ]
+    try:
+        margin = read_margin_source(cash_path.with_name("margin-positions.json"))
+    except (OSError, ValueError, TypeError) as exc:
+        result = dict(result, positions=cash_rows,
+                      margin_observation={"status": "UNKNOWN", "as_of": None})
+        result["status"] = "PARTIAL"
+        result["reason"] = f"信用建玉の観測を確認できません（ゼロとはみなしません。{exc.__class__.__name__}）"
+        return result
+    positions = cash_rows + margin["positions"]
+    result = dict(result, positions=positions,
+                  margin_observation={"status": "DERIVED", "as_of": margin["as_of"]})
+    if positions and result["status"] == "MISSING":
+        result["status"] = "PARTIAL"
+        result["reason"] = "現物の観測がなく、信用建玉（推定）のみ"
+    return result
+
+
+def _load_holdings_file(target: Path) -> dict[str, Any]:
     if not target.is_file():
         return {
             "status": "MISSING",
