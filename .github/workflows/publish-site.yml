@@ -168,6 +168,8 @@ jobs:
           test -f site-src/concepts/investment-decision-cockpit/index.md
           test -f site-src/decision-cockpit/daihen/index.md
           test -f site-src/risk-preflight/index.md
+          test -f site-src/risk-check/index.md
+          test -f site-src/yume/index.md
           test -f site-src/trade-journal/index.md
           test -f site-src/trade-analysis/index.md
           test -f site-src/trade-journal/2026/08/2026-08-03/index.md
