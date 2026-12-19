@@ -60,6 +60,25 @@ def test_file_shape_and_conservative_coverage(category):
     assert isinstance(raw.get("coverage_note"), str) and raw["coverage_note"].strip()
 
 
+# #1644: the reviewed files declare the period they were scoped to (#1176 E1,
+# 2026-12 to 2027-03). This is not a coverage claim; coverage stays false above.
+E1_SCOPED_PERIOD_END = "2027-03-31"
+
+
+@pytest.mark.parametrize("category", CATEGORIES)
+def test_period_end_is_a_plain_date_matching_the_scoped_period(category):
+    raw = _raw(category)
+    assert raw["period_end"] == E1_SCOPED_PERIOD_END
+    period_end = _plain_date(raw["period_end"])
+    assert E1_PERIOD_START <= period_end <= E1_PERIOD_END
+    for event in raw["events"]:
+        assert _plain_date(event["date"]) <= period_end, f"event after period_end: {event['date']}"
+    spec = SourceSpec(category, SOURCES / f"{category}.json", f"repository-reviewed-{category}")
+    payload = collect([spec], as_of=raw["as_of"])
+    assert payload["period_end_by_category"][category] == E1_SCOPED_PERIOD_END
+    assert payload["collector_diagnostics"][0]["period_end_error"] is None
+
+
 @pytest.mark.parametrize("category", CATEGORIES)
 def test_collector_reads_every_event_with_no_malformed(category):
     raw = _raw(category)

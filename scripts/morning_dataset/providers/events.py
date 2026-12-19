@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime
 import json
 import math
@@ -14,6 +14,14 @@ from .base import ProviderResult
 EVENT_KEYS = ("earnings", "economic", "policy", "market_calendar", "company")
 WHEN_KEYS = ("date", "scheduled_at", "timestamp")
 ISO_DATE_PREFIX_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
+
+# #1644: the collector's period_end facts are passed through unchanged; the
+# warning kinds are informational and never change the provider status.
+PERIOD_END_DATA_KEYS = ("period_end_by_category", "period_end_warnings")
+PERIOD_ENDING_SOON_TEXT = "公式日程の収録期間の終わりが近い: {items}"
+PERIOD_ENDING_SOON_ITEM = "{category} {period_end}（残り {days_left} 日）"
+PERIOD_ENDED_TEXT = "公式日程の収録期間が終わっている（この日より後の予定はファイルに無い）: {items}"
+PERIOD_ENDED_ITEM = "{category} {period_end}"
 
 # Event calendars never need integer literals longer than this. Rejecting longer
 # literals explicitly makes the result identical on every runtime instead of
@@ -67,6 +75,9 @@ class EventsProvider:
                 source_reference=str(self.path),
             )
 
+        return _with_period_end_reason(self._judge(raw), raw)
+
+    def _judge(self, raw: dict[str, Any]) -> ProviderResult:
         if "events" in raw and not isinstance(raw.get("events"), dict):
             # An explicit but wrongly-typed container must not silently fall back to
             # reading categories from the top level of the document.
@@ -86,6 +97,9 @@ class EventsProvider:
         payload["coverage"] = coverage
         if source is not None:
             payload["source"] = source
+        for key in PERIOD_END_DATA_KEYS:
+            if key in raw:
+                payload[key] = raw[key]
 
         if event_count == 0:
             empty_problems = self._verified_empty_problems(
@@ -238,6 +252,40 @@ class EventsProvider:
                 return None, "calendar as_of is missing and generated_at is invalid"
             return parsed, None
         return None, "calendar as_of is missing"
+
+
+def period_end_sentence(warnings: object) -> str | None:
+    """One Japanese sentence for the collector's period_end warnings, or None."""
+
+    if not isinstance(warnings, list):
+        return None
+    soon: list[str] = []
+    ended: list[str] = []
+    for item in warnings:
+        if not isinstance(item, dict):
+            continue
+        category, period_end = item.get("category"), item.get("period_end")
+        if not isinstance(category, str) or not isinstance(period_end, str):
+            continue
+        days_left = item.get("days_left")
+        if item.get("kind") == "PERIOD_ENDING_SOON" and isinstance(days_left, int) and not isinstance(days_left, bool):
+            soon.append(PERIOD_ENDING_SOON_ITEM.format(category=category, period_end=period_end, days_left=days_left))
+        elif item.get("kind") == "PERIOD_ENDED":
+            ended.append(PERIOD_ENDED_ITEM.format(category=category, period_end=period_end))
+    parts = []
+    if ended:
+        parts.append(PERIOD_ENDED_TEXT.format(items="、".join(ended)))
+    if soon:
+        parts.append(PERIOD_ENDING_SOON_TEXT.format(items="、".join(soon)))
+    return "; ".join(parts) or None
+
+
+def _with_period_end_reason(result: ProviderResult, raw: dict[str, Any]) -> ProviderResult:
+    sentence = period_end_sentence(raw.get("period_end_warnings"))
+    if sentence is None:
+        return result
+    reason = f"{result.reason}; {sentence}" if result.reason else sentence
+    return replace(result, reason=reason)
 
 
 def _parse_iso_date(value: object) -> str | None:

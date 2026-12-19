@@ -11,6 +11,14 @@ from typing import Any
 EVENT_KEYS = ("earnings", "economic", "policy", "market_calendar", "company")
 WHEN_KEYS = ("date", "scheduled_at", "timestamp")
 
+# #1644: optional top-level `period_end` (YYYY-MM-DD) of a source file = "this
+# file was scoped to hold events up to this date". It is NOT a coverage claim and
+# never changes `coverage` / `empty_confirmed`.
+PERIOD_END_KEY = "period_end"
+PERIOD_END_SOON_DAYS = 30
+PERIOD_ENDED = "PERIOD_ENDED"
+PERIOD_ENDING_SOON = "PERIOD_ENDING_SOON"
+
 
 @dataclass(frozen=True)
 class SourceSpec:
@@ -85,6 +93,70 @@ def load_source(spec: SourceSpec, *, as_of: str) -> tuple[list[dict[str, Any]], 
     return events, complete, error
 
 
+def _parse_period_end(value: Any) -> date | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        parsed = date.fromisoformat(value)
+    except ValueError:
+        return None
+    # Only the plain YYYY-MM-DD form (e.g. not "2027-3-31" or "20270331").
+    return parsed if parsed.isoformat() == value else None
+
+
+def read_period_end(spec: SourceSpec) -> tuple[str | None, str | None]:
+    """Return the source file's declared period_end and, when unusable, why.
+
+    A missing key is simply unknown (``None`` with no problem). A present but
+    malformed value is also ``None`` and the reason is reported; it never raises.
+    """
+    try:
+        raw = json.loads(spec.path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None, None
+    if not isinstance(raw, dict) or PERIOD_END_KEY not in raw:
+        return None, None
+    value = raw[PERIOD_END_KEY]
+    parsed = _parse_period_end(value)
+    if parsed is None:
+        return None, f"period_end must be a YYYY-MM-DD date string (got {value!r})"
+    return parsed.isoformat(), None
+
+
+def period_end_by_category(diagnostics: list[dict[str, Any]]) -> dict[str, str | None]:
+    """Earliest period_end per category; unknown (None) if any source lacks one."""
+    result: dict[str, str | None] = {}
+    for key in EVENT_KEYS:
+        values = [item.get("period_end") for item in diagnostics if item.get("category") == key]
+        if not values or any(value is None for value in values):
+            result[key] = None
+        else:
+            result[key] = min(values)
+    return result
+
+
+def period_end_warnings(by_category: dict[str, str | None], *, as_of: str) -> list[dict[str, Any]]:
+    today = _parse_period_end(as_of)
+    if today is None:
+        return []
+    warnings: list[dict[str, Any]] = []
+    for key in EVENT_KEYS:
+        value = by_category.get(key)
+        if value is None:
+            continue
+        days_left = (date.fromisoformat(value) - today).days
+        if days_left < 0:
+            warnings.append({"category": key, "kind": PERIOD_ENDED, "period_end": value})
+        elif days_left <= PERIOD_END_SOON_DAYS:
+            warnings.append({
+                "category": key,
+                "kind": PERIOD_ENDING_SOON,
+                "period_end": value,
+                "days_left": days_left,
+            })
+    return warnings
+
+
 def collect(specs: list[SourceSpec], *, as_of: str) -> dict[str, Any]:
     events: dict[str, list[dict[str, Any]]] = {key: [] for key in EVENT_KEYS}
     coverage = {key: False for key in EVENT_KEYS}
@@ -107,6 +179,7 @@ def collect(specs: list[SourceSpec], *, as_of: str) -> dict[str, Any]:
             seen.add(key)
             events[spec.category].append(item)
             accepted += 1
+        period_end, period_end_error = read_period_end(spec)
         diagnostics.append({
             "category": spec.category,
             "source": spec.source,
@@ -114,6 +187,8 @@ def collect(specs: list[SourceSpec], *, as_of: str) -> dict[str, Any]:
             "coverage_confirmed": complete,
             "accepted": accepted,
             "error": error,
+            "period_end": period_end,
+            "period_end_error": period_end_error,
         })
 
     for category in malformed_categories:
@@ -131,6 +206,9 @@ def collect(specs: list[SourceSpec], *, as_of: str) -> dict[str, Any]:
         "events": events,
         "collector_diagnostics": diagnostics,
     }
+    by_category = period_end_by_category(diagnostics)
+    payload["period_end_by_category"] = by_category
+    payload["period_end_warnings"] = period_end_warnings(by_category, as_of=as_of)
     if total == 0 and all_covered:
         payload["empty_confirmed"] = True
     return payload

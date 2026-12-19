@@ -33,6 +33,15 @@ Each file uses:
 
 The aggregator never converts a missing source into confirmed empty coverage. If all five categories explicitly confirm coverage and contain no events, only then may the canonical calendar contain `empty_confirmed: true`.
 
+## 収録対象期間の終わり `period_end`（任意・#1644）
+
+各ファイルの最上位に任意キー `"period_end": "YYYY-MM-DD"` を置ける。意味は「このファイルは、この日までの予定を入れる対象にした」。
+
+- **網羅の保証ではない。** `coverage_confirmed`（その日の予定を十分に確かめたという強い主張）とは別物で、`period_end` を書いても `coverage_confirmed` は変えない。収集器の `coverage`・`empty_confirmed` の判定にも使わない。
+- 収集器は各ソースの値を `collector_diagnostics[].period_end` に、カテゴリごとの値を `period_end_by_category` に出す。同じカテゴリに複数ファイルがあれば最も早い日付を採り、1つでも値が無いファイルがあればそのカテゴリは `null`（不明。「期限なし」「問題なし」とは読まない）。
+- 形式が `YYYY-MM-DD` でない値（`"2027-3-31"`、数値、`null` など）は `null` として扱い、理由を `collector_diagnostics[].period_end_error` に残す。収集は止めない。
+- 収集器の `--as-of` を基準に、`period_end` が過ぎていれば `PERIOD_ENDED`（この日より後の予定はファイルに無い）、30日以内なら `PERIOD_ENDING_SOON`（`days_left` に残り日数）を `period_end_warnings` に出す。朝のデータの events はこれをそのまま載せ、`reason` に日本語で1文足す。events の status（OK / PARTIAL / MISSING / STALE）は変えない。
+
 ## Source policy
 
 Prefer official exchange/regulator/central-bank/government calendars and official company IR sources. Structured public data or human-reviewed imports may be used when stable official automation is unavailable. Preserve provenance (`source_url`, source identifier, timezone, security/company metadata) rather than copying article prose.

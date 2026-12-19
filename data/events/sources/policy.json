@@ -1,6 +1,7 @@
 {
   "as_of": "2026-12-01",
   "coverage_confirmed": false,
+  "period_end": "2027-03-31",
   "coverage_note": "日銀・FOMC の公式日程表から 2026-12〜2027-03 分のみ。期間内の網羅は一次資料で保証していないため coverage_confirmed=false。",
   "events": [
     {
