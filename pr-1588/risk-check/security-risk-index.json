@@ -139,7 +139,8 @@
           "path": "data/events/sources/earnings.json",
           "last_updated": "2026-12-11",
           "note": "最終更新が 7 日より前",
-          "coverage_confirmed": false
+          "coverage_confirmed": false,
+          "security_confirmed": false
         },
         "events:economic": {
           "status": "NOT_APPLICABLE",
@@ -368,7 +369,8 @@
           "path": "data/events/sources/earnings.json",
           "last_updated": "2026-12-11",
           "note": "最終更新が 7 日より前",
-          "coverage_confirmed": false
+          "coverage_confirmed": false,
+          "security_confirmed": false
         },
         "events:economic": {
           "status": "NOT_APPLICABLE",
@@ -498,7 +500,8 @@
           "path": "data/events/sources/earnings.json",
           "last_updated": "2026-12-11",
           "note": "最終更新が 7 日より前",
-          "coverage_confirmed": false
+          "coverage_confirmed": false,
+          "security_confirmed": false
         },
         "events:economic": {
           "status": "NOT_APPLICABLE",
@@ -628,7 +631,8 @@
           "path": "data/events/sources/earnings.json",
           "last_updated": "2026-12-11",
           "note": "最終更新が 7 日より前",
-          "coverage_confirmed": false
+          "coverage_confirmed": false,
+          "security_confirmed": false
         },
         "events:economic": {
           "status": "NOT_APPLICABLE",
@@ -786,7 +790,8 @@
           "path": "data/events/sources/earnings.json",
           "last_updated": "2026-12-11",
           "note": "最終更新が 7 日より前",
-          "coverage_confirmed": false
+          "coverage_confirmed": false,
+          "security_confirmed": false
         },
         "events:economic": {
           "status": "NOT_APPLICABLE",
@@ -914,7 +919,8 @@
           "path": "data/events/sources/earnings.json",
           "last_updated": "2026-12-11",
           "note": "最終更新が 7 日より前",
-          "coverage_confirmed": false
+          "coverage_confirmed": false,
+          "security_confirmed": false
         },
         "events:economic": {
           "status": "NOT_APPLICABLE",
@@ -1040,7 +1046,8 @@
           "path": "data/events/sources/earnings.json",
           "last_updated": "2026-12-11",
           "note": "最終更新が 7 日より前",
-          "coverage_confirmed": false
+          "coverage_confirmed": false,
+          "security_confirmed": false
         },
         "events:economic": {
           "status": "NOT_APPLICABLE",
@@ -1166,7 +1173,8 @@
           "path": "data/events/sources/earnings.json",
           "last_updated": "2026-12-11",
           "note": "最終更新が 7 日より前",
-          "coverage_confirmed": false
+          "coverage_confirmed": false,
+          "security_confirmed": false
         },
         "events:economic": {
           "status": "NOT_APPLICABLE",
@@ -1292,7 +1300,8 @@
           "path": "data/events/sources/earnings.json",
           "last_updated": "2026-12-11",
           "note": "最終更新が 7 日より前",
-          "coverage_confirmed": false
+          "coverage_confirmed": false,
+          "security_confirmed": false
         },
         "events:economic": {
           "status": "NOT_APPLICABLE",
@@ -1466,7 +1475,8 @@
           "path": "data/events/sources/earnings.json",
           "last_updated": "2026-12-11",
           "note": "最終更新が 7 日より前",
-          "coverage_confirmed": false
+          "coverage_confirmed": false,
+          "security_confirmed": true
         },
         "events:economic": {
           "status": "NOT_APPLICABLE",
@@ -1592,7 +1602,8 @@
           "path": "data/events/sources/earnings.json",
           "last_updated": "2026-12-11",
           "note": "最終更新が 7 日より前",
-          "coverage_confirmed": false
+          "coverage_confirmed": false,
+          "security_confirmed": false
         },
         "events:economic": {
           "status": "NOT_APPLICABLE",
