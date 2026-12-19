@@ -69,7 +69,7 @@ Work Contract: #1656（#1647 研究速報フィードの最初の slice「S0 デ
 - 同じ `research_id`・同じ `revision` で**内容が同じ**記録は1件にまとめる（`counts.duplicates` に数える）。**内容が違う**ときはどれが正しいか決められないので、その版を全部 `rejected` にする。
 - 大きい `revision` の `feed_published_at` が小さい `revision` より前のときは**巻き戻り**として、その版を `rejected` にする。
 - 表に出すのは各 `research_id` の最大の `revision`。それより前の版は `history`（新しい順、`revision`・`status`・`feed_published_at`・`summary`）に残す。
-- 最新版が `corrected` / `retracted` で前の版があるときは `supersedes`（置き換えた版の `revision` と `status`）を付ける。それ以外は `null`。
+- 最新版が `corrected` / `retracted` で前の版があるときは `supersedes` に**直前の版**（受け付けた版のうち、最新版の1つ前の `revision`）の `revision` と `status` を付ける。それ以外は `null`。`flash → corrected → retracted` のように置き換えが続いたときも直前の版（この例では `corrected`）を指す。最初の版までさかのぼるときは `history` を使う。
 - `age_days` は `now` と `event_as_of` の差の日数（切り捨て）。`event_as_of` が `now` より未来なら `null` にして `warnings` に残す。
 - 並びは `feed_published_at` の新しい順（同時刻は `research_id` の逆順）。
 - `counts` に入力件数・表示件数・除外件数・重複件数を出す。

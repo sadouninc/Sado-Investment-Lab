@@ -222,6 +222,16 @@ def test_correction_and_retraction_replace_previous(status):
     assert [h["revision"] for h in item["history"]] == [1]
 
 
+def test_supersedes_points_to_immediately_preceding_revision():
+    """置き換えが続くときも supersedes は直前の版。最初の版は history でたどる（doc §5）。"""
+    v1 = entry(status="flash")
+    v2 = entry(revision=2, status="corrected", feed_published_at="2026-12-17T10:00:00+09:00")
+    v3 = entry(revision=3, status="retracted", feed_published_at="2026-12-18T10:00:00+09:00")
+    (item,) = rf.build_feed([v3, v1, v2], NOW)["items"]
+    assert item["supersedes"] == {"revision": 2, "status": "corrected"}
+    assert [(h["revision"], h["status"]) for h in item["history"]] == [(2, "corrected"), (1, "flash")]
+
+
 def test_correction_without_previous_has_no_supersedes():
     (item,) = rf.build_feed([entry(status="corrected")], NOW)["items"]
     assert item["supersedes"] is None
