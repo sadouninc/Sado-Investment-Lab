@@ -300,6 +300,40 @@ def test_no_warning_when_only_older_revision_rejected():
     assert item["revision"] == 2 and item["warnings"] == []
 
 
+# --- #1658 仕様7（❤️レイ P3-1'）: 同じ revision・revision を読めない除外にも注意 -----------------
+
+
+def test_same_revision_rejected_warns():
+    shown = entry(revision=1)
+    broken = entry(revision=1, status="confirmed")
+    (item,) = rf.build_feed([shown, broken], NOW)["items"]
+    assert any("同じ revision 1 の別の記録が除外されている" in w for w in item["warnings"])
+
+
+@pytest.mark.parametrize("revision", ["2", None, 1.5, True])
+def test_unreadable_revision_rejected_warns(revision):
+    shown = entry(revision=1)
+    broken = entry(revision=revision)
+    feed = rf.build_feed([shown, broken], NOW)
+    (item,) = feed["items"]
+    assert feed["rejected"][0]["revision"] is None
+    assert any("revision を読めない記録が除外されている" in w for w in item["warnings"])
+
+
+def test_rejection_of_other_research_id_does_not_warn():
+    (item,) = rf.build_feed([entry(), entry(research_id="RF-OTHER", revision="x")], NOW)["items"]
+    assert item["warnings"] == []
+
+
+def test_rejection_warnings_helper_order_and_where():
+    item = {"research_id": "R", "revision": 2}
+    rows = [{"research_id": "R", "revision": r} for r in (None, 3, 2, 1)]
+    warnings = rf.rejection_warnings(item, rows, where="collect.blocks_rejected")
+    assert len(warnings) == 3
+    assert warnings[0].startswith("revision 3 が除外されている（collect.blocks_rejected")
+    assert "同じ revision 2" in warnings[1] and "revision を読めない" in warnings[2]
+
+
 def test_revision_rollback_rejected():
     v1 = entry(revision=1, feed_published_at="2026-12-17T10:00:00+09:00")
     v2 = entry(revision=2, summary="古い時刻の版2", feed_published_at="2026-12-16T11:00:00+09:00")
