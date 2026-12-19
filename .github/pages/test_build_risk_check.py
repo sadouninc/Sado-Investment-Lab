@@ -1979,6 +1979,74 @@ setTimeout(function () {
         self.assertEqual([n["text"] for n in self.render_texts(clean, "9999")],
                          [n["text"] for n in self.render_texts(mixed, "9999")])
 
+    # ------------------------------------------------------------ #1649 間接の根拠・次に決まることの非 object 要素
+
+    JUNK = (None, "x", 3, 0, True, "")
+
+    def _mixed(self, index: dict, code: str, key: str) -> dict:
+        mixed = copy.deepcopy(index)
+        rows = mixed["securities"][code][key]
+        junk = [copy.deepcopy(j) for j in self.JUNK]
+        mixed["securities"][code][key] = junk[:3] + [r for row in rows for r in (row, None)] + junk[3:]
+        return mixed
+
+    def test_indirect_and_upcoming_skip_null_string_and_number_items(self):
+        # 仕様1: indirect / upcoming に null・文字列・数値などが混ざっても例外にせず飛ばす（direct と同じ）。
+        # 表示モデルと描画は、混ざらない場合と完全に一致する。
+        for key in ("indirect", "upcoming"):
+            with self.subTest(key):
+                mixed = self._mixed(INDEX, "9999", key)
+                self.assertEqual(self.run_core(INDEX, "9999"), self.run_core(mixed, "9999"))
+                self.assertEqual([n["text"] for n in self.render_texts(INDEX, "9999")],
+                                 [n["text"] for n in self.render_texts(mixed, "9999")])
+        both = self._mixed(self._mixed(INDEX, "9999", "indirect"), "9999", "upcoming")
+        view = self.run_core(both, "9999")
+        self.assertEqual((1, 1), (len(view["indirect"]), len(view["upcoming"])))
+        self.assertEqual(self.run_core(INDEX, "9999"), view)
+
+    def test_only_junk_items_count_as_empty_sections(self):
+        # 欄に出すものが無ければ、空の欄と同じ表示（空の文言）になる。
+        empty = copy.deepcopy(INDEX)
+        empty["securities"]["9999"]["indirect"] = []
+        empty["securities"]["9999"]["upcoming"] = []
+        junk = copy.deepcopy(empty)
+        junk["securities"]["9999"]["indirect"] = list(self.JUNK)
+        junk["securities"]["9999"]["upcoming"] = list(self.JUNK)
+        self.assertEqual(self.run_core(empty, "9999"), self.run_core(junk, "9999"))
+        self.assertEqual([n["text"] for n in self.render_texts(empty, "9999")],
+                         [n["text"] for n in self.render_texts(junk, "9999")])
+
+    def test_upcoming_only_counts_the_same_indirect_items_as_the_section(self):
+        # 仕様2: upcomingOnly は間接の根拠の欄と同じ集合で数える（null だけなら「予定だけ」の文言）。
+        clean = self._with_rel(self._rel(linked_items=1), indirect=False)
+        junk = copy.deepcopy(clean)
+        junk["securities"]["9999"]["indirect"] = list(self.JUNK)
+        want, got = self.run_core(clean, "9999"), self.run_core(junk, "9999")
+        self.assertTrue(got["relations"]["upcomingOnly"])
+        self.assertEqual(brc.TEXT["no_indirect_upcoming_only"], got["emptyIndirect"])
+        self.assertEqual(want, got)
+        # 間接の根拠があれば、null が混ざっていても upcomingOnly ではない（今と同じ）。
+        with_indirect = self._with_rel(self._rel(linked_items=1))
+        mixed = self._mixed(with_indirect, "9999", "indirect")
+        self.assertFalse(self.run_core(with_indirect, "9999")["relations"]["upcomingOnly"])
+        self.assertEqual(self.run_core(with_indirect, "9999"), self.run_core(mixed, "9999"))
+
+    def test_hypothesis_notice_counts_the_same_items_as_the_sections(self):
+        # 仕様2: 「根拠0件でも仮説あり」は各欄と同じ集合で数える。null だけの indirect は 0 件。
+        clean = self._with_hyp(self._hyp(), code="285A")
+        junk = copy.deepcopy(clean)
+        junk["securities"]["285A"]["indirect"] = list(self.JUNK)
+        junk["securities"]["285A"]["direct"] = list(self.JUNK)
+        want, got = self.run_core(clean, "285A"), self.run_core(junk, "285A")
+        self.assertEqual("根拠は0件、投資仮説は1件", got["hypothesisNotice"]["title"])
+        self.assertEqual(want, got)
+        self.assertEqual([n["text"] for n in self.render_texts(clean, "285A")],
+                         [n["text"] for n in self.render_texts(junk, "285A")])
+        # 本物の間接の根拠があれば出さない（今と同じ）。
+        real = self._mixed(self._with_hyp(self._hyp()), "9999", "indirect")
+        real["securities"]["9999"]["direct"] = [None]
+        self.assertIsNone(self.run_core(real, "9999")["hypothesisNotice"])
+
     def test_event_source_security_confirmed_names_the_schedule(self):
         # 仕様5: 予定の情報源（events:）で security_confirmed: true は「この銘柄の日程は一次資料で確認済み」。
         # STALE の情報源でも同じ（鮮度の確認と読ませない）。予定以外の情報源は今のまま。
