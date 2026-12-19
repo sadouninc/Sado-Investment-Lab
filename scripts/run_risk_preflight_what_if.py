@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import sys
 import uuid
 from datetime import datetime
 from pathlib import Path
@@ -10,11 +11,14 @@ from time import perf_counter
 from typing import Any
 from zoneinfo import ZoneInfo
 
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
 from scripts.portfolio_source_reader import margin_label, observation_status, read_portfolio_sources
 from scripts.risk_preflight_what_if import WhatIfIntentError, preview_what_if
 
 
-ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_PORTFOLIO = ROOT / "data" / "portfolio" / "current.json"
 MARGIN_FILE_NAME = "margin-positions.json"
 # Same freshness limit as the morning portfolio source (PortfolioProvider.max_age_days).
