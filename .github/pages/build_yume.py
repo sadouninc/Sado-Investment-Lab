@@ -80,6 +80,22 @@ ORDER_STATUSES = {
 # 件数の欄に出す順番（契約 yume-summary-v1 の order_status の順）。
 ORDER_STATUS_ORDER = tuple(ORDER_STATUSES)
 
+# #1661（⭐️ミナ D-P3-2）: 台帳が出す status_reasons のコード → 日本語の説明。コードは隠さず併記する。
+# scripts/yume/ledger.py が status_reasons に入れるコードを全部載せる（_empty_ledger と self.status_reasons）。
+# 表に無いコードは推測で説明を作らず、コードだけを出す。
+STATUS_REASONS = {
+    "NO_START": "運用開始の記録がない",
+    "BENCHMARK_MISSING": "比較用の TOPIX（1306）の日足が渡されていない",
+    "BENCHMARK_UNREADABLE": "比較用の TOPIX（1306）の日足を読めない",
+    "BENCHMARK_NO_ROWS": "比較用の TOPIX（1306）の日足に行がない",
+    "BENCHMARK_START_PRICE_MISSING": "比較用の TOPIX（1306）の運用開始日の価格がない",
+    "NO_TRADING_DAY_SINCE_START": "運用開始から取引日の日足がまだない",
+    "PRICE_MISSING": "日足が欠けて約定・失効を決められない注文がある",
+    "ORDER_UNKNOWN": "結果を決められない注文がある",
+    "DEPENDS_ON_UNDETERMINED": "決まっていない注文の結果しだいで判定が変わる注文がある",
+    "VALUATION_UNKNOWN": "評価を確定できない日がある",
+}
+
 SIDES = {"BUY": "買い", "SELL": "売り"}
 ORDER_TYPES = {"LIMIT": "指値", "MARKET_NEXT_OPEN": "翌取引日の始値で成行"}
 
@@ -90,7 +106,7 @@ TEXT = {
     "virtual_body": "成績の数値（評価額・損益率・TOPIX 比較など）と約定の明細（約定値・金額）は、この画面には出しません。非公開側で計算しています。",
     "not_final_title": "この台帳は確定値ではありません",
     "not_final_body": "日足の欠けや、結果を決められない注文があります。下の状態と件数は途中の値として読んでください。",
-    "not_final_reasons": "理由のコード",
+    "not_final_reasons": "理由",
     "unavailable_title": "読み込めません",
     "unavailable_body": "仮想運用の要約を読み込めませんでした（{reason}）。注文が無いという意味ではありません。",
     "basis_title": "基準",
@@ -223,10 +239,12 @@ def _chip(state: str, text: str) -> str:
     return f'<span class="codex-status-chip" data-state="{esc(state)}">{esc(text)}</span>'
 
 
-def _alert(state: str, title: str, body: str = "") -> str:
+def _alert(state: str, title: str, body: str = "", extra: str = "") -> str:
+    """``body`` は段落の中身（エスケープ済み）、``extra`` は段落の後ろに置く HTML（一覧など）。"""
     inner = f"<strong>{esc(title)}</strong>"
     if body:
         inner += f"<p>{body}</p>"
+    inner += extra
     return f'<div class="codex-alert" data-state="{esc(state)}" role="status">{inner}</div>'
 
 
@@ -286,16 +304,26 @@ def counts_section(summary: dict[str, Any]) -> str:
     return f'<section class="yume-section">{"".join(parts)}</section>'
 
 
+def reason_html(code: str) -> str:
+    """理由のコード1つ。表にあれば「日本語の説明（コード）」、無ければコードだけ。"""
+    text = STATUS_REASONS.get(code)
+    if text is None:
+        return f"<code>{esc(code)}</code>"
+    return f'{esc(text)}（<code>{esc(code)}</code>）'
+
+
 def body_html(summary: dict[str, Any]) -> str:
     parts: list[str] = []
     status = summary["status"]
     if status != "OK":
         reasons = summary["status_reasons"]
-        body = esc(TEXT["not_final_body"])
+        extra = ""
         if reasons:
-            codes = "、".join(f"<code>{esc(r)}</code>" for r in reasons)
-            body += f'</p><p>{esc(TEXT["not_final_reasons"])}: {codes}'
-        parts.append(_alert("stale" if status == "PARTIAL" else "unknown", TEXT["not_final_title"], body))
+            # #1661: 理由は1件ずつ行を分ける（320px で「、」つなぎの長い1段落にしない）。
+            items = "".join(f"<li>{reason_html(r)}</li>" for r in reasons)
+            extra = f'<p class="yume-reasons-label">{esc(TEXT["not_final_reasons"])}:</p><ul class="yume-reasons">{items}</ul>'
+        parts.append(_alert("stale" if status == "PARTIAL" else "unknown", TEXT["not_final_title"],
+                            esc(TEXT["not_final_body"]), extra))
     parts.append(_alert("normal", TEXT["virtual"], esc(TEXT["virtual_body"])))
 
     start = summary["start"]
@@ -348,6 +376,8 @@ STYLE = """
 .yume-orders, .yume-counts { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--codex-space-2); }
 .yume-order-title { margin: var(--codex-space-1) 0 0 0; font-weight: 700; color: var(--codex-text-primary); }
 .yume-notes { padding-left: 1.25rem; overflow-wrap: anywhere; }
+.yume-reasons-label { margin-bottom: 0; }
+.yume-reasons { margin: .2rem 0 0 0; padding-left: 1.25rem; overflow-wrap: anywhere; }
 """
 
 

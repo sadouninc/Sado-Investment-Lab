@@ -161,6 +161,14 @@ def test_notes_state_assumptions(ledger):
     assert any("指値約定は日足" in note for note in notes)
 
 
+def test_notes_do_not_show_english_identifier_for_status(ledger):
+    """#1661（⭐️ミナ D-P3-1）: 台帳の状態の注記は日本語で書き、識別子 status を読み手に出さない。"""
+    notes = sm.build_summary(ledger)["notes"]
+    assert "台帳の状態が確定（OK）でないときは確定値ではない（日足の欠け・結果を決められない注文がある）" in notes
+    assert not any(note.startswith("status") or "status が" in note for note in notes)
+    assert len(notes) == len(sm.NOTES) == 7
+
+
 def test_unknown_ledger_summary_is_valid():
     empty = yl._empty_ledger(date(2026, 12, 15), ["BENCHMARK_MISSING"])
     summary = sm.build_summary(empty)
