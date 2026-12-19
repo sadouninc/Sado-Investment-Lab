@@ -1,0 +1,276 @@
+{
+  "records": [
+    {
+      "body_sha256": "59b9fe4ff5fa34c7fafec83afcf3b175b354b9190a6b272b0710ed0844b3892b",
+      "comment_id": 7655889690,
+      "decision": {
+        "decision_id": "YD-20261213-01",
+        "initial_cash_jpy": 4000000,
+        "note": "契約v1に基づく仮想運用の初期記録。現物のみ。初期保有・注文なし。運用は無期限とし、開始2年時点に1億円以上を目指す。",
+        "schema": "yume-decision-v1",
+        "start_date": "2026-12-13",
+        "type": "START"
+      },
+      "decision_id": "YD-20261213-01",
+      "html_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1531#issuecomment-7655889690",
+      "recorded_at": "2026-12-12T16:49:27Z",
+      "status": "OK",
+      "status_reasons": [],
+      "type": "START",
+      "updated_at": "2026-12-12T16:49:27Z"
+    },
+    {
+      "body_sha256": "5871f74ab32652ceda484e85aaebbd0179af26320a6783f26985920a130ebf83",
+      "comment_id": 7656721348,
+      "decision": {
+        "alternatives": [
+          "決算前の仮想買いは期待値と最大想定損失が未評価のため見送り。",
+          "現金待機を選択し、一次開示後に再評価。"
+        ],
+        "counter_evidence": [
+          "好材料で先に上昇した場合は現金待機に機会損失が生じる。"
+        ],
+        "decision_id": "YD-20261213-02",
+        "expectation": {
+          "gain": "UNKNOWN",
+          "horizon": "発表後の初回取引日から5営業日を観測",
+          "loss": "UNKNOWN"
+        },
+        "hypothesis": "決算開示後の業績・通期見通しと初動の出来高を併せると、開示前より上昇継続と反落の条件を具体化できる。",
+        "information": [
+          {
+            "as_of": "2026-12-13",
+            "fetched_at": "2026-12-12T17:42:16.176Z",
+            "source": "https://terra-drone.net/ir/"
+          },
+          {
+            "as_of": "2026-12-12T10:34:00+09:00",
+            "fetched_at": "2026-12-12T17:42:16.176Z",
+            "source": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1204#issuecomment-7641577083"
+          }
+        ],
+        "invalidation": [
+          "開示後も業績・通期見通しと価格反応から仮説を設定できなければ監視のみ継続。"
+        ],
+        "lab_inputs": [
+          "#1204 comment 7641577083（決算予定の候補）"
+        ],
+        "market_context": "休日の事前判断。会社IRに12/15の第3四半期決算予定。直近の株価・出来高は本判断で照合していない。",
+        "missing_info": [
+          "決算公表時刻",
+          "直近の株価と出来高",
+          "会社計画と実績の差"
+        ],
+        "reasons": {
+          "selection": "278Aは決算前後の反応をイベント研究として観測できる。",
+          "size": "注文なし。損失想定の根拠を確認後に数量を検討する。",
+          "timing": "決算予定だけでは方向と期待値を評価できず、発表前の新規買いを見送る。"
+        },
+        "schema": "yume-decision-v1",
+        "type": "SKIP",
+        "uncertainty": "公表時刻、事前期待、価格・出来高未確認。"
+      },
+      "decision_id": "YD-20261213-02",
+      "html_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1531#issuecomment-7656721348",
+      "lookahead_items": [
+        "information[0].fetched_at",
+        "information[1].fetched_at"
+      ],
+      "lookahead_same_second_items": [
+        "information[0].fetched_at",
+        "information[1].fetched_at"
+      ],
+      "recorded_at": "2026-12-12T17:42:16Z",
+      "status": "LOOKAHEAD_SUSPECT",
+      "status_reasons": [
+        "LOOKAHEAD_SUSPECT"
+      ],
+      "type": "SKIP",
+      "updated_at": "2026-12-12T17:42:16Z"
+    },
+    {
+      "body_sha256": "0df00a628563e4754c900626f69060b8c223d9583d693305b34c4f65b712fa1a",
+      "comment_id": 7701814687,
+      "decision": {
+        "alternatives": [
+          "現金で待ち、反発が続くか確認する。",
+          "高値を追わず、未約定なら当日限りで失効させる。"
+        ],
+        "counter_evidence": [
+          "当日の終値は始値を下回り、買いの勢いが持続した証拠は弱い。",
+          "直前に大きく下げており、小幅反発のみで下落が終わったとは判断できない。"
+        ],
+        "decision_id": "YD-20261214-01",
+        "expectation": {
+          "gain": "約定後1～3営業日で、費用を含む取得価額を上回るか観測する。",
+          "horizon": "指値は2026-12-15限り。約定した場合は最初の引けと3営業日以内に評価する。",
+          "loss": "直近の安値圏を終値で割る場合は反発持続の仮説を再評価する。ギャップダウンによる価格リスクがある。"
+        },
+        "hypothesis": "直前の急落後に反発した銘柄が、追いかけずに押し目で取得できたとき、約定後の終値が仮想取得価額を維持するかを検証する。",
+        "information": [
+          {
+            "as_of": "2026-12-14",
+            "fetched_at": "2026-12-14T14:13:04.683Z",
+            "source": "https://finance.yahoo.co.jp/quote/285A.T/history"
+          },
+          {
+            "as_of": "2026-12-14",
+            "fetched_at": "2026-12-14T14:13:04.683Z",
+            "source": "https://finance.yahoo.co.jp/quote/285A.T"
+          },
+          {
+            "as_of": "2026-12-14",
+            "fetched_at": "2026-12-14T14:13:03.946Z",
+            "source": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1311"
+          }
+        ],
+        "invalidation": [
+          "大幅な下方材料が寄り前に判明し、契約上間に合うならCANCELを先に記録する。",
+          "約定後に12月14日の安値圏を終値で下抜く場合は売却を再評価する。"
+        ],
+        "lab_inputs": [
+          {
+            "source": "#1311",
+            "use": "寄付の変動と日中の変動を分けて事後評価する。予測スコアは使用していない。"
+          }
+        ],
+        "market_context": "12月14日引け後に記録。キオクシアは直前の急落後、前営業日の終値を上回った一方、当日の始値は終値を上回っており、反発の持続は未確認。比較は東証現物の日足。",
+        "missing_info": [
+          "寄付前の板と実際の執行順は未確認。",
+          "今回は朝のコックピットの情報を判断に使っていない。"
+        ],
+        "order": {
+          "code": "285A",
+          "limit_price": 8700,
+          "order_type": "LIMIT",
+          "quantity": 100,
+          "side": "BUY",
+          "valid_until": "2026-12-15"
+        },
+        "reasons": {
+          "selection": "既存の寄付前研究の対象で、公開の日足と売買単位を確認でき、判断から照合までの試行に使える。",
+          "size": "最小売買単位の100株。追加買いはせず、初回の約定判定を追跡する。",
+          "timing": "反発を成行で追わず、前営業日の終値より下に丸い価格の指値を1営業日だけ置く。寄付後のデータを知らない段階で条件を固定する。"
+        },
+        "schema": "yume-decision-v1",
+        "type": "ORDER",
+        "uncertainty": "寄付後の値動き、注文の順番、流動性、部分約定は不明。約定判定は契約v1の日足モデルに従う。"
+      },
+      "decision_id": "YD-20261214-01",
+      "html_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1531#issuecomment-7701814687",
+      "recorded_at": "2026-12-14T14:13:31Z",
+      "status": "OK",
+      "status_reasons": [],
+      "type": "ORDER",
+      "updated_at": "2026-12-14T14:13:31Z"
+    },
+    {
+      "body_sha256": "d1019cc45699f8dcfb27fe2ea2db8127c170f291cae1781ffc652b28a3bc8f3b",
+      "comment_id": 7726274770,
+      "decision": {
+        "decision_id": "YD-20261215-01",
+        "decision_quality": "指値と期限を寄り前に固定した。前日終値から丸い価格を選んだため値幅の根拠は弱い。引け時点の反証条件には該当せず、1〜3営業日の観測を続ける。",
+        "fill_evidence": null,
+        "hypothesis_outcome": "UNRESOLVED",
+        "improvement_requests": [
+          "YR-20261215-02",
+          "YR-20261215-03"
+        ],
+        "information": [
+          {
+            "as_of": "2026-12-15T15:30:00+09:00",
+            "fetched_at": "2026-12-15T15:44:24+09:00",
+            "source": "https://finance.yahoo.co.jp/quote/285A.T"
+          }
+        ],
+        "lab_contribution_hypothesis": "#1311の寄りと日中の切り分けを事後評価に使用。寄り成行と現金待機を比較対象とし、予測モデルの寄与は未検証。",
+        "luck_vs_skill": "寄り成行との価格差は指値の効果として比較できる。安値からの戻りは市場の値動きで、反発の予測能力はこの一例から判断できない。",
+        "result": "12/15初日の参考照合。公開画面で指値到達を観測。正式生成台帳未取得のため約定・損益は未確定。終値は前日安値を上回り、買付費用込み取得水準には届かなかった。",
+        "schema": "yume-decision-v1",
+        "target_decision_id": "YD-20261214-01",
+        "type": "POSTMORTEM"
+      },
+      "decision_id": "YD-20261215-01",
+      "evidence_status": "PENDING",
+      "html_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1531#issuecomment-7726274770",
+      "recorded_at": "2026-12-15T06:44:46Z",
+      "status": "OK",
+      "status_reasons": [],
+      "type": "POSTMORTEM",
+      "updated_at": "2026-12-15T06:44:46Z"
+    },
+    {
+      "body_sha256": "08919d8f513d2d2422e3528fa410fb5ea43d72e60b8193a91bd4cd03c3a09472",
+      "comment_id": 7827359285,
+      "decision": {
+        "decision_id": "YD-20261218-01",
+        "decision_quality": "短期回復の観測条件は満たした。12/16は場中に反証水準を割ったが、事前条件は終値での下抜け。丸い指値にした根拠の強さと一般化可能性は未検証。代替案は寄り成行または現金待機。",
+        "fill_evidence": null,
+        "hypothesis_outcome": "CONFIRMED",
+        "improvement_requests": [
+          "YR-20261215-04",
+          "YR-20261215-03"
+        ],
+        "information": [
+          {
+            "as_of": "2026-12-17",
+            "fetched_at": "2026-12-18T10:47:24+09:00",
+            "source": "https://finance.yahoo.co.jp/quote/285A.T/history"
+          }
+        ],
+        "lab_contribution_hypothesis": "#1311の寄りと日中を分ける設計を値動きの解釈に使用。予測スコアは未使用。契約v1.2の証跡待ち方式を適用。",
+        "luck_vs_skill": "指値による取得条件の違いと市場の反発を別に評価する。単一事例のため予測能力への帰属は保留。",
+        "result": "公開日足の参考照合では12/16と12/17に買付費用込みの取得水準を終値で上回った。正式台帳は証跡待ち。",
+        "schema": "yume-decision-v1",
+        "target_decision_id": "YD-20261214-01",
+        "type": "POSTMORTEM"
+      },
+      "decision_id": "YD-20261218-01",
+      "evidence_status": "PENDING",
+      "html_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1531#issuecomment-7827359285",
+      "recorded_at": "2026-12-18T01:47:47Z",
+      "status": "OK",
+      "status_reasons": [],
+      "type": "POSTMORTEM",
+      "updated_at": "2026-12-18T01:47:47Z"
+    },
+    {
+      "body_sha256": "08f21e661b0d82d61468d99497b0d7eb929d27544fd91c17c989f212fd13a07f",
+      "comment_id": 7832655481,
+      "decision": {
+        "decision_id": "YD-20261218-02",
+        "decision_quality": "指値と期限、終値での反証、評価期間を事前に固定した。丸い指値の選び方は未検証。比較案は寄り成行と現金待機。",
+        "fill_evidence": null,
+        "hypothesis_outcome": "CONFIRMED",
+        "improvement_requests": [
+          "YR-20261215-03",
+          "YR-20261215-04"
+        ],
+        "information": [
+          {
+            "as_of": "2026-12-18T15:30:00+09:00",
+            "fetched_at": "2026-12-18T15:43:36+09:00",
+            "source": "https://finance.yahoo.co.jp/quote/285A.T/history"
+          }
+        ],
+        "lab_contribution_hypothesis": "#1311の寄りと日中を分ける枠組みを用いた。予測スコアは未使用。",
+        "luck_vs_skill": "指値による取得条件の差と市場全体の反発を分ける。単一事例から予測力は判定できない。",
+        "result": "初回注文の3営業日観測を終了。12/18の引けは買付費用込みの取得水準と12/14安値を上回った。契約§4の参考照合では注文有効日の安値が指値以下、始値は指値より上。正式約定・損益は証跡待ち。",
+        "schema": "yume-decision-v1",
+        "target_decision_id": "YD-20261214-01",
+        "type": "POSTMORTEM"
+      },
+      "decision_id": "YD-20261218-02",
+      "evidence_status": "PENDING",
+      "html_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1531#issuecomment-7832655481",
+      "recorded_at": "2026-12-18T06:43:57Z",
+      "status": "OK",
+      "status_reasons": [],
+      "type": "POSTMORTEM",
+      "updated_at": "2026-12-18T06:43:57Z"
+    }
+  ],
+  "rejected": [],
+  "schema": "yume-decisions-v1",
+  "source_issue": 1531
+}

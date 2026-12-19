@@ -1,0 +1,42 @@
+{
+  "as_of": "2026-12-19",
+  "contract": "docs/platform/yume-virtual-trading-v1.md",
+  "market_data_as_of": "2026-12-18",
+  "notes": [
+    "配当・税 未計上（契約 v1 §4.6）",
+    "指値約定は日足の高値・安値に指値が届いたことを約定とみなす仮定であり、実際の市場で約定したことの保証ではない（契約 v1 §4.9）",
+    "費用は売買代金に対して片道 0.10% の仮定（契約 v1 §4.4）",
+    "日足と約定の明細（約定値・約定代金・取得単価・銘柄ごとの評価額）は公開しない（取得元の規約 #1253 が未決）",
+    "成績の数値（評価額・累計損益率・TOPIX 比較・現金比率・保有銘柄の損益率）は約定値の逆算を防ぐため公開しない。成績と明細は非公開側で計算している（#1588）",
+    "status が OK でない台帳は確定値ではない（日足の欠け・結果を決められない注文がある）",
+    "仮想運用であり、実資金・実発注・投資助言ではない"
+  ],
+  "order_counts": {
+    "by_status": {
+      "FILLED": 1
+    },
+    "total": 1
+  },
+  "orders": [
+    {
+      "closed_on": "2026-12-15",
+      "code": "285A",
+      "decision_id": "YD-20261214-01",
+      "effective_from": "2026-12-15",
+      "fill_date": "2026-12-15",
+      "fill_quantity": 100,
+      "order_type": "LIMIT",
+      "quantity": 100,
+      "side": "BUY",
+      "status": "FILLED"
+    }
+  ],
+  "schema": "yume-summary-v1",
+  "start": {
+    "decision_id": "YD-20261213-01",
+    "start_date": "2026-12-13",
+    "start_trading_day": "2026-12-14"
+  },
+  "status": "OK",
+  "status_reasons": []
+}
