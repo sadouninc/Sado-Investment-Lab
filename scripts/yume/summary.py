@@ -7,11 +7,15 @@
 出さない項目が混ざらないことは ``assert_publishable`` で最後にもう一度確かめる（混ざっていたら
 例外にして、要約を書かない）。
 
-公開する項目:
-- 日々の評価額（``total_jpy``）・現金比率・累計損益率・TOPIX（1306）比較の損益率と差
+公開する項目（❤️レイ P2-1 への🎐リン判断 #1588 7861261034 で、円の絶対値を出さず粒度を粗くした）:
+- 日々の累計損益率（``cum_return_pct``、初期資金比の％を小数1桁）と TOPIX（1306）の累計損益率
+  （``topix_cum_return_pct``、同じ丸め）、現金比率（``cash_ratio_pct``、整数の％）。評価額の円は出さない
 - 注文ごとの状態と約定日・約定数量（指値・約定値は出さない）
-- 保有銘柄ごとの損益率（株数・取得単価・評価額は出さない）
+- 保有銘柄ごとの損益率（``return_pct``、小数1桁の％。株数・取得単価・評価額は出さない）
 - 「配当・税 未計上」「指値約定は日足からの仮定」の注記、計算に使った日足の最終日
+
+丸めは「要約だけから約定値を推定したときの不確かさが、約定値の ±5% より小さくならない」ことを
+合成 fixture のテスト（tests/test_yume_summary.py の逆算テスト）で確かめる。
 
 仮想運用であり、実資金・実発注・投資助言ではない。
 """
@@ -34,7 +38,7 @@ NOTES = (
     "指値約定は日足の高値・安値に指値が届いたことを約定とみなす仮定であり、実際の市場で約定したことの保証ではない（契約 v1 §4.9）",
     "費用は売買代金に対して片道 0.10% の仮定（契約 v1 §4.4）",
     "TOPIX 比較は、運用開始の取引日の始値で初期資金の全額を 1306 に入れた場合（費用込み）",
-    "日足と約定の明細（約定値・取得単価・銘柄ごとの評価額）は公開しない（取得元の規約 #1253 が未決）",
+    "日足と約定の明細（約定値・取得単価・銘柄ごとの評価額）と評価額の円は公開しない（取得元の規約 #1253 が未決）。率は逆算を防ぐため粗く丸める（累計損益率・保有銘柄の損益率は小数1桁の％、現金比率は整数の％）",
     "status が OK でない日の値は確定値ではない（日足の欠け・結果を決められない注文がある）",
     "仮想運用であり、実資金・実発注・投資助言ではない",
 )
@@ -69,11 +73,14 @@ FORBIDDEN_KEYS = frozenset(
         "cash_jpy",
         "initial_cash_jpy",
         "excess_vs_benchmark_jpy",
+        "total_jpy",
     }
 )
 
-RATE_PLACES = Decimal("0.000001")
-MONEY_PLACES = Decimal(1)
+# 🎐リン判断 #1588 7861261034: 累計損益率・保有銘柄の損益率は小数1桁の％、現金比率は整数の％。
+RETURN_PCT_PLACES = Decimal("0.1")
+CASH_PCT_PLACES = Decimal(1)
+HUNDRED = Decimal(100)
 
 
 class InputError(ValueError):
@@ -90,16 +97,19 @@ def _dec(value: Any) -> Decimal | None:
     return Decimal(str(value))
 
 
-def _rate(value: Decimal | None) -> float | None:
+def _return_pct(value: Decimal | None) -> float | None:
+    """率（0.0123）→ 小数1桁の％（1.2）。"""
     if value is None:
         return None
-    return float(value.quantize(RATE_PLACES, rounding=ROUND_HALF_EVEN))
+    rounded = (value * HUNDRED).quantize(RETURN_PCT_PLACES, rounding=ROUND_HALF_EVEN)
+    return float(rounded) + 0.0  # -0.0 を 0.0 にそろえる
 
 
-def _yen(value: Decimal | None) -> int | None:
+def _cash_pct(value: Decimal | None) -> int | None:
+    """率（0.9243）→ 整数の％（92）。"""
     if value is None:
         return None
-    return int(value.quantize(MONEY_PLACES, rounding=ROUND_HALF_EVEN))
+    return int((value * HUNDRED).quantize(CASH_PCT_PLACES, rounding=ROUND_HALF_EVEN))
 
 
 def _ratio(numerator: Decimal | None, denominator: Decimal | None) -> Decimal | None:
@@ -119,11 +129,9 @@ def _daily(row: dict[str, Any], initial: Decimal | None) -> dict[str, Any]:
     return {
         "date": row["date"],
         "status": row["status"],
-        "total_jpy": _yen(total),
-        "cash_ratio": _rate(_ratio(cash, total)),
-        "return_rate": _rate(ret),
-        "benchmark_return_rate": _rate(bench_ret),
-        "excess_return_rate": _rate(ret - bench_ret) if ret is not None and bench_ret is not None else None,
+        "cum_return_pct": _return_pct(ret),
+        "topix_cum_return_pct": _return_pct(bench_ret),
+        "cash_ratio_pct": _cash_pct(_ratio(cash, total)),
     }
 
 
@@ -149,7 +157,7 @@ def _holding(holding: dict[str, Any]) -> dict[str, Any]:
     return {
         "code": holding["code"],
         "status": "OK" if ret is not None else "UNKNOWN",
-        "return_rate": _rate(ret - 1) if ret is not None else None,
+        "return_pct": _return_pct(ret - 1) if ret is not None else None,
     }
 
 
