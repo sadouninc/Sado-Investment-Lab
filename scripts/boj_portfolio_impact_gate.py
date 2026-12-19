@@ -7,7 +7,12 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from scripts.portfolio_source_reader import MARGIN_TYPES, read_cash_source, read_margin_source
+from scripts.portfolio_source_reader import (
+    MARGIN_TYPES,
+    margin_label,
+    read_cash_source,
+    read_margin_source,
+)
 from src.sado_investment_lab.domain.boj_early_warning import classify_boj_signal
 
 CANONICAL_HOLDINGS_PATH = Path("data/portfolio/current.json")
@@ -109,9 +114,11 @@ def _with_source_reader(result: dict[str, Any]) -> dict[str, Any]:
     positions = cash_rows + margin["positions"]
     result = dict(result, positions=positions,
                   margin_observation={"status": "DERIVED", "as_of": margin["as_of"]})
-    if positions and result["status"] == "MISSING":
+    if margin["positions"]:
+        # Derived margin quantities must not sit under the cash file's VERIFIED status (Rei P2-1).
+        label = margin_label({"margin": margin})
         result["status"] = "PARTIAL"
-        result["reason"] = "現物の観測がなく、信用建玉（推定）のみ"
+        result["reason"] = label if cash_rows else f"現物の観測がなく、{label}のみ"
     return result
 
 
@@ -518,7 +525,11 @@ def evaluate_portfolio_boj_impact(
     effective_sens_map = sensitivity_map if sensitivity_map is not None else load_canonical_research_sensitivities(research_dir)
 
     projected_positions = [
-        project_position_impact(pos, signal_eval, sensitivity_map=effective_sens_map, risk_context=risk_context)
+        {
+            **project_position_impact(pos, signal_eval, sensitivity_map=effective_sens_map, risk_context=risk_context),
+            # #1232: keep each row's provenance (VERIFIED cash / DERIVED margin) in the output.
+            **{key: pos[key] for key in ("quantity_source", "as_of") if key in pos},
+        }
         for pos in raw_positions
         if isinstance(pos, dict)
     ]
@@ -536,6 +547,8 @@ def evaluate_portfolio_boj_impact(
         "schema_version": "1.0",
         "as_of": as_of,
         "holdings_status": holdings_status,
+        **({"holdings_reason": holdings_data["reason"]} if holdings_data.get("reason") else {}),
+        **({"margin_observation": holdings_data["margin_observation"]} if holdings_data.get("margin_observation") else {}),
         "boj_signal_state": signal_eval["effective_state"],
         "raw_signal_state": signal_eval["raw_state"],
         "primary_evidence_present": signal_eval["primary_evidence_present"],

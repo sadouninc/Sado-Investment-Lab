@@ -58,6 +58,17 @@ class RiskPreflightPortfolioGuardTests(unittest.TestCase):
         self.assertEqual("VERIFIED", portfolio["verification_status"])
         self.assertEqual("OK", result["state"])
 
+    def test_stale_zero_margin_observation_is_unknown(self):
+        # Rei P3-2: an old "no margin" observation does not prove there is no margin now.
+        current = dict(as_of="2026-12-09", verification_status="VERIFIED", positions=[CASH])
+        for observed_at in ("2026-12-01T08:00:00+09:00", "2026-12-11T08:00:00+09:00"):
+            margin = dict(observed_at=observed_at, positions=[])
+            with self.subTest(observed_at=observed_at), tempfile.TemporaryDirectory() as directory:
+                result, evaluate = self._run(directory, current, margin)
+                evaluate.assert_not_called()
+                self.assertEqual("UNKNOWN", result["state"])
+                self.assertIn("今も信用建玉がないとは確認できません", result["message"])
+
     def test_missing_or_invalid_margin_observation_is_unknown(self):
         current = dict(as_of="2026-12-09", verification_status="VERIFIED", positions=[CASH])
         for margin in (None, {"positions": []}, {"observed_at": "2026-12-09T08:00:00", "positions": []}):

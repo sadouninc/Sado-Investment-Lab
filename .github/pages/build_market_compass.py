@@ -338,7 +338,7 @@ def _render_margin_observation(observation: dict[str, Any] | None, generated_on:
     )
     return [
         (
-            f'      <p><strong>信用建玉（推定）:</strong> {len(totals)}銘柄。'
+            f'      <p><strong>信用建玉（推定）:</strong> {len({code for code, _, _ in totals})}銘柄。'
             '画面に株数が出ないため数量は推定で、この節の「確認済みの保有」には入れていません'
             '（信用建玉がないという意味ではありません）。'
             '出所: <code>data/portfolio/margin-positions.json</code></p>'

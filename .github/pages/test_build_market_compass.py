@@ -495,7 +495,8 @@ def test_margin_is_shown_as_derived_note_not_as_verified_holding(tmp_path, monke
         '{"observed_at": "2026-12-01T08:03:00+09:00", "positions": ['
         '{"security_code": "6622", "security_name": "ダイヘン", "side": "BUY", "quantity": 100, "quantity_source": "DERIVED"},'
         '{"security_code": "6622", "security_name": "ダイヘン", "side": "BUY", "quantity": 200, "quantity_source": "DERIVED"},'
-        '{"security_code": "3291", "security_name": "売建", "side": "SELL", "quantity": 100, "quantity_source": "DERIVED"}]}',
+        '{"security_code": "3291", "security_name": "売建", "side": "SELL", "quantity": 100, "quantity_source": "DERIVED"},'
+        '{"security_code": "3291", "security_name": "売建", "side": "BUY", "quantity": 100, "quantity_source": "DERIVED"}]}',
     )
     monkeypatch.setattr(bmc, "PORTFOLIO_FILE", current)
     monkeypatch.setattr(bmc, "MARGIN_POSITIONS_FILE", margin_path)
@@ -510,6 +511,7 @@ def test_margin_is_shown_as_derived_note_not_as_verified_holding(tmp_path, monke
     assert "信用建玉（推定）:</strong> 2銘柄" in rendered
     assert "6622 ダイヘン（信用買 300株）" in rendered
     assert "3291 売建（信用売 100株）" in rendered
+    assert "3291 売建（信用買 100株）" in rendered  # Rei P3-3: buy and sell of one code count as 1 security
     assert '<time datetime="2026-12-01">' in rendered
     assert "信用建玉がないという意味ではありません" in rendered
     assert "旧信用" not in rendered
