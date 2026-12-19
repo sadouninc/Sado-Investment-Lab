@@ -639,6 +639,125 @@ class CoreLogicTest(unittest.TestCase):
                     wrong = other if text != other else brc.TEXT["coverage_unconfirmed"]
                     self.assertFalse([r for r in rows if wrong in r], rows)
 
+    # ------------------------------------------------------------ #1639 この銘柄を確かめたか
+
+    ABSENT = object()  # security_confirmed のキーが無い（不明）
+
+    def _security_confirmed(self, key: str, confirmed, status: str = "OK") -> dict:
+        """情報源 ``key`` が coverage_confirmed: false で、この銘柄（9999）の security_confirmed だけ変えた合成 index。"""
+        index = self._scoped({"status": "CURATED", "count": 1, "source_status": "OK"}, {
+            key: {"count": 0, "source_status": status},
+            "news_theme": {"count": 1, "source_status": "OK"},
+        })
+        source = {key: {"status": status, "last_updated": "2026-12-08", "coverage_confirmed": False},
+                  "news_theme": {"status": "OK", "last_updated": "2026-12-08"}}
+        index["source_coverage"] = copy.deepcopy(source)  # 情報源の行には security_confirmed を付けない（#1636）
+        if confirmed is not self.ABSENT:
+            source[key]["security_confirmed"] = confirmed
+        index["securities"]["9999"]["coverage"] = source
+        return index
+
+    def test_security_confirmed_is_said_apart_from_the_source_state(self):
+        t = brc.TEXT
+        # 候補の情報源（予定以外）と予定の情報源 × true / false / キーなし。
+        for key, zero, absent, unconfirmed in (
+            ("earnings_change", t["scope_zero"], t["coverage_unconfirmed_other"], t["coverage_security_unconfirmed_other"]),
+            ("events:earnings", t["scope_zero_event"], t["coverage_unconfirmed"], t["coverage_security_unconfirmed"]),
+        ):
+            for confirmed, source_text, zero_text in (
+                (True, t["coverage_security_confirmed_source"], t["coverage_security_confirmed"]),
+                (False, unconfirmed, unconfirmed),
+                (self.ABSENT, absent, absent),
+            ):
+                with self.subTest(key, confirmed=confirmed):
+                    view = self.run_core(self._security_confirmed(key, confirmed), "9999")
+                    rows = {row["key"]: row for row in view["coverage"]}
+                    # 情報源の行: 取得状態（チップ）はそのまま、この銘柄の文だけ変わる。
+                    self.assertEqual("OK", rows[key]["status"])
+                    self.assertEqual(source_text, rows[key]["unconfirmed"])
+                    # この銘柄の 0 件の行。
+                    scope = {row["key"]: row["text"] for row in view["scope"]["sources"]}
+                    self.assertEqual(zero + "。" + zero_text, scope[key])
+                    # 画面にも同じ文が出る（明細の行と 0 件の行の 2 か所）。
+                    drawn = [n["text"] for n in self.render_texts(self._security_confirmed(key, confirmed), "9999")
+                             if n["tag"] == "li"]
+                    label = brc.SOURCE_LABELS[key]
+                    source_li = [r for r in drawn if label in r and "最終更新" in r]
+                    zero_li = [r for r in drawn if label in r and zero in r]
+                    self.assertEqual(1, len(source_li), drawn)
+                    self.assertTrue(source_li[0].endswith("。" + source_text), source_li)
+                    self.assertEqual(1, len(zero_li), drawn)
+                    self.assertTrue(zero_li[0].endswith(zero + "。" + zero_text), zero_li)
+
+    def test_security_confirmed_absent_keeps_the_current_output(self):
+        # キーなしは、#1639 より前の出力（security_confirmed を知らない index）と全く同じ。
+        # 不正な値（文字列・null）も不明として同じ出力にする。
+        for key in ("earnings_change", "events:earnings"):
+            base = self._security_confirmed(key, self.ABSENT)
+            expected = [n["text"] for n in self.render_texts(base, "9999")]
+            self.assertTrue(any(brc.TEXT["coverage_unconfirmed" if key.startswith("events:") else
+                                     "coverage_unconfirmed_other"] in text for text in expected))
+            for odd in ("true", "false", None, 1):
+                with self.subTest(key, value=odd):
+                    index = self._security_confirmed(key, odd)
+                    self.assertEqual(expected, [n["text"] for n in self.render_texts(index, "9999")])
+            # 根拠データに無い銘柄は情報源の行だけを見るので、今のまま。
+            self.assertEqual([n["text"] for n in self.render_texts(base, "1234")],
+                             [n["text"] for n in self.render_texts(self._security_confirmed(key, True), "1234")])
+
+    def test_only_security_confirmed_true_leaves_the_gap_side(self):
+        t = brc.TEXT
+        for key, name in (("earnings_change", "業績の変化"), ("events:earnings", "決算の予定")):
+            for confirmed, gap in ((True, False), (False, True), (self.ABSENT, True)):
+                with self.subTest(key, confirmed=confirmed):
+                    view = self.run_core(self._security_confirmed(key, confirmed), "9999")
+                    self.assertEqual(gap, view["coverageGap"])
+                    self.assertEqual(["一部が未確認: " + name] if gap else [], view["coverageGaps"])
+                    self.assertEqual(t["coverage_gap_unconfirmed"] if gap else t["coverage_note"], view["coverageMessage"])
+                    self.assertTrue(view["coverageSummary"].startswith(
+                        t["coverage_gap_title" if gap else "coverage_ok_title"] + "（"))
+            # 古い情報源は、この銘柄を確かめていても欠けている側のまま（取得状態は別）。
+            stale = self.run_core(self._security_confirmed(key, True, status="STALE"), "9999")
+            self.assertTrue(stale["coverageGap"])
+            self.assertEqual(1, len(stale["coverageGaps"]))
+            self.assertTrue(stale["coverageGaps"][0].startswith("古い: " + name))
+
+    def test_security_confirmed_in_the_head_breakdown(self):
+        t = brc.TEXT
+        head = ("この銘柄そのものの根拠の内訳: テーマ・ニュース（🍁カエデ）1件・研究ノート（03_Companies）1件。"
+                "業績の変化（🌅アサヒ）: 0件。")
+        for confirmed, text in ((True, t["coverage_security_confirmed"]),
+                                (False, t["coverage_security_unconfirmed_other"]),
+                                (self.ABSENT, t["coverage_unconfirmed_other"])):
+            with self.subTest(confirmed=confirmed):
+                index = self._breakdown_index(self.BY_SOURCE_278A)
+                if confirmed is not self.ABSENT:
+                    index["securities"]["9999"]["coverage"]["earnings_change"]["security_confirmed"] = confirmed
+                self.assertEqual(head + text + "。", self.run_core(index, "9999")["directBreakdown"])
+
+    def test_security_confirmed_does_not_change_confirmed_or_missing_sources(self):
+        # coverage_confirmed: true の情報源・MISSING の情報源は、security_confirmed があっても今のまま。
+        for status, coverage_confirmed in (("OK", True), ("MISSING", False), ("NOT_APPLICABLE", False)):
+            for confirmed in (True, False):
+                with self.subTest(status=status, coverage_confirmed=coverage_confirmed, confirmed=confirmed):
+                    base = self._security_confirmed("earnings_change", self.ABSENT, status=status)
+                    base["securities"]["9999"]["coverage"]["earnings_change"]["coverage_confirmed"] = coverage_confirmed
+                    index = copy.deepcopy(base)
+                    index["securities"]["9999"]["coverage"]["earnings_change"]["security_confirmed"] = confirmed
+                    self.assertEqual([n["text"] for n in self.render_texts(base, "9999")],
+                                     [n["text"] for n in self.render_texts(index, "9999")])
+
+    def test_security_confirmed_wording_lives_in_text(self):
+        # 文言は TEXT（config）に置き、新しい状態名・トークンは作らない。
+        for name in ("coverage_security_confirmed", "coverage_security_confirmed_source",
+                     "coverage_security_unconfirmed", "coverage_security_unconfirmed_other"):
+            self.assertIn(name, brc.TEXT)
+            self.assertIn("この銘柄", brc.TEXT[name])
+            for word in ("問題なし", "リスクなし", "安全", "変化なし"):
+                self.assertNotIn(word, brc.TEXT[name])
+        self.assertIn("意味ではありません", brc.TEXT["coverage_security_unconfirmed"])
+        self.assertIn("意味ではありません", brc.TEXT["coverage_security_unconfirmed_other"])
+
     # ------------------------------------------------------------ #1424 投資仮説
 
     def _hyp(self, **overrides) -> dict:
