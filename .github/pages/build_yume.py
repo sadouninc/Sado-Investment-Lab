@@ -367,7 +367,7 @@ permalink: {PERMALINK}
 <div class="codex-page-header">
   <h1>{esc(TEXT["title"])}</h1>
   <p>{esc(TEXT["lead"])}</p>
-  <div class="codex-page-header__meta"><span>台帳の基準日: {esc(as_of)}</span><span>平日 16:05・21:05 JST に更新</span></div>
+  <div class="codex-page-header__meta"><span>台帳の基準日: {esc(as_of)}</span><span>要約は平日 16:05・21:05 JST に更新（画面への反映は次の公開時）</span></div>
 </div>
 
 {body}

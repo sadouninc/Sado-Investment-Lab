@@ -14,6 +14,7 @@ import json
 import re
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -67,6 +68,7 @@ def visible_text(page: str) -> str:
 class BuildYumeTest(unittest.TestCase):
     def test_page_shows_summary_items(self) -> None:
         page = build_page(SUMMARY)
+        self.assertIn("画面への反映は次の公開時", page)
         self.assertIn("permalink: /yume/", page)
         for text in ("YD-20261214-01", "YD-20261218-02", "285A", "7011", "100株", "200株", "買い", "売り",
                      "指値", "約定", "未約定（有効期間中）", "2026-12-15", "2026-12-19", "2026-12-18",
@@ -140,14 +142,10 @@ class BuildYumeTest(unittest.TestCase):
             opened.append(str(self))
             return real_read_text(self, *args, **kwargs)
 
-        Path.read_text = spy
-        try:
-            with tempfile.TemporaryDirectory() as tmp:
-                src = Path(tmp) / "summary.json"
-                src.write_text(json.dumps(SUMMARY), encoding="utf-8")
-                page = by.build(src, Path(tmp) / "site")
-        finally:
-            Path.read_text = real_read_text
+        with mock.patch.object(Path, "read_text", spy), tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / "summary.json"
+            src.write_text(json.dumps(SUMMARY), encoding="utf-8")
+            page = by.build(src, Path(tmp) / "site")
         self.assertEqual(sorted(set(opened)), sorted({str(src), str(page)}))
 
     def test_missing_or_broken_summary_is_unavailable(self) -> None:
