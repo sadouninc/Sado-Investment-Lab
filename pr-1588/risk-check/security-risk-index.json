@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "as_of": "2026-12-15",
+  "as_of": "2026-12-19",
   "notice": "購入前リスクチェック用の根拠一覧（read model）。売買推奨・判定ラベル・点数ではない。項目がないこと、情報源が MISSING / STALE であることは「リスクなし」を意味しない。関係は1段だけたどる。",
   "freshness_rules": {
     "item_stale_after_days": 30,
@@ -21,9 +21,10 @@
       "coverage_confirmed": false
     },
     "events:earnings": {
-      "status": "OK",
+      "status": "STALE",
       "path": "data/events/sources/earnings.json",
       "last_updated": "2026-12-11",
+      "note": "最終更新が 7 日より前",
       "coverage_confirmed": false
     },
     "events:economic": {
@@ -48,14 +49,16 @@
       "coverage_confirmed": false
     },
     "news_theme": {
-      "status": "OK",
+      "status": "STALE",
       "path": "data/candidates/news-theme.json",
-      "last_updated": "2026-12-11"
+      "last_updated": "2026-12-11",
+      "note": "最終更新が 7 日より前"
     },
     "relations": {
-      "status": "OK",
+      "status": "STALE",
       "path": "data/research/security-relations.json",
-      "last_updated": "2026-12-09"
+      "last_updated": "2026-12-09",
+      "note": "最終更新が 7 日より前"
     },
     "research_notes": {
       "status": "STALE",
@@ -92,7 +95,7 @@
           "occurred_at": "2026-08-13",
           "fetched_at": null,
           "freshness": "STALE",
-          "age_days": 124,
+          "age_days": 128,
           "confidence": "UNKNOWN"
         },
         {
@@ -111,30 +114,12 @@
           "occurred_at": "2026-11-26",
           "fetched_at": "2026-12-10T11:20:00Z",
           "freshness": "FRESH",
-          "age_days": 19,
+          "age_days": 23,
           "confidence": "UNKNOWN"
         }
       ],
       "indirect": [],
-      "upcoming": [
-        {
-          "kind": "EVENT",
-          "source": "events:earnings",
-          "summary": "Terra Drone 2027年1月期 第3四半期決算発表",
-          "source_url": "https://terra-drone.net/ir/ir-calendar/",
-          "source_urls": [
-            "https://terra-drone.net/ir/ir-calendar/"
-          ],
-          "source_ref": [],
-          "occurred_at": null,
-          "fetched_at": "2026-12-11T08:45:00Z",
-          "freshness": "FRESH",
-          "age_days": 4,
-          "confidence": "UNKNOWN",
-          "event_date": "2026-12-15",
-          "event_status": "CONFIRMED"
-        }
-      ],
+      "upcoming": [],
       "relations": [],
       "coverage": {
         "developing_signals": {
@@ -150,9 +135,10 @@
           "coverage_confirmed": false
         },
         "events:earnings": {
-          "status": "OK",
+          "status": "STALE",
           "path": "data/events/sources/earnings.json",
           "last_updated": "2026-12-11",
+          "note": "最終更新が 7 日より前",
           "coverage_confirmed": false
         },
         "events:economic": {
@@ -177,14 +163,16 @@
           "coverage_confirmed": false
         },
         "news_theme": {
-          "status": "OK",
+          "status": "STALE",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-11"
+          "last_updated": "2026-12-11",
+          "note": "最終更新が 7 日より前"
         },
         "relations": {
-          "status": "OK",
+          "status": "STALE",
           "path": "data/research/security-relations.json",
-          "last_updated": "2026-12-09"
+          "last_updated": "2026-12-09",
+          "note": "最終更新が 7 日より前"
         },
         "research_notes": {
           "status": "STALE",
@@ -197,7 +185,7 @@
         "relations": {
           "status": "NOT_CURATED",
           "count": 0,
-          "source_status": "OK"
+          "source_status": "STALE"
         },
         "direct_by_source": {
           "developing_signals": {
@@ -209,8 +197,8 @@
             "source_status": "OK"
           },
           "events:earnings": {
-            "count": 1,
-            "source_status": "OK"
+            "count": 0,
+            "source_status": "STALE"
           },
           "events:economic": {
             "count": 0,
@@ -226,7 +214,7 @@
           },
           "news_theme": {
             "count": 1,
-            "source_status": "OK"
+            "source_status": "STALE"
           },
           "research_notes": {
             "count": 1,
@@ -256,7 +244,7 @@
           "occurred_at": "2026-08-12T12:24:28+00:00",
           "fetched_at": null,
           "freshness": "STALE",
-          "age_days": 125,
+          "age_days": 129,
           "confidence": "UNKNOWN",
           "signal_id": "signal:hormuz-supply-chain-cost-transmission:2026-08-12:1727cb0d6c1c",
           "via": {
@@ -273,7 +261,7 @@
             "observed_at": "2024-02-06",
             "fetched_at": "2026-12-09T11:40:00+09:00",
             "freshness": "STALE",
-            "age_days": 1043,
+            "age_days": 1047,
             "confidence": "SUPPORTING",
             "added_by": "❤️レイ [REI_CLAUDE_SCHEDULED] #1400"
           },
@@ -299,7 +287,7 @@
           "observed_at": "2026-12-03",
           "fetched_at": "2026-12-09T11:40:00+09:00",
           "freshness": "FRESH",
-          "age_days": 12,
+          "age_days": 16,
           "confidence": "UNVERIFIED",
           "added_by": "❤️レイ [REI_CLAUDE_SCHEDULED] #1400",
           "linked_items": 0
@@ -318,7 +306,7 @@
           "observed_at": "2026-11-26",
           "fetched_at": "2026-12-09T11:40:00+09:00",
           "freshness": "FRESH",
-          "age_days": 19,
+          "age_days": 23,
           "confidence": "CONFIRMED",
           "added_by": "❤️レイ [REI_CLAUDE_SCHEDULED] #1400",
           "linked_items": 0
@@ -337,7 +325,7 @@
           "observed_at": "2026-11-25",
           "fetched_at": "2026-12-09T11:40:00+09:00",
           "freshness": "FRESH",
-          "age_days": 20,
+          "age_days": 24,
           "confidence": "UNVERIFIED",
           "added_by": "❤️レイ [REI_CLAUDE_SCHEDULED] #1400",
           "linked_items": 0
@@ -356,7 +344,7 @@
           "observed_at": "2024-02-06",
           "fetched_at": "2026-12-09T11:40:00+09:00",
           "freshness": "STALE",
-          "age_days": 1043,
+          "age_days": 1047,
           "confidence": "SUPPORTING",
           "added_by": "❤️レイ [REI_CLAUDE_SCHEDULED] #1400",
           "linked_items": 1
@@ -376,9 +364,10 @@
           "coverage_confirmed": false
         },
         "events:earnings": {
-          "status": "OK",
+          "status": "STALE",
           "path": "data/events/sources/earnings.json",
           "last_updated": "2026-12-11",
+          "note": "最終更新が 7 日より前",
           "coverage_confirmed": false
         },
         "events:economic": {
@@ -403,14 +392,16 @@
           "coverage_confirmed": false
         },
         "news_theme": {
-          "status": "OK",
+          "status": "STALE",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-11"
+          "last_updated": "2026-12-11",
+          "note": "最終更新が 7 日より前"
         },
         "relations": {
-          "status": "OK",
+          "status": "STALE",
           "path": "data/research/security-relations.json",
-          "last_updated": "2026-12-09"
+          "last_updated": "2026-12-09",
+          "note": "最終更新が 7 日より前"
         },
         "research_notes": {
           "status": "STALE",
@@ -423,7 +414,7 @@
         "relations": {
           "status": "CURATED",
           "count": 4,
-          "source_status": "OK"
+          "source_status": "STALE"
         },
         "direct_by_source": {
           "developing_signals": {
@@ -436,7 +427,7 @@
           },
           "events:earnings": {
             "count": 0,
-            "source_status": "OK"
+            "source_status": "STALE"
           },
           "events:economic": {
             "count": 0,
@@ -452,7 +443,7 @@
           },
           "news_theme": {
             "count": 0,
-            "source_status": "OK"
+            "source_status": "STALE"
           },
           "research_notes": {
             "count": 0,
@@ -481,7 +472,7 @@
           "occurred_at": "2026-08-12T12:24:28+00:00",
           "fetched_at": null,
           "freshness": "STALE",
-          "age_days": 125,
+          "age_days": 129,
           "confidence": "UNKNOWN",
           "signal_id": "signal:hormuz-supply-chain-cost-transmission:2026-08-12:1727cb0d6c1c"
         }
@@ -503,9 +494,10 @@
           "coverage_confirmed": false
         },
         "events:earnings": {
-          "status": "OK",
+          "status": "STALE",
           "path": "data/events/sources/earnings.json",
           "last_updated": "2026-12-11",
+          "note": "最終更新が 7 日より前",
           "coverage_confirmed": false
         },
         "events:economic": {
@@ -530,14 +522,16 @@
           "coverage_confirmed": false
         },
         "news_theme": {
-          "status": "OK",
+          "status": "STALE",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-11"
+          "last_updated": "2026-12-11",
+          "note": "最終更新が 7 日より前"
         },
         "relations": {
-          "status": "OK",
+          "status": "STALE",
           "path": "data/research/security-relations.json",
-          "last_updated": "2026-12-09"
+          "last_updated": "2026-12-09",
+          "note": "最終更新が 7 日より前"
         },
         "research_notes": {
           "status": "STALE",
@@ -550,7 +544,7 @@
         "relations": {
           "status": "NOT_CURATED",
           "count": 0,
-          "source_status": "OK"
+          "source_status": "STALE"
         },
         "direct_by_source": {
           "developing_signals": {
@@ -563,7 +557,7 @@
           },
           "events:earnings": {
             "count": 0,
-            "source_status": "OK"
+            "source_status": "STALE"
           },
           "events:economic": {
             "count": 0,
@@ -579,7 +573,7 @@
           },
           "news_theme": {
             "count": 0,
-            "source_status": "OK"
+            "source_status": "STALE"
           },
           "research_notes": {
             "count": 0,
@@ -609,7 +603,7 @@
           "occurred_at": "2026-12-01",
           "fetched_at": "2026-12-07T11:20:00Z",
           "freshness": "FRESH",
-          "age_days": 14,
+          "age_days": 18,
           "confidence": "UNKNOWN"
         }
       ],
@@ -630,9 +624,10 @@
           "coverage_confirmed": false
         },
         "events:earnings": {
-          "status": "OK",
+          "status": "STALE",
           "path": "data/events/sources/earnings.json",
           "last_updated": "2026-12-11",
+          "note": "最終更新が 7 日より前",
           "coverage_confirmed": false
         },
         "events:economic": {
@@ -657,14 +652,16 @@
           "coverage_confirmed": false
         },
         "news_theme": {
-          "status": "OK",
+          "status": "STALE",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-11"
+          "last_updated": "2026-12-11",
+          "note": "最終更新が 7 日より前"
         },
         "relations": {
-          "status": "OK",
+          "status": "STALE",
           "path": "data/research/security-relations.json",
-          "last_updated": "2026-12-09"
+          "last_updated": "2026-12-09",
+          "note": "最終更新が 7 日より前"
         },
         "research_notes": {
           "status": "STALE",
@@ -677,7 +674,7 @@
         "relations": {
           "status": "NOT_CURATED",
           "count": 0,
-          "source_status": "OK"
+          "source_status": "STALE"
         },
         "direct_by_source": {
           "developing_signals": {
@@ -690,7 +687,7 @@
           },
           "events:earnings": {
             "count": 0,
-            "source_status": "OK"
+            "source_status": "STALE"
           },
           "events:economic": {
             "count": 0,
@@ -706,7 +703,7 @@
           },
           "news_theme": {
             "count": 1,
-            "source_status": "OK"
+            "source_status": "STALE"
           },
           "research_notes": {
             "count": 0,
@@ -732,7 +729,7 @@
           "occurred_at": "2026-08-13",
           "fetched_at": null,
           "freshness": "STALE",
-          "age_days": 124,
+          "age_days": 128,
           "confidence": "UNKNOWN"
         },
         {
@@ -747,7 +744,7 @@
           "occurred_at": "2026-11-13",
           "fetched_at": "2026-12-01T14:30:00Z",
           "freshness": "STALE",
-          "age_days": 32,
+          "age_days": 36,
           "confidence": "UNKNOWN"
         },
         {
@@ -764,7 +761,7 @@
           "occurred_at": "2026-11-13",
           "fetched_at": "2026-12-11T11:18:00Z",
           "freshness": "STALE",
-          "age_days": 32,
+          "age_days": 36,
           "confidence": "UNKNOWN"
         }
       ],
@@ -785,9 +782,10 @@
           "coverage_confirmed": false
         },
         "events:earnings": {
-          "status": "OK",
+          "status": "STALE",
           "path": "data/events/sources/earnings.json",
           "last_updated": "2026-12-11",
+          "note": "最終更新が 7 日より前",
           "coverage_confirmed": false
         },
         "events:economic": {
@@ -812,14 +810,16 @@
           "coverage_confirmed": false
         },
         "news_theme": {
-          "status": "OK",
+          "status": "STALE",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-11"
+          "last_updated": "2026-12-11",
+          "note": "最終更新が 7 日より前"
         },
         "relations": {
-          "status": "OK",
+          "status": "STALE",
           "path": "data/research/security-relations.json",
-          "last_updated": "2026-12-09"
+          "last_updated": "2026-12-09",
+          "note": "最終更新が 7 日より前"
         },
         "research_notes": {
           "status": "STALE",
@@ -832,7 +832,7 @@
         "relations": {
           "status": "NOT_CURATED",
           "count": 0,
-          "source_status": "OK"
+          "source_status": "STALE"
         },
         "direct_by_source": {
           "developing_signals": {
@@ -845,7 +845,7 @@
           },
           "events:earnings": {
             "count": 0,
-            "source_status": "OK"
+            "source_status": "STALE"
           },
           "events:economic": {
             "count": 0,
@@ -861,7 +861,7 @@
           },
           "news_theme": {
             "count": 1,
-            "source_status": "OK"
+            "source_status": "STALE"
           },
           "research_notes": {
             "count": 1,
@@ -889,7 +889,7 @@
           "occurred_at": null,
           "fetched_at": "2026-12-10T13:43:00Z",
           "freshness": "FRESH",
-          "age_days": 5,
+          "age_days": 9,
           "confidence": "UNKNOWN",
           "event_date": "2027-02-12",
           "event_status": "CONFIRMED"
@@ -910,9 +910,10 @@
           "coverage_confirmed": false
         },
         "events:earnings": {
-          "status": "OK",
+          "status": "STALE",
           "path": "data/events/sources/earnings.json",
           "last_updated": "2026-12-11",
+          "note": "最終更新が 7 日より前",
           "coverage_confirmed": false
         },
         "events:economic": {
@@ -937,14 +938,16 @@
           "coverage_confirmed": false
         },
         "news_theme": {
-          "status": "OK",
+          "status": "STALE",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-11"
+          "last_updated": "2026-12-11",
+          "note": "最終更新が 7 日より前"
         },
         "relations": {
-          "status": "OK",
+          "status": "STALE",
           "path": "data/research/security-relations.json",
-          "last_updated": "2026-12-09"
+          "last_updated": "2026-12-09",
+          "note": "最終更新が 7 日より前"
         },
         "research_notes": {
           "status": "STALE",
@@ -957,7 +960,7 @@
         "relations": {
           "status": "NOT_CURATED",
           "count": 0,
-          "source_status": "OK"
+          "source_status": "STALE"
         },
         "direct_by_source": {
           "developing_signals": {
@@ -970,7 +973,7 @@
           },
           "events:earnings": {
             "count": 1,
-            "source_status": "OK"
+            "source_status": "STALE"
           },
           "events:economic": {
             "count": 0,
@@ -986,7 +989,7 @@
           },
           "news_theme": {
             "count": 0,
-            "source_status": "OK"
+            "source_status": "STALE"
           },
           "research_notes": {
             "count": 0,
@@ -1012,7 +1015,7 @@
           "occurred_at": "2026-11-13",
           "fetched_at": "2026-12-01T14:00:00Z",
           "freshness": "STALE",
-          "age_days": 32,
+          "age_days": 36,
           "confidence": "UNKNOWN"
         }
       ],
@@ -1033,9 +1036,10 @@
           "coverage_confirmed": false
         },
         "events:earnings": {
-          "status": "OK",
+          "status": "STALE",
           "path": "data/events/sources/earnings.json",
           "last_updated": "2026-12-11",
+          "note": "最終更新が 7 日より前",
           "coverage_confirmed": false
         },
         "events:economic": {
@@ -1060,14 +1064,16 @@
           "coverage_confirmed": false
         },
         "news_theme": {
-          "status": "OK",
+          "status": "STALE",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-11"
+          "last_updated": "2026-12-11",
+          "note": "最終更新が 7 日より前"
         },
         "relations": {
-          "status": "OK",
+          "status": "STALE",
           "path": "data/research/security-relations.json",
-          "last_updated": "2026-12-09"
+          "last_updated": "2026-12-09",
+          "note": "最終更新が 7 日より前"
         },
         "research_notes": {
           "status": "STALE",
@@ -1080,7 +1086,7 @@
         "relations": {
           "status": "NOT_CURATED",
           "count": 0,
-          "source_status": "OK"
+          "source_status": "STALE"
         },
         "direct_by_source": {
           "developing_signals": {
@@ -1093,7 +1099,7 @@
           },
           "events:earnings": {
             "count": 0,
-            "source_status": "OK"
+            "source_status": "STALE"
           },
           "events:economic": {
             "count": 0,
@@ -1109,7 +1115,7 @@
           },
           "news_theme": {
             "count": 0,
-            "source_status": "OK"
+            "source_status": "STALE"
           },
           "research_notes": {
             "count": 0,
@@ -1135,7 +1141,7 @@
           "occurred_at": "2026-07-30",
           "fetched_at": "2026-12-07T11:20:00Z",
           "freshness": "STALE",
-          "age_days": 138,
+          "age_days": 142,
           "confidence": "UNKNOWN"
         }
       ],
@@ -1156,9 +1162,10 @@
           "coverage_confirmed": false
         },
         "events:earnings": {
-          "status": "OK",
+          "status": "STALE",
           "path": "data/events/sources/earnings.json",
           "last_updated": "2026-12-11",
+          "note": "最終更新が 7 日より前",
           "coverage_confirmed": false
         },
         "events:economic": {
@@ -1183,14 +1190,16 @@
           "coverage_confirmed": false
         },
         "news_theme": {
-          "status": "OK",
+          "status": "STALE",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-11"
+          "last_updated": "2026-12-11",
+          "note": "最終更新が 7 日より前"
         },
         "relations": {
-          "status": "OK",
+          "status": "STALE",
           "path": "data/research/security-relations.json",
-          "last_updated": "2026-12-09"
+          "last_updated": "2026-12-09",
+          "note": "最終更新が 7 日より前"
         },
         "research_notes": {
           "status": "STALE",
@@ -1203,7 +1212,7 @@
         "relations": {
           "status": "NOT_CURATED",
           "count": 0,
-          "source_status": "OK"
+          "source_status": "STALE"
         },
         "direct_by_source": {
           "developing_signals": {
@@ -1216,7 +1225,7 @@
           },
           "events:earnings": {
             "count": 0,
-            "source_status": "OK"
+            "source_status": "STALE"
           },
           "events:economic": {
             "count": 0,
@@ -1232,7 +1241,7 @@
           },
           "news_theme": {
             "count": 1,
-            "source_status": "OK"
+            "source_status": "STALE"
           },
           "research_notes": {
             "count": 0,
@@ -1258,7 +1267,7 @@
           "occurred_at": "2026-11-05",
           "fetched_at": "2026-12-01T14:20:00Z",
           "freshness": "STALE",
-          "age_days": 40,
+          "age_days": 44,
           "confidence": "UNKNOWN"
         }
       ],
@@ -1279,9 +1288,10 @@
           "coverage_confirmed": false
         },
         "events:earnings": {
-          "status": "OK",
+          "status": "STALE",
           "path": "data/events/sources/earnings.json",
           "last_updated": "2026-12-11",
+          "note": "最終更新が 7 日より前",
           "coverage_confirmed": false
         },
         "events:economic": {
@@ -1306,14 +1316,16 @@
           "coverage_confirmed": false
         },
         "news_theme": {
-          "status": "OK",
+          "status": "STALE",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-11"
+          "last_updated": "2026-12-11",
+          "note": "最終更新が 7 日より前"
         },
         "relations": {
-          "status": "OK",
+          "status": "STALE",
           "path": "data/research/security-relations.json",
-          "last_updated": "2026-12-09"
+          "last_updated": "2026-12-09",
+          "note": "最終更新が 7 日より前"
         },
         "research_notes": {
           "status": "STALE",
@@ -1326,7 +1338,7 @@
         "relations": {
           "status": "NOT_CURATED",
           "count": 0,
-          "source_status": "OK"
+          "source_status": "STALE"
         },
         "direct_by_source": {
           "developing_signals": {
@@ -1339,7 +1351,7 @@
           },
           "events:earnings": {
             "count": 0,
-            "source_status": "OK"
+            "source_status": "STALE"
           },
           "events:economic": {
             "count": 0,
@@ -1355,7 +1367,7 @@
           },
           "news_theme": {
             "count": 0,
-            "source_status": "OK"
+            "source_status": "STALE"
           },
           "research_notes": {
             "count": 0,
@@ -1414,7 +1426,7 @@
           "occurred_at": "2026-11-06",
           "fetched_at": "2026-12-01T14:00:00Z",
           "freshness": "STALE",
-          "age_days": 39,
+          "age_days": 43,
           "confidence": "UNKNOWN"
         },
         {
@@ -1429,7 +1441,7 @@
           "occurred_at": "2026-11-06",
           "fetched_at": "2026-12-10T11:20:00Z",
           "freshness": "STALE",
-          "age_days": 39,
+          "age_days": 43,
           "confidence": "UNKNOWN"
         }
       ],
@@ -1450,9 +1462,10 @@
           "coverage_confirmed": false
         },
         "events:earnings": {
-          "status": "OK",
+          "status": "STALE",
           "path": "data/events/sources/earnings.json",
           "last_updated": "2026-12-11",
+          "note": "最終更新が 7 日より前",
           "coverage_confirmed": false
         },
         "events:economic": {
@@ -1477,14 +1490,16 @@
           "coverage_confirmed": false
         },
         "news_theme": {
-          "status": "OK",
+          "status": "STALE",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-11"
+          "last_updated": "2026-12-11",
+          "note": "最終更新が 7 日より前"
         },
         "relations": {
-          "status": "OK",
+          "status": "STALE",
           "path": "data/research/security-relations.json",
-          "last_updated": "2026-12-09"
+          "last_updated": "2026-12-09",
+          "note": "最終更新が 7 日より前"
         },
         "research_notes": {
           "status": "STALE",
@@ -1497,7 +1512,7 @@
         "relations": {
           "status": "NOT_CURATED",
           "count": 0,
-          "source_status": "OK"
+          "source_status": "STALE"
         },
         "direct_by_source": {
           "developing_signals": {
@@ -1510,7 +1525,7 @@
           },
           "events:earnings": {
             "count": 0,
-            "source_status": "OK"
+            "source_status": "STALE"
           },
           "events:economic": {
             "count": 0,
@@ -1526,7 +1541,7 @@
           },
           "news_theme": {
             "count": 1,
-            "source_status": "OK"
+            "source_status": "STALE"
           },
           "research_notes": {
             "count": 0,
@@ -1552,7 +1567,7 @@
           "occurred_at": "2026-11-11",
           "fetched_at": "2026-12-01T14:00:00Z",
           "freshness": "STALE",
-          "age_days": 34,
+          "age_days": 38,
           "confidence": "UNKNOWN"
         }
       ],
@@ -1573,9 +1588,10 @@
           "coverage_confirmed": false
         },
         "events:earnings": {
-          "status": "OK",
+          "status": "STALE",
           "path": "data/events/sources/earnings.json",
           "last_updated": "2026-12-11",
+          "note": "最終更新が 7 日より前",
           "coverage_confirmed": false
         },
         "events:economic": {
@@ -1600,14 +1616,16 @@
           "coverage_confirmed": false
         },
         "news_theme": {
-          "status": "OK",
+          "status": "STALE",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-11"
+          "last_updated": "2026-12-11",
+          "note": "最終更新が 7 日より前"
         },
         "relations": {
-          "status": "OK",
+          "status": "STALE",
           "path": "data/research/security-relations.json",
-          "last_updated": "2026-12-09"
+          "last_updated": "2026-12-09",
+          "note": "最終更新が 7 日より前"
         },
         "research_notes": {
           "status": "STALE",
@@ -1620,7 +1638,7 @@
         "relations": {
           "status": "NOT_CURATED",
           "count": 0,
-          "source_status": "OK"
+          "source_status": "STALE"
         },
         "direct_by_source": {
           "developing_signals": {
@@ -1633,7 +1651,7 @@
           },
           "events:earnings": {
             "count": 0,
-            "source_status": "OK"
+            "source_status": "STALE"
           },
           "events:economic": {
             "count": 0,
@@ -1649,7 +1667,7 @@
           },
           "news_theme": {
             "count": 0,
-            "source_status": "OK"
+            "source_status": "STALE"
           },
           "research_notes": {
             "count": 0,
