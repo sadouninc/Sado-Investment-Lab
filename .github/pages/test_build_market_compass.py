@@ -539,10 +539,14 @@ def test_margin_items_are_unbreakable_units_and_sentence_names_the_broker_screen
             "2026-12-19",
         )
     )
+    # ⭐️ミナ D-P2-1: 単位は inline-block + max-width（1行より長い項目でもページを横にはみ出させない）、
+    # 区切り「、」は単位の内側の末尾（「、」だけが1行にならない）。nowrap は長い項目がはみ出すので使わない。
     assert (
-        '<span style="white-space: nowrap">7806 MTG（信用買 100株）</span>、'
-        '<span style="white-space: nowrap">7011 三菱重工業（信用買 300株）</span>'
+        '<span style="display: inline-block; max-width: 100%">7806 MTG（信用買 100株）、</span>'
+        '<span style="display: inline-block; max-width: 100%">7011 三菱重工業（信用買 300株）</span>'
     ) in rendered
+    assert "white-space: nowrap" not in rendered
+    assert "</span>、" not in rendered
     assert "証券会社の画面に株数が出ないため、数量は推定です。" in rendered
     assert "。画面に株数が出ないため" not in rendered
     assert "画面に株数が出ないため数量は推定で" not in rendered

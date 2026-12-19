@@ -336,11 +336,16 @@ def _render_margin_observation(observation: dict[str, Any] | None, generated_on:
         valid = isinstance(quantity, int) and not isinstance(quantity, bool) and quantity >= 0
         previous = totals.get(key, 0)
         totals[key] = None if previous is None or not valid else previous + quantity
-    items = "、".join(
-        '<span style="white-space: nowrap">'
+    # 各項目は行内で折れない単位（inline-block）。1行より長い項目だけは単位の中で折り返し、
+    # ページを横にはみ出させない（max-width、⭐️ミナ D-P2-1）。区切り「、」は単位の内側の末尾に置く。
+    entries = [
         f"{html.escape(code)} {html.escape(name)}（{MARGIN_SIDE_LABELS.get(kind, '信用')} "
-        f"{'株数不明' if quantity is None else f'{quantity}株'}）</span>"
+        f"{'株数不明' if quantity is None else f'{quantity}株'}）"
         for (code, name, kind), quantity in totals.items()
+    ]
+    items = "".join(
+        f'<span style="display: inline-block; max-width: 100%">{entry}{"、" if index < len(entries) - 1 else ""}</span>'
+        for index, entry in enumerate(entries)
     )
     return [
         (
