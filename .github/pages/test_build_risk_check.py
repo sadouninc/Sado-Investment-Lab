@@ -123,8 +123,10 @@ def _scripts(page: str) -> list[str]:
 class CoreLogicTest(unittest.TestCase):
     """riskCheckCore を node で実行し、表示モデルを確かめる。"""
 
-    def run_core(self, index: dict, code: str) -> dict:
+    def run_core(self, index: dict, code: str, text: dict | None = None) -> dict:
         config = json.loads(brc._config_json().replace("<\\/", "</"))
+        if text:
+            config["text"].update(text)  # #1633 P3-3: 文言の差し替えに強いことを確かめる用
         harness = (
             brc.SCRIPT
             + "\nconst core = riskCheckCore(" + json.dumps(config, ensure_ascii=False) + ");\n"
@@ -1583,7 +1585,11 @@ setTimeout(function () {
                 self.assertTrue(rows)
                 for row in rows:
                     self.assertEqual(f"{row['count']}件", row["text"])  # 明細の表示と同じ件数
-                listed = "この銘柄そのものの根拠の内訳: " + "・".join(f"{r['label']}{r['count']}件" for r in rows) + "。"
+                # #1633: 1件以上でも情報源の状態が OK でない行（「多い」の進行中のシグナル STALE）は、
+                # 明細のチップと同じ状態の文言を件数の後ろに添える（期待値をこの仕様に合わせて更新）。
+                listed = "この銘柄そのものの根拠の内訳: " + "・".join(
+                    f"{r['label']}{r['count']}件" + ("" if r["status"] == "OK" else f"（情報源の状態: {r['statusLabel']}）")
+                    for r in rows) + "。"
                 self.assertTrue(view["directBreakdown"].startswith(listed), view["directBreakdown"])
                 for row in view["scope"]["sources"]:
                     self.assertEqual(by_source.get(row["key"], {}).get("count"), row["count"])
@@ -1641,6 +1647,55 @@ setTimeout(function () {
                 self.assertIsNone(view.get("directBreakdown"))
                 texts = [node["text"] for node in self.render_texts(index, code)]
                 self.assertFalse([t for t in texts if "根拠の内訳" in t], texts)
+
+    # ------------------------------------------------------------ #1633 内訳の1件以上の項目にも状態を併記
+
+    def test_breakdown_notes_non_ok_status_for_sources_with_evidence(self):
+        # 278A 型（本番の写しと同じ形）: 研究ノート1件が STALE、テーマ1件は OK。
+        by_source = dict(self.BY_SOURCE_278A, research_notes={"count": 1, "source_status": "STALE"})
+        index = self._breakdown_index(by_source)
+        index["securities"]["9999"]["coverage"]["research_notes"]["status"] = "STALE"
+        view = self.run_core(index, "9999")
+        expected = ("この銘柄そのものの根拠の内訳: テーマ・ニュース（🍁カエデ）1件・"
+                    "研究ノート（03_Companies）1件（情報源の状態: 古い（STALE））。"
+                    "業績の変化（🌅アサヒ）: 0件。一部の銘柄は確認できていません（この銘柄に変化がないという意味ではありません）。")
+        self.assertEqual(expected, view["directBreakdown"])
+        # 状態は研究ノートの項目にだけ付き、OK のテーマには付かない。
+        self.assertIn("テーマ・ニュース（🍁カエデ）1件・", view["directBreakdown"])
+        self.assertEqual(1, view["directBreakdown"].count("情報源の状態"))
+        # 併記した状態の文言は、折りたたみの明細でその行のチップに出る状態と同じ。
+        row = next(r for r in view["scope"]["sources"] if r["key"] == "research_notes")
+        self.assertEqual("古い（STALE）", row["statusLabel"])
+        self.assertIn(f"（情報源の状態: {row['statusLabel']}）", view["directBreakdown"])
+        drawn = self.render_texts(index, "9999")
+        chips = [n["text"] for n in drawn if n["cls"] == "codex-status-chip" and n["text"] == row["statusLabel"]]
+        self.assertTrue(chips, "明細のチップに同じ状態の文言が無い")
+        # 「情報源名＋件数」と「状態」はそれぞれ折れない単位。間でだけ折れてよい（320px で語の途中で折れない）。
+        units = [part["text"] for part in view["directBreakdownParts"] if part["unit"]]
+        self.assertEqual(["テーマ・ニュース（🍁カエデ）1件", "研究ノート（03_Companies）1件",
+                          "（情報源の状態: 古い（STALE））", "業績の変化（🌅アサヒ）: 0件"], units)
+        self.assertEqual(expected, "".join(part["text"] for part in view["directBreakdownParts"]))
+        # 明細（scope_details）の文言・0件の併記の規則は変えない（1件以上の行の statusNote は空のまま）。
+        self.assertEqual(("1件", ""), (row["text"], row["statusNote"]))
+        # 状態が不明・MISSING の1件以上の情報源にも、同じ書式で添える。
+        for status, label in (("MISSING", "見られなかった（MISSING）"), ("BROKEN", "状態不明（BROKEN）")):
+            with self.subTest(status):
+                other = dict(self.BY_SOURCE_278A, news_theme={"count": 2, "source_status": status})
+                text = self.run_core(self._breakdown_index(other), "9999")["directBreakdown"]
+                self.assertIn(f"テーマ・ニュース（🍁カエデ）2件（情報源の状態: {label}）・研究ノート（03_Companies）1件。", text)
+
+    def test_breakdown_template_without_items_placeholder_never_says_undefined(self):
+        # ❤️レイ P3-3: 文言から {items} が消えても undefined を出さず、内訳の項目も落とさない。
+        for template in ("この銘柄そのものの根拠の内訳:", "{items}"):
+            with self.subTest(template):
+                view = self.run_core(self._breakdown_index(self.BY_SOURCE_278A), "9999",
+                                     text={"summary_breakdown": template})
+                text = view["directBreakdown"]
+                self.assertNotIn("undefined", text)
+                self.assertNotIn("{items}", text)
+                self.assertIn("テーマ・ニュース（🍁カエデ）1件", text)
+                self.assertIn("研究ノート（03_Companies）1件", text)
+                self.assertEqual(text, "".join(part["text"] for part in view["directBreakdownParts"]))
 
     def test_breakdown_skips_not_applicable_earnings(self):
         by_source = dict(self.BY_SOURCE_278A, earnings_change={"count": 0, "source_status": "NOT_APPLICABLE"})

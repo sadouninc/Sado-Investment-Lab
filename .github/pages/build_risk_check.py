@@ -987,22 +987,29 @@ function riskCheckCore(config) {
       if (row.status === 'NOT_APPLICABLE' || row.key.indexOf('events:') === 0) { return; }
       if (row.key === 'earnings_change') { earnings = row; }
       if (typeof row.count === 'number' && row.count >= 1) {
-        items.push(fill(t.summary_breakdown_item, { label: row.label, count: row.count }));
+        // #1633: 1件以上でも情報源の状態が OK でなければ、0件・件数不明と同じ書式で状態を添える
+        // （先頭だけ読んで古い根拠を新しいものと取り違えないように。状態の文言は明細のチップと同じ）。
+        var note = row.status !== 'OK' ? '（' + fill(t.scope_source_status, { status: row.statusLabel }) + '）' : '';
+        items.push({ text: fill(t.summary_breakdown_item, { label: row.label, count: row.count }), note: note });
       }
     });
-    // 画面では「情報源名＋件数」を折れない単位（既存の .risk-check-date）にし、折れるのは区切りと説明文だけ。
+    // 画面では「情報源名＋件数」と「状態」をそれぞれ折れない単位（既存の .risk-check-date）にし、
+    // 折れるのはその間・区切り・説明文だけ（1つの単位にすると 320px の幅を超えるため）。
     var parts = [];
-    var head = t.summary_breakdown.split('{items}');
-    parts.push({ text: head[0], unit: false });
+    // ❤️レイ P3-3: 文言に {items} が無くても undefined を出さない（項目は文言の後ろに置き、落とさない）。
+    var template = String(t.summary_breakdown);
+    var at = template.indexOf('{items}');
+    parts.push({ text: at < 0 ? template : template.slice(0, at), unit: false });
     if (items.length) {
       items.forEach(function (item, i) {
         if (i) { parts.push({ text: '・', unit: false }); }
-        parts.push({ text: item, unit: true });
+        parts.push({ text: item.text, unit: true });
+        if (item.note) { parts.push({ text: item.note, unit: true }); }
       });
     } else {
       parts.push({ text: t.summary_breakdown_none, unit: false });
     }
-    parts.push({ text: head[1], unit: false });
+    parts.push({ text: at < 0 ? '' : template.slice(at + '{items}'.length), unit: false });
     var hasEarnings = earnings && typeof earnings.count === 'number' && earnings.count >= 1;
     var earningsApplicable = !(bySource.earnings_change && bySource.earnings_change.source_status === 'NOT_APPLICABLE');
     if (!hasEarnings && earningsApplicable) {
