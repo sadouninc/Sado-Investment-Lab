@@ -341,8 +341,10 @@ TEXT = {
     "summary_breakdown_count_unknown": "件数不明",
     # #1635: 内訳の次に、この銘柄そのものの根拠のうち日付がいちばん新しい1件の種類・日付・鮮度を1行出す。
     # 種類は KIND_LABELS、日付は画面の他の日付と同じ formatJst、鮮度は FRESHNESS_STATES の label。
+    "summary_latest_direct": "いちばん新しい直接の根拠: {kind}（{date}、{freshness}）。",
     # #1642 仕様1: 鮮度は情報源ファイルの更新ではなく根拠の日付の鮮度なので主語を付ける。
-    "summary_latest_direct": "いちばん新しい直接の根拠: {kind}（{date}、根拠の鮮度: {freshness}）。",
+    # 主語と鮮度で1つの折れない単位にする（320px で「根拠の鮮 / 度」と語の途中で折れないように）。
+    "summary_latest_direct_freshness": "根拠の鮮度: {label}",
     # #1642 仕様2: 種類（kind）が欠けている・null・未知のときの表示（undefined / null を画面に出さない）。
     "kind_unknown": "種類不明",
     "rel_unavailable_heading": "登録されているつながり",
@@ -1129,7 +1131,7 @@ function riskCheckCore(config) {
     var values = {
       kind: { text: kindLabel(latest.kind), unit: true },
       date: { text: formatJst(latest.occurred_at.trim()), unit: true },
-      freshness: { text: fresh.label, unit: true }
+      freshness: { text: fill(config.text.summary_latest_direct_freshness, { label: fresh.label }), unit: true }
     };
     // 文言に無い差し込み口は文字のまま残し、undefined を出さない（fill() と同じ扱い）。
     var parts = [];

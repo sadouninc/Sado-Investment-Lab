@@ -1872,7 +1872,7 @@ setTimeout(function () {
                 self.assertEqual(1, [node["text"] for node in drawn].count(self.LATEST_278A))
                 # 種類・日付・鮮度はそれぞれ折れない単位（既存の .risk-check-date）。
                 units = [part["text"] for part in view["latestDirectParts"] if part["unit"]]
-                self.assertEqual(["テーマ・ニュース", "2026-11-26", "新しい"], units)
+                self.assertEqual(["テーマ・ニュース", "2026-11-26", "根拠の鮮度: 新しい"], units)  # #1642 仕様1
                 self.assertEqual(self.LATEST_278A, "".join(part["text"] for part in view["latestDirectParts"]))
                 at = next(i for i, n in enumerate(drawn) if n["text"] == self.LATEST_278A)
                 spans = [n["text"] for n in drawn[at + 1:at + 1 + len(view["latestDirectParts"])]
@@ -1909,18 +1909,19 @@ setTimeout(function () {
                 view = self.run_core(self._latest_index(self.NOTE_278A, item), "9999")
                 self.assertEqual("いちばん新しい直接の根拠: テーマ・ニュース（2026-11-26、根拠の鮮度: 鮮度不明（UNKNOWN））。",
                                  view["latestDirect"])
-                self.assertEqual(["テーマ・ニュース", "2026-11-26", "鮮度不明（UNKNOWN）"],
+                self.assertEqual(["テーマ・ニュース", "2026-11-26", "根拠の鮮度: 鮮度不明（UNKNOWN）"],  # #1642 仕様1
                                  [part["text"] for part in view["latestDirectParts"] if part["unit"]])
 
     # ------------------------------------------------------------ #1642 要約・根拠カードの小修正
 
     def test_latest_direct_freshness_has_a_subject(self):
         # 仕様1: 情報源の状態（ファイルの更新）と並んでも区別できるよう「根拠の鮮度:」を付ける。文言は TEXT。
-        self.assertIn("根拠の鮮度: {freshness}", brc.TEXT["summary_latest_direct"])
+        # 主語と鮮度で1つの折れない単位（「根拠の鮮 / 度」と語の途中で折らない）。
+        self.assertEqual("根拠の鮮度: {label}", brc.TEXT["summary_latest_direct_freshness"])
         view = self.run_core(self._latest_index(self.THEME_278A), "9999")
         self.assertEqual(self.LATEST_278A, view["latestDirect"])
         units = [part["text"] for part in view["latestDirectParts"] if part["unit"]]
-        self.assertEqual(["テーマ・ニュース", "2026-11-26", "新しい"], units)
+        self.assertEqual(["テーマ・ニュース", "2026-11-26", "根拠の鮮度: 新しい"], units)
 
     def test_kind_missing_null_or_unknown_says_kind_unknown(self):
         # 仕様2: kind が欠けている・null・未知（継承キー名・数値を含む）は「種類不明」。undefined / null を出さない。
