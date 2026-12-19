@@ -231,6 +231,97 @@ def test_unreadable_candidate_source_has_no_coverage_flag(tmp_path: Path, source
         assert "coverage_confirmed" not in row
 
 
+# #1636: a source's optional ``confirmed_security_codes`` -> per-security
+# ``coverage[source]["security_confirmed"]``. Expected: None = no key (unknown).
+_CONFIRMED_CASES = [
+    (["1001", "1003"], {"1001": True, "1003": True}),
+    (["1001", "1001"], {"1001": True}),
+    ([], {}),
+    (_ABSENT, None),
+    ("1001", None),
+    ([1001], None),
+    (["1001", "abc"], None),
+    (["1001", ""], None),
+    (["1001", None], None),
+    ({"1001": True}, None),
+]
+_CONFIRMED_IDS = ["list", "duplicate", "empty", "absent", "text", "number", "bad_code", "blank", "null", "object"]
+
+
+def _assert_security_confirmed(result: dict, index: dict, source: str, expected: dict | None) -> None:
+    # The source row itself never says anything about one security.
+    assert "security_confirmed" not in result["source_coverage"][source]
+    assert len(result["securities"]) > 1
+    for code, security in result["securities"].items():
+        row = security["coverage"][source]
+        if expected is None:
+            assert "security_confirmed" not in row, code
+        else:
+            assert row.pop("security_confirmed") is expected.get(code, False), code
+    # Taking the key back out gives exactly the output without the list.
+    assert result == index
+
+
+@pytest.mark.parametrize("source", ["earnings_change", "news_theme"])
+@pytest.mark.parametrize(("value", "expected"), _CONFIRMED_CASES, ids=_CONFIRMED_IDS)
+def test_candidate_confirmed_codes_reach_security_coverage(
+    tmp_path: Path, index: dict, source: str, value: object, expected: dict | None
+) -> None:
+    root = tmp_path / "root"
+    shutil.copytree(FIXTURE, root)
+    path = root / risk.SOURCE_PATHS[source]
+    data = json.loads(path.read_text(encoding="utf-8"))
+    assert "confirmed_security_codes" not in data
+    if value is not _ABSENT:
+        data["confirmed_security_codes"] = value
+    path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    _assert_security_confirmed(risk.build_index(root, AS_OF), index, source, expected)
+
+
+@pytest.mark.parametrize("stem", ["earnings", "policy"])
+@pytest.mark.parametrize(("value", "expected"), _CONFIRMED_CASES, ids=_CONFIRMED_IDS)
+def test_event_confirmed_codes_reach_security_coverage(
+    tmp_path: Path, index: dict, stem: str, value: object, expected: dict | None
+) -> None:
+    root = tmp_path / "root"
+    shutil.copytree(FIXTURE, root)
+    path = root / risk.EVENTS_DIR / f"{stem}.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    assert "confirmed_security_codes" not in data
+    if value is not _ABSENT:
+        data["confirmed_security_codes"] = value
+    path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    _assert_security_confirmed(risk.build_index(root, AS_OF), index, risk.EVENT_PREFIX + stem, expected)
+
+
+@pytest.mark.parametrize("source", ["earnings_change", "news_theme", "events:earnings"])
+@pytest.mark.parametrize(
+    "content", [None, "{broken", '{"confirmed_security_codes": ["1001"]}', '[{"confirmed_security_codes": ["1001"]}]'],
+    ids=["no_file", "broken", "no_rows", "list"],
+)
+def test_missing_source_has_no_security_confirmed(tmp_path: Path, source: str, content: str | None) -> None:
+    root = tmp_path / "root"
+    shutil.copytree(FIXTURE, root)
+    if source.startswith(risk.EVENT_PREFIX):
+        path = root / risk.EVENTS_DIR / f"{source[len(risk.EVENT_PREFIX):]}.json"
+    else:
+        path = root / risk.SOURCE_PATHS[source]
+    path.unlink()
+    if content is not None:
+        path.write_text(content, encoding="utf-8")
+    result = risk.build_index(root, AS_OF)
+    if source not in result["source_coverage"]:
+        # A removed event file is not listed at all (only the files present are sources).
+        assert source.startswith(risk.EVENT_PREFIX) and content is None
+        assert all(source not in security["coverage"] for security in result["securities"].values())
+        return
+    assert result["source_coverage"][source]["status"] == "MISSING"
+    assert "security_confirmed" not in result["source_coverage"][source]
+    for code, security in result["securities"].items():
+        assert security["coverage"][source]["status"] == "MISSING", code
+        assert "security_confirmed" not in security["coverage"][source], code
+
+
 def test_stale_source_is_stale(tmp_path: Path) -> None:
     result = risk.build_index(FIXTURE, date(2026, 12, 20))
     assert result["source_coverage"]["news_theme"]["status"] == "STALE"

@@ -15,7 +15,10 @@ For every security code found in the already-supplied data, collect
   items were reached through that row (0 is not "no impact"). Empty when the
   relations file cannot be read; ``research_scope`` says which it is,
 * ``coverage`` - per source: OK / STALE / MISSING / NOT_APPLICABLE and the
-  source's last date (the same for every security: it describes the source),
+  source's last date (the same for every security: it describes the source).
+  #1636: ``security_confirmed`` is added per security only when a readable
+  source states a valid ``confirmed_security_codes`` list (true = the supplier
+  checked this security in primary sources). No key means unknown, never false,
 * ``research_scope`` - #1411 (#1395 S3b): how far THIS security has been
   researched, kept apart from the source status. ``relations`` counts the
   valid relation rows naming the security (``CURATED`` / ``NOT_CURATED``, or
@@ -250,6 +253,8 @@ class _Collector:
         self.dropped: dict[str, int] = {}
         self.coverage: dict[str, dict[str, Any]] = {}
         self.security_linked_sources: set[str] = set()
+        # #1636: source -> codes its supplier states it checked in primary sources.
+        self.confirmed_codes: dict[str, set[str]] = {}
 
     def drop(self, source: str) -> None:
         self.dropped[source] = self.dropped.get(source, 0) + 1
@@ -257,6 +262,20 @@ class _Collector:
     def name(self, code: str, value: Any) -> None:
         if isinstance(value, str) and value.strip() and code not in self.names:
             self.names[code] = value.strip()
+
+    def confirmed(self, source: str, data: dict[str, Any]) -> None:
+        """#1636: keep a readable source's ``confirmed_security_codes``.
+
+        Only a list of valid codes is kept (``[]`` = none checked). A missing
+        key, a non-list or any invalid element keeps the source unknown, so
+        no security gets ``security_confirmed`` from it.
+        """
+        value = data.get("confirmed_security_codes")
+        if not isinstance(value, list):
+            return
+        if not all(isinstance(code, str) and SECURITY_CODE_RE.match(code) for code in value):
+            return
+        self.confirmed_codes[source] = set(value)
 
     def add(self, bucket: dict[str, list[dict[str, Any]]], key: str, row: dict[str, Any]) -> None:
         if not _has_evidence(row):
@@ -280,6 +299,7 @@ def _load_candidates(root: Path, col: _Collector, source: str, kind: str) -> Non
     if isinstance(data.get("coverage_confirmed"), bool):
         extra["coverage_confirmed"] = data["coverage_confirmed"]
     col.coverage[source] = _coverage(status, rel, _parse_day(data.get("updated_at")), note, **extra)
+    col.confirmed(source, data)
     for raw in data["candidates"]:
         code = raw.get("security_code") if isinstance(raw, dict) else None
         if not isinstance(code, str) or not SECURITY_CODE_RE.match(code):
@@ -319,6 +339,7 @@ def _load_events(root: Path, col: _Collector) -> None:
             col.coverage[source] = _coverage("MISSING", rel, None, error or "形式が契約と違う")
             continue
         last = _parse_day(data.get("as_of"))
+        col.confirmed(source, data)
         linked = 0
         for raw in data["events"]:
             if not isinstance(raw, dict):
@@ -833,6 +854,9 @@ def build_index(root: Path, as_of: date) -> dict[str, Any]:
         per_security = {}
         for key, row in coverage.items():
             per_security[key] = dict(row)
+            # #1636: only on the security's row; the source row stays as it is.
+            if key in col.confirmed_codes:
+                per_security[key]["security_confirmed"] = code in col.confirmed_codes[key]
         securities[code] = {
             "security_code": code,
             "name": col.names.get(code),
