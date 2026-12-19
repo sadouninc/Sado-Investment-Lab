@@ -113,10 +113,11 @@ Issue コメントの本文に埋め込んだ記録を取り出して §5 の re
 
 ### 取り出し
 
-- 情報文字列が**ちょうど** `research-feed-v1` のバッククォートのフェンス付きコードブロック（```` ```research-feed-v1 ````、3個以上、閉じは同じ数以上）の中身を JSON オブジェクト1件として読む。`json` など他の情報文字列、チルダのフェンス、ほかのフェンスの中に書かれたものは拾わない。
+- 情報文字列が**ちょうど** `research-feed-v1` のバッククォートのフェンス付きコードブロック（```` ```research-feed-v1 ````、3個以上、閉じは同じ数以上。CommonMark と同じく行頭の字下げは3文字まで認め、4文字以上はフェンスとして扱わない）の中身を JSON オブジェクト1件として読む。`json` など他の情報文字列、チルダのフェンス、ほかのフェンス（字下げしたものを含む）の中に書かれたものは拾わない。
 - 1コメントに複数あってよい。上限5件。
 - 抽出器が埋める項目: `source_url` = コメントの `html_url`（元の記録へのリンク）、`feed_published_at` = コメントの `created_at`。
 - 同じコメント ID が複数のファイルに同じ内容で入っていれば1件として扱う。
+- 同じ記録（同じ `research_id`・`revision`）を2つのコメントに書かない。`source_url` が違うので §5 の「同じ revision に内容の違う記録」として両方除外される。直すときは新しい revision を出す。
 
 ### 除外（`collect.blocks_rejected`）
 
@@ -125,7 +126,7 @@ Issue コメントの本文に埋め込んだ記録を取り出して §5 の re
 | 理由 | 単位 |
 |---|---|
 | コメントの形が違う（`id`・`html_url`・`issue_url`・日時・`body`） | コメント |
-| 同じコメント ID で内容の違うものが入力にある | コメント |
+| 同じコメント ID で内容の違うものが入力にある（どれか1つの版でも対象なら、対象の判定より先にこの理由で残す） | コメント |
 | 本文が 64KB を超える | コメント |
 | 閉じていない `research-feed-v1` のブロック（それより前のブロックは読む） | コメント |
 | 1コメントのブロックが上限5件を超えた（6件目以降） | ブロック |
@@ -137,7 +138,7 @@ Issue コメントの本文に埋め込んだ記録を取り出して §5 の re
 
 ### 出力
 
-`build_feed(entries, now, merged_prs=…)` の結果（§5）に `collect` を足した JSON。入力の順番に依存しない（コメント ID の順に処理する）。
+`build_feed(entries, now, merged_prs=…)` の結果（§5）に `collect` を足した JSON。入力の順番に依存しない（コメント ID の順に処理し、除外行は `comment_id`・`comment_url`・`block`・理由の順に並べる）。
 
 ```json
 "collect": {"comments_seen": 12, "skipped_not_allowed": 10, "blocks_found": 3, "blocks_rejected": [{"comment_id": 1, "comment_url": "https://…", "block": 0, "reason": "…", "research_id": "…", "revision": 2}]}

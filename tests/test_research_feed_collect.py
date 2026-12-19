@@ -316,3 +316,49 @@ def test_cli(tmp_path, capsys):
     bad_allow = tmp_path / "bad_allow.json"
     bad_allow.write_text('{"issues": ["x"]}', encoding="utf-8")
     assert rc.main(["--comments", str(page1), "--allow", str(bad_allow), "--now", "2026-12-19T12:00:00+09:00"]) == 2
+
+
+# --- ❤️レイ P3（PR #1660 review 6423960234） --------------------------------------------------
+
+
+def test_rejections_without_comment_id_do_not_depend_on_order():
+    """P3-1: id の無いコメントの除外行も、入力の順番で並びが変わらない。"""
+    a = comment(1, block(record()))
+    b = comment(2, block(record()))
+    for c in (a, b):
+        del c["id"]
+    first = rc.collect([a, b], ALLOW, NOW)
+    assert first == rc.collect([b, a], ALLOW, NOW)
+    assert [r["comment_url"] for r in first["collect"]["blocks_rejected"]] == sorted([a["html_url"], b["html_url"]])
+
+
+@pytest.mark.parametrize("swap", [False, True])
+def test_conflicting_comment_reason_kept_when_one_variant_is_targeted(swap):
+    """P3-2: 同じ ID の版のどれか1つでも対象なら、食い違いの理由を残す（選ばれた版が対象外でも）。"""
+    targeted = comment(10, block(record()))
+    other = comment(10, block(record()), head="本文だけ（From 行なし）")
+    feed = rc.collect([other, targeted] if swap else [targeted, other], ALLOW, NOW)
+    assert feed["counts"]["items"] == 0
+    assert reasons(feed) == [rc.REASONS["conflicting_comment"]]
+    assert feed["collect"]["skipped_not_allowed"] == 0
+
+
+def test_conflicting_comment_not_targeted_is_only_skipped():
+    a = comment(10, block(record()), issue=99)
+    b = comment(10, block(record(summary="別")), issue=99)
+    feed = rc.collect([a, b], ALLOW, NOW)
+    assert feed["collect"]["blocks_rejected"] == [] and feed["collect"]["skipped_not_allowed"] == 1
+
+
+@pytest.mark.parametrize("indent", [" ", "  ", "   "])
+def test_indented_outer_fence_hides_inner_block(indent):
+    """P3-3: 3文字までの字下げをしたフェンスも外側のフェンスとして扱う（CommonMark と同じ）。"""
+    text = f"{indent}```json\n{block(record())}\n{indent}```"
+    assert rc.collect([comment(1, text)], ALLOW, NOW)["collect"]["blocks_found"] == 0
+
+
+def test_indented_target_fence_is_picked_but_four_spaces_is_not():
+    three = "   ```research-feed-v1\n" + json.dumps(record()) + "\n   ```"
+    assert rc.collect([comment(1, three)], ALLOW, NOW)["counts"]["items"] == 1
+    four = "    ```research-feed-v1\n" + json.dumps(record()) + "\n    ```"
+    assert rc.collect([comment(1, four)], ALLOW, NOW)["collect"]["blocks_found"] == 0

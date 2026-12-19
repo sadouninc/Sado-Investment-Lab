@@ -36,7 +36,7 @@ FILLED_FIELDS = ("source_url", "feed_published_at")
 FROM_PREFIX = "From: "
 
 ISSUE_URL_RE = re.compile(r"/issues/([1-9][0-9]*)$")
-FENCE_OPEN_RE = re.compile(r"^(`{3,}|~{3,})(.*)$")
+FENCE_OPEN_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")  # CommonMark: 行頭の字下げは3文字まで
 
 REASONS = {
     "malformed_comment": "コメントの形が違う（id・html_url・issue_url・created_at・updated_at・body）",
@@ -119,7 +119,7 @@ def extract_blocks(body: str) -> tuple[list[str], bool]:
         if char == "`" and "`" in info:  # CommonMark: バッククォートのフェンスの情報文字列に ` は入らない
             i += 1
             continue
-        close = re.compile("^" + re.escape(char) + "{" + str(size) + r",}\s*$")
+        close = re.compile("^ {0,3}" + re.escape(char) + "{" + str(size) + r",}\s*$")
         j = i + 1
         while j < len(lines) and not close.match(lines[j]):
             j += 1
@@ -190,19 +190,24 @@ def collect(
         else:
             skipped += 1
 
+    def targeted(comment: dict[str, Any]) -> bool:
+        body = comment.get("body")
+        return issue_number(comment) in issues and isinstance(body, str) and from_line_matches(body, markers)
+
     for comment_id in sorted(by_id):
         variants = by_id[comment_id]
         comment = variants[min(variants)]
+        # 食い違いは対象の判定より先に見る（どれか1つの版でも対象なら理由を残す。❤️レイ P3-2）。
+        if len(variants) > 1 and any(targeted(v) for v in variants.values()):
+            reject(next(v for _, v in sorted(variants.items()) if targeted(v)), "conflicting_comment")
+            continue
         number = issue_number(comment)
         body = comment.get("body")
-        if number not in issues or not isinstance(body, str) or not from_line_matches(body, markers):
+        if not targeted(comment):
             if number in issues and not isinstance(body, str):
                 reject(comment, "malformed_comment")
             else:
                 skipped += 1
-            continue
-        if len(variants) > 1:
-            reject(comment, "conflicting_comment")
             continue
         if not _comment_ok(comment):
             reject(comment, "malformed_comment")
@@ -248,7 +253,9 @@ def collect(
         for warning in rf.rejection_warnings(item, rejected, where="collect.blocks_rejected"):
             if warning not in item["warnings"]:
                 item["warnings"].append(warning)
-    rejected.sort(key=lambda r: (r["comment_id"] is None, r["comment_id"] or 0, r.get("block", -1), r["reason"]))
+    # comment_id の無い行どうしも入力の順番に依存しないよう comment_url でも並べる（❤️レイ P3-1）。
+    rejected.sort(key=lambda r: (r["comment_id"] is None, r["comment_id"] or 0, r["comment_url"] or "",
+                                 r.get("block", -1), r["reason"]))
     feed["collect"] = {
         "comments_seen": seen,
         "skipped_not_allowed": skipped,
