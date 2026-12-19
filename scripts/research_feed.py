@@ -118,11 +118,11 @@ def parse_datetime(value: Any) -> datetime | None:
 
 def _formal_link_kind(link: str) -> str | None:
     """``pr`` / ``path`` / 正式証跡でなければ ``None``。"""
-    if PR_LINK_RE.match(link):
+    if PR_LINK_RE.fullmatch(link):
         return "pr"
     if link.startswith(("/", "http:", "https:")) or "//" in link:
         return None
-    if not REPO_PATH_RE.match(link):
+    if not REPO_PATH_RE.fullmatch(link):
         return None
     if any(part in ("", ".", "..") for part in link.rstrip("/").split("/")):
         return None
@@ -164,7 +164,7 @@ def validate_entry(entry: Any, *, merged_prs: set[int] | None = None) -> list[st
     research_id = entry.get("research_id")
     if "research_id" in entry:
         _check_text(entry, "research_id", errors)
-        if isinstance(research_id, str) and research_id.strip() and not RESEARCH_ID_RE.match(research_id):
+        if isinstance(research_id, str) and research_id.strip() and not RESEARCH_ID_RE.fullmatch(research_id):
             errors.append("research_id は英数字で始まり、英数字と . _ - だけにする")
 
     if "revision" in entry:
@@ -177,7 +177,7 @@ def validate_entry(entry: Any, *, merged_prs: set[int] | None = None) -> list[st
         if not isinstance(tickers, list):
             errors.append("tickers は配列にする（無ければ空配列）")
         else:
-            bad = [t for t in tickers if not isinstance(t, str) or not TICKER_RE.match(t)]
+            bad = [t for t in tickers if not isinstance(t, str) or not TICKER_RE.fullmatch(t)]
             if bad:
                 errors.append(f"tickers は4桁の英数字（大文字）のコードにする: {bad!r}")
             if len(tickers) > MAX_TICKERS:
@@ -253,7 +253,7 @@ def validate_entry(entry: Any, *, merged_prs: set[int] | None = None) -> list[st
                     for kind, link in kinds
                     if kind == "path"
                     or merged_prs is None
-                    or int(PR_LINK_RE.match(link).group(1)) in merged_prs  # type: ignore[union-attr]
+                    or int(PR_LINK_RE.fullmatch(link).group(1)) in merged_prs  # type: ignore[union-attr]
                 ]
                 if not formal:
                     errors.append("verified には正式証跡（merge 済み PR かリポジトリ内パス）が1件以上要る")

@@ -141,6 +141,41 @@ def test_bad_tickers_rejected(tickers):
     assert any("tickers" in e for e in rf.validate_entry(entry(tickers=tickers)))
 
 
+# 末尾の改行（#1665）: re.match + "$" は末尾の改行の直前でも一致するため、照合は fullmatch にする
+
+
+def test_research_id_with_trailing_newline_rejected():
+    errors = rf.validate_entry(entry(research_id="RF-TEST-001\n"))
+    assert any("research_id は英数字で始まり" in e for e in errors)
+
+
+def test_ticker_with_trailing_newline_rejected():
+    errors = rf.validate_entry(entry(tickers=["7011\n"]))
+    assert any("tickers は4桁" in e for e in errors)
+
+
+@pytest.mark.parametrize(
+    "link",
+    [
+        "https://github.com/sadouninc/Sado-Investment-Lab/pull/1654\n",
+        "data/research/hypotheses/h.json\n",
+    ],
+)
+def test_formal_link_with_trailing_newline_rejected(link):
+    assert rf._formal_link_kind(link) is None
+    errors = rf.validate_entry(entry(status="review_waiting", formal_links=[link]))
+    assert any("formal_links" in e for e in errors)
+
+
+def test_pr_number_still_read_with_fullmatch():
+    pr = "https://github.com/sadouninc/Sado-Investment-Lab/pull/1654"
+    assert rf._formal_link_kind(pr) == "pr"
+    assert rf._formal_link_kind("data/research/hypotheses/h.json") == "path"
+    assert rf.validate_entry(entry(status="verified", formal_links=[pr]), merged_prs={1654}) == []
+    errors = rf.validate_entry(entry(status="verified", formal_links=[pr]), merged_prs={165})
+    assert any("正式証跡" in e for e in errors)
+
+
 def test_empty_tickers_allowed():
     assert rf.validate_entry(entry(tickers=[])) == []
 
