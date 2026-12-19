@@ -71,6 +71,7 @@ Work Contract: #1656（#1647 研究速報フィードの最初の slice「S0 デ
 - 表に出すのは各 `research_id` の最大の `revision`。それより前の版は `history`（新しい順、`revision`・`status`・`feed_published_at`・`summary`）に残す。
 - 最新版が `corrected` / `retracted` で前の版があるときは `supersedes` に**直前の版**（受け付けた版のうち、最新版の1つ前の `revision`）の `revision` と `status` を付ける。それ以外は `null`。`flash → corrected → retracted` のように置き換えが続いたときも直前の版（この例では `corrected`）を指す。最初の版までさかのぼるときは `history` を使う。
 - 表に出した版より大きい `revision` が除外されたときは、その item の `warnings` に「revision N が除外されている」を付ける（取り下げや訂正の版が形式の誤りで落ちたときに、古い版が注意なしに最新として見えないようにする）。
+- 同じ `research_id` に、表に出した版と**同じ revision** の除外、または **revision を読めない**除外があるときも、`warnings` に注意を付ける（#1658 仕様7。同じ版の別の記録が落ちたときに、表の版が注意なしに確かなものとして見えないようにする）。
 - `age_days` は `now` と `event_as_of` の差の日数（切り捨て）。`event_as_of` が `now` より未来なら `null` にして `warnings` に残す。
 - 並びは `feed_published_at` の新しい順（同時刻は `research_id` の逆順）。
 - `counts` に入力件数・表示件数・除外件数・重複件数を出す。
@@ -89,3 +90,62 @@ Work Contract: #1656（#1647 研究速報フィードの最初の slice「S0 デ
 ```
 
 コマンドラインでは `python3 scripts/research_feed.py <記録.json>… --now 2026-12-19T12:00:00+09:00 [--output <出力>]`（記録のファイルは1件のオブジェクトか配列）。
+
+## 6. コメントからの抽出（`scripts/research_feed_collect.py`、#1658）
+
+Issue コメントの本文に埋め込んだ記録を取り出して §5 の read model に渡す。入力は GitHub REST `issues/{n}/comments` の応答を**保存した JSON ファイル**だけで、ネットワークは使わない。
+
+### 入力
+
+- `--comments <file>…`: コメントの配列（ページごとのファイルを複数渡してよい）。使うのは各要素の `id`・`html_url`・`issue_url`・`created_at`・`updated_at`・`body`。
+- `--allow <file>`: 許可リスト `{"issues": [整数…], "from_markers": ["[RUNTIME_ID]"…]}`。**省略・空なら0件**として正常終了する（`collect.skipped_not_allowed` に飛ばした数）。形が違えばエラー（終了コード 2）。
+- `--now`: 基準時刻（タイムゾーン付き ISO 8601）。
+- `--merged-prs <file>`（任意）: merge 済み PR 番号の配列。`verified` の PR リンクは、これに入っている番号だけを正式証跡として数える（§4）。
+
+### 対象の判定
+
+次の両方を満たすコメントだけを読む。満たさないコメントは中身を読まずに飛ばし、数だけ数える。
+
+1. `issue_url` の末尾の番号が `issues` に入っている。
+2. 本文の**最初の空でない行**が `From: ` で始まり、`from_markers` のどれかを含む。
+
+`From:` 行は**名乗りであって認証ではない**（だれでも同じ行を書ける）。対象 Issue と組み合わせた運用上の絞り込みにすぎず、書き手の確認にはならない。
+
+### 取り出し
+
+- 情報文字列が**ちょうど** `research-feed-v1` のバッククォートのフェンス付きコードブロック（```` ```research-feed-v1 ````、3個以上、閉じは同じ数以上。CommonMark と同じく行頭の字下げは3文字まで認め、4文字以上はフェンスとして扱わない）の中身を JSON オブジェクト1件として読む。`json` など他の情報文字列、チルダのフェンス、ほかのフェンス（字下げしたものを含む）の中に書かれたものは拾わない。
+- 1コメントに複数あってよい。上限5件。
+- 抽出器が埋める項目: `source_url` = コメントの `html_url`（元の記録へのリンク）、`feed_published_at` = コメントの `created_at`。
+- 同じコメント ID が複数のファイルに同じ内容で入っていれば1件として扱う。
+- 同じ記録（同じ `research_id`・`revision`）を2つのコメントに書かない。`source_url` が違うので §5 の「同じ revision に内容の違う記録」として両方除外される。直すときは新しい revision を出す。
+
+### 除外（`collect.blocks_rejected`）
+
+除外は推測で直さない。各行は `comment_id`・`comment_url`・`reason`（日本語）を持ち、ブロック単位の除外は `block`（コメント内の0始まりの番号）と、読めた場合は `research_id`・`revision` も持つ。
+
+| 理由 | 単位 |
+|---|---|
+| コメントの形が違う（`id`・`html_url`・`issue_url`・日時・`body`） | コメント |
+| 同じコメント ID で内容の違うものが入力にある（どれか1つの版でも対象なら、対象の判定より先にこの理由で残す） | コメント |
+| 本文が 64KB を超える | コメント |
+| 閉じていない `research-feed-v1` のブロック（それより前のブロックは読む） | コメント |
+| 1コメントのブロックが上限5件を超えた（6件目以降） | ブロック |
+| 編集されたコメント（`updated_at` が `created_at` と違う）。訂正は新しい revision を新しいコメントで出す。黙って最新の本文を使わない | ブロック |
+| JSON として読めない／JSON オブジェクトではない | ブロック |
+| 抽出器が埋める項目（`source_url`・`feed_published_at`）が記録に書かれている | ブロック |
+
+1件の形式の誤り（§1〜§4）は、これまでどおり read model の `rejected` に入る。抽出の段階で落ちたブロックに `research_id`・`revision` があれば、表に出した版にも §5 と同じ注意を付ける（参照先は `collect.blocks_rejected`）。
+
+### 出力
+
+`build_feed(entries, now, merged_prs=…)` の結果（§5）に `collect` を足した JSON。入力の順番に依存しない（コメント ID の順に処理し、除外行は `comment_id`・`comment_url`・`block`・理由の順に並べる）。
+
+```json
+"collect": {"comments_seen": 12, "skipped_not_allowed": 10, "blocks_found": 3, "blocks_rejected": [{"comment_id": 1, "comment_url": "https://…", "block": 0, "reason": "…", "research_id": "…", "revision": 2}]}
+```
+
+コマンド例: `python3 -m scripts.research_feed_collect --comments page1.json page2.json --allow allow.json --now 2026-12-19T12:00:00+09:00 [--merged-prs merged.json] [--output feed.json]`
+
+### この slice で決めないこと
+
+許可リストの中身（どの Issue・どの印を載せてよいか。運用契約の変更として🎐リンが #1647 で決める）、GitHub API からの取得と収集の実行、workflow、Pages の画面、💰ユメへの入力、通知。平文の無害化は画面 slice の責務のまま（§3）。

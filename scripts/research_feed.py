@@ -296,6 +296,29 @@ def _history_row(entry: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def rejection_warnings(item: dict[str, Any], rejected: list[dict[str, Any]], *, where: str = "rejected") -> list[str]:
+    """表に出した item と同じ ``research_id`` の除外行から、item に付ける注意を作る。
+
+    - より大きい revision が除外されている（#1656）
+    - 同じ revision の別の記録が除外されている（#1658 仕様7、❤️レイ P3-1'）
+    - revision を読めない記録が除外されている（同上）
+
+    ``rejected`` の各行は ``research_id`` と ``revision``（読めなければ ``None``）を持つ。
+    """
+    same = [r for r in rejected if r.get("research_id") == item["research_id"]]
+    revisions = {r.get("revision") for r in same}
+    warnings: list[str] = []
+    for revision in sorted(r for r in revisions if _is_int(r) and r > item["revision"]):
+        warnings.append(f"revision {revision} が除外されている（{where} を参照）。この版は最新ではない可能性がある")
+    if item["revision"] in revisions:
+        warnings.append(
+            f"同じ revision {item['revision']} の別の記録が除外されている（{where} を参照）。この版は最新ではない可能性がある"
+        )
+    if any(not _is_int(r) for r in revisions):
+        warnings.append(f"revision を読めない記録が除外されている（{where} を参照）。この版は最新ではない可能性がある")
+    return warnings
+
+
 def build_feed(entries: list[Any], now: datetime, *, merged_prs: set[int] | None = None) -> dict[str, Any]:
     """記録の並びから read model を作る（入力の順番には依存しない）。"""
     if not isinstance(now, datetime) or now.tzinfo is None or now.utcoffset() is None:
@@ -366,19 +389,10 @@ def build_feed(entries: list[Any], now: datetime, *, merged_prs: set[int] | None
         item["warnings"] = entry_warnings(latest, now=now)
         items.append(item)
 
-    # 表に出した版より新しい版が除外されていれば、古い版が「最新」に見えないよう注意を付ける。
+    # 表に出した版より新しい版・同じ版・revision の読めない版が除外されていれば、表の版が注意なしに
+    # 「最新」に見えないよう注意を付ける（#1658 仕様7）。
     for item in items:
-        newer = sorted(
-            {
-                r["revision"]
-                for r in rejected
-                if r["research_id"] == item["research_id"]
-                and r["revision"] is not None
-                and r["revision"] > item["revision"]
-            }
-        )
-        for revision in newer:
-            item["warnings"].append(f"revision {revision} が除外されている（rejected を参照）。この版は最新ではない可能性がある")
+        item["warnings"].extend(rejection_warnings(item, rejected))
 
     items.sort(key=lambda i: (parse_datetime(i["feed_published_at"]), i["research_id"]), reverse=True)
     rejected.sort(key=lambda r: (r["research_id"] or "", r["revision"] or 0, r["reasons"]))
