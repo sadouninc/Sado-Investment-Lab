@@ -1084,55 +1084,200 @@ def test_status_reason_codes_match_the_contract_list():
     assert sorted(_reason_constant_names().values()) == sorted(EXPECTED_STATUS_REASON_CODES)
 
 
-def test_status_reasons_are_only_filled_from_the_code_list():
-    """ledger.py のソースを読み、status_reasons に入る経路がすべて REASON_* 定数経由であることを確かめる。
+def _status_reasons_problems(source: str, allowed: set[str]) -> tuple[list[str], set[str]]:
+    """ledger.py 形式のソースを読み、status_reasons に一覧外のコードが入りうる位置を列挙する（#1667, #1669）。
 
-    許す書き方は次の3つだけ。それ以外（文字列の直書き・extend・f-string・変数・+= など）が現れたら失敗する。
-    - ``self.status_reasons.append(REASON_X)``（ほかのメソッドは読み取りの ``in`` 以外に使わない）
-    - ``_empty_ledger(as_of, [REASON_X, ...], ...)``
-    - ``self.status_reasons`` への代入は空リスト ``[]`` だけ
+    ``self.status_reasons`` が現れる位置を**全部**列挙し、次の許した位置以外に1つでも現れたら問題にする（fail-closed）。
+    別名（``sr = self.status_reasons``）・関数の引数・``extend``・``+=``・添字・``getattr`` などはすべて許していない位置になる。
+
+    - ``self.status_reasons.append(REASON_X)`` の receiver（引数は ``REASON_*`` 定数1つだけ）
+    - ``in`` / ``not in`` の右辺（読み取り）
+    - 空リスト ``[]`` を代入する左辺（単独の代入先）
+    - 出力 dict の ``"status_reasons": sorted(set(self.status_reasons))``（読み取り）
+    - 条件式 ``X if self.status_reasons else Y`` の条件（読み取り。現行 ledger.py の ``"status"`` の決め方）
+
+    あわせて ``_empty_ledger(as_of, [REASON_X, ...], ...)`` の引数、出力 dict の ``"status_reasons"`` の値、
+    文字列 ``"status_reasons"`` が dict のキー以外（``getattr`` 等）に出ないことも確かめる。
+    戻り値は (問題の一覧, 実際に使われた REASON_* 定数名)。
     """
     import ast
 
-    tree = ast.parse(LEDGER_SOURCE.read_text(encoding="utf-8"))
-    allowed = set(_reason_constant_names())
+    tree = ast.parse(source)
+    parents: dict[ast.AST, ast.AST] = {}
+    for node in ast.walk(tree):
+        for child in ast.iter_child_nodes(node):
+            parents[child] = node
+
     used: set[str] = set()
     problems: list[str] = []
 
-    def is_reason_name(node: ast.AST) -> bool:
+    def is_reason_name(node: ast.AST | None) -> bool:
         return isinstance(node, ast.Name) and node.id in allowed
 
-    def touches_status_reasons(node: ast.AST) -> bool:
-        return isinstance(node, ast.Attribute) and node.attr == "status_reasons"
+    def is_self_status_reasons(node: ast.AST | None) -> bool:
+        return (
+            isinstance(node, ast.Attribute)
+            and node.attr == "status_reasons"
+            and isinstance(node.value, ast.Name)
+            and node.value.id == "self"
+        )
+
+    def allowed_position(node: ast.Attribute) -> bool:
+        if not is_self_status_reasons(node):
+            return False
+        parent = parents.get(node)
+        # self.status_reasons.append(REASON_X)
+        if isinstance(parent, ast.Attribute) and parent.value is node and parent.attr == "append":
+            call = parents.get(parent)
+            if (
+                isinstance(call, ast.Call)
+                and call.func is parent
+                and len(call.args) == 1
+                and not call.keywords
+                and is_reason_name(call.args[0])
+            ):
+                used.add(call.args[0].id)
+                return True
+            return False
+        # REASON_X in / not in self.status_reasons
+        if isinstance(parent, ast.Compare):
+            for op, comparator in zip(parent.ops, parent.comparators):
+                if comparator is node:
+                    return isinstance(op, (ast.In, ast.NotIn))
+            return False
+        # self.status_reasons = [] / self.status_reasons: list[str] = []
+        if isinstance(parent, ast.Assign):
+            return (
+                len(parent.targets) == 1
+                and parent.targets[0] is node
+                and isinstance(parent.value, ast.List)
+                and not parent.value.elts
+            )
+        if isinstance(parent, ast.AnnAssign):
+            return parent.target is node and isinstance(parent.value, ast.List) and not parent.value.elts
+        # "status_reasons": sorted(set(self.status_reasons))
+        if isinstance(parent, ast.Call) and isinstance(parent.func, ast.Name) and parent.func.id == "set":
+            outer = parents.get(parent)
+            holder = parents.get(outer)
+            return (
+                parent.args == [node]
+                and not parent.keywords
+                and isinstance(outer, ast.Call)
+                and isinstance(outer.func, ast.Name)
+                and outer.func.id == "sorted"
+                and outer.args == [parent]
+                and not outer.keywords
+                and isinstance(holder, ast.Dict)
+                and any(
+                    isinstance(k, ast.Constant) and k.value == "status_reasons" and v is outer
+                    for k, v in zip(holder.keys, holder.values)
+                )
+            )
+        # "PARTIAL" if self.status_reasons else "OK"
+        if isinstance(parent, ast.IfExp):
+            return parent.test is node
+        return False
 
     for node in ast.walk(tree):
-        if isinstance(node, ast.Call):
-            func = node.func
-            if isinstance(func, ast.Attribute) and touches_status_reasons(func.value):
-                if func.attr != "append" or len(node.args) != 1 or node.keywords or not is_reason_name(node.args[0]):
-                    problems.append(f"L{node.lineno}: {ast.unparse(node)}")
-                else:
-                    used.add(node.args[0].id)
-            if isinstance(func, ast.Name) and func.id == "_empty_ledger":
-                reasons = node.args[1] if len(node.args) > 1 else next((k.value for k in node.keywords if k.arg == "reasons"), None)
-                if not isinstance(reasons, ast.List) or not reasons.elts or not all(is_reason_name(e) for e in reasons.elts):
-                    problems.append(f"L{node.lineno}: {ast.unparse(node)}")
-                else:
-                    used.update(e.id for e in reasons.elts)
-        elif isinstance(node, (ast.Assign, ast.AnnAssign, ast.AugAssign)):
-            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
-            if any(touches_status_reasons(t) for t in targets):
-                if isinstance(node, ast.AugAssign) or not (isinstance(node.value, ast.List) and not node.value.elts):
-                    problems.append(f"L{node.lineno}: {ast.unparse(node)}")
+        if isinstance(node, ast.Attribute) and node.attr == "status_reasons":
+            if not allowed_position(node):
+                shown = parents.get(node, node)
+                problems.append(f"L{node.lineno}: {ast.unparse(shown)}")
+        elif isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "_empty_ledger":
+            reasons = node.args[1] if len(node.args) > 1 else next((k.value for k in node.keywords if k.arg == "reasons"), None)
+            if not isinstance(reasons, ast.List) or not reasons.elts or not all(is_reason_name(e) for e in reasons.elts):
+                problems.append(f"L{node.lineno}: {ast.unparse(node)}")
+            else:
+                used.update(e.id for e in reasons.elts)
         elif isinstance(node, ast.Dict):
             for key, value in zip(node.keys, node.values):
                 if isinstance(key, ast.Constant) and key.value == "status_reasons":
                     if ast.unparse(value) not in {"reasons", "sorted(set(self.status_reasons))"}:
                         problems.append(f"L{key.lineno}: 'status_reasons': {ast.unparse(value)}")
+        elif isinstance(node, ast.Constant) and node.value == "status_reasons":
+            parent = parents.get(node)
+            if not (isinstance(parent, ast.Dict) and any(k is node for k in parent.keys)):
+                problems.append(f"L{node.lineno}: {ast.unparse(parent or node)}")
 
+    return problems, used
+
+
+def test_status_reasons_are_only_filled_from_the_code_list():
+    """ledger.py の status_reasons に入る経路がすべて REASON_* 定数経由で、許した位置以外に現れないこと。"""
+    allowed = set(_reason_constant_names())
+    problems, used = _status_reasons_problems(LEDGER_SOURCE.read_text(encoding="utf-8"), allowed)
     assert problems == [], "status_reasons に REASON_* 定数以外の経路がある: " + "; ".join(problems)
     # 一覧のコードはどれも実際に使われている（使われないコードを一覧に残さない）
     assert used == allowed
+
+
+SYNTHETIC_REASONS = {"REASON_A", "REASON_B"}
+SYNTHETIC_OK_SOURCE = '''
+def _empty_ledger(as_of, reasons, unit_size_source=None):
+    return {"status_reasons": reasons}
+
+class Builder:
+    def __init__(self):
+        self.status_reasons: list[str] = []
+
+    def run(self, as_of):
+        if as_of is None:
+            return _empty_ledger(as_of, [REASON_B])
+        if REASON_A not in self.status_reasons:
+            self.status_reasons.append(REASON_A)
+        return {
+            "status": "PARTIAL" if self.status_reasons else "OK",
+            "status_reasons": sorted(set(self.status_reasons)),
+        }
+'''
+
+
+def test_status_reasons_check_accepts_the_allowed_forms():
+    problems, used = _status_reasons_problems(SYNTHETIC_OK_SOURCE, SYNTHETIC_REASONS)
+    assert problems == []
+    assert used == SYNTHETIC_REASONS
+
+
+@pytest.mark.parametrize(
+    "snippet",
+    [
+        # 別名経由の append（❤️レイ PR #1668 P3-1）
+        "sr = self.status_reasons\nsr.append('NEW_CODE')",
+        # 別名経由（注釈つき代入・タプル代入）
+        "sr: list = self.status_reasons",
+        "sr, other = self.status_reasons, None",
+        # extend / insert / 文字列の直書き / 定数以外の変数
+        "self.status_reasons.extend([REASON_A])",
+        "self.status_reasons.insert(0, REASON_A)",
+        "self.status_reasons.append('NEW_CODE')",
+        "self.status_reasons.append(f'{REASON_A}_X')",
+        "code = REASON_A\nself.status_reasons.append(code)",
+        "self.status_reasons.append(REASON_A, REASON_B)",
+        # += / 添字 / 空でないリストの代入 / スライス代入
+        "self.status_reasons += ['NEW_CODE']",
+        "self.status_reasons[0] = 'NEW_CODE'",
+        "self.status_reasons[:] = ['NEW_CODE']",
+        "self.status_reasons = ['NEW_CODE']",
+        "self.status_reasons = list(other)",
+        # 関数の引数として渡す（渡した先で書き換えられる）
+        "fill(self.status_reasons)",
+        "fill(reasons=self.status_reasons)",
+        # 位置は許していても receiver が self 以外
+        "other.status_reasons.append(REASON_A)",
+        # 属性名を文字列で扱う（getattr / setattr）
+        "getattr(self, 'status_reasons').append(REASON_A)",
+        "setattr(self, 'status_reasons', ['NEW_CODE'])",
+        # 出力 dict の値・_empty_ledger の引数
+        "out = {'status_reasons': list(self.status_reasons)}",
+        "_empty_ledger(as_of, ['NEW_CODE'])",
+        "_empty_ledger(as_of, reasons)",
+        # in の左辺・== の右辺（読み取りでも許した形ではない）
+        "x = self.status_reasons == []",
+    ],
+)
+def test_status_reasons_check_flags_paths_outside_the_allowed_positions(snippet):
+    problems, _ = _status_reasons_problems(SYNTHETIC_OK_SOURCE + "\n" + snippet + "\n", SYNTHETIC_REASONS)
+    assert problems, f"検出できなかった: {snippet!r}"
 
 
 def test_emitted_status_reasons_are_in_the_code_list(market):
