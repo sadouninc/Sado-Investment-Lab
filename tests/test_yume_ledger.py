@@ -1051,3 +1051,95 @@ def test_schema_rejects_unknown_status():
     ledger["status"] = "MAYBE"
     with pytest.raises(jsonschema.ValidationError):
         jsonschema.validate(ledger, SCHEMA)
+
+
+# ---------------------------------------------------------------------------
+# #1667: 理由コード（status_reasons）の一覧を ledger.py の1か所に持つ
+# ---------------------------------------------------------------------------
+
+EXPECTED_STATUS_REASON_CODES = (
+    "NO_START",
+    "BENCHMARK_MISSING",
+    "BENCHMARK_UNREADABLE",
+    "BENCHMARK_NO_ROWS",
+    "BENCHMARK_START_PRICE_MISSING",
+    "NO_TRADING_DAY_SINCE_START",
+    "PRICE_MISSING",
+    "ORDER_UNKNOWN",
+    "DEPENDS_ON_UNDETERMINED",
+    "VALUATION_UNKNOWN",
+)
+LEDGER_SOURCE = REPO / "scripts" / "yume" / "ledger.py"
+
+
+def _reason_constant_names() -> dict[str, str]:
+    """ledger.py の ``REASON_*`` 定数（名前 → コード）。"""
+    return {name: value for name, value in vars(yl).items() if name.startswith("REASON_") and isinstance(value, str)}
+
+
+def test_status_reason_codes_match_the_contract_list():
+    assert yl.STATUS_REASON_CODES == EXPECTED_STATUS_REASON_CODES
+    assert len(set(yl.STATUS_REASON_CODES)) == len(yl.STATUS_REASON_CODES)
+    # REASON_* の定数は一覧と1対1（一覧に無い定数・定数の無いコードを作らない）
+    assert sorted(_reason_constant_names().values()) == sorted(EXPECTED_STATUS_REASON_CODES)
+
+
+def test_status_reasons_are_only_filled_from_the_code_list():
+    """ledger.py のソースを読み、status_reasons に入る経路がすべて REASON_* 定数経由であることを確かめる。
+
+    許す書き方は次の3つだけ。それ以外（文字列の直書き・extend・f-string・変数・+= など）が現れたら失敗する。
+    - ``self.status_reasons.append(REASON_X)``（ほかのメソッドは読み取りの ``in`` 以外に使わない）
+    - ``_empty_ledger(as_of, [REASON_X, ...], ...)``
+    - ``self.status_reasons`` への代入は空リスト ``[]`` だけ
+    """
+    import ast
+
+    tree = ast.parse(LEDGER_SOURCE.read_text(encoding="utf-8"))
+    allowed = set(_reason_constant_names())
+    used: set[str] = set()
+    problems: list[str] = []
+
+    def is_reason_name(node: ast.AST) -> bool:
+        return isinstance(node, ast.Name) and node.id in allowed
+
+    def touches_status_reasons(node: ast.AST) -> bool:
+        return isinstance(node, ast.Attribute) and node.attr == "status_reasons"
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call):
+            func = node.func
+            if isinstance(func, ast.Attribute) and touches_status_reasons(func.value):
+                if func.attr != "append" or len(node.args) != 1 or node.keywords or not is_reason_name(node.args[0]):
+                    problems.append(f"L{node.lineno}: {ast.unparse(node)}")
+                else:
+                    used.add(node.args[0].id)
+            if isinstance(func, ast.Name) and func.id == "_empty_ledger":
+                reasons = node.args[1] if len(node.args) > 1 else next((k.value for k in node.keywords if k.arg == "reasons"), None)
+                if not isinstance(reasons, ast.List) or not reasons.elts or not all(is_reason_name(e) for e in reasons.elts):
+                    problems.append(f"L{node.lineno}: {ast.unparse(node)}")
+                else:
+                    used.update(e.id for e in reasons.elts)
+        elif isinstance(node, (ast.Assign, ast.AnnAssign, ast.AugAssign)):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            if any(touches_status_reasons(t) for t in targets):
+                if isinstance(node, ast.AugAssign) or not (isinstance(node.value, ast.List) and not node.value.elts):
+                    problems.append(f"L{node.lineno}: {ast.unparse(node)}")
+        elif isinstance(node, ast.Dict):
+            for key, value in zip(node.keys, node.values):
+                if isinstance(key, ast.Constant) and key.value == "status_reasons":
+                    if ast.unparse(value) not in {"reasons", "sorted(set(self.status_reasons))"}:
+                        problems.append(f"L{key.lineno}: 'status_reasons': {ast.unparse(value)}")
+
+    assert problems == [], "status_reasons に REASON_* 定数以外の経路がある: " + "; ".join(problems)
+    # 一覧のコードはどれも実際に使われている（使われないコードを一覧に残さない）
+    assert used == allowed
+
+
+def test_emitted_status_reasons_are_in_the_code_list(market):
+    ledgers = [
+        yl.build_ledger(_decisions(_start()), market.dir, None, date(2026, 12, 18), corporate_actions=EMPTY_TABLE),
+        _ledger(market, as_of="2026-12-18"),
+        _ledger(market, _start()),
+    ]
+    for ledger in ledgers:
+        assert set(ledger["status_reasons"]) <= set(yl.STATUS_REASON_CODES)

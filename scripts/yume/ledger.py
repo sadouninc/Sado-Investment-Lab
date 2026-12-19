@@ -88,6 +88,32 @@ ORDER_STATUSES = (
 )
 CANCEL_STATUSES = ("APPLIED", "ALREADY_FILLED", "NOT_CANCELLABLE", "PENDING", "UNKNOWN")
 
+# 台帳の status が OK ではない理由のコード（出力の ``status_reasons``）。#1667。
+# ``status_reasons`` に入れるコードは必ずこの定数から取る（文字列を直接書かない）。
+# 一覧はテスト（tests/test_yume_ledger.py）で固定している。コードを足すときは一覧にも足す。
+REASON_NO_START = "NO_START"
+REASON_BENCHMARK_MISSING = "BENCHMARK_MISSING"
+REASON_BENCHMARK_UNREADABLE = "BENCHMARK_UNREADABLE"
+REASON_BENCHMARK_NO_ROWS = "BENCHMARK_NO_ROWS"
+REASON_BENCHMARK_START_PRICE_MISSING = "BENCHMARK_START_PRICE_MISSING"
+REASON_NO_TRADING_DAY_SINCE_START = "NO_TRADING_DAY_SINCE_START"
+REASON_PRICE_MISSING = "PRICE_MISSING"
+REASON_ORDER_UNKNOWN = "ORDER_UNKNOWN"
+REASON_DEPENDS_ON_UNDETERMINED = "DEPENDS_ON_UNDETERMINED"
+REASON_VALUATION_UNKNOWN = "VALUATION_UNKNOWN"
+STATUS_REASON_CODES = (
+    REASON_NO_START,
+    REASON_BENCHMARK_MISSING,
+    REASON_BENCHMARK_UNREADABLE,
+    REASON_BENCHMARK_NO_ROWS,
+    REASON_BENCHMARK_START_PRICE_MISSING,
+    REASON_NO_TRADING_DAY_SINCE_START,
+    REASON_PRICE_MISSING,
+    REASON_ORDER_UNKNOWN,
+    REASON_DEPENDS_ON_UNDETERMINED,
+    REASON_VALUATION_UNKNOWN,
+)
+
 
 class InputError(ValueError):
     """入力の形が契約と違う（台帳の計算を始められない）。"""
@@ -514,7 +540,7 @@ class _Engine:
             if record["type"] == "START" and start_record is None:
                 start_record = record
         if start_record is None:
-            return _empty_ledger(self.as_of, ["NO_START"], self.unit_size_source) | {"ignored": self.ignored}
+            return _empty_ledger(self.as_of, [REASON_NO_START], self.unit_size_source) | {"ignored": self.ignored}
 
         start_decision = start_record["decision"]
         start_date = date.fromisoformat(start_decision["start_date"])
@@ -596,7 +622,7 @@ class _Engine:
                 "status": "OK" if bench_units is not None else "UNKNOWN",
             }
             if bench_units is None:
-                self.status_reasons.append("BENCHMARK_START_PRICE_MISSING")
+                self.status_reasons.append(REASON_BENCHMARK_START_PRICE_MISSING)
 
         def release(order: Order) -> None:
             nonlocal reserved
@@ -913,17 +939,17 @@ class _Engine:
                     order.closed_on = order.valid_until
                     order.reasons.append("WINDOW_ENDED_OUTCOME_UNDETERMINED")
         else:
-            self.status_reasons.append("NO_TRADING_DAY_SINCE_START")
+            self.status_reasons.append(REASON_NO_TRADING_DAY_SINCE_START)
 
         for order in orders:
-            if order.status == "PRICE_MISSING" and "PRICE_MISSING" not in self.status_reasons:
-                self.status_reasons.append("PRICE_MISSING")
-            if order.status == "UNKNOWN" and "ORDER_UNKNOWN" not in self.status_reasons:
-                self.status_reasons.append("ORDER_UNKNOWN")
+            if order.status == "PRICE_MISSING" and REASON_PRICE_MISSING not in self.status_reasons:
+                self.status_reasons.append(REASON_PRICE_MISSING)
+            if order.status == "UNKNOWN" and REASON_ORDER_UNKNOWN not in self.status_reasons:
+                self.status_reasons.append(REASON_ORDER_UNKNOWN)
         if any(o.status == "UNKNOWN" and any(r.startswith("DEPENDS_ON_UNDETERMINED") for r in o.reasons) for o in orders):
-            self.status_reasons.append("DEPENDS_ON_UNDETERMINED")
-        if any(row["status"] != "OK" for row in daily) and "VALUATION_UNKNOWN" not in self.status_reasons:
-            self.status_reasons.append("VALUATION_UNKNOWN")
+            self.status_reasons.append(REASON_DEPENDS_ON_UNDETERMINED)
+        if any(row["status"] != "OK" for row in daily) and REASON_VALUATION_UNKNOWN not in self.status_reasons:
+            self.status_reasons.append(REASON_VALUATION_UNKNOWN)
 
         holdings_out = []
         for code in sorted(holdings):
@@ -1038,12 +1064,12 @@ def build_ledger(
     if not isinstance(decisions, dict) or decisions.get("schema") != DECISIONS_SCHEMA:
         raise InputError(f"decisions must have schema {DECISIONS_SCHEMA!r}")
     if benchmark_path is None:
-        return _empty_ledger(as_of, ["BENCHMARK_MISSING"])
+        return _empty_ledger(as_of, [REASON_BENCHMARK_MISSING])
     benchmark = _read_bars(benchmark_path, as_of)
     if benchmark is None:
-        return _empty_ledger(as_of, ["BENCHMARK_UNREADABLE"])
+        return _empty_ledger(as_of, [REASON_BENCHMARK_UNREADABLE])
     if not benchmark:
-        return _empty_ledger(as_of, ["BENCHMARK_NO_ROWS"])
+        return _empty_ledger(as_of, [REASON_BENCHMARK_NO_ROWS])
     table = corporate_actions if corporate_actions is not None else ca.load_corporate_actions_file(ca.DEFAULT_PATH)
     engine = _Engine(
         decisions,
