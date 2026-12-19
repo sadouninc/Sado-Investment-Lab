@@ -262,6 +262,19 @@ class SanitizeTest(unittest.TestCase):
         self.assertIn("javascript:alert(1)", page)
 
 
+    def test_trailing_newline_never_reaches_href(self):
+        # ❤️レイ P3-1: re.match と $ は末尾の改行の直前でも一致する。fullmatch で止める。
+        self.assertIsNone(brf.safe_href("https://example.com/a\n"))
+        self.assertIsNone(brf._repo_path_href("data/a.json\n"))
+        feed = feed_of([entry()])
+        feed["items"][0]["formal_links"] = [PR + "\n", "data/a.json\n"]
+        feed["items"][0]["source_url"] = "https://example.com/a\n"
+        page = build_page(feed)
+        hrefs = re.findall(r'href="([^"]*)"', body_of(page))
+        self.assertFalse(any("\n" in h for h in hrefs), hrefs)
+        self.assertEqual(body_of(page).count('class="rf-plain-link"'), 3)
+
+
 class PermalinkTest(unittest.TestCase):
     def test_permalink_missing_stops(self):
         original = brf.PERMALINK

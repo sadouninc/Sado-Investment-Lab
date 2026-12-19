@@ -57,6 +57,7 @@ STATUSES = {
 IMPORTANCES = {"high": "高", "normal": "通常", "low": "低"}
 
 # href にしてよいリンク: https:// で始まり、空白・引用符・山かっこ・バッククォート・制御文字を含まない。
+# 照合は fullmatch（re.match と $ は末尾の改行の直前でも一致するため。❤️レイ P3-1）。
 SAFE_HTTPS_RE = re.compile(r"^https://[^\s\"'<>`\\\x00-\x1f\x7f]+$")
 PR_LINK_RE = re.compile(r"^https://github\.com/sadouninc/sado-investment-lab/pull/([1-9][0-9]*)$", re.IGNORECASE)
 REPO_PATH_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_./-]*$")
@@ -180,7 +181,7 @@ def load_feed(path: Path = FEED_FILE) -> dict[str, Any]:
 
 def safe_href(url: str) -> str | None:
     """``href`` にしてよい URL ならそのまま返す。だめなら ``None``（文字として出す）。"""
-    return url if isinstance(url, str) and SAFE_HTTPS_RE.match(url) else None
+    return url if isinstance(url, str) and SAFE_HTTPS_RE.fullmatch(url) else None
 
 
 def _link(url: str, text: str | None = None) -> str:
@@ -192,7 +193,7 @@ def _link(url: str, text: str | None = None) -> str:
 
 
 def _repo_path_href(path: str) -> str | None:
-    if path.startswith(("/", "http:", "https:")) or "//" in path or not REPO_PATH_RE.match(path):
+    if path.startswith(("/", "http:", "https:")) or "//" in path or not REPO_PATH_RE.fullmatch(path):
         return None
     if any(part in ("", ".", "..") for part in path.rstrip("/").split("/")):
         return None
@@ -201,7 +202,7 @@ def _repo_path_href(path: str) -> str | None:
 
 def formal_link_html(link: str) -> str:
     """正式証跡: PR はリンク、リポジトリ内の相対パスは GitHub 上のファイルへのリンク。それ以外は文字。"""
-    match = PR_LINK_RE.match(link)
+    match = PR_LINK_RE.fullmatch(link)
     if match:
         return _link(link, f"PR #{match.group(1)}")
     href = _repo_path_href(link)
