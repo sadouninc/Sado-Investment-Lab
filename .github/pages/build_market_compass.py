@@ -328,18 +328,24 @@ def _render_margin_observation(observation: dict[str, Any] | None, generated_on:
     date_line = "      " + render_data_date(observation.get("as_of"), generated_on, label="信用建玉の観測基準日")
     if not rows:
         return ['      <p><strong>信用建玉:</strong> なし（観測で建玉が0件）。</p>', date_line]
-    totals: dict[tuple[str, str, str], int] = {}
+    # None = 株数不明。1行でも数値でない株数があれば、その項目は合計しない（0株や一部だけの合計を出さない、#1652）。
+    totals: dict[tuple[str, str, str], int | None] = {}
     for row in rows:
         key = (str(row.get("security_code")), str(row.get("security_name")), str(row.get("position_type")))
-        totals[key] = totals.get(key, 0) + int(row.get("quantity") or 0)
+        quantity = row.get("quantity")
+        valid = isinstance(quantity, int) and not isinstance(quantity, bool) and quantity >= 0
+        previous = totals.get(key, 0)
+        totals[key] = None if previous is None or not valid else previous + quantity
     items = "、".join(
-        f"{html.escape(code)} {html.escape(name)}（{MARGIN_SIDE_LABELS.get(kind, '信用')} {quantity}株）"
+        '<span style="white-space: nowrap">'
+        f"{html.escape(code)} {html.escape(name)}（{MARGIN_SIDE_LABELS.get(kind, '信用')} "
+        f"{'株数不明' if quantity is None else f'{quantity}株'}）</span>"
         for (code, name, kind), quantity in totals.items()
     )
     return [
         (
             f'      <p><strong>信用建玉（推定）:</strong> {len({code for code, _, _ in totals})}銘柄。'
-            '画面に株数が出ないため数量は推定で、この節の「確認済みの保有」には入れていません'
+            '証券会社の画面に株数が出ないため、数量は推定です。この節の「確認済みの保有」には入れていません'
             '（信用建玉がないという意味ではありません）。'
             '出所: <code>data/portfolio/margin-positions.json</code></p>'
         ),

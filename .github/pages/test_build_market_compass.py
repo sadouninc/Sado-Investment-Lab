@@ -517,6 +517,77 @@ def test_margin_is_shown_as_derived_note_not_as_verified_holding(tmp_path, monke
     assert "旧信用" not in rendered
 
 
+def _margin_observation(*rows: tuple[str, str, str, object]) -> dict:
+    return {
+        "status": "DERIVED",
+        "as_of": "2026-12-01",
+        "positions": [
+            {"security_code": c, "security_name": n, "position_type": k, "quantity": q} for c, n, k, q in rows
+        ],
+    }
+
+
+def test_margin_items_are_unbreakable_units_and_sentence_names_the_broker_screen():
+    """#1652 仕様1・2（⭐️ミナ D-P3-1 / D-P3-2）: 各項目を折れない単位にし、「画面」の主語を明示する。"""
+    rendered = "\n".join(
+        bmc._render_margin_observation(
+            _margin_observation(
+                ("7806", "MTG", "margin_long", 100),
+                ("7011", "三菱重工業", "margin_long", 100),
+                ("7011", "三菱重工業", "margin_long", 200),
+            ),
+            "2026-12-19",
+        )
+    )
+    assert (
+        '<span style="white-space: nowrap">7806 MTG（信用買 100株）</span>、'
+        '<span style="white-space: nowrap">7011 三菱重工業（信用買 300株）</span>'
+    ) in rendered
+    assert "証券会社の画面に株数が出ないため、数量は推定です。" in rendered
+    assert "。画面に株数が出ないため" not in rendered
+    assert "画面に株数が出ないため数量は推定で" not in rendered
+    assert "2銘柄" in rendered
+
+
+def test_margin_quantity_that_is_not_a_number_is_shown_as_unknown_not_zero():
+    """#1652 仕様3: 株数が欠けた・文字列・負数・真偽値の行があれば、その項目は合計せず「株数不明」。"""
+    for bad in (None, "100", -100, True, 1.5):
+        rendered = "\n".join(
+            bmc._render_margin_observation(
+                _margin_observation(
+                    ("6622", "ダイヘン", "margin_long", 100),
+                    ("6622", "ダイヘン", "margin_long", bad),
+                    ("3291", "売建", "margin_short", 200),
+                ),
+                "2026-12-19",
+            )
+        )
+        assert "6622 ダイヘン（信用買 株数不明）" in rendered, bad
+        assert "信用買 0株" not in rendered, bad
+        assert "6622 ダイヘン（信用買 100株）" not in rendered, bad
+        assert "3291 売建（信用売 200株）" in rendered, bad
+        assert "2銘柄" in rendered, bad
+
+    missing_first = "\n".join(
+        bmc._render_margin_observation(
+            _margin_observation(("6622", "ダイヘン", "margin_long", None), ("6622", "ダイヘン", "margin_long", 100)),
+            "2026-12-19",
+        )
+    )
+    assert "6622 ダイヘン（信用買 株数不明）" in missing_first
+
+
+def test_margin_quantity_zero_is_a_number_and_is_summed():
+    rendered = "\n".join(
+        bmc._render_margin_observation(
+            _margin_observation(("6622", "ダイヘン", "margin_long", 0), ("6622", "ダイヘン", "margin_long", 100)),
+            "2026-12-19",
+        )
+    )
+    assert "6622 ダイヘン（信用買 100株）" in rendered
+    assert "株数不明" not in rendered
+
+
 def test_unreadable_margin_is_not_shown_as_no_margin(tmp_path, monkeypatch):
     for margin in (None, '{"positions": []}'):
         current, margin_path = _write_portfolio_sources(tmp_path, margin)
