@@ -322,6 +322,9 @@ TEXT = {
     # 最終文言は⭐️ミナの Design Gate で決める（PR では案）。
     "coverage_security_confirmed": "この銘柄は一次資料で確認済み",
     "coverage_security_confirmed_source": "この銘柄は一次資料で確認済み（ほかに確認できていない銘柄が残っています）",
+    # #1642 仕様5: 予定の情報源（events:）は鮮度の確認と読まれないよう「日程」を主語にする（false 側と対）。
+    "coverage_security_confirmed_event": "この銘柄の日程は一次資料で確認済み",
+    "coverage_security_confirmed_event_source": "この銘柄の日程は一次資料で確認済み（ほかに確認できていない銘柄が残っています）",
     "coverage_security_unconfirmed": "この銘柄はまだ日程を確認できていません（予定がないという意味ではありません）",
     "coverage_security_unconfirmed_other": "この銘柄はまだ確認できていません（変化がないという意味ではありません）",
     "coverage_date_unknown": "更新日不明",
@@ -339,6 +342,11 @@ TEXT = {
     # #1635: 内訳の次に、この銘柄そのものの根拠のうち日付がいちばん新しい1件の種類・日付・鮮度を1行出す。
     # 種類は KIND_LABELS、日付は画面の他の日付と同じ formatJst、鮮度は FRESHNESS_STATES の label。
     "summary_latest_direct": "いちばん新しい直接の根拠: {kind}（{date}、{freshness}）。",
+    # #1642 仕様1: 鮮度は情報源ファイルの更新ではなく根拠の日付の鮮度なので主語を付ける。
+    # 主語と鮮度で1つの折れない単位にする（320px で「根拠の鮮 / 度」と語の途中で折れないように）。
+    "summary_latest_direct_freshness": "根拠の鮮度: {label}",
+    # #1642 仕様2: 種類（kind）が欠けている・null・未知のときの表示（undefined / null を画面に出さない）。
+    "kind_unknown": "種類不明",
     "rel_unavailable_heading": "登録されているつながり",
     "rel_unavailable_title": "確認できません",
     "rel_unavailable": "登録されているつながりを確認できませんでした（{reason}）。つながりがないという意味ではありません。",
@@ -533,7 +541,13 @@ function riskCheckCore(config) {
   function unconfirmedNote(row, key, sourceRow) {
     var t = config.text;
     var confirmed = securityConfirmed(row);
-    if (confirmed === true) { return sourceRow ? t.coverage_security_confirmed_source : t.coverage_security_confirmed; }
+    if (confirmed === true) {
+      // #1642 仕様5: 予定の情報源は「この銘柄の日程は」を主語にする。
+      if (key.indexOf('events:') === 0) {
+        return sourceRow ? t.coverage_security_confirmed_event_source : t.coverage_security_confirmed_event;
+      }
+      return sourceRow ? t.coverage_security_confirmed_source : t.coverage_security_confirmed;
+    }
     if (confirmed === false) {
       return key.indexOf('events:') === 0 ? t.coverage_security_unconfirmed : t.coverage_security_unconfirmed_other;
     }
@@ -830,13 +844,29 @@ function riskCheckCore(config) {
     return own(config.evidenceReviewNotes, key) ? config.evidenceReviewNotes[key] : null;
   }
 
+  // #1642 仕様2: 種類の表示。キーが欠けている・null・文字列でない・未知（継承キーを含む）は「種類不明」。
+  function kindLabel(key) {
+    return typeof key === 'string' && own(config.kindLabels, key) ? config.kindLabels[key] : config.text.kind_unknown;
+  }
+
+  // #1642 仕様3: 鮮度ラベル。継承キー（constructor など）・欠落・未知は UNKNOWN。
+  function freshnessOf(key) {
+    return typeof key === 'string' && own(config.freshnessStates, key) ? config.freshnessStates[key]
+      : config.freshnessStates.UNKNOWN;
+  }
+
+  // #1642 仕様3: 根拠の並びのうち object の要素だけ（null・文字列・数値は飛ばす。latestDirect と同じ扱い）。
+  function objectItems(list) {
+    return (Array.isArray(list) ? list : []).filter(function (item) { return !!item && typeof item === 'object'; });
+  }
+
   function itemView(item, securities) {
-    var fresh = config.freshnessStates[item.freshness] || config.freshnessStates.UNKNOWN;
+    var fresh = freshnessOf(item.freshness);
     var via = item.via || null;
     var viaFresh = viaFreshness(via);
     return {
       summary: String(item.summary || ''),
-      kind: label(config.kindLabels, item.kind),
+      kind: kindLabel(item.kind),
       occurredAt: formatJst(item.occurred_at),
       fetchedAt: formatJst(item.fetched_at),
       eventDate: formatJst(item.event_date),
@@ -994,7 +1024,7 @@ function riskCheckCore(config) {
   // 根拠が 0 件でも仮説はある銘柄。画面の上で「0 件」だけに見えないようにする。
   function hypothesisNotice(hyp, sec) {
     var count = hyp.current.length + hyp.past.length;
-    if (!count || (sec.direct || []).length || (sec.indirect || []).length) { return null; }
+    if (!count || objectItems(sec.direct).length || (sec.indirect || []).length) { return null; }
     return { title: fill(config.text.hyp_with_no_evidence_title, { count: count }), message: config.text.hyp_with_no_evidence };
   }
 
@@ -1006,7 +1036,7 @@ function riskCheckCore(config) {
     var items = relations.shown.concat(relations.folded);
     if (!items.length) { return null; }
     return fill(config.text.summary_relations, {
-      direct: (sec.direct || []).length,
+      direct: objectItems(sec.direct).length,  // #1642: 直接の根拠の欄と同じく object の要素だけ数える
       relations: items.length,
       unverified: items.filter(function (item) { return item.unverified; }).length
     });
@@ -1097,12 +1127,11 @@ function riskCheckCore(config) {
       if (latestKey === null || key > latestKey) { latest = item; latestKey = key; }
     });
     if (!latest) { return null; }
-    var fresh = own(config.freshnessStates, latest.freshness) ? config.freshnessStates[latest.freshness]
-      : config.freshnessStates.UNKNOWN;
+    var fresh = freshnessOf(latest.freshness);
     var values = {
-      kind: { text: label(config.kindLabels, latest.kind), unit: true },
+      kind: { text: kindLabel(latest.kind), unit: true },
       date: { text: formatJst(latest.occurred_at.trim()), unit: true },
-      freshness: { text: fresh.label, unit: true }
+      freshness: { text: fill(config.text.summary_latest_direct_freshness, { label: fresh.label }), unit: true }
     };
     // 文言に無い差し込み口は文字のまま残し、undefined を出さない（fill() と同じ扱い）。
     var parts = [];
@@ -1167,7 +1196,7 @@ function riskCheckCore(config) {
       scope: scope,
       hypotheses: hypotheses,
       hypothesisNotice: hypothesisNotice(hypotheses, sec),
-      direct: (sec.direct || []).map(toView),
+      direct: objectItems(sec.direct).map(toView),
       relations: relations,
       indirect: (sec.indirect || []).map(toView),
       upcoming: (sec.upcoming || []).map(toView),
@@ -1438,7 +1467,10 @@ if (typeof document !== 'undefined') {
       v.coverage.forEach(function (row) {
         var li = el('li', { 'class': 'risk-check-coverage' });
         li.appendChild(chip(row.state, row.statusLabel));
-        li.appendChild(document.createTextNode(' ' + row.label + ' — 最終更新: ' + (row.lastUpdated || '不明') + (row.note ? '（' + row.note + '）' : '') +
+        // #1642 仕様6: 最終更新の日付は折れない単位（既存の .risk-check-date）にする（320px で日付の途中で折れない）。
+        li.appendChild(document.createTextNode(' ' + row.label + ' — 最終更新: '));
+        li.appendChild(row.lastUpdated ? el('span', { 'class': 'risk-check-date' }, row.lastUpdated) : document.createTextNode('不明'));
+        li.appendChild(document.createTextNode((row.note ? '（' + row.note + '）' : '') +
           (row.unconfirmed ? '。' + row.unconfirmed : '')));
         list.appendChild(li);
       });

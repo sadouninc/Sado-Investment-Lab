@@ -660,12 +660,15 @@ class CoreLogicTest(unittest.TestCase):
     def test_security_confirmed_is_said_apart_from_the_source_state(self):
         t = brc.TEXT
         # 候補の情報源（予定以外）と予定の情報源 × true / false / キーなし。
-        for key, zero, absent, unconfirmed in (
-            ("earnings_change", t["scope_zero"], t["coverage_unconfirmed_other"], t["coverage_security_unconfirmed_other"]),
-            ("events:earnings", t["scope_zero_event"], t["coverage_unconfirmed"], t["coverage_security_unconfirmed"]),
+        # #1642 仕様5: 予定の情報源の true は「この銘柄の日程は一次資料で確認済み」（期待値を更新）。
+        for key, zero, absent, unconfirmed, confirmed_source, confirmed_zero in (
+            ("earnings_change", t["scope_zero"], t["coverage_unconfirmed_other"], t["coverage_security_unconfirmed_other"],
+             t["coverage_security_confirmed_source"], t["coverage_security_confirmed"]),
+            ("events:earnings", t["scope_zero_event"], t["coverage_unconfirmed"], t["coverage_security_unconfirmed"],
+             t["coverage_security_confirmed_event_source"], t["coverage_security_confirmed_event"]),
         ):
             for confirmed, source_text, zero_text in (
-                (True, t["coverage_security_confirmed_source"], t["coverage_security_confirmed"]),
+                (True, confirmed_source, confirmed_zero),
                 (False, unconfirmed, unconfirmed),
                 (self.ABSENT, absent, absent),
             ):
@@ -1572,7 +1575,7 @@ setTimeout(function () {
     # ------------------------------------------------------------ #1488 先頭の要約
 
     # #1635: 合成データ INDEX の 9999 の直接の根拠（12/01 テーマ FRESH・08/01 研究ノート STALE）から出る行。
-    LATEST_IN_INDEX = "いちばん新しい直接の根拠: テーマ・ニュース（2026-12-01、新しい）。"
+    LATEST_IN_INDEX = "いちばん新しい直接の根拠: テーマ・ニュース（2026-12-01、根拠の鮮度: 新しい）。"
 
     def _head_texts(self, index: dict, code: str) -> list[str]:
         drawn = self.render_texts(index, code)
@@ -1845,7 +1848,7 @@ setTimeout(function () {
         "occurred_at": "2026-11-26", "fetched_at": "2026-11-27T00:00:00Z",
         "freshness": "FRESH", "age_days": 22, "confidence": "UNKNOWN",
     }
-    LATEST_278A = "いちばん新しい直接の根拠: テーマ・ニュース（2026-11-26、新しい）。"
+    LATEST_278A = "いちばん新しい直接の根拠: テーマ・ニュース（2026-11-26、根拠の鮮度: 新しい）。"
 
     def _latest_index(self, *direct: dict) -> dict:
         index = self._breakdown_index(self.BY_SOURCE_278A)
@@ -1861,7 +1864,7 @@ setTimeout(function () {
                 self.assertEqual(self.LATEST_278A, view["latestDirect"])
                 # 種類・日付・鮮度は、根拠カードに出る文言と同じ。
                 card = next(item for item in view["direct"] if item["kind"] == "テーマ・ニュース")
-                self.assertIn(f"{card['kind']}（{card['occurredAt']}、{card['freshness']}）", view["latestDirect"])
+                self.assertIn(f"{card['kind']}（{card['occurredAt']}、根拠の鮮度: {card['freshness']}）", view["latestDirect"])
                 # 先頭の要約カードの中、内訳の行の直後に1回だけ出る。
                 self.assertEqual(["根拠データの基準日: 2026-12-09", view["directBreakdown"], self.LATEST_278A,
                                   "別の銘柄を調べる"], self._head_texts(index, "9999"))
@@ -1869,7 +1872,7 @@ setTimeout(function () {
                 self.assertEqual(1, [node["text"] for node in drawn].count(self.LATEST_278A))
                 # 種類・日付・鮮度はそれぞれ折れない単位（既存の .risk-check-date）。
                 units = [part["text"] for part in view["latestDirectParts"] if part["unit"]]
-                self.assertEqual(["テーマ・ニュース", "2026-11-26", "新しい"], units)
+                self.assertEqual(["テーマ・ニュース", "2026-11-26", "根拠の鮮度: 新しい"], units)  # #1642 仕様1
                 self.assertEqual(self.LATEST_278A, "".join(part["text"] for part in view["latestDirectParts"]))
                 at = next(i for i, n in enumerate(drawn) if n["text"] == self.LATEST_278A)
                 spans = [n["text"] for n in drawn[at + 1:at + 1 + len(view["latestDirectParts"])]
@@ -1894,7 +1897,7 @@ setTimeout(function () {
         self.assertIsNone(self.run_core(self._latest_index(self.THEME_278A), "1234").get("latestDirect"))
         # 日付の読めない項目が混ざっていても、読める項目だけから選ぶ。
         view = self.run_core(self._latest_index(*undated, self.NOTE_278A), "9999")
-        self.assertEqual("いちばん新しい直接の根拠: 研究ノート（2026-08-13、古い（STALE））。", view["latestDirect"])
+        self.assertEqual("いちばん新しい直接の根拠: 研究ノート（2026-08-13、根拠の鮮度: 古い（STALE））。", view["latestDirect"])
 
     def test_latest_direct_freshness_missing_or_unknown_is_not_guessed(self):
         missing = dict(self.THEME_278A)
@@ -1904,22 +1907,135 @@ setTimeout(function () {
                             ("継承されたキー名", dict(self.THEME_278A, freshness="toString"))):
             with self.subTest(label):
                 view = self.run_core(self._latest_index(self.NOTE_278A, item), "9999")
-                self.assertEqual("いちばん新しい直接の根拠: テーマ・ニュース（2026-11-26、鮮度不明（UNKNOWN））。",
+                self.assertEqual("いちばん新しい直接の根拠: テーマ・ニュース（2026-11-26、根拠の鮮度: 鮮度不明（UNKNOWN））。",
                                  view["latestDirect"])
-                self.assertEqual(["テーマ・ニュース", "2026-11-26", "鮮度不明（UNKNOWN）"],
+                self.assertEqual(["テーマ・ニュース", "2026-11-26", "根拠の鮮度: 鮮度不明（UNKNOWN）"],  # #1642 仕様1
                                  [part["text"] for part in view["latestDirectParts"] if part["unit"]])
+
+    # ------------------------------------------------------------ #1642 要約・根拠カードの小修正
+
+    def test_latest_direct_freshness_has_a_subject(self):
+        # 仕様1: 情報源の状態（ファイルの更新）と並んでも区別できるよう「根拠の鮮度:」を付ける。文言は TEXT。
+        # 主語と鮮度で1つの折れない単位（「根拠の鮮 / 度」と語の途中で折らない）。
+        self.assertEqual("根拠の鮮度: {label}", brc.TEXT["summary_latest_direct_freshness"])
+        view = self.run_core(self._latest_index(self.THEME_278A), "9999")
+        self.assertEqual(self.LATEST_278A, view["latestDirect"])
+        units = [part["text"] for part in view["latestDirectParts"] if part["unit"]]
+        self.assertEqual(["テーマ・ニュース", "2026-11-26", "根拠の鮮度: 新しい"], units)
+
+    def test_kind_missing_null_or_unknown_says_kind_unknown(self):
+        # 仕様2: kind が欠けている・null・未知（継承キー名・数値を含む）は「種類不明」。undefined / null を出さない。
+        missing = dict(self.THEME_278A)
+        del missing["kind"]
+        latest = "いちばん新しい直接の根拠: 種類不明（2026-11-26、根拠の鮮度: 新しい）。"
+        for label, item in (("欠落", missing), ("null", dict(self.THEME_278A, kind=None)),
+                            ("未知の値", dict(self.THEME_278A, kind="MYSTERY")),
+                            ("継承されたキー名", dict(self.THEME_278A, kind="constructor")),
+                            ("__proto__", dict(self.THEME_278A, kind="__proto__")),
+                            ("数値", dict(self.THEME_278A, kind=3))):
+            with self.subTest(label):
+                index = self._latest_index(self.NOTE_278A, item)
+                view = self.run_core(index, "9999")
+                self.assertEqual(latest, view["latestDirect"])
+                self.assertEqual(["研究ノート", "種類不明"], [card["kind"] for card in view["direct"]])
+                texts = [node["text"] for node in self.render_texts(index, "9999")]
+                self.assertFalse([t for t in texts if "undefined" in t or "null" in t], texts)
+                self.assertEqual(1, texts.count(latest))
+        # 既知の種類の表示は変えない。
+        self.assertEqual(["研究ノート", "テーマ・ニュース"],
+                         [card["kind"] for card in self.run_core(self._latest_index(self.NOTE_278A, self.THEME_278A),
+                                                                 "9999")["direct"]])
+        self.assertEqual("種類不明", brc.TEXT["kind_unknown"])
+
+    def test_card_freshness_ignores_inherited_or_unknown_keys(self):
+        # 仕様3: 根拠カードの鮮度ラベルは継承キー（constructor・__proto__ など）・欠落・未知で UNKNOWN。
+        missing = dict(self.THEME_278A)
+        del missing["freshness"]
+        unknown = brc.FRESHNESS_STATES["UNKNOWN"]
+        for label, item in (("欠落", missing), ("null", dict(self.THEME_278A, freshness=None)),
+                            ("未知の値", dict(self.THEME_278A, freshness="VERY_FRESH")),
+                            ("constructor", dict(self.THEME_278A, freshness="constructor")),
+                            ("__proto__", dict(self.THEME_278A, freshness="__proto__")),
+                            ("toString", dict(self.THEME_278A, freshness="toString"))):
+            with self.subTest(label):
+                index = self._latest_index(item)
+                card = self.run_core(index, "9999")["direct"][0]
+                self.assertEqual((unknown["label"], unknown["state"]), (card["freshness"], card["freshnessState"]))
+                texts = [node["text"] for node in self.render_texts(index, "9999")]
+                self.assertFalse([t for t in texts if "undefined" in t], texts)
+        card = self.run_core(self._latest_index(self.NOTE_278A), "9999")["direct"][0]
+        self.assertEqual(brc.FRESHNESS_STATES["STALE"]["label"], card["freshness"])
+
+    def test_direct_skips_null_string_and_number_items(self):
+        # 仕様3: direct に null・文字列・数値が混ざっても例外にせず飛ばす（latestDirect と同じ扱い）。
+        clean = self._latest_index(self.NOTE_278A, self.THEME_278A)
+        mixed = copy.deepcopy(clean)
+        mixed["securities"]["9999"]["direct"] = [None, "x", 3, copy.deepcopy(self.NOTE_278A), None,
+                                                 copy.deepcopy(self.THEME_278A), 0]
+        want = self.run_core(clean, "9999")
+        got = self.run_core(mixed, "9999")
+        self.assertEqual(want["direct"], got["direct"])
+        self.assertEqual(self.LATEST_278A, got["latestDirect"])
+        self.assertEqual([n["text"] for n in self.render_texts(clean, "9999")],
+                         [n["text"] for n in self.render_texts(mixed, "9999")])
+
+    def test_event_source_security_confirmed_names_the_schedule(self):
+        # 仕様5: 予定の情報源（events:）で security_confirmed: true は「この銘柄の日程は一次資料で確認済み」。
+        # STALE の情報源でも同じ（鮮度の確認と読ませない）。予定以外の情報源は今のまま。
+        t = brc.TEXT
+        for status in ("OK", "STALE"):
+            with self.subTest(status=status):
+                index = self._security_confirmed("events:earnings", True, status=status)
+                view = self.run_core(index, "9999")
+                rows = {row["key"]: row for row in view["coverage"]}
+                self.assertEqual(t["coverage_security_confirmed_event_source"], rows["events:earnings"]["unconfirmed"])
+                scope = {row["key"]: row["text"] for row in view["scope"]["sources"]}
+                self.assertTrue(scope["events:earnings"].endswith("。" + t["coverage_security_confirmed_event"]))
+                texts = [node["text"] for node in self.render_texts(index, "9999")]
+                self.assertFalse([x for x in texts if t["coverage_security_confirmed"] in x], texts)
+                other = self.run_core(self._security_confirmed("earnings_change", True, status=status), "9999")
+                rows = {row["key"]: row for row in other["coverage"]}
+                self.assertEqual(t["coverage_security_confirmed_source"], rows["earnings_change"]["unconfirmed"])
+        for name in ("coverage_security_confirmed_event", "coverage_security_confirmed_event_source"):
+            self.assertIn("この銘柄の日程は", t[name])
+            for word in ("問題なし", "リスクなし", "安全", "変化なし", "新しい"):
+                self.assertNotIn(word, t[name])
+
+    def test_source_detail_date_is_one_unbreakable_unit(self):
+        # 仕様6: 情報源の明細の行の「最終更新」の日付は、既存の折れない単位（.risk-check-date）で包む。
+        index = self._security_confirmed("events:earnings", True, status="STALE")
+        index["securities"]["9999"]["coverage"]["news_theme"]["last_updated"] = "2026-12-01T09:30:00+09:00"
+        del index["securities"]["9999"]["coverage"]["events:earnings"]["last_updated"]
+        drawn = self.render_texts(index, "9999")
+        rows = [i for i, n in enumerate(drawn) if n["tag"] == "li" and "最終更新: " in n["text"]]
+        self.assertEqual(2, len(rows), [n["text"] for n in drawn])
+        units = {}
+        for at in rows:
+            kids = []
+            for n in drawn[at + 1:]:
+                if n["tag"] == "li":
+                    break
+                kids.append(n)
+            units[drawn[at]["text"]] = [n["text"] for n in kids if n["tag"] == "span" and n["cls"] == "risk-check-date"]
+        theme = next(text for text in units if brc.SOURCE_LABELS["news_theme"] in text)
+        self.assertEqual(["2026-12-01 09:30 JST"], units[theme])
+        self.assertIn("最終更新: 2026-12-01 09:30 JST", theme)
+        events = next(text for text in units if brc.SOURCE_LABELS["events:earnings"] in text)
+        self.assertEqual([], units[events])  # 日付が無い行は「不明」のまま（包まない）
+        self.assertIn("最終更新: 不明", events)
+        self.assertIn(".risk-check-date { white-space: nowrap; }", brc.STYLE)
 
     def test_latest_direct_same_date_uses_card_order_and_times_compare_in_jst(self):
         signal = dict(self.THEME_278A, kind="DEVELOPING_SIGNAL", source="developing_signals")
         # 同じ日付が複数あるときは、直接の根拠の欄で先に出るもの。
         view = self.run_core(self._latest_index(self.NOTE_278A, signal, self.THEME_278A), "9999")
-        self.assertEqual("いちばん新しい直接の根拠: 進行中のシグナル（2026-11-26、新しい）。", view["latestDirect"])
+        self.assertEqual("いちばん新しい直接の根拠: 進行中のシグナル（2026-11-26、根拠の鮮度: 新しい）。", view["latestDirect"])
         view = self.run_core(self._latest_index(self.THEME_278A, signal), "9999")
         self.assertEqual(self.LATEST_278A, view["latestDirect"])
         # 時刻つきの値は JST の日付で比べ、表示は画面の他の日付と同じ formatJst の書式。
         timed = dict(signal, occurred_at="2026-11-26T16:30:00Z")  # JST では 11/27 01:30
         view = self.run_core(self._latest_index(self.THEME_278A, timed), "9999")
-        self.assertEqual("いちばん新しい直接の根拠: 進行中のシグナル（2026-11-27 01:30 JST、新しい）。",
+        self.assertEqual("いちばん新しい直接の根拠: 進行中のシグナル（2026-11-27 01:30 JST、根拠の鮮度: 新しい）。",
                          view["latestDirect"])
         same_day = dict(signal, occurred_at="2026-11-26T10:00:00+09:00")  # JST でも 11/26 → 並び順で先の方
         view = self.run_core(self._latest_index(self.THEME_278A, same_day), "9999")
