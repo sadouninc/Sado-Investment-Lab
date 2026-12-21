@@ -191,7 +191,8 @@
         "type": "POSTMORTEM"
       },
       "decision_id": "YD-20261215-01",
-      "evidence_status": "PENDING",
+      "evidence_linked_by": "YD-20261219-01",
+      "evidence_status": "LINKED",
       "html_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1531#issuecomment-7726274770",
       "recorded_at": "2026-12-15T06:44:46Z",
       "status": "OK",
@@ -226,7 +227,8 @@
         "type": "POSTMORTEM"
       },
       "decision_id": "YD-20261218-01",
-      "evidence_status": "PENDING",
+      "evidence_linked_by": "YD-20261219-02",
+      "evidence_status": "LINKED",
       "html_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1531#issuecomment-7827359285",
       "recorded_at": "2026-12-18T01:47:47Z",
       "status": "OK",
@@ -261,16 +263,121 @@
         "type": "POSTMORTEM"
       },
       "decision_id": "YD-20261218-02",
-      "evidence_status": "PENDING",
+      "evidence_linked_by": "YD-20261219-03",
+      "evidence_status": "LINKED",
       "html_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1531#issuecomment-7832655481",
       "recorded_at": "2026-12-18T06:43:57Z",
       "status": "OK",
       "status_reasons": [],
       "type": "POSTMORTEM",
       "updated_at": "2026-12-18T06:43:57Z"
+    },
+    {
+      "body_sha256": "e49387f62075348f93dd81e63b735ffe8f07bb77c7061ff06552d710549601de",
+      "comment_id": 7867260720,
+      "decision": {
+        "corrections": [
+          {
+            "after": "https://github.com/sadouninc/Sado-Investment-Lab/blob/main/data/yume/summary.json （YD-20261214-01）",
+            "before": null,
+            "field": "fill_evidence",
+            "reason": "正式生成台帳の公開要約が取得可能になったため。事後分析の証跡を生成結果にひも付ける。"
+          }
+        ],
+        "decision_id": "YD-20261219-01",
+        "information": [
+          {
+            "as_of": "2026-12-19",
+            "fetched_at": "2026-12-19T21:44+09:00",
+            "source": "https://github.com/sadouninc/Sado-Investment-Lab/blob/main/data/yume/summary.json"
+          }
+        ],
+        "schema": "yume-decision-v1",
+        "target_decision_id": "YD-20261215-01",
+        "type": "CORRECTION"
+      },
+      "decision_id": "YD-20261219-01",
+      "html_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1531#issuecomment-7867260720",
+      "recorded_at": "2026-12-19T12:44:43Z",
+      "status": "OK",
+      "status_reasons": [],
+      "type": "CORRECTION",
+      "updated_at": "2026-12-19T12:44:43Z"
+    },
+    {
+      "body_sha256": "6ad48b936cccd838db8d3e45f45749f94215efd9d2ffe00cd538afac641876ae",
+      "comment_id": 7867260862,
+      "decision": {
+        "corrections": [
+          {
+            "after": "https://github.com/sadouninc/Sado-Investment-Lab/blob/main/data/yume/summary.json （YD-20261214-01）",
+            "before": null,
+            "field": "fill_evidence",
+            "reason": "正式生成台帳の公開要約が取得可能になったため。事後分析の証跡を生成結果にひも付ける。"
+          }
+        ],
+        "decision_id": "YD-20261219-02",
+        "information": [
+          {
+            "as_of": "2026-12-19",
+            "fetched_at": "2026-12-19T21:44+09:00",
+            "source": "https://github.com/sadouninc/Sado-Investment-Lab/blob/main/data/yume/summary.json"
+          }
+        ],
+        "schema": "yume-decision-v1",
+        "target_decision_id": "YD-20261218-01",
+        "type": "CORRECTION"
+      },
+      "decision_id": "YD-20261219-02",
+      "html_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1531#issuecomment-7867260862",
+      "recorded_at": "2026-12-19T12:44:44Z",
+      "status": "OK",
+      "status_reasons": [],
+      "type": "CORRECTION",
+      "updated_at": "2026-12-19T12:44:44Z"
+    },
+    {
+      "body_sha256": "7db6c084b0023bdfd5a4df497b3f8a151fa2f9dd071f6dd98781501c4c01f643",
+      "comment_id": 7867261018,
+      "decision": {
+        "corrections": [
+          {
+            "after": "https://github.com/sadouninc/Sado-Investment-Lab/blob/main/data/yume/summary.json （YD-20261214-01）",
+            "before": null,
+            "field": "fill_evidence",
+            "reason": "正式生成台帳の公開要約が取得可能になったため。事後分析の証跡を生成結果にひも付ける。"
+          }
+        ],
+        "decision_id": "YD-20261219-03",
+        "information": [
+          {
+            "as_of": "2026-12-19",
+            "fetched_at": "2026-12-19T21:44+09:00",
+            "source": "https://github.com/sadouninc/Sado-Investment-Lab/blob/main/data/yume/summary.json"
+          }
+        ],
+        "schema": "yume-decision-v1",
+        "target_decision_id": "YD-20261218-02",
+        "type": "CORRECTION"
+      },
+      "decision_id": "YD-20261219-03",
+      "html_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1531#issuecomment-7867261018",
+      "recorded_at": "2026-12-19T12:44:44Z",
+      "status": "OK",
+      "status_reasons": [],
+      "type": "CORRECTION",
+      "updated_at": "2026-12-19T12:44:44Z"
     }
   ],
-  "rejected": [],
+  "rejected": [
+    {
+      "comment_id": 7869073045,
+      "details": [],
+      "html_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1531#issuecomment-7869073045",
+      "reason": "NO_BLOCK",
+      "recorded_at": "2026-12-19T14:47:39Z"
+    }
+  ],
   "schema": "yume-decisions-v1",
   "source_issue": 1531
 }
