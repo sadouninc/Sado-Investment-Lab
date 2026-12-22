@@ -377,8 +377,10 @@ def test_cli_errors_return_2(tmp_path, capsys):
     src = tmp_path / "obs.json"
     src.write_text("{not json", encoding="utf-8")
     assert rsb.main([str(src), "--as-of", AS_OF.isoformat()]) == 2
+    assert "ERROR" in capsys.readouterr().err
     src.write_text(json.dumps(doc()), encoding="utf-8")
     assert rsb.main([str(src), "--as-of", "2026-12-23T12:00:00"]) == 2
+    assert "ERROR" in capsys.readouterr().err
     assert rsb.main([str(src), "--as-of", AS_OF.isoformat(), "--allow-repo", "bad"]) == 2
     assert "ERROR" in capsys.readouterr().err
 

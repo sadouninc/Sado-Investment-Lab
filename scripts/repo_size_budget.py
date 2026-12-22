@@ -42,7 +42,6 @@ LEVEL_THRESHOLDS_KIB: tuple[tuple[str, int], ...] = (
 )
 LEVEL_NORMAL = "NORMAL"
 LEVEL_UNKNOWN = "UNKNOWN"
-LEVEL_ORDER = (LEVEL_NORMAL, "CAUTION", "ANALYZE", "REDESIGN_SOON")
 PROJECTION_TARGET_KIB = KIB_PER_GIB
 RAPID_GROWTH_7D_KIB = 50 * KIB_PER_MIB
 PROJECTION_WARNING_DAYS = 90
@@ -200,7 +199,9 @@ def _projection(latest: dict[str, Any], delta_30: dict[str, Any], daily_ok: dict
     if delta_30["status"] != "OK":
         return {"status": "UNKNOWN", "reason": "insufficient_history", **target}
     base = _latest_on_or_before(daily_ok, as_of_day - timedelta(days=PROJECTION_MIN_HISTORY_DAYS))
-    assert base is not None  # delta_30 が OK なら必ずある
+    if base is None:
+        # delta_30 が OK なら必ずあるが、assert に頼らず UNKNOWN に倒す（python -O でも同じ動き）。
+        return {"status": "UNKNOWN", "reason": "insufficient_history", **target}
     span_days = (latest["observed_at"] - base["observed_at"]).total_seconds() / 86400
     change = latest["size_kb"] - base["size_kb"]
     if span_days <= 0 or change <= 0:
