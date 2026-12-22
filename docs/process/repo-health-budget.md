@@ -135,6 +135,46 @@ python3 scripts/repo_size_budget.py observations.json \
 
 既存の `NOT_APPLICABLE`（傾き 0 以下）・`ALREADY_REACHED`・履歴不足（`insufficient_history`）の判定は変えていない。ただし基準が 45日を超えて古い場合は、傾きが 0 以下でも `NOT_APPLICABLE` ではなく `UNKNOWN`（`base_too_old`）にする（古い基準では「増えていない」とも言えないため、早期警告を止める方向の断定を避ける）。
 
+## 現行ツリーの内訳（#1685、#1677 計測案 2 の計算部分）
+
+実装: `scripts/repo_tree_breakdown.py`、テスト: `tests/test_repo_tree_breakdown.py`（一時ディレクトリの小さな git リポジトリの合成データのみ）。
+
+容量が増えたときに「何が増えたか」を答えるため、**ある commit が指すツリーのファイル（blob）の大きさの内訳** を出す。
+
+> **測定量が違う**: ここで測るのは `current_tree_blob_bytes`（その commit のファイルの合計バイト数）。上の `repo-size-budget-v1` が使う GitHub API の `size`（圧縮後の全履歴を含む repo の大きさ）や、Git 全履歴の大きさ（git-sizer・count-objects 相当）とは **別の値** で、足し引きや比較をしない。
+
+```bash
+python3 scripts/repo_tree_breakdown.py \
+  [--repo-root .] [--ref HEAD] [--top 20] \
+  [--compare previous-breakdown.json] \
+  [--output breakdown.json]
+```
+
+- `git ls-tree -r -l` 相当でファイルとサイズを読む。**作業ツリーの未 commit ファイル（変更・未追跡・ステージだけ）は数えない。** submodule（commit エントリ）はサイズ不明として `submodule_count` に件数だけ数える。
+- git が無い・リポジトリでない・ref が commit に解決できない・`-` で始まる ref は終了コード 2。メッセージにパスや ref の中身を出さない。
+- ネットワークに出ない。ローカルの git を読み取りだけで呼ぶ。書き込みは `--output` の1ファイルだけ（既定は標準出力）。ファイルの削除・移動・LFS 移行・履歴書換え・GC はしない。
+- **対象は公開 Lab を想定する。非公開 repo に対して実行した結果（パス名を含む）を公開側に保存・コミットしない。**
+
+### 出力 `repo-tree-breakdown-v1`
+
+| 項目 | 内容 |
+| --- | --- |
+| `ref` | 解決した commit SHA |
+| `measured_quantity` / `measured_note` | `current_tree_blob_bytes` と、別の測定量である旨 |
+| `total` / `file_count` / `submodule_count` | 合計（`bytes`・`kib`・`mib` 小数1桁）、ファイル数、submodule 数 |
+| `by_top_dir[]` | 最上位ディレクトリ別（ルート直下のファイルは `(root)`）の `dir`・合計・`files`。大きい順（同じ大きさは名前順） |
+| `by_extension.top[]` / `.other` | 拡張子別（小文字。拡張子なし・`.gitignore` のようにドットで始まるだけの名前は `(none)`）の上位 `--top` 件と、残りをまとめた「その他」（合計・`files`・`extensions` 種類数） |
+| `largest_files[]` | 大きい順の上位 `--top` 件（`path`・大きさ） |
+| `size_warnings[]` | 1ファイルが 50MiB を超えると `WARN_OVER_50MIB`、100MiB を超えると `OVER_100MIB_GIT_LIMIT`（大きい方の1つだけ）。閾値は `SIZE_WARNING_THRESHOLDS` の1か所。GitHub の通常 Git の制約に合わせた目安で、**課金・強制上限の判定ではない** |
+| `generated_like` | パスの規則（`GENERATED_LIKE_RULES` の1か所: `data/**/*.json`、`*.sqlite`、`*.db`、`site/**`）に当たったファイルの合計・件数と規則ごとの内訳。上から順に最初に当たった規則で1回だけ数える。拡張子は小文字にそろえて見る。**規則に当たらないものを推測で生成物と呼ばない** |
+| `compare` | 下記 |
+
+### 前回との比較 `--compare`
+
+- `compare.status`: `NOT_PROVIDED`（指定なし）/ `USED` / `INVALID`（前回が読めない・schema が違う・形が壊れている。このときも本体は出す）。
+- `USED` のとき: `previous_ref`・`same_ref`、合計の差（`total.change`・`files_change`）、最上位ディレクトリ別と拡張子別の差分（`status`: `OK` / `ADDED` / `REMOVED`、増加の大きい順）。
+- 拡張子は上位 N しか出力に残らないので、前回「その他」にまとめられていた拡張子は `PREVIOUS_UNKNOWN`、今回「その他」にまとめられた拡張子は `CURRENT_UNKNOWN` とし、**0 や削除とみなさない**（差分を出さず末尾に並べる）。
+
 ## 範囲外（後続 slice）
 
 GitHub API の呼び出し、データの保存先、workflow・日次実行、日報への組み込み、通知、Actions・LFS・AI 読込負荷の計測（#1677 計測案 2〜4）、大ファイルの走査、削除・履歴書換え・GC・LFS 移行・課金・権限変更。
