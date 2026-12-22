@@ -1227,7 +1227,10 @@ def test_registry_does_not_change_securities_that_already_have_rows(tmp_path: Pa
 
 
 @pytest.mark.parametrize("raw", [None, "{not json", json.dumps({"discoveries": []}), json.dumps(
-    {"schema": "discovery-registry-v1", "schema_version": 1, "discoveries": {}})])
+    {"schema": "discovery-registry-v1", "schema_version": 1, "discoveries": {}}), json.dumps(
+    {"schema": "discovery-registry-v1", "schema_version": 2, "discoveries": []}), json.dumps(
+    {"schema": "discovery-registry-v1", "discoveries": []}), json.dumps(
+    {"schema": "discovery-registry-v1", "schema_version": True, "discoveries": []})])
 def test_unreadable_registry_is_unknown_and_changes_nothing_else(tmp_path: Path, index: dict, raw: str | None) -> None:
     root = _discovery_root(tmp_path, raw=raw)
     result = risk.build_index(root, AS_OF)

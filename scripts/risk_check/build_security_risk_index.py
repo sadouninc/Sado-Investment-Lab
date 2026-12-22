@@ -761,6 +761,7 @@ def _load_discoveries(root: Path) -> tuple[dict[str, list[dict[str, Any]]], dict
     data, error = _read_json(root / rel)
     excluded = {"missing_origin_ref": 0, "invalid": 0}
     if error or not isinstance(data, dict) or data.get("schema") != DISCOVERY_SCHEMA \
+            or data.get("schema_version") != 1 or isinstance(data.get("schema_version"), bool) \
             or not isinstance(data.get("discoveries"), list):
         reason = f"発掘台帳: {error}" if error else "発掘台帳の形式が契約と違う"
         return {}, {"status": "UNKNOWN", "path": rel, "reason": reason, "loaded": 0, "excluded": excluded}

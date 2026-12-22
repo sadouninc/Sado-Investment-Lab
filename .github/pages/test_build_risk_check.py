@@ -2551,6 +2551,14 @@ class DiscoveryRegistryTest(unittest.TestCase):
         self.assertIsNone(self.run_core(INDEX, "1234")["discovery"])
         self.assertNotIn("発掘の記録", "".join(n["text"] for n in self.render_texts(INDEX, "9999")))
 
+    def test_code_absent_from_readable_registry_shows_no_discovery_section(self):
+        # Amazon Q 5021107205: 台帳は読めて、その銘柄が根拠データにも台帳にも無いときは何も足さない
+        # （「確認できません」にしない）。
+        view = self.run_core(_discovery_index(), "1234")
+        self.assertEqual("not_found", view["status"])
+        self.assertIsNone(view["discovery"])
+        self.assertNotIn("発掘", "".join(n["text"] for n in self.render_texts(_discovery_index(), "1234")))
+
     def test_unreadable_registry_is_unknown_not_no_discovery(self):
         index = _discovery_index("UNKNOWN")
         for code in ("7001", "9999", "1234"):
