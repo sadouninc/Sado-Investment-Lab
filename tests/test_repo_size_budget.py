@@ -257,6 +257,101 @@ def test_already_over_1gib_is_already_reached():
     assert result["level"] == "ANALYZE"
 
 
+# --- #1684 P3-1: 到達予測の基準期間 ------------------------------------------------------------------
+
+
+def on(month: int, day: int, size_kb, status: str = "OK", hour: int = 9) -> dict:
+    """2026 年の month/day hour 時（JST）の観測。"""
+    moment = datetime(2026, month, day, hour, 0, tzinfo=JST)
+    return {**obs(0, size_kb, status=status), "observed_at": moment.isoformat()}
+
+
+def test_projection_base_too_old_is_unknown_and_shows_base():
+    # 6/1 と 12/22 だけ。30日前以前で最も近い OK は 6/1（204 日前）で、直近の増え方を表さない。
+    result = only(run(on(6, 1, 100 * MIB), on(12, 22, 800 * MIB)))
+    proj = result["projection_1gib"]
+    assert proj["status"] == "UNKNOWN"
+    assert proj["reason"] == "base_too_old"
+    assert proj["base"]["jst_date"] == "2026-06-01"
+    assert proj["span_days"] == 204.0
+    assert proj["method"] == rsb.PROJECTION_METHOD
+    assert "days_to_target" not in proj
+    assert rsb.WARNING_PROJECTED_1GIB_90D not in kinds(run(on(6, 1, 100 * MIB), on(12, 22, 800 * MIB)))
+
+
+@pytest.mark.parametrize("gap, status", [(45, "PROJECTED"), (46, "UNKNOWN")])
+def test_projection_base_gap_boundary_45_days(gap, status):
+    assert rsb.PROJECTION_MAX_BASE_GAP_DAYS == 45
+    proj = only(run(obs(gap, 100 * MIB), obs(0, 200 * MIB)))["projection_1gib"]
+    assert proj["status"] == status
+    assert proj["span_days"] == float(gap)
+    assert proj["base"]["jst_date"] == (AS_OF - timedelta(days=gap)).date().isoformat()
+    if status == "UNKNOWN":
+        assert proj["reason"] == "base_too_old"
+    else:
+        assert proj["method"] == "linear_base_30d_or_earlier"
+
+
+def test_projection_reports_base_and_span_when_projected():
+    proj = only(run(*daily(40, 100_000, 1000)))["projection_1gib"]
+    assert proj["status"] == "PROJECTED"
+    assert proj["base"]["jst_date"] == "2026-11-23"
+    assert proj["span_days"] == 30.0
+
+
+def test_thresholds_expose_projection_max_base_gap():
+    assert run(obs(0, 100))["thresholds"]["projection_max_base_gap_days"] == 45
+
+
+# --- #1684 P3-2: 欠測日の理由は observed_at 順で最後の失敗 -------------------------------------------
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_missing_reason_uses_last_failure_by_time_not_input_order(reverse):
+    failures = [obs(1, None, status="FETCH_FAILED", hour=9), obs(1, None, status="FORBIDDEN", hour=15)]
+    if reverse:
+        failures.reverse()
+    result = only(run(obs(2, 100), *failures, obs(0, 100)))
+    assert result["missing_days"] == [{"jst_date": "2026-12-22", "reason": "FORBIDDEN"}]
+
+
+def test_missing_reason_same_time_keeps_input_order():
+    a = obs(1, None, status="FORBIDDEN")
+    b = obs(1, None, status="FETCH_FAILED")
+    assert only(run(obs(2, 100), a, b, obs(0, 100)))["missing_days"][0]["reason"] == "FETCH_FAILED"
+    assert only(run(obs(2, 100), b, a, obs(0, 100)))["missing_days"][0]["reason"] == "FORBIDDEN"
+
+
+# --- #1684 P3-3: 最新が古いときの理由 stale_latest -----------------------------------------------------
+
+
+def test_stale_latest_reason_is_distinct_from_insufficient_history():
+    # 最新の OK が 10 日前。7日窓の中に OK が無いのは履歴不足ではなく最新が古いため。
+    result = only(run(obs(40, 100), obs(10, 200)))
+    assert result["state"] == "STALE"
+    assert result["delta_7d"] == {"status": "UNKNOWN", "reason": "stale_latest", "window_days": 7}
+    assert result["delta_30d"]["status"] == "OK"  # 30日窓には 40 日前の基準がある
+
+
+def test_stale_latest_only_one_observation():
+    result = only(run(obs(10, 200)))
+    assert result["delta_7d"]["reason"] == "stale_latest"
+    assert result["delta_30d"]["reason"] == "insufficient_history"  # 30日前以前の OK が無い
+
+
+def test_stale_latest_also_for_30d_and_projection():
+    result = only(run(obs(80, 100), obs(35, 200)))
+    assert result["delta_30d"] == {"status": "UNKNOWN", "reason": "stale_latest", "window_days": 30}
+    assert result["projection_1gib"]["status"] == "UNKNOWN"
+    assert result["projection_1gib"]["reason"] == "stale_latest"
+
+
+def test_short_but_fresh_history_stays_insufficient_history():
+    result = only(run(obs(3, 100), obs(0, 200)))
+    assert result["state"] == "OK"
+    assert result["delta_7d"]["reason"] == "insufficient_history"
+
+
 # --- 9. 早期警告 ----------------------------------------------------------------------------------
 
 

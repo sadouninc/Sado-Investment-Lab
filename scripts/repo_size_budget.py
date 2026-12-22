@@ -1,6 +1,6 @@
 """#1681（#1677 S1）: リポジトリ容量の観測履歴から、増分・1GiB 到達予測・警戒レベル・早期警告を計算する。
 
-担当: 🪐ソラ（SORA_SCHEDULED）。Work Contract #1681（🎐リン）。入出力の契約と暫定閾値の説明は
+担当: 🪐ソラ（SORA_SCHEDULED）。Work Contract #1681・#1684（🎐リン）。入出力の契約と暫定閾値の説明は
 ``docs/process/repo-health-budget.md``。
 
 - 入力: ``repo-size-observations-v1``（JSON）。``observations[]`` に GitHub API の ``size`` の観測を並べる。
@@ -47,6 +47,10 @@ RAPID_GROWTH_7D_KIB = 50 * KIB_PER_MIB
 PROJECTION_WARNING_DAYS = 90
 STALE_AFTER = timedelta(days=2)
 PROJECTION_MIN_HISTORY_DAYS = 30
+# 到達予測の傾きの基準（30日前以前で最も近い OK）が最新の OK からこの日数（JST 日付の差）を超えて離れていたら、
+# 直近の増え方を表さないので予測しない（UNKNOWN / base_too_old）。30日の 1.5 倍。#1684 P3-1。
+PROJECTION_MAX_BASE_GAP_DAYS = 45
+PROJECTION_METHOD = "linear_base_30d_or_earlier"
 NOT_A_GITHUB_LIMIT = "警戒レベルと早期警告は Lab の暫定の目安で、GitHub の強制上限ではない。"
 
 DEFAULT_ALLOWED_REPOS = ("sadouninc/Sado-Investment-Lab",)
@@ -179,8 +183,12 @@ def _point(obs: dict[str, Any]) -> dict[str, Any]:
 
 def _delta(latest: dict[str, Any], daily_ok: dict[date, dict[str, Any]], as_of_day: date, days: int) -> dict[str, Any]:
     base = _latest_on_or_before(daily_ok, as_of_day - timedelta(days=days))
-    if base is None or base is latest:
+    if base is None:
         return {"status": "UNKNOWN", "reason": "insufficient_history", "window_days": days}
+    if base is latest:
+        # 最新の OK 自体が窓の基準日（as_of の JST 日付 − days）以前にある＝最新が古すぎて窓の中に OK が無い。
+        # 履歴の長さの不足とは区別する（#1684 P3-3）。このとき最新は 6日を超えて古いので state は必ず STALE（2日超）。
+        return {"status": "UNKNOWN", "reason": "stale_latest", "window_days": days}
     change = latest["size_kb"] - base["size_kb"]
     span_days = (latest["observed_at"] - base["observed_at"]).total_seconds() / 86400
     return {
@@ -197,15 +205,21 @@ def _projection(latest: dict[str, Any], delta_30: dict[str, Any], daily_ok: dict
     if latest["size_kb"] >= PROJECTION_TARGET_KIB:
         return {"status": "ALREADY_REACHED", **target}
     if delta_30["status"] != "OK":
-        return {"status": "UNKNOWN", "reason": "insufficient_history", **target}
+        # 理由は delta_30d と同じ（insufficient_history / stale_latest）。
+        return {"status": "UNKNOWN", "reason": delta_30.get("reason", "insufficient_history"), **target}
     base = _latest_on_or_before(daily_ok, as_of_day - timedelta(days=PROJECTION_MIN_HISTORY_DAYS))
     if base is None:
         # delta_30 が OK なら必ずあるが、assert に頼らず UNKNOWN に倒す（python -O でも同じ動き）。
         return {"status": "UNKNOWN", "reason": "insufficient_history", **target}
     span_days = (latest["observed_at"] - base["observed_at"]).total_seconds() / 86400
+    base_view = {"base": _point(base), "span_days": round(span_days, 2), "method": PROJECTION_METHOD}
+    gap_days = (jst_date(latest["observed_at"]) - jst_date(base["observed_at"])).days
+    if gap_days > PROJECTION_MAX_BASE_GAP_DAYS:
+        # 基準が古すぎると直近の急増が薄まり、早期警告が遅れる。予測せず UNKNOWN に倒す（#1684 P3-1）。
+        return {"status": "UNKNOWN", "reason": "base_too_old", **target, **base_view}
     change = latest["size_kb"] - base["size_kb"]
     if span_days <= 0 or change <= 0:
-        return {"status": "NOT_APPLICABLE", "reason": "non_positive_growth", **target}
+        return {"status": "NOT_APPLICABLE", "reason": "non_positive_growth", **target, **base_view}
     slope = change / span_days
     remaining = PROJECTION_TARGET_KIB - latest["size_kb"]
     days_to_target = math.ceil(remaining / slope)
@@ -213,7 +227,7 @@ def _projection(latest: dict[str, Any], delta_30: dict[str, Any], daily_ok: dict
     return {
         "status": "PROJECTED",
         **target,
-        "method": "linear_recent_30d",
+        **base_view,
         "slope_per_day": {"kib": round(slope, 1), "mib": mib(slope)},
         "days_to_target": days_to_target,
         "projected_jst_date": jst_date(projected).isoformat(),
@@ -225,10 +239,12 @@ def _missing_days(observations: list[dict[str, Any]], daily_ok: dict[date, dict[
     if not observations:
         return []
     failures: dict[date, str] = {}
-    for obs in observations:
+    # observed_at の順（同時刻は入力順）に並べ、同じ日の最後の失敗の理由を使う。入力順に依存しない（#1684 P3-2）。
+    ordered = sorted(enumerate(observations), key=lambda pair: (pair[1]["observed_at"], pair[0]))
+    for _, obs in ordered:
         day = jst_date(obs["observed_at"])
         if day not in daily_ok:
-            failures[day] = _missing_reason(obs)  # 同じ日の最後の失敗の理由
+            failures[day] = _missing_reason(obs)
     first_day = min(jst_date(o["observed_at"]) for o in observations)
     result = []
     day = first_day
@@ -400,6 +416,7 @@ def evaluate(
             "levels": {level: size_view(floor) for level, floor in LEVEL_THRESHOLDS_KIB},
             "rapid_growth_7d": size_view(RAPID_GROWTH_7D_KIB),
             "projection_warning_days": PROJECTION_WARNING_DAYS,
+            "projection_max_base_gap_days": PROJECTION_MAX_BASE_GAP_DAYS,
             "stale_after_days": STALE_AFTER.days,
             "note": NOT_A_GITHUB_LIMIT,
         },
