@@ -145,9 +145,13 @@ def list_tree(repo_root: str, sha: str) -> list[tuple[str, str, int | None]]:
         parts = meta.split()
         if len(parts) != 4:
             raise BreakdownError("git ls-tree の出力を読めません")
-        _mode, kind, _object, size_text = (p.decode() for p in parts)
+        _mode, kind, _object, size_text = (p.decode("ascii", errors="replace") for p in parts)
         path = path_bytes.decode("utf-8", errors="replace")
-        size = int(size_text) if size_text.isdigit() else None
+        # ASCII の 0-9 だけを数として読む（"²" のような Unicode の数字は不可）。submodule の "-" は None。
+        size = int(size_text) if size_text.isascii() and size_text.isdigit() else None
+        if kind == "blob" and size is None:
+            # blob の大きさが読めないときは黙って数え落とさず止める（合計を小さく見せない）。
+            raise BreakdownError("git ls-tree の出力を読めません")
         entries.append((kind, path, size))
     return entries
 

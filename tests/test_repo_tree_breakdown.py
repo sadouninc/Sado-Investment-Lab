@@ -301,6 +301,21 @@ def test_missing_git_exits_2(repo, capsys, monkeypatch):
     assert "ERROR" in capsys.readouterr().err
 
 
+def test_ls_tree_parsing_ascii_sizes_and_submodule(monkeypatch):
+    raw = b"100644 blob aaa      12\ta.txt\x00160000 commit bbb       -\tvendor/lib\x00"
+    monkeypatch.setattr(rtb, "_git", lambda *args: raw)
+    assert rtb.list_tree(".", "0" * 40) == [("blob", "a.txt", 12), ("commit", "vendor/lib", None)]
+
+
+@pytest.mark.parametrize("size_text", ["\u00b2".encode(), "\u0663".encode(), b"-", b"x1"])
+def test_ls_tree_unreadable_blob_size_fails_closed(monkeypatch, size_text):
+    raw = b"100644 blob aaa " + size_text + b"\tsecret-name-zz8.txt\x00"
+    monkeypatch.setattr(rtb, "_git", lambda *args: raw)
+    with pytest.raises(rtb.BreakdownError) as excinfo:
+        rtb.list_tree(".", "0" * 40)
+    assert "zz8" not in str(excinfo.value)
+
+
 def test_module_has_no_network_imports():
     source = open(rtb.__file__, encoding="utf-8").read()
     for name in ("urllib", "requests", "http.client", "socket"):
