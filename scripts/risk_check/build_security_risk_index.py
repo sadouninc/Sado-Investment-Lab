@@ -36,11 +36,28 @@ For every security code found in the already-supplied data, collect
   "could not read" is never taken for "no hypothesis". With a past
   ``--as-of`` only ``evidence`` is point-in-time: the texts are always the
   CURRENT revision of the file (``revised_at`` may be later than ``as_of``).
+* ``discovery_records`` - #1395 S-DR: the rows of the discovery registry
+  (``DISCOVERY_REGISTRY_PATH``, discovery-registry-v1) naming the security:
+  the research state, when it was found, the original research
+  (``origin_url``, the registry's ``origin_ref``) and the note. Who found it
+  (``discovered_by``) stays in the registry and is not passed on, like the
+  proposer of a hypothesis. The registry only ADDS securities to the
+  population; it is never evidence and never fills ``direct`` / ``indirect`` /
+  ``upcoming`` / ``hypotheses``.
+  ``research_scope.discovery_status`` says ``DISCOVERED_ONLY`` when the security is
+  in the index only because of the registry (researched, but nothing for the
+  pre-purchase check has been supplied yet - never "no risk"), ``LISTED``
+  when it also has other rows, ``NOT_LISTED`` when the readable registry does
+  not name it, and ``UNKNOWN`` (with a reason) when the registry cannot be
+  read. Top-level ``discovery_registry`` says whether the file could be read
+  and how many rows were excluded at load time.
 
-Inputs (closed list): ``SOURCE_PATHS``, ``EVENTS_DIR``, ``HYPOTHESES_DIR`` and
-``HYPOTHESIS_LEDGER_PATH`` below. A security's ``name`` is taken only from
-these evidence records (e.g. a developing-signal COMPANY entity's optional
-``name``, #1495), first source read wins.
+Inputs (closed list): ``SOURCE_PATHS``, ``EVENTS_DIR``, ``HYPOTHESES_DIR``,
+``HYPOTHESIS_LEDGER_PATH`` and ``DISCOVERY_REGISTRY_PATH`` below. A security's
+``name`` is taken only from these records (e.g. a developing-signal COMPANY
+entity's optional ``name``, #1495), first source read wins; the discovery
+registry is read last, so its ``name`` is used only when no other record
+names the security.
 
 This is a read model only: nothing is fetched, nothing is collected. It never
 reads the Owner's own positions, executions or amounts (the input list above is
@@ -51,6 +68,8 @@ buy/sell wording or composite scores. Fail-closed rules:
   (counted in ``dropped``);
 * a relation row without an http(s) ``source_url`` is excluded at load time
   (counted in ``relations.excluded``);
+* a discovery registry row without an http(s) ``origin_ref`` is excluded at
+  load time (counted in ``discovery_registry.excluded``);
 * an unreadable source is ``MISSING`` in coverage - never "no risk";
 * unknown values stay ``UNKNOWN`` / ``null`` and are never filled with a
   neutral value.
@@ -105,6 +124,16 @@ SOURCE_PATHS = {
 EVENTS_DIR = "data/events/sources"
 HYPOTHESES_DIR = "data/research/hypotheses"
 HYPOTHESIS_LEDGER_PATH = "data/research/evidence/ledger-v1.json"
+# #1395 S-DR: securities found by the researchers (population only, not evidence).
+DISCOVERY_REGISTRY_PATH = "data/research/discovery-registry.json"
+DISCOVERY_SCHEMA = "discovery-registry-v1"
+DISCOVERY_RESEARCH_STATES = {"HYPOTHESIS", "RESEARCH_ONLY", "WATCH"}
+# Registry key -> emitted key. ``discovered_by`` is checked but not emitted.
+DISCOVERY_EMITTED_KEYS = {
+    "name": "name", "research_state": "research_state", "discovered_at": "discovered_at",
+    "origin_ref": "origin_url", "note": "note",
+}
+DATE_ONLY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 # Keys copied from the existing hypothesis status row (no recount, no verdict).
 HYPOTHESIS_EVIDENCE_KEYS = (
     "supporting", "contradicting", "evidence_state", "latest_observation_date",
@@ -698,6 +727,85 @@ def _load_hypotheses(root: Path, as_of: date) -> tuple[dict[str, list[dict[str, 
     return by_code, {"status": "OK"}
 
 
+# ---------------------------------------------------------------- discovery registry
+
+def _validate_discovery(raw: Any) -> str | None:
+    """#1395 S-DR: None when the registry row is usable, else the exclusion reason."""
+    if not isinstance(raw, dict):
+        return "invalid"
+    ref = raw.get("origin_ref")
+    if not isinstance(ref, str) or not HTTP_URL_RE.match(ref.strip()):
+        return "missing_origin_ref"
+    discovered_at = raw.get("discovered_at")
+    note = raw.get("note")
+    if not (
+        isinstance(raw.get("code"), str) and SECURITY_CODE_RE.match(raw["code"])
+        and isinstance(raw.get("name"), str) and raw["name"].strip()
+        and isinstance(discovered_at, str) and DATE_ONLY_RE.match(discovered_at)
+        and _parse_day(discovered_at) is not None
+        and isinstance(raw.get("discovered_by"), str) and raw["discovered_by"].strip()
+        and raw.get("research_state") in DISCOVERY_RESEARCH_STATES
+        and (note is None or isinstance(note, str))
+    ):
+        return "invalid"
+    return None
+
+
+def _load_discoveries(root: Path) -> tuple[dict[str, list[dict[str, Any]]], dict[str, Any]]:
+    """#1395 S-DR: registry rows per security code, and the state of the registry.
+
+    An unreadable registry is ``UNKNOWN`` with a reason (never "no discovery")
+    and adds nothing; the rest of the index is built as before.
+    """
+    rel = DISCOVERY_REGISTRY_PATH
+    data, error = _read_json(root / rel)
+    excluded = {"missing_origin_ref": 0, "invalid": 0}
+    if error or not isinstance(data, dict) or data.get("schema") != DISCOVERY_SCHEMA \
+            or not isinstance(data.get("discoveries"), list):
+        reason = f"発掘台帳: {error}" if error else "発掘台帳の形式が契約と違う"
+        return {}, {"status": "UNKNOWN", "path": rel, "reason": reason, "loaded": 0, "excluded": excluded}
+    by_code: dict[str, list[dict[str, Any]]] = {}
+    loaded = 0
+    for raw in data["discoveries"]:
+        reason = _validate_discovery(raw)
+        if reason:
+            excluded[reason] += 1
+            continue
+        row = {out: raw.get(key) for key, out in DISCOVERY_EMITTED_KEYS.items()}
+        for key in ("name", "origin_url"):
+            row[key] = row[key].strip()
+        note = row["note"].strip() if isinstance(row["note"], str) else ""
+        row["note"] = note or None
+        try:
+            json.dumps(row, ensure_ascii=False).encode("utf-8")
+        except UnicodeEncodeError:
+            excluded["invalid"] += 1
+            continue
+        by_code.setdefault(raw["code"], []).append(row)
+        loaded += 1
+    for rows in by_code.values():
+        # Newest discovery first; the same day keeps a stable order.
+        rows.sort(key=lambda row: json.dumps(row, ensure_ascii=False, sort_keys=True))
+        rows.sort(key=lambda row: row["discovered_at"], reverse=True)
+    updated = _parse_day(data.get("updated_at"))
+    return by_code, {
+        "status": "OK",
+        "path": rel,
+        "updated_at": updated.isoformat() if updated else None,
+        "loaded": loaded,
+        "excluded": excluded,
+    }
+
+
+def _discovery_scope(code: str, source: dict[str, Any], rows: list[dict[str, Any]], only: bool) -> dict[str, Any]:
+    """#1395 S-DR: whether this security is in the index only because of the registry."""
+    if source.get("status") != "OK":
+        return {"status": "UNKNOWN", "count": None, "reason": source.get("reason")}
+    if not rows:
+        return {"status": "NOT_LISTED", "count": 0}
+    return {"status": "DISCOVERED_ONLY" if only else "LISTED", "count": len(rows)}
+
+
 # ---------------------------------------------------------------- build
 
 def _via(relation: dict[str, Any], as_of: date) -> dict[str, Any]:
@@ -807,6 +915,7 @@ def build_index(root: Path, as_of: date) -> dict[str, Any]:
     _load_research_notes(root, col)
     relations, relation_summary = _load_relations(root, col)
     hypotheses, hypotheses_source = _load_hypotheses(root, as_of)
+    discoveries, discovery_source = _load_discoveries(root)
 
     indirect: dict[str, list[dict[str, Any]]] = {}
     via_upcoming: dict[str, list[dict[str, Any]]] = {}
@@ -847,6 +956,13 @@ def build_index(root: Path, as_of: date) -> dict[str, Any]:
         for named in _relation_codes(relation):
             codes.add(named)
             relation_counts[named] = relation_counts.get(named, 0) + 1
+    # #1395 S-DR: the registry only adds securities; it is read last so that
+    # its name never replaces a name from an evidence record.
+    discovered_only = set(discoveries) - codes
+    for code, rows in discoveries.items():
+        codes.add(code)
+        for row in rows:
+            col.name(code, row["name"])
 
     coverage = {key: col.coverage[key] for key in sorted(col.coverage)}
     securities: dict[str, Any] = {}
@@ -865,10 +981,16 @@ def build_index(root: Path, as_of: date) -> dict[str, Any]:
             "upcoming": sorted(col.upcoming.get(code, []) + via_upcoming.get(code, []), key=_sort_key),
             "relations": _relation_rows(relation_rows.get(code, [])),
             "coverage": per_security,
-            "research_scope": _research_scope(
-                code, coverage, relation_counts, col.direct.get(code, []), col.upcoming.get(code, [])
-            ),
+            "research_scope": {
+                **_research_scope(
+                    code, coverage, relation_counts, col.direct.get(code, []), col.upcoming.get(code, [])
+                ),
+                "discovery_status": _discovery_scope(
+                    code, discovery_source, discoveries.get(code, []), code in discovered_only
+                ),
+            },
             "hypotheses": hypotheses.get(code, []),
+            "discovery_records": deepcopy(discoveries.get(code, [])),
         }
 
     return {
@@ -884,6 +1006,7 @@ def build_index(root: Path, as_of: date) -> dict[str, Any]:
         "relations": relation_summary,
         "dropped_without_evidence": dict(sorted(col.dropped.items())),
         "hypotheses_source": hypotheses_source,
+        "discovery_registry": discovery_source,
         "securities": securities,
     }
 

@@ -120,6 +120,17 @@ S1 の read model（``scripts/risk_check/build_security_risk_index.py`` が作�
   読み込みに失敗したら既存の「読み込めません」。要求がなければ従来の ``showHashCode()`` だけ。二重描画しない。
 * ``render()`` の呼び出しは ``safeRender()`` 1 か所にまとめ、フォーム送信・既知銘柄ボタン・
   フラグメント・完了後の描画のすべてで、例外時は既存の ``showLoadFailed()`` にする。
+
+#1395 S-DR 発掘台帳（``discovery_registry`` / ``securities[code].discovery_records``）:
+
+* 台帳にだけある銘柄（``research_scope.discovery_status.status == "DISCOVERED_ONLY"``）は、結果の先頭（30秒欄）に
+  「発掘研究あり・購入前の根拠は未収録」を出す。直接の根拠の 0 件の文も「未収録」と言い、
+  「リスクなし」「根拠0件」と同じ読み方にしない。既知銘柄の一覧でも「根拠未収録」と分かるようにする。
+* 「投資仮説と、崩れる条件」の後（10分欄）に「発掘の記録（原研究）」として、研究の状態・発掘日・
+  原研究（Issue・コメント）へのリンク・補足を出す（発掘者は read model に無いので出さない。仮説の提案者と同じ扱い）。仮説や根拠がある銘柄にも、台帳に行があれば出す。
+* 台帳を読めない（``discovery_registry.status`` が ``OK`` でない）ときは「確認できません」と理由を出し、
+  発掘の記録が無いこととは混ぜない。``discovery_registry`` の無い古い index では何も足さない。
+* 台帳は根拠ではないので、件数の要約・内訳・情報源の状態は変えない。
 """
 
 from __future__ import annotations
@@ -286,6 +297,13 @@ RELATION_CONFIDENCE_STATES = {"CONFIRMED": "normal", "SUPPORTING": "normal"}
 # 折りたたまずに出すつながりの件数（新しい順）。
 RELATIONS_SHOWN = 3
 
+# #1395 S-DR: 発掘台帳の研究の状態 → 表示名と Design System の data-state。ここに無い値は「状態不明」。
+DISCOVERY_RESEARCH_STATES = {
+    "HYPOTHESIS": {"label": "仮説あり（HYPOTHESIS）", "state": "normal"},
+    "RESEARCH_ONLY": {"label": "研究のみ・仮説は未作成（RESEARCH_ONLY）", "state": "unknown"},
+    "WATCH": {"label": "監視の対象として記録（WATCH）", "state": "unknown"},
+}
+
 TEXT = {
     "not_found": "この銘柄の根拠はまだありません（リスクがないという意味ではありません）。",
     "invalid_code": "銘柄コードは4桁（例: 6622、285A）で入力してください。",
@@ -388,6 +406,20 @@ TEXT = {
     "hyp_observation_date_unknown": "日付不明",
     "hyp_next_check": "次の確認日: {date}",
     "priced_in": "市場がこの根拠をどこまで株価に織り込んだかは、観測根拠がまだないため評価していません（UNKNOWN）。",
+    # #1395 S-DR: 発掘台帳。最終文言は⭐️ミナの Design Gate で決める（PR では案）。
+    "disc_only_title": "発掘研究あり・購入前の根拠は未収録",
+    "disc_only": "この銘柄は研究対象として発掘されていますが、購入前リスクチェックの根拠（直接・間接・予定・仮説）はまだ収録されていません。下の件数が 0 件なのは未収録のためで、リスクがないという意味ではありません。原研究へは下の「発掘の記録（原研究）」から進めます。",
+    "no_direct_discovered": "発掘研究はありますが、この銘柄を直接名指しした根拠はまだ収録されていません（リスクがないという意味ではありません）。",
+    "disc_title": "発掘の記録（原研究）",
+    "disc_title_count": "発掘の記録（原研究）（{count}件）",
+    "disc_unavailable_title": "確認できません",
+    "disc_unavailable": "発掘台帳を確認できませんでした（{reason}）。研究済みの銘柄かどうかも分かりません。",
+    "disc_reason_status": "台帳の状態: {status}",
+    "disc_reason_mismatch": "根拠データの発掘の記録が調査範囲と一致しません",
+    "disc_discovered": "発掘日: {date}",
+    "disc_origin": "原研究: ",
+    "disc_state_unknown": "状態不明（{state}）",
+    "known_discovered_only": "（根拠未収録）",
 }
 
 
@@ -448,6 +480,7 @@ def _config_json() -> str:
         "observationsShown": OBSERVATIONS_SHOWN,
         "relationConfidenceStates": RELATION_CONFIDENCE_STATES,
         "relationsShown": RELATIONS_SHOWN,
+        "discoveryResearchStates": DISCOVERY_RESEARCH_STATES,
         "text": TEXT,
     }
     # "</" を含めない（<script> を途中で閉じさせない）。
@@ -1152,6 +1185,54 @@ function riskCheckCore(config) {
     return { text: parts.map(function (part) { return part.text; }).join(''), parts: parts };
   }
 
+  // #1395 S-DR: 台帳にだけある銘柄か。index の状態に加えて、各欄が本当に空のときだけ真にする。
+  function discoveredOnly(index, sec) {
+    var source = index && index.discovery_registry;
+    var scope = sec && sec.research_scope && sec.research_scope.discovery_status;
+    if (!source || source.status !== 'OK' || !scope || scope.status !== 'DISCOVERED_ONLY') { return false; }
+    return !objectItems(sec.direct).length && !objectItems(sec.indirect).length &&
+      !objectItems(sec.upcoming).length && !objectItems(sec.hypotheses).length;
+  }
+
+  function discoveryItem(row) {
+    var t = config.text;
+    var state = typeof row.research_state === 'string' ? row.research_state : String(row.research_state);
+    var known = own(config.discoveryResearchStates, state) ? config.discoveryResearchStates[state] : null;
+    var ref = typeof row.origin_url === 'string' ? row.origin_url.trim() : '';
+    return {
+      label: known ? known.label : fill(t.disc_state_unknown, { state: state }),
+      state: known ? known.state : 'unknown',
+      date: fill(t.disc_discovered, { date: formatJst(row.discovered_at) || '不明' }),
+      link: /^https?:\/\//.test(ref) ? ref : null,
+      note: typeof row.note === 'string' && row.note.trim() ? row.note.trim() : null
+    };
+  }
+
+  // #1395 S-DR: 10分欄の「発掘の記録（原研究）」。discovery_registry の無い古い index では null（何も足さない）。
+  // 台帳を読めないときは「確認できません」。台帳に行の無い銘柄は null（行が無いことは調査範囲の欄が言う）。
+  function discoveryView(index, sec) {
+    var t = config.text;
+    var source = index && index.discovery_registry;
+    if (!source || typeof source !== 'object') { return null; }
+    var reason = null;
+    if (source.status !== 'OK') {
+      reason = (typeof source.reason === 'string' && source.reason) || fill(t.disc_reason_status, { status: String(source.status) });
+    }
+    var rows = sec ? objectItems(sec.discovery_records) : [];
+    var scope = sec && sec.research_scope && sec.research_scope.discovery_status;
+    var listed = !!scope && (scope.status === 'DISCOVERED_ONLY' || scope.status === 'LISTED');
+    if (!reason && sec && (listed !== (rows.length > 0) || (listed && typeof scope.count === 'number' && scope.count !== rows.length))) {
+      reason = t.disc_reason_mismatch;
+    }
+    if (reason) {
+      return { status: 'unavailable', title: t.disc_title, alertTitle: t.disc_unavailable_title,
+        message: fill(t.disc_unavailable, { reason: reason }), items: [] };
+    }
+    if (!rows.length) { return null; }
+    return { status: 'listed', title: fill(t.disc_title_count, { count: rows.length }), alertTitle: null,
+      message: null, items: rows.map(discoveryItem) };
+  }
+
   function view(index, raw) {
     var code = normalizeCode(raw);
     if (!CODE_RE.test(code)) {
@@ -1169,6 +1250,7 @@ function riskCheckCore(config) {
         coverageMessage: global.gap ? global.gapMessage : config.text.coverage_note,
         scope: scopeView(null, index && index.source_coverage, true),
         hypotheses: hypothesesView(index, null),
+        discovery: discoveryView(index, null),
         coverageSummary: global.summary.replace(config.text.coverage_ok_title, config.text.source_status_title)
       };
     }
@@ -1180,8 +1262,11 @@ function riskCheckCore(config) {
     var breakdown = directBreakdown(sec, scope);
     var newest = latestDirect(sec);
     var toView = function (item) { return itemView(item, securities); };
+    var onlyDiscovered = discoveredOnly(index, sec);
     return {
       status: 'found',
+      discoveryNotice: onlyDiscovered ? { title: config.text.disc_only_title, message: config.text.disc_only } : null,
+      discovery: discoveryView(index, sec),
       relationSummary: relationSummary(sec, relations),
       directBreakdown: breakdown ? breakdown.text : null,
       directBreakdownParts: breakdown ? breakdown.parts : null,
@@ -1202,7 +1287,7 @@ function riskCheckCore(config) {
       relations: relations,
       indirect: objectItems(sec.indirect).map(toView),  // #1649: null・文字列・数値の要素は飛ばす（direct と同じ）
       upcoming: objectItems(sec.upcoming).map(toView),
-      emptyDirect: config.text.no_direct,
+      emptyDirect: onlyDiscovered ? config.text.no_direct_discovered : config.text.no_direct,
       emptyIndirect: emptyIndirectText(scope, relations),
       emptyUpcoming: config.text.no_upcoming,
       pricedIn: config.text.priced_in
@@ -1212,7 +1297,8 @@ function riskCheckCore(config) {
   function knownSecurities(index) {
     var securities = (index && index.securities) || {};
     return Object.keys(securities).sort().map(function (code) {
-      return { code: code, name: (securities[code] || {}).name || null };
+      var sec = securities[code] || {};
+      return { code: code, name: sec.name || null, discoveredOnly: discoveredOnly(index, sec) };
     });
   }
 
@@ -1443,6 +1529,30 @@ if (typeof document !== 'undefined') {
       return sec;
     }
 
+    // #1395 S-DR: 発掘の記録（原研究）。研究の状態は文字でも出す（色だけに頼らない）。
+    function discoveryNode(d) {
+      var sec = el('section', { 'class': 'risk-check-section' });
+      sec.appendChild(el('h3', null, d.title));
+      if (d.message) { sec.appendChild(alertBox('unavailable', d.alertTitle, d.message)); }
+      if (d.items.length) {
+        var list = el('ul', { 'class': 'risk-check-list' });
+        d.items.forEach(function (item) {
+          var card = el('li', { 'class': 'codex-evidence' });
+          card.appendChild(chip(item.state, item.label));
+          var meta = el('p', { 'class': 'codex-evidence__meta' });
+          meta.appendChild(el('span', { 'class': 'risk-check-date' }, item.date));
+          card.appendChild(meta);
+          var origin = el('p', { 'class': 'codex-evidence__meta' }, config.text.disc_origin + (item.link ? '' : config.text.hyp_not_set));
+          if (item.link) { origin.appendChild(link(item.link, item.link)); }
+          card.appendChild(origin);
+          if (item.note) { card.appendChild(el('p', { 'class': 'risk-check-note' }, item.note)); }
+          list.appendChild(card);
+        });
+        sec.appendChild(list);
+      }
+      return sec;
+    }
+
     function coverageNode(v) {
       var sec = el('section', { 'class': 'risk-check-section' });
       sec.appendChild(el('h3', null, '情報の充足状況'));
@@ -1598,15 +1708,19 @@ if (typeof document !== 'undefined') {
         result.appendChild(alertBox('unknown', '根拠なし', v.message));
         result.appendChild(coverageNode(v));
         result.appendChild(hypothesesNode(v.hypotheses));
+        if (v.discovery) { result.appendChild(discoveryNode(v.discovery)); }
         // 根拠なしでも結果へフォーカスを移す（根拠ありと同じ読み上げにする）。
         showResult();
         return;
       }
+      // #1395 S-DR: 台帳にだけある銘柄は、0 件の欄より先に「未収録」と言う（「根拠0件」の枠と見た目を分ける）。
+      if (v.discoveryNotice) { result.appendChild(alertBox('stale', v.discoveryNotice.title, v.discoveryNotice.message)); }
       if (v.hypothesisNotice) { result.appendChild(alertBox('unknown', v.hypothesisNotice.title, v.hypothesisNotice.message)); }
       result.appendChild(coverageNode(v));
       result.appendChild(section('直接の根拠', v.direct, v.emptyDirect));
       result.appendChild(section('間接の根拠（関係を1段たどる）', v.indirect, v.emptyIndirect, v.relations));
       result.appendChild(hypothesesNode(v.hypotheses));
+      if (v.discovery) { result.appendChild(discoveryNode(v.discovery)); }
       result.appendChild(section('次に決まること', v.upcoming, v.emptyUpcoming));
       var priced = el('section', { 'class': 'risk-check-section' });
       priced.appendChild(el('h3', null, '織り込み'));
@@ -1618,7 +1732,8 @@ if (typeof document !== 'undefined') {
     function renderKnown() {
       known.textContent = '';
       core.knownSecurities(index).forEach(function (row) {
-        var b = el('button', { type: 'button', 'class': 'codex-action codex-action--secondary' }, row.code + (row.name ? ' ' + row.name : ''));
+        var b = el('button', { type: 'button', 'class': 'codex-action codex-action--secondary' }, row.code + (row.name ? ' ' + row.name : '') +
+          (row.discoveredOnly ? config.text.known_discovered_only : ''));
         b.addEventListener('click', function () { input.value = row.code; requestRender(row.code); });
         known.appendChild(b);
       });

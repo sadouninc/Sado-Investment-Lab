@@ -1,0 +1,53 @@
+{
+  "schema": "discovery-registry-v1",
+  "schema_version": 1,
+  "updated_at": "2026-12-23",
+  "scope_note": "研究員が発掘した・研究対象にした銘柄の台帳（#1395 S-DR、形は data/contracts/discovery-registry-v1.schema.json）。購入前リスクチェックの母集団を足すだけで、根拠にはならない。根拠が未収録の銘柄は画面で「発掘研究あり・購入前の根拠は未収録」と出る（リスクなしではない）。仮説の形になった研究は仮説台帳（data/research/hypotheses/）へ。出典（origin_ref）のない行は読み込み時に除外される。売買推奨・判定ラベル・点数、個人の保有・取引・金額は書かない。",
+  "discoveries": [
+    {
+      "code": "6702",
+      "name": "富士通",
+      "discovered_at": "2026-12-16",
+      "discovered_by": "🌙ルナ",
+      "origin_ref": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1598",
+      "research_state": "HYPOTHESIS",
+      "note": "PHOTON（#1598）。仮説 hyp-6702-photon-ai-platform として仮説台帳に収録済み。"
+    },
+    {
+      "code": "3692",
+      "name": "FFRIセキュリティ",
+      "discovered_at": "2026-12-17",
+      "discovered_by": "🌙ルナ",
+      "origin_ref": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1618#issuecomment-7824679050",
+      "research_state": "RESEARCH_ONLY",
+      "note": "#1618（国産サイバー防衛AI）の比較対象。照合リスト（7824679050）に一次資料の整理あり。仮説ファイルは未作成。"
+    },
+    {
+      "code": "4258",
+      "name": "網屋",
+      "discovered_at": "2026-12-17",
+      "discovered_by": "🌙ルナ",
+      "origin_ref": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1618#issuecomment-7824679050",
+      "research_state": "RESEARCH_ONLY",
+      "note": "#1618（国産サイバー防衛AI）の比較対象。照合リスト（7824679050）に一次資料の整理あり（業績予想の修正などは二次のみ）。仮説ファイルは未作成。"
+    },
+    {
+      "code": "4493",
+      "name": "サイバーセキュリティクラウド",
+      "discovered_at": "2026-12-17",
+      "discovered_by": "🌙ルナ",
+      "origin_ref": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1618#issuecomment-7824679050",
+      "research_state": "RESEARCH_ONLY",
+      "note": "#1618（国産サイバー防衛AI）の比較対象。照合リスト（7824679050）に一次資料の整理あり（情報漏えいの第二報は二次のみ）。仮説ファイルは未作成。"
+    },
+    {
+      "code": "2326",
+      "name": "デジタルアーツ",
+      "discovered_at": "2026-12-17",
+      "discovered_by": "🌙ルナ",
+      "origin_ref": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1618#issuecomment-7824679050",
+      "research_state": "RESEARCH_ONLY",
+      "note": "#1618（国産サイバー防衛AI）の比較対象。照合リスト（7824679050）に一次資料の整理あり（不正アクセスの詳細は二次のみ）。仮説ファイルは未作成。"
+    }
+  ]
+}

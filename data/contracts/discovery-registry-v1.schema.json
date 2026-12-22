@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "discovery-registry-v1.schema.json",
+  "title": "Sado Investment Lab Discovery Registry v1 (#1395 S-DR)",
+  "description": "研究員が発掘した・研究対象にした銘柄の台帳（data/research/discovery-registry.json）。1行 = 1つの発掘の記録。購入前リスクチェック（#1395）の read model が、根拠がまだ1件も供給されていない銘柄も母集団に入れ、「発掘研究あり・購入前の根拠は未収録」と出すために読む。台帳は母集団を足すだけで、根拠（直接・間接・予定・仮説）にはならない。仮説の形になった研究の正式格納先は仮説台帳（data/research/hypotheses/、investment-hypothesis-v1）。出典（origin_ref の http(s) URL）のない行は read model が読み込み時に除外し、除外件数を出す。売買推奨・判定ラベル・点数、個人の保有・取引・金額は書かない。",
+  "type": "object",
+  "required": ["schema", "schema_version", "discoveries"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {"const": "discovery-registry-v1"},
+    "schema_version": {"const": 1},
+    "updated_at": {
+      "type": ["string", "null"],
+      "format": "date",
+      "description": "この台帳を最後に更新した日（YYYY-MM-DD）。"
+    },
+    "scope_note": {"type": "string"},
+    "discoveries": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/discovery"}
+    }
+  },
+  "$defs": {
+    "discovery": {
+      "type": "object",
+      "required": ["code", "name", "discovered_at", "discovered_by", "origin_ref", "research_state"],
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "type": "string",
+          "pattern": "^[0-9][0-9A-Z]{3}$",
+          "description": "東証の銘柄コード（例 6702、285A）。"
+        },
+        "name": {"type": "string", "minLength": 1, "pattern": "\\S", "description": "銘柄名。ほかの根拠の記録に銘柄名があればそちらが優先される。"},
+        "discovered_at": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "format": "date",
+          "description": "発掘・研究対象にした日（JST の日付）。"
+        },
+        "discovered_by": {"type": "string", "minLength": 1, "pattern": "\\S", "description": "発掘したメンバー（例 ❤️レイ）。"},
+        "origin_ref": {
+          "type": "string",
+          "pattern": "^https?://\\S+$",
+          "description": "原研究の Issue・コメントの URL。無い行は read model が除外する。"
+        },
+        "research_state": {
+          "enum": ["HYPOTHESIS", "RESEARCH_ONLY", "WATCH"],
+          "description": "HYPOTHESIS = 仮説台帳に仮説がある / RESEARCH_ONLY = 研究はあるが仮説・構造化された根拠はまだ / WATCH = 監視対象として挙げただけ。"
+        },
+        "note": {"type": ["string", "null"], "description": "任意の補足（どこまで研究したか、何が未収録か）。"}
+      }
+    }
+  }
+}
