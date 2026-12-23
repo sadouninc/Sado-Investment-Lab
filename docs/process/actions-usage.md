@@ -109,7 +109,7 @@ python3 scripts/actions_usage.py --runs runs-1.json --runs runs-2.json [--runs .
 | `failure_rate` | `numerator`（`failure`・`timed_out`・`startup_failure`）と `denominator`（完了した試行から `cancelled`・`skipped` を除いたもの）と `rate`。**分母 0 は `"UNKNOWN"`**（0% にしない） |
 | `wall_clock_seconds_approx` | 完了した試行の `run_started_at` → `updated_at` の秒数の `total`・`median`・`max` と、計算できた数 `runs_measured`・時刻が読めない／逆順で除外した数 `runs_excluded`。未完了は除外数にも入れない。計算できた試行が無いとき `median`・`max` は null |
 
-**失敗率の読み方の注意（分母）**: 失敗率の分母には、`success`・`failure` のほかに `action_required`・`stale`・`neutral` や、完了なのに conclusion が null の試行も入る（内訳は `other_breakdown` に出る）。これらは分子には入らないため、これらが多い workflow では失敗率が低めに出る。失敗率を比べるときは `other_breakdown` もあわせて見る。分子・分母の定義そのものは上の表のとおり。
+**失敗率の読み方の注意（分母）**: 失敗率の分母には、`success`・`failure` のほかに `action_required`・`stale`・`neutral` や、完了なのに conclusion が null の試行も入る（内訳は `other_breakdown` に出る）。これらは分子には入らないため、これらが多い workflow では失敗率が低めに出る。失敗率を比べるときは `other_breakdown` もあわせて見る。なお `other_breakdown` のうち `timed_out`・`startup_failure` は分子に入る。分子・分母の定義そのものは上の表のとおり。
 
 ### 全体（`totals`）
 
