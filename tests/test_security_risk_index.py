@@ -1138,3 +1138,178 @@ def test_list_that_disagrees_with_the_counts_is_not_emitted(tmp_path: Path, monk
         _hypothesis_root(tmp_path, _hypothesis("hyp-a", ["1001"]), ledger=_ledger([src], [_edge(src["source_id"])])), AS_OF
     )["securities"]["1001"]["hypotheses"]
     assert row["evidence"] is None and row["evidence_reason"]
+
+
+# ---------------------------------------------------------------- #1395 S-DR discovery registry
+
+DISCOVERY_SCHEMA = REPO / "data" / "contracts" / "discovery-registry-v1.schema.json"
+DISCOVERY_REGISTRY = REPO / "data" / "research" / "discovery-registry.json"
+
+
+def _discovery(code: str, **overrides) -> dict:
+    row = {
+        "code": code,
+        "name": f"発掘{code}",
+        "discovered_at": "2026-12-17",
+        "discovered_by": "DISCOVERER-MARKER",
+        "origin_ref": f"https://example.com/issues/{code}",
+        "research_state": "RESEARCH_ONLY",
+        "note": "合成の補足",
+    }
+    row.update(overrides)
+    return row
+
+
+def _discovery_root(tmp_path: Path, rows: list | None = None, raw: str | None = None) -> Path:
+    root = tmp_path / "discovery"
+    shutil.copytree(FIXTURE, root)
+    path = root / risk.DISCOVERY_REGISTRY_PATH
+    if raw is not None:
+        path.write_text(raw, encoding="utf-8")
+    elif rows is not None:
+        payload = {"schema": "discovery-registry-v1", "schema_version": 1, "updated_at": "2026-12-20", "discoveries": rows}
+        path.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+    return root
+
+
+def _without_discovery(index: dict) -> dict:
+    """The index with everything the registry adds taken out."""
+    copy = json.loads(json.dumps(index))
+    copy.pop("discovery_registry")
+    for row in copy["securities"].values():
+        row.pop("discovery_records")
+        row["research_scope"].pop("discovery_status")
+    return copy
+
+
+def test_registry_only_security_gets_a_row_marked_discovered_only(tmp_path: Path) -> None:
+    result = risk.build_index(_discovery_root(tmp_path, [_discovery("7001")]), AS_OF)
+    row = result["securities"]["7001"]
+    assert row["name"] == "発掘7001"
+    # Population only: no evidence is made up from the registry.
+    assert (row["direct"], row["indirect"], row["upcoming"], row["relations"], row["hypotheses"]) == ([], [], [], [], [])
+    assert row["research_scope"]["discovery_status"] == {"status": "DISCOVERED_ONLY", "count": 1}
+    # The usual scope still says why nothing is shown (never "no risk").
+    assert row["research_scope"]["relations"]["status"] == "NOT_CURATED"
+    assert row["discovery_records"] == [{
+        "name": "発掘7001", "research_state": "RESEARCH_ONLY", "discovered_at": "2026-12-17",
+        "origin_url": "https://example.com/issues/7001", "note": "合成の補足",
+    }]
+    assert result["discovery_registry"] == {
+        "status": "OK", "path": risk.DISCOVERY_REGISTRY_PATH, "updated_at": "2026-12-20",
+        "loaded": 1, "excluded": {"missing_origin_ref": 0, "invalid": 0},
+    }
+
+
+def test_who_discovered_a_security_is_not_emitted(tmp_path: Path) -> None:
+    result = risk.build_index(_discovery_root(tmp_path, [_discovery("7001"), _discovery("1001")]), AS_OF)
+    assert "DISCOVERER-MARKER" not in json.dumps(result, ensure_ascii=False)
+
+
+def test_registry_does_not_change_securities_that_already_have_rows(tmp_path: Path, index: dict) -> None:
+    root = _discovery_root(tmp_path, [_discovery("1001", name="台帳の名前"), _discovery("1004")])
+    result = risk.build_index(root, AS_OF)
+    # Securities already in the index stay exactly as they were. The only
+    # addition is a name for a security no other record names (1004).
+    before = _without_discovery(index)
+    after = _without_discovery(result)
+    assert before["securities"]["1004"]["name"] is None
+    assert after["securities"]["1004"]["name"] == "発掘1004"
+    after["securities"]["1004"]["name"] = None
+    assert after == before
+    # A name from an evidence record is never replaced by the registry's.
+    assert result["securities"]["1001"]["name"] == "合成A"
+    for code in ("1001", "1004"):
+        assert result["securities"][code]["research_scope"]["discovery_status"] == {"status": "LISTED", "count": 1}
+        assert len(result["securities"][code]["discovery_records"]) == 1
+    assert result["securities"]["1002"]["research_scope"]["discovery_status"] == {"status": "NOT_LISTED", "count": 0}
+    assert result["securities"]["1002"]["discovery_records"] == []
+
+
+@pytest.mark.parametrize("raw", [None, "{not json", json.dumps({"discoveries": []}), json.dumps(
+    {"schema": "discovery-registry-v1", "schema_version": 1, "discoveries": {}}), json.dumps(
+    {"schema": "discovery-registry-v1", "schema_version": 2, "discoveries": []}), json.dumps(
+    {"schema": "discovery-registry-v1", "discoveries": []}), json.dumps(
+    {"schema": "discovery-registry-v1", "schema_version": True, "discoveries": []})])
+def test_unreadable_registry_is_unknown_and_changes_nothing_else(tmp_path: Path, index: dict, raw: str | None) -> None:
+    root = _discovery_root(tmp_path, raw=raw)
+    result = risk.build_index(root, AS_OF)
+    source = result["discovery_registry"]
+    assert source["status"] == "UNKNOWN"
+    assert source["reason"]
+    assert source["loaded"] == 0
+    for row in result["securities"].values():
+        assert row["research_scope"]["discovery_status"]["status"] == "UNKNOWN"
+        assert row["research_scope"]["discovery_status"]["count"] is None
+        assert row["discovery_records"] == []
+    assert _without_discovery(result) == _without_discovery(index)
+
+
+def test_registry_rows_without_origin_or_with_bad_values_are_excluded_and_counted(tmp_path: Path) -> None:
+    rows = [
+        _discovery("7001"),
+        _discovery("7002", origin_ref=None),
+        _discovery("7003", origin_ref="#1618"),
+        _discovery("7004", origin_ref="javascript:alert(1)"),
+        _discovery("7005", research_state="BUY"),
+        _discovery("70056"),
+        _discovery("7007", discovered_at="2026-02-30"),
+        _discovery("7008", discovered_at="2026-12-17T00:00:00Z"),
+        _discovery("7009", name=" "),
+        _discovery("7010", discovered_by=""),
+        _discovery("7011", note=3),
+        "not a row",
+    ]
+    result = risk.build_index(_discovery_root(tmp_path, rows), AS_OF)
+    assert result["discovery_registry"]["loaded"] == 1
+    assert result["discovery_registry"]["excluded"] == {"missing_origin_ref": 3, "invalid": 8}
+    codes = set(result["securities"])
+    assert "7001" in codes
+    assert not {"7002", "7003", "7004", "7005", "7007", "7008", "7009", "7010", "7011"} & codes
+
+
+def test_several_rows_for_one_security_are_kept_newest_first(tmp_path: Path) -> None:
+    rows = [
+        _discovery("7001", discovered_at="2026-11-01", research_state="WATCH", note=None),
+        _discovery("7001", discovered_at="2026-12-01", research_state="HYPOTHESIS", note="  "),
+    ]
+    row = risk.build_index(_discovery_root(tmp_path, rows), AS_OF)["securities"]["7001"]
+    assert [r["discovered_at"] for r in row["discovery_records"]] == ["2026-12-01", "2026-11-01"]
+    assert [r["note"] for r in row["discovery_records"]] == [None, None]
+    assert row["research_scope"]["discovery_status"] == {"status": "DISCOVERED_ONLY", "count": 2}
+
+
+def test_fixture_without_registry_says_unknown(index: dict) -> None:
+    assert index["discovery_registry"]["status"] == "UNKNOWN"
+    assert index["discovery_registry"]["reason"] == "発掘台帳: ファイルがない"
+    assert {row["research_scope"]["discovery_status"]["status"] for row in index["securities"].values()} == {"UNKNOWN"}
+
+
+def test_shipped_registry_matches_its_contract_and_loads_every_row() -> None:
+    schema = json.loads(DISCOVERY_SCHEMA.read_text(encoding="utf-8"))
+    data = json.loads(DISCOVERY_REGISTRY.read_text(encoding="utf-8"))
+    jsonschema.Draft202012Validator.check_schema(schema)
+    jsonschema.validate(data, schema, format_checker=jsonschema.FormatChecker())
+    by_code, source = risk._load_discoveries(REPO)
+    assert source["status"] == "OK"
+    assert source["loaded"] == len(data["discoveries"])
+    assert source["excluded"] == {"missing_origin_ref": 0, "invalid": 0}
+    # Every row the contract accepts is also accepted by the read model, and vice versa.
+    assert sum(len(rows) for rows in by_code.values()) == len(data["discoveries"])
+
+
+def test_contract_rejects_rows_the_read_model_excludes() -> None:
+    schema = json.loads(DISCOVERY_SCHEMA.read_text(encoding="utf-8"))
+    base = {"schema": "discovery-registry-v1", "schema_version": 1, "discoveries": []}
+    validator = jsonschema.Draft202012Validator(schema, format_checker=jsonschema.FormatChecker())
+    good = _discovery("7001")
+    assert validator.is_valid({**base, "discoveries": [good]})
+    for bad in (
+        _discovery("7001", origin_ref="#1618"),
+        _discovery("7001", research_state="BUY"),
+        _discovery("70011"),
+        _discovery("7001", discovered_at="2026-12-17T00:00:00Z"),
+        {k: v for k, v in good.items() if k != "origin_ref"},
+        {**good, "score": 1},
+    ):
+        assert not validator.is_valid({**base, "discoveries": [bad]}), bad

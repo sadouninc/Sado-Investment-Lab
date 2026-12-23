@@ -2457,6 +2457,166 @@ class WordingAndDesignContractTest(unittest.TestCase):
         self.assertNotIn("</", brc._config_json())
 
 
+def _discovery_index(registry_status: str = "OK") -> dict:
+    """#1395 S-DR: 台帳にだけある 7001、台帳にも根拠にもある 9999 を足した合成 index。"""
+    index = copy.deepcopy(INDEX)
+    index["discovery_registry"] = {
+        "status": registry_status, "path": "data/research/discovery-registry.json", "updated_at": "2026-12-20",
+        "loaded": 2, "excluded": {"missing_origin_ref": 0, "invalid": 0},
+    }
+    if registry_status != "OK":
+        index["discovery_registry"].update({"reason": "発掘台帳: ファイルがない", "loaded": 0})
+    record = {
+        "name": "合成発掘", "research_state": "RESEARCH_ONLY", "discovered_at": "2026-12-17",
+        "origin_url": "https://github.com/example/issues/1618#issuecomment-1", "note": "合成の補足",
+    }
+    index["securities"]["7001"] = {
+        "security_code": "7001", "name": "合成発掘", "direct": [], "indirect": [], "upcoming": [], "relations": [],
+        "hypotheses": [],
+        "coverage": {"news_theme": {"status": "OK", "path": "x", "last_updated": "2026-12-08"}},
+        "research_scope": {
+            "relations": {"status": "NOT_CURATED", "count": 0, "source_status": "OK"},
+            "direct_by_source": {"news_theme": {"count": 0, "source_status": "OK"}},
+            "discovery_status": {"status": "DISCOVERED_ONLY", "count": 1},
+        },
+        "discovery_records": [record],
+    }
+    nine = index["securities"]["9999"]
+    nine.setdefault("research_scope", {})["discovery_status"] = {"status": "LISTED", "count": 1}
+    nine["discovery_records"] = [dict(record, name="合成テスト工業", research_state="HYPOTHESIS", note=None)]
+    if registry_status != "OK":
+        for row in index["securities"].values():
+            row.setdefault("research_scope", {})["discovery_status"] = {"status": "UNKNOWN", "count": None, "reason": "x"}
+            row["discovery_records"] = []
+    return index
+
+
+@unittest.skipUnless(NODE, "node is required to execute the page logic")
+class DiscoveryRegistryTest(unittest.TestCase):
+    """#1395 S-DR: 発掘台帳にだけある銘柄を「研究あり・根拠未収録」と出す。"""
+
+    run_core = CoreLogicTest.run_core
+    run_js = CoreLogicTest.run_js
+    render_texts = CoreLogicTest.render_texts
+
+    def test_discovered_only_security_says_not_yet_collected_first(self):
+        view = self.run_core(_discovery_index(), "7001")
+        self.assertEqual("found", view["status"])
+        self.assertEqual({"title": brc.TEXT["disc_only_title"], "message": brc.TEXT["disc_only"]}, view["discoveryNotice"])
+        self.assertEqual(brc.TEXT["no_direct_discovered"], view["emptyDirect"])
+        self.assertIn("まだ収録されていません", view["emptyDirect"])
+        self.assertIn("リスクがないという意味ではありません", view["discoveryNotice"]["message"])
+        disc = view["discovery"]
+        self.assertEqual(("listed", "発掘の記録（原研究）（1件）"), (disc["status"], disc["title"]))
+        (item,) = disc["items"]
+        self.assertEqual("研究のみ・仮説は未作成（RESEARCH_ONLY）", item["label"])
+        self.assertEqual("unknown", item["state"])
+        self.assertEqual("発掘日: 2026-12-17", item["date"])
+        self.assertEqual("https://github.com/example/issues/1618#issuecomment-1", item["link"])
+        self.assertEqual("合成の補足", item["note"])
+        self.assertNotIn("by", item)
+
+    def test_notice_comes_before_the_zero_sections_and_looks_different(self):
+        nodes = self.render_texts(_discovery_index(), "7001")
+        texts = [n["text"] for n in nodes]
+        notice = next(i for i, n in enumerate(nodes) if n["cls"] == "codex-alert" and n["text"].startswith(brc.TEXT["disc_only_title"]))
+        # 「根拠0件」の枠（unknown）とは違う状態色にする。
+        self.assertEqual("stale", nodes[notice]["state"])
+        first_zero = next(i for i, n in enumerate(nodes) if n["cls"] == "codex-alert" and n["text"].startswith("0件"))
+        coverage = texts.index("情報の充足状況")
+        self.assertLess(notice, coverage)
+        self.assertLess(coverage, first_zero)
+        # 10分欄: 仮説の欄の後、次に決まることの前に原研究のリンク。
+        heading = texts.index("発掘の記録（原研究）（1件）")
+        self.assertLess(next(i for i, t in enumerate(texts) if t.startswith("投資仮説と、崩れる条件")), heading)
+        self.assertLess(heading, next(i for i, t in enumerate(texts) if t.startswith("次に決まること")))
+        links = [n for n in nodes[heading:] if n["tag"] == "a"]
+        self.assertEqual("https://github.com/example/issues/1618#issuecomment-1", links[0]["text"])
+
+    def test_listed_security_with_evidence_keeps_its_view(self):
+        plain = self.run_core(INDEX, "9999")
+        listed = self.run_core(_discovery_index(), "9999")
+        self.assertIsNone(listed["discoveryNotice"])
+        self.assertEqual(brc.TEXT["no_direct"], listed["emptyDirect"])
+        self.assertEqual("仮説あり（HYPOTHESIS）", listed["discovery"]["items"][0]["label"])
+        self.assertIsNone(listed["discovery"]["items"][0]["note"])
+        for key in ("direct", "indirect", "upcoming", "coverage", "coverageSummary", "scope", "hypotheses",
+                    "relationSummary", "directBreakdown"):
+            self.assertEqual(plain[key], listed[key], key)
+
+    def test_old_index_without_registry_adds_nothing(self):
+        view = self.run_core(INDEX, "9999")
+        self.assertIsNone(view["discovery"])
+        self.assertIsNone(view["discoveryNotice"])
+        self.assertIsNone(self.run_core(INDEX, "1234")["discovery"])
+        self.assertNotIn("発掘の記録", "".join(n["text"] for n in self.render_texts(INDEX, "9999")))
+
+    def test_code_absent_from_readable_registry_shows_no_discovery_section(self):
+        # Amazon Q 5021107205: 台帳は読めて、その銘柄が根拠データにも台帳にも無いときは何も足さない
+        # （「確認できません」にしない）。
+        view = self.run_core(_discovery_index(), "1234")
+        self.assertEqual("not_found", view["status"])
+        self.assertIsNone(view["discovery"])
+        self.assertNotIn("発掘", "".join(n["text"] for n in self.render_texts(_discovery_index(), "1234")))
+
+    def test_unreadable_registry_is_unknown_not_no_discovery(self):
+        index = _discovery_index("UNKNOWN")
+        for code in ("7001", "9999", "1234"):
+            disc = self.run_core(index, code)["discovery"]
+            self.assertEqual("unavailable", disc["status"], code)
+            self.assertEqual("確認できません", disc["alertTitle"])
+            self.assertIn("発掘台帳: ファイルがない", disc["message"])
+            self.assertIn("研究済みの銘柄かどうかも分かりません", disc["message"])
+        # 台帳を読めないときは、台帳にだけある銘柄とも言わない。
+        self.assertIsNone(self.run_core(index, "7001")["discoveryNotice"])
+        not_found = self.render_texts(index, "1234")
+        self.assertTrue(any(n["state"] == "unavailable" and "発掘台帳を確認できませんでした" in n["text"] for n in not_found))
+        no_reason = _discovery_index("UNKNOWN")
+        del no_reason["discovery_registry"]["reason"]
+        self.assertIn("台帳の状態: UNKNOWN", self.run_core(no_reason, "9999")["discovery"]["message"])
+
+    def test_records_that_do_not_match_the_scope_are_not_shown(self):
+        index = _discovery_index()
+        index["securities"]["7001"]["discovery_records"] = []
+        disc = self.run_core(index, "7001")["discovery"]
+        self.assertEqual("unavailable", disc["status"])
+        self.assertIn("一致しません", disc["message"])
+        index = _discovery_index()
+        index["securities"]["7001"]["research_scope"]["discovery_status"]["count"] = 3
+        self.assertEqual("unavailable", self.run_core(index, "7001")["discovery"]["status"])
+        index = _discovery_index()
+        index["securities"]["7001"]["research_scope"]["discovery_status"] = {"status": "NOT_LISTED", "count": 0}
+        self.assertEqual("unavailable", self.run_core(index, "7001")["discovery"]["status"])
+        self.assertIsNone(self.run_core(index, "7001")["discoveryNotice"])
+
+    def test_notice_needs_every_section_to_be_empty(self):
+        index = _discovery_index()
+        index["securities"]["7001"]["direct"] = copy.deepcopy(INDEX["securities"]["9999"]["direct"][:1])
+        view = self.run_core(index, "7001")
+        self.assertIsNone(view["discoveryNotice"])
+        self.assertEqual(brc.TEXT["no_direct"], view["emptyDirect"])
+
+    def test_unsafe_origin_and_unknown_state_are_not_trusted(self):
+        index = _discovery_index()
+        index["securities"]["7001"]["discovery_records"][0].update(
+            {"origin_url": "javascript:alert(1)", "research_state": "BUY", "discovered_at": None, "note": "  "})
+        (item,) = self.run_core(index, "7001")["discovery"]["items"]
+        self.assertIsNone(item["link"])
+        self.assertEqual(("状態不明（BUY）", "unknown"), (item["label"], item["state"]))
+        self.assertEqual("発掘日: 不明", item["date"])
+        self.assertIsNone(item["note"])
+        texts = [n["text"] for n in self.render_texts(index, "7001")]
+        self.assertIn("原研究: 未設定", texts)
+
+    def test_known_list_marks_discovered_only(self):
+        rows = self.run_js("core.knownSecurities(" + json.dumps(_discovery_index(), ensure_ascii=False) + ")")
+        flags = {row["code"]: row["discoveredOnly"] for row in rows}
+        self.assertEqual({"285A": False, "7001": True, "9999": False}, flags)
+        rows = self.run_js("core.knownSecurities(" + json.dumps(_discovery_index("UNKNOWN"), ensure_ascii=False) + ")")
+        self.assertFalse(any(row["discoveredOnly"] for row in rows))
+        self.assertIn("config.text.known_discovered_only", brc.SCRIPT)
+
+
 class BuildTest(unittest.TestCase):
     def test_build_copies_index_and_writes_page(self):
         with tempfile.TemporaryDirectory() as tmp:
