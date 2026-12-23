@@ -20,7 +20,8 @@
   文字として出す。
 * ``rejected`` の中身は出さない（件数だけ）。read model に無い値を他から計算しない。
   ``age_days`` が ``null`` なら「不明」。
-* 状態の色は Design System（#320）の**既存の** ``data-state`` トークンだけを使う。
+* 状態の色は Design System（#320）の**既存の** ``data-state`` トークンだけを使う。棄却は灰（``unavailable``）と
+  文字で示し、``critical`` は重要度・高の表示にだけ使う（#1691）。版の番号は「版 N」と書く（#1691）。
 
 速報は担当の第一報で、レビュー前の内容を含む。投資判断・売買推奨ではない。
 """
@@ -52,7 +53,8 @@ STATUSES = {
     "review_waiting": {"label": "レビュー待ち", "state": "unknown"},
     "verified": {"label": "検証済み", "state": "normal"},
     "corrected": {"label": "訂正", "state": "challenging"},
-    "retracted": {"label": "棄却", "state": "critical"},
+    # #1691（⭐️ミナ D-P3-2）: 棄却は灰（unavailable）と文字「棄却」で示す。銘柄の悪材料（critical）と読ませない。
+    "retracted": {"label": "棄却", "state": "unavailable"},
 }
 IMPORTANCES = {"high": "高", "normal": "通常", "low": "低"}
 
@@ -262,7 +264,8 @@ def item_card(item: dict[str, Any]) -> str:
     else:
         meta.append(f'<span class="rf-nowrap">重要度: {esc(IMPORTANCES.get(importance, f"不明（{importance}）"))}</span>')
     meta.append(f'<span class="rf-nowrap"><code>{esc(item["research_id"])}</code></span>')
-    meta.append(_nowrap(f'revision {item["revision"]}'))
+    # #1691（⭐️ミナ D-P3-1）: 版の番号は「版 N」と書き、research_id の隣に置く。
+    meta.append(_nowrap(f'版 {item["revision"]}'))
 
     parts = [f'<p class="codex-evidence__meta rf-meta">{" ".join(meta)}</p>',
              f'<p class="rf-summary">{esc(item["summary"])}</p>']
@@ -274,8 +277,8 @@ def item_card(item: dict[str, Any]) -> str:
     supersedes = item["supersedes"]
     if supersedes is not None:
         parts.append(
-            f'<p class="rf-supersedes">この版は revision {esc(supersedes["revision"])}'
-            f'（{esc(_status_label(supersedes["status"]))}）を置き換えています。</p>'
+            f'<p class="rf-supersedes">版 {esc(supersedes["revision"])}'
+            f'（{esc(_status_label(supersedes["status"]))}）を置き換えた版です。</p>'
         )
 
     tickers = "、".join(_nowrap(t) for t in item["tickers"]) or esc(TEXT["none"])
@@ -306,7 +309,7 @@ def item_card(item: dict[str, Any]) -> str:
     history = item["history"]
     if history:
         rows = "".join(
-            f'<li><span class="rf-nowrap">revision {esc(h["revision"])}</span> {status_chip(h["status"])} '
+            f'<li><span class="rf-nowrap">版 {esc(h["revision"])}</span> {status_chip(h["status"])} '
             f'{_nowrap(format_time(h["feed_published_at"]))}<br>{esc(h["summary"])}</li>'
             for h in history
         )
