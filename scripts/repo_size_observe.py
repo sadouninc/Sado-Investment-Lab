@@ -5,7 +5,8 @@
 
 - 入力: ``GET /repos/{owner}/{repo}`` の応答を保存した JSON（``--response``）か、取得失敗の事実（``--fetch-status``）。
   任意で既存の ``repo-size-observations-v1``（``--history``）。
-- 出力: ``repo-size-observations-v1``（JSON）。既定は標準出力、``--output`` を指定したときだけその1ファイルに書く。
+- 出力: ``repo-size-observations-v1``（JSON）。既定は標準出力、``--output`` を指定したときだけその1ファイルに書く
+  （同じディレクトリの一時ファイル＋``os.replace``。書けなければ ``output_unwritable`` で終了コード 2。#1711）。
 - ``build_observation(...)`` と ``append_observation(...)``: 本体（純関数）。
 
 ネットワークに出ない。API の呼び出し・保存先・日次実行・通知は後続 slice の範囲。
@@ -16,7 +17,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -154,6 +157,30 @@ def append_observation(history: dict[str, Any] | None, new: dict[str, Any]) -> t
 # --- CLI ------------------------------------------------------------------------------------------
 
 
+def write_atomic(path: str, text: str) -> None:
+    """``path`` と同じディレクトリの一時ファイルに書き、``os.replace`` で置き換える。
+
+    途中で失敗したときは一時ファイルを消して ``ObserveError("output_unwritable")``。
+    元のファイル（``--history`` と同じパスの履歴を含む）はそのまま残る。
+    """
+    target = Path(path)
+    tmp_name: str | None = None
+    try:
+        fd, tmp_name = tempfile.mkstemp(prefix=f".{target.name}.", suffix=".tmp", dir=target.parent)
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(text)
+        os.replace(tmp_name, target)
+        tmp_name = None
+    except OSError as exc:
+        raise ObserveError("output_unwritable") from exc
+    finally:
+        if tmp_name is not None:
+            try:
+                os.unlink(tmp_name)
+            except OSError:
+                pass
+
+
 def _fail(code: str) -> int:
     print(f"ERROR: {code}", file=sys.stderr)
     return EXIT_USAGE
@@ -201,15 +228,18 @@ def main(argv: list[str] | None = None) -> int:
     except ObserveError as exc:
         return _fail(exc.code)
 
+    text = json.dumps(document, ensure_ascii=False, indent=2) + "\n"
+    if args.output:
+        try:
+            write_atomic(args.output, text)
+        except ObserveError as exc:
+            return _fail(exc.code)
+
     if reason is not None:
         print(f"FETCH_FAILED: {reason}", file=sys.stderr)
     if not added:
         print("SKIPPED: already_observed", file=sys.stderr)
-
-    text = json.dumps(document, ensure_ascii=False, indent=2) + "\n"
-    if args.output:
-        Path(args.output).write_text(text, encoding="utf-8")
-    else:
+    if not args.output:
         sys.stdout.write(text)
     return 0
 
