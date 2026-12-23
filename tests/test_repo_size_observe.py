@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import json
+import os
+import stat
 import subprocess
 import sys
 from datetime import datetime, timedelta, timezone
@@ -463,6 +465,109 @@ def test_output_that_is_a_directory_exits_2_and_leaves_no_temp(tmp_path, capsys)
     _assert_unwritable(code, out, err, str(tmp_path), LAB)
     assert target.is_dir() and list(target.iterdir()) == []
     assert sorted(p.name for p in tmp_path.iterdir()) == ["out.json"]
+
+
+# --- 6c. fsync・権限・シンボリックリンク（#1713：レイ P3-1・P3-2） -----------------------------------
+
+
+def test_fsync_is_called_before_replace(tmp_path, capsys, monkeypatch):
+    events = []
+    real_fsync, real_replace = rso.os.fsync, rso.os.replace
+
+    def spy_fsync(fd):
+        events.append("fsync")
+        return real_fsync(fd)
+
+    def spy_replace(src, dst):
+        events.append("replace")
+        return real_replace(src, dst)
+
+    monkeypatch.setattr(rso.os, "fsync", spy_fsync)
+    monkeypatch.setattr(rso.os, "replace", spy_replace)
+    hist = write_json(tmp_path / "hist.json", history_doc(old_obs()))
+    code, _, _ = _observe_into_history(tmp_path, capsys, hist)
+    assert code == 0
+    assert events == ["fsync", "replace"]
+
+
+def test_existing_0644_file_stays_0644(tmp_path, capsys):
+    hist = write_json(tmp_path / "hist.json", history_doc(old_obs()))
+    os.chmod(hist, 0o644)
+    code, _, _ = _observe_into_history(tmp_path, capsys, hist)
+    assert code == 0
+    assert stat.S_IMODE(os.stat(hist).st_mode) == 0o644
+
+
+def test_existing_file_mode_is_kept_even_when_not_default(tmp_path, capsys):
+    hist = write_json(tmp_path / "hist.json", history_doc(old_obs()))
+    os.chmod(hist, 0o640)
+    code, _, _ = _observe_into_history(tmp_path, capsys, hist)
+    assert code == 0
+    assert stat.S_IMODE(os.stat(hist).st_mode) == 0o640
+
+
+def test_new_file_uses_umask_022_as_0644(tmp_path, capsys):
+    target = tmp_path / "out.json"
+    previous = os.umask(0o022)
+    try:
+        code, _, _ = run_cli(
+            tmp_path, "--repo", LAB, "--observed-at", OBSERVED_AT, "--fetch-status", "FORBIDDEN",
+            "--output", str(target), capsys=capsys,
+        )
+    finally:
+        os.umask(previous)
+    assert code == 0
+    assert stat.S_IMODE(os.stat(target).st_mode) == 0o644
+
+
+def test_symlink_output_exits_2_and_keeps_link_and_target(tmp_path, capsys):
+    real = tmp_path / "real.json"
+    original = (json.dumps(history_doc(old_obs())) + "\n").encode("utf-8")
+    real.write_bytes(original)
+    link = tmp_path / "hist.json"
+    link.symlink_to(real.name)
+    resp = write_json(tmp_path / "resp.json", response(size=101_000))
+    code, out, err = run_cli(
+        tmp_path,
+        "--repo", LAB, "--observed-at", OBSERVED_AT, "--response", str(resp),
+        "--history", str(link), "--output", str(link),
+        capsys=capsys,
+    )
+    _assert_unwritable(code, out, err, str(tmp_path), LAB)
+    assert link.is_symlink() and os.readlink(link) == real.name
+    assert real.read_bytes() == original
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["hist.json", "real.json", "resp.json"]
+
+
+def test_dangling_symlink_output_exits_2(tmp_path, capsys):
+    link = tmp_path / "out.json"
+    link.symlink_to("missing.json")
+    code, out, err = run_cli(
+        tmp_path, "--repo", LAB, "--observed-at", OBSERVED_AT, "--fetch-status", "FORBIDDEN",
+        "--output", str(link), capsys=capsys,
+    )
+    _assert_unwritable(code, out, err, str(tmp_path), LAB)
+    assert link.is_symlink() and not (tmp_path / "missing.json").exists()
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["out.json"]
+
+
+@pytest.mark.parametrize("name", ["fsync", "chmod"])
+def test_fsync_or_chmod_failure_keeps_history_bytes_and_removes_temp(tmp_path, capsys, monkeypatch, name):
+    hist = tmp_path / "hist.json"
+    original = (json.dumps(history_doc(old_obs()), indent=3) + "\n").encode("utf-8")
+    hist.write_bytes(original)
+    replaced = []
+
+    def broken(*args, **kwargs):
+        raise OSError(f"simulated {name} failure")
+
+    monkeypatch.setattr(rso.os, name, broken)
+    monkeypatch.setattr(rso.os, "replace", lambda *a: replaced.append(a))
+    code, out, err = _observe_into_history(tmp_path, capsys, hist)
+    _assert_unwritable(code, out, err, str(tmp_path), LAB, "simulated")
+    assert replaced == []
+    assert hist.read_bytes() == original
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["hist.json", "resp.json"]
 
 
 def test_stdout_mode_is_unchanged_when_output_is_omitted(tmp_path, capsys):

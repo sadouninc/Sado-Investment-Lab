@@ -257,7 +257,10 @@ python3 scripts/repo_size_observe.py --repo sadouninc/Sado-Investment-Lab \
 
 - ネットワークに出ない。書き込むのは `--output` の1ファイルだけ（既定は標準出力）。エラーで止まるときは何も書かない。
 - `--output` は、出力先と同じディレクトリの一時ファイルに書いてから `os.replace` で置き換える（#1711）。成功時も失敗時も一時ファイルは残らない。`--output` を `--history` と同じパスにしても、書き込みや置き換えが途中で失敗したときは元の履歴がバイト単位でそのまま残る。
-- 出力先のディレクトリが無い・書けない・置き換えに失敗したときは、標準エラーに `ERROR: output_unwritable` だけを出して終了コード 2（トレースバック・パス・repo 名は出さない）。
+- 一時ファイルは `flush` と `os.fsync` をしてから置き換える（電源断などで空・途中のファイルにならないように。#1713）。ディレクトリの fsync はしない。
+- 置き換え後の `--output` の権限: 既存ファイルがあればその権限ビットを保つ。無ければ `0o666 & ~umask`（通常 0644）（#1713）。
+- `--output` にはシンボリックリンクを使えない。リンクだった場合は置き換えずに `ERROR: output_unwritable`・終了コード 2 で止め、リンクもリンク先も変えない（#1713、fail closed）。
+- 出力先のディレクトリが無い・書けない・`fsync` や権限設定・置き換えに失敗したときは、標準エラーに `ERROR: output_unwritable` だけを出して終了コード 2（トレースバック・パス・repo 名は出さない）。
 - 終了コード 2（何も書かない）: `--repo`・`--observed-at`（タイムゾーン付き ISO 8601）が無い・不正、`--response` と `--fetch-status` の両方・どちらも無し、`--repo` が許可リスト外、応答の `full_name` が別の repo、容量はあるが `full_name` が無い（照合できない）、既存履歴が壊れている、`--output` に書けない（`output_unwritable`）。
 - 許可リストは S1 の `repo_size_budget.DEFAULT_ALLOWED_REPOS`（`--allow-repo` で置き換え）。許可リスト外のときも、標準エラーには理由コードだけを出し repo 名を出さない。
 - 観測は必ず5項目（`repo`・`observed_at`・`size_kb`・`status`・`source: github_api_repos_size`）だけ。応答の `private`・`owner`・URL など他の値は出さない。`repo` は許可リスト側の表記、`observed_at` は指定した文字列の前後の空白を除いた値（それ以外は変えない）、`size_kb` は応答の `size`（KB = KiB）を変換しない。

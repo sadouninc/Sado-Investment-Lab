@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import stat
 import sys
 import tempfile
 from pathlib import Path
@@ -157,18 +158,46 @@ def append_observation(history: dict[str, Any] | None, new: dict[str, Any]) -> t
 # --- CLI ------------------------------------------------------------------------------------------
 
 
-def write_atomic(path: str, text: str) -> None:
-    """``path`` と同じディレクトリの一時ファイルに書き、``os.replace`` で置き換える。
+def _current_umask() -> int:
+    mask = os.umask(0)
+    os.umask(mask)
+    return mask
 
-    途中で失敗したときは一時ファイルを消して ``ObserveError("output_unwritable")``。
-    元のファイル（``--history`` と同じパスの履歴を含む）はそのまま残る。
+
+def _output_mode(target: Path) -> int:
+    """置き換え後の権限。既存ファイルがあればその権限ビット、無ければ ``0o666 & ~umask``。
+
+    ``target`` がシンボリックリンクなら ``ObserveError("output_unwritable")``（リンクを使わない前提。fail closed）。
+    """
+    try:
+        info = os.lstat(target)
+    except FileNotFoundError:
+        return 0o666 & ~_current_umask()
+    except OSError as exc:
+        raise ObserveError("output_unwritable") from exc
+    if stat.S_ISLNK(info.st_mode):
+        raise ObserveError("output_unwritable")
+    return stat.S_IMODE(info.st_mode)
+
+
+def write_atomic(path: str, text: str) -> None:
+    """``path`` と同じディレクトリの一時ファイルに書き、``fsync`` してから ``os.replace`` で置き換える。
+
+    - 置き換え後の権限: 既存ファイルの権限ビットを保つ。無ければ ``0o666 & ~umask``（通常 0644）。
+    - ``path`` がシンボリックリンクなら、置き換えずに ``ObserveError("output_unwritable")``（リンクもリンク先も変えない）。
+    - 途中で失敗したとき（書き込み・``fsync``・``chmod``・置き換え）は一時ファイルを消して
+      ``ObserveError("output_unwritable")``。元のファイル（``--history`` と同じパスの履歴を含む）はそのまま残る。
     """
     target = Path(path)
+    mode = _output_mode(target)
     tmp_name: str | None = None
     try:
         fd, tmp_name = tempfile.mkstemp(prefix=f".{target.name}.", suffix=".tmp", dir=target.parent)
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
             handle.write(text)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.chmod(tmp_name, mode)
         os.replace(tmp_name, target)
         tmp_name = None
     except OSError as exc:
