@@ -273,7 +273,16 @@ class StatusReasonsTest(unittest.TestCase):
     def test_table_covers_every_code_the_ledger_emits(self) -> None:
         """scripts/yume/ledger.py が status_reasons に入れるコードを漏れなく表に載せる。"""
         source = (ROOT / "scripts" / "yume" / "ledger.py").read_text(encoding="utf-8")
-        emitted = set(re.findall(r'self\.status_reasons\.append\("([A-Z_]+)"\)', source))
+        # #1668 以降の ledger.py は理由コードを REASON_* 定数で書く（#1694）。
+        # 定数名→値の対応を取り、使われている定数を値に直して集める。
+        constants = dict(re.findall(r'^(REASON_[A-Z_]+) = "([A-Z_]+)"$', source, re.M))
+        used = re.findall(r'self\.status_reasons\.append\((REASON_[A-Z_]+)\)', source)
+        used += re.findall(r'_empty_ledger\([^,]+, \[(REASON_[A-Z_]+)\]', source)
+        undefined = sorted(set(used) - set(constants))
+        self.assertEqual(undefined, [], "ledger.py で定義されていない REASON_* 定数が使われている")
+        emitted = {constants[name] for name in used}
+        # 旧書式（文字列の直書き）が残っても拾う。
+        emitted |= set(re.findall(r'self\.status_reasons\.append\("([A-Z_]+)"\)', source))
         emitted |= set(re.findall(r'_empty_ledger\([^,]+, \["([A-Z_]+)"\]', source))
         self.assertGreaterEqual(len(emitted), 10)
         self.assertEqual(emitted, set(by.STATUS_REASONS))
