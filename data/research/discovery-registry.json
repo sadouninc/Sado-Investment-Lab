@@ -1,7 +1,7 @@
 {
   "schema": "discovery-registry-v1",
   "schema_version": 1,
-  "updated_at": "2026-12-23",
+  "updated_at": "2026-12-24",
   "scope_note": "研究員が発掘した・研究対象にした銘柄の台帳（#1395 S-DR、形は data/contracts/discovery-registry-v1.schema.json）。購入前リスクチェックの母集団を足すだけで、根拠にはならない。根拠が未収録の銘柄は画面で「発掘研究あり・購入前の根拠は未収録」と出る（リスクなしではない）。仮説の形になった研究は仮説台帳（data/research/hypotheses/）へ。出典（origin_ref）のない行は読み込み時に除外される。売買推奨・判定ラベル・点数、個人の保有・取引・金額は書かない。",
   "discoveries": [
     {
@@ -48,6 +48,366 @@
       "origin_ref": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1618#issuecomment-7824679050",
       "research_state": "RESEARCH_ONLY",
       "note": "#1618（国産サイバー防衛AI）の比較対象。照合リスト（7824679050）に一次資料の整理あり（不正アクセスの詳細は二次のみ）。仮説ファイルは未作成。"
+    },
+    {
+      "code": "6622",
+      "name": "ダイヘン",
+      "discovered_at": "2026-08-11",
+      "discovered_by": "🌅アサヒ",
+      "origin_ref": "https://github.com/sadouninc/Sado-Investment-Lab/issues/350#issuecomment-5248660611",
+      "research_state": "HYPOTHESIS",
+      "note": "#350（AIインフラ資本流入）の初期候補（Tier A、DCの電力入口の変圧器・受変電）。仮説 hyp-6622-multi-driver-profit として仮説台帳に収録済み。"
+    },
+    {
+      "code": "6232",
+      "name": "ACSL",
+      "discovered_at": "2026-08-11",
+      "discovered_by": "🍁カエデ",
+      "origin_ref": "https://github.com/sadouninc/Sado-Investment-Lab/issues/321",
+      "research_state": "RESEARCH_ONLY",
+      "note": "#321 の個社研究（政府資金・防衛調達が売上・粗利・財務へ変わる転換点）。仮説ファイルは未作成。"
+    },
+    {
+      "code": "6247",
+      "name": "日阪製作所",
+      "discovered_at": "2026-11-28",
+      "discovered_by": "❤️レイ",
+      "origin_ref": "https://github.com/sadouninc/Sado-Investment-Lab/issues/861#issuecomment-7234783409",
+      "research_state": "RESEARCH_ONLY",
+      "note": "#861 の AI 液冷（熱交換器）の新規深掘り候補。仮説ファイルは未作成。"
+    },
+    {
+      "code": "5805",
+      "name": "SWCC",
+      "discovered_at": "2026-08-11",
+      "discovered_by": "🌅アサヒ",
+      "origin_ref": "https://github.com/sadouninc/Sado-Investment-Lab/issues/350#issuecomment-5248660611",
+      "research_state": "RESEARCH_ONLY",
+      "note": "#350 の初期候補（Tier A、電力ケーブルと DC 光配線の e-Ribbon）。仮説ファイルは未作成。"
+    },
+    {
+      "code": "6651",
+      "name": "日東工業",
+      "discovered_at": "2026-08-11",
+      "discovered_by": "🌅アサヒ",
+      "origin_ref": "https://github.com/sadouninc/Sado-Investment-Lab/issues/350#issuecomment-5248660611",
+      "research_state": "RESEARCH_ONLY",
+      "note": "#350 の初期候補（Tier C、GPU サーバー対応ラック）。仮説ファイルは未作成。"
+    },
+    {
+      "code": "218A",
+      "name": "Liberaware",
+      "discovered_at": "2026-11-29",
+      "discovered_by": "🍁カエデ",
+      "origin_ref": "https://github.com/sadouninc/Sado-Investment-Lab/issues/467#issuecomment-7248429747",
+      "research_state": "RESEARCH_ONLY",
+      "note": "#467 の防衛ドローン隣接の追加候補（陸自の研究採択・国産電池事業）。仮説ファイルは未作成。"
+    },
+    {
+      "code": "6986",
+      "name": "双葉電子工業",
+      "discovered_at": "2026-11-29",
+      "discovered_by": "🍁カエデ",
+      "origin_ref": "https://github.com/sadouninc/Sado-Investment-Lab/issues/467#issuecomment-7248429747",
+      "research_state": "RESEARCH_ONLY",
+      "note": "#467 の防衛ドローン隣接の追加候補（UAV 制御と USV メーカーの取得）。仮説ファイルは未作成。"
+    },
+    {
+      "code": "5597",
+      "name": "ブルーイノベーション",
+      "discovered_at": "2026-11-29",
+      "discovered_by": "🍁カエデ",
+      "origin_ref": "https://github.com/sadouninc/Sado-Investment-Lab/issues/467#issuecomment-7248429747",
+      "research_state": "RESEARCH_ONLY",
+      "note": "#467 の防衛ドローン隣接の追加候補（民生点検のプラットフォーム、防衛調達は未確認）。仮説ファイルは未作成。"
+    },
+    {
+      "code": "4755",
+      "name": "楽天グループ",
+      "discovered_at": "2026-11-29",
+      "discovered_by": "🍁カエデ",
+      "origin_ref": "https://github.com/sadouninc/Sado-Investment-Lab/issues/467#issuecomment-7248429747",
+      "research_state": "RESEARCH_ONLY",
+      "note": "#467 の防衛ドローン隣接の追加候補（防衛ドローン販売の仲介提携の報道、受注は未確認）。仮説ファイルは未作成。"
+    },
+    {
+      "code": "6946",
+      "name": "日本アビオニクス",
+      "discovered_at": "2026-11-29",
+      "discovered_by": "🍁カエデ",
+      "origin_ref": "https://github.com/sadouninc/Sado-Investment-Lab/issues/467#issuecomment-7248429747",
+      "research_state": "RESEARCH_ONLY",
+      "note": "#467 の防衛ドローン隣接の追加候補（対ドローンのセンサー・電子機器、個社案件は未確認）。仮説ファイルは未作成。"
+    },
+    {
+      "code": "278A",
+      "name": "Terra Drone",
+      "discovered_at": "2026-08-09",
+      "discovered_by": "🍁カエデ",
+      "origin_ref": "https://github.com/sadouninc/Sado-Investment-Lab/issues/259",
+      "research_state": "RESEARCH_ONLY",
+      "note": "#259（防衛ドローンのテーマ構成銘柄）の FOUNDING_CANDIDATE。#467 の比較研究の対象でもある。仮説ファイルは未作成。"
+    },
+    {
+      "code": "6701",
+      "name": "NEC",
+      "discovered_at": "2026-11-29",
+      "discovered_by": "🍁カエデ",
+      "origin_ref": "https://github.com/sadouninc/Sado-Investment-Lab/issues/467#issuecomment-7248467459",
+      "research_state": "RESEARCH_ONLY",
+      "note": "#467 の大型株の無人機産業参入の新規候補（三菱重工との覚書・防衛技術の公募）。仮説ファイルは未作成。"
+    },
+    {
+      "code": "6503",
+      "name": "三菱電機",
+      "discovered_at": "2026-08-11",
+      "discovered_by": "🌅アサヒ",
+      "origin_ref": "https://github.com/sadouninc/Sado-Investment-Lab/issues/350#issuecomment-5248660611",
+      "research_state": "RESEARCH_ONLY",
+      "note": "#350 の初期候補（Tier B、DC 向け受配電・UPS）。仮説ファイルは未作成。"
+    },
+    {
+      "code": "6501",
+      "name": "日立製作所",
+      "discovered_at": "2026-09-01",
+      "discovered_by": "❤️レイ",
+      "origin_ref": "https://github.com/sadouninc/Sado-Investment-Lab/issues/350#issuecomment-5488923833",
+      "research_state": "RESEARCH_ONLY",
+      "note": "#350 の追加候補（燃料電池によるオンサイト電源・電源統合）。仮説ファイルは未作成。"
+    },
+    {
+      "code": "7011",
+      "name": "三菱重工業",
+      "discovered_at": "2026-08-11",
+      "discovered_by": "🌅アサヒ",
+      "origin_ref": "https://github.com/sadouninc/Sado-Investment-Lab/issues/350#issuecomment-5248660611",
+      "research_state": "HYPOTHESIS",
+      "note": "#350 の初期候補（Tier A、発電と DC 向け冷凍機）。仮説 hyp-7011-power-infra-gas-turbine・hyp-7011-defense-buildup-plan として仮説台帳に収録済み。"
+    },
+    {
+      "code": "6367",
+      "name": "ダイキン工業",
+      "discovered_at": "2026-08-11",
+      "discovered_by": "🌅アサヒ",
+      "origin_ref": "https://github.com/sadouninc/Sado-Investment-Lab/issues/350#issuecomment-5248660611",
+      "research_state": "RESEARCH_ONLY",
+      "note": "#350 の初期候補（Tier A、AI DC 向けの液冷・統合冷却）。仮説ファイルは未作成。"
+    },
+    {
+      "code": "6504",
+      "name": "富士電機",
+      "discovered_at": "2026-08-11",
+      "discovered_by": "🌅アサヒ",
+      "origin_ref": "https://github.com/sadouninc/Sado-Investment-Lab/issues/350#issuecomment-5248660611",
+      "research_state": "RESEARCH_ONLY",
+      "note": "#350 の初期候補（Tier A、DC 向けの変電・UPS・非常用発電）。仮説ファイルは未作成。"
+    },
+    {
+      "code": "5802",
+      "name": "住友電気工業",
+      "discovered_at": "2026-08-11",
+      "discovered_by": "🌅アサヒ",
+      "origin_ref": "https://github.com/sadouninc/Sado-Investment-Lab/issues/350#issuecomment-5248660611",
+      "research_state": "RESEARCH_ONLY",
+      "note": "#350 の初期候補（Tier B、DC 棟内・棟間の光配線）。仮説ファイルは未作成。"
+    },
+    {
+      "code": "5803",
+      "name": "フジクラ",
+      "discovered_at": "2026-08-11",
+      "discovered_by": "🌅アサヒ",
+      "origin_ref": "https://github.com/sadouninc/Sado-Investment-Lab/issues/350#issuecomment-5248660611",
+      "research_state": "RESEARCH_ONLY",
+      "note": "#350 の初期候補（Tier B、北米 AFL の高密度光配線）。仮説ファイルは未作成。"
+    },
+    {
+      "code": "5801",
+      "name": "古河電気工業",
+      "discovered_at": "2026-08-11",
+      "discovered_by": "🌅アサヒ",
+      "origin_ref": "https://github.com/sadouninc/Sado-Investment-Lab/issues/350#issuecomment-5248660611",
+      "research_state": "RESEARCH_ONLY",
+      "note": "#350 の初期候補（Tier B、CPO 向けの小型多心光コネクタ）。仮説ファイルは未作成。"
+    },
+    {
+      "code": "1969",
+      "name": "高砂熱学工業",
+      "discovered_at": "2026-08-11",
+      "discovered_by": "🌅アサヒ",
+      "origin_ref": "https://github.com/sadouninc/Sado-Investment-Lab/issues/350#issuecomment-5248660611",
+      "research_state": "RESEARCH_ONLY",
+      "note": "#350 の初期候補（Tier C、DC の空調・省エネ設計）。仮説ファイルは未作成。"
+    },
+    {
+      "code": "5201",
+      "name": "AGC",
+      "discovered_at": "2026-08-17",
+      "discovered_by": "❤️レイ",
+      "origin_ref": "https://github.com/sadouninc/Sado-Investment-Lab/issues/687",
+      "research_state": "RESEARCH_ONLY",
+      "note": "#687（次世代発電面）の優先候補（後付けの発電ガラス）。成立・反証条件の案は #687 にあり、仮説台帳には未登録。"
+    },
+    {
+      "code": "4204",
+      "name": "積水化学工業",
+      "discovered_at": "2026-08-17",
+      "discovered_by": "❤️レイ",
+      "origin_ref": "https://github.com/sadouninc/Sado-Investment-Lab/issues/687",
+      "research_state": "RESEARCH_ONLY",
+      "note": "#687（次世代発電面）の優先候補（フィルム型ペロブスカイト）。成立・反証条件の案は #687 にあり、仮説台帳には未登録。"
+    },
+    {
+      "code": "6752",
+      "name": "パナソニックHD",
+      "discovered_at": "2026-08-17",
+      "discovered_by": "❤️レイ",
+      "origin_ref": "https://github.com/sadouninc/Sado-Investment-Lab/issues/687",
+      "research_state": "RESEARCH_ONLY",
+      "note": "#687（次世代発電面）の優先候補（ガラス型ペロブスカイトの量産技術）。成立・反証条件の案は #687 にあり、仮説台帳には未登録。"
+    },
+    {
+      "code": "6769",
+      "name": "ザインエレクトロニクス",
+      "discovered_at": "2026-11-22",
+      "discovered_by": "❤️レイ",
+      "origin_ref": "https://github.com/sadouninc/Sado-Investment-Lab/issues/861#issuecomment-7074254770",
+      "research_state": "RESEARCH_ONLY",
+      "note": "#861 の光メモリ共有の日本株の検証候補（光部品）。仮説ファイルは未作成。"
+    },
+    {
+      "code": "9432",
+      "name": "NTT",
+      "discovered_at": "2026-11-22",
+      "discovered_by": "❤️レイ",
+      "origin_ref": "https://github.com/sadouninc/Sado-Investment-Lab/issues/861#issuecomment-7080101060",
+      "research_state": "RESEARCH_ONLY",
+      "note": "#861 の介護フィジカル AI（SOMPO HD との提携）の受益候補。光部品の検証候補（#861 7074254770）でもある。仮説ファイルは未作成。"
+    },
+    {
+      "code": "8630",
+      "name": "SOMPO HD",
+      "discovered_at": "2026-11-22",
+      "discovered_by": "❤️レイ",
+      "origin_ref": "https://github.com/sadouninc/Sado-Investment-Lab/issues/861#issuecomment-7080101060",
+      "research_state": "RESEARCH_ONLY",
+      "note": "#861 の介護フィジカル AI（NTT との提携）の受益候補。仮説ファイルは未作成。"
+    },
+    {
+      "code": "6376",
+      "name": "日機装",
+      "discovered_at": "2026-08-14",
+      "discovered_by": "🌅アサヒ",
+      "origin_ref": "https://github.com/sadouninc/Sado-Investment-Lab/issues/496#issuecomment-5292410472",
+      "research_state": "RESEARCH_ONLY",
+      "note": "#496 の技術発掘（SiC パワー半導体向けの 3D シンター）。仮説ファイルは未作成。"
+    },
+    {
+      "code": "3237",
+      "name": "イントランス",
+      "discovered_at": "2026-11-28",
+      "discovered_by": "❤️レイ",
+      "origin_ref": "https://github.com/sadouninc/Sado-Investment-Lab/issues/861#issuecomment-7234353528",
+      "research_state": "RESEARCH_ONLY",
+      "note": "#861 の GPU サーバー販売の大口受注の個社検証。仮説ファイルは未作成。"
+    },
+    {
+      "code": "3778",
+      "name": "さくらインターネット",
+      "discovered_at": "2026-11-22",
+      "discovered_by": "❤️レイ",
+      "origin_ref": "https://github.com/sadouninc/Sado-Investment-Lab/issues/861#issuecomment-7079530001",
+      "research_state": "RESEARCH_ONLY",
+      "note": "#861 のソブリン AI・モジュール型 DC（三菱重工との覚書）の当事者。仮説ファイルは未作成。"
+    },
+    {
+      "code": "9513",
+      "name": "電源開発",
+      "discovered_at": "2026-11-22",
+      "discovered_by": "❤️レイ",
+      "origin_ref": "https://github.com/sadouninc/Sado-Investment-Lab/issues/861#issuecomment-7079530001",
+      "research_state": "RESEARCH_ONLY",
+      "note": "#861 のフィジカル AI（送電線点検ドローンの共同検討）の一次候補。仮説ファイルは未作成。"
+    },
+    {
+      "code": "3132",
+      "name": "マクニカホールディングス",
+      "discovered_at": "2026-11-22",
+      "discovered_by": "❤️レイ",
+      "origin_ref": "https://github.com/sadouninc/Sado-Investment-Lab/issues/861#issuecomment-7079530001",
+      "research_state": "RESEARCH_ONLY",
+      "note": "#861 のフィジカル AI（送電線点検ドローンの共同検討）の一次候補（発表当事者マクニカの上場親会社）。仮説ファイルは未作成。"
+    },
+    {
+      "code": "5016",
+      "name": "JX金属",
+      "discovered_at": "2026-11-22",
+      "discovered_by": "❤️レイ",
+      "origin_ref": "https://github.com/sadouninc/Sado-Investment-Lab/issues/861#issuecomment-7080698973",
+      "research_state": "RESEARCH_ONLY",
+      "note": "#861 の宇宙向け赤外線検出器の基板採用の確認対象。仮説ファイルは未作成。"
+    },
+    {
+      "code": "2334",
+      "name": "イオレ",
+      "discovered_at": "2026-11-27",
+      "discovered_by": "❤️レイ",
+      "origin_ref": "https://github.com/sadouninc/Sado-Investment-Lab/issues/861#issuecomment-7201652106",
+      "research_state": "RESEARCH_ONLY",
+      "note": "#861 の GPU 計算資源の相互販売（ソフトバンクとの基本契約）の当事者。仮説ファイルは未作成。"
+    },
+    {
+      "code": "9434",
+      "name": "ソフトバンク",
+      "discovered_at": "2026-11-27",
+      "discovered_by": "❤️レイ",
+      "origin_ref": "https://github.com/sadouninc/Sado-Investment-Lab/issues/861#issuecomment-7201652106",
+      "research_state": "RESEARCH_ONLY",
+      "note": "#861 の GPU 計算資源の相互販売（イオレとの基本契約）の当事者。仮説ファイルは未作成。"
+    },
+    {
+      "code": "6963",
+      "name": "ローム",
+      "discovered_at": "2026-11-28",
+      "discovered_by": "❤️レイ",
+      "origin_ref": "https://github.com/sadouninc/Sado-Investment-Lab/issues/861#issuecomment-7236580233",
+      "research_state": "RESEARCH_ONLY",
+      "note": "#861 の 800V 直流給電の個社深掘り対象（パワー半導体）。仮説ファイルは未作成。"
+    },
+    {
+      "code": "6723",
+      "name": "ルネサスエレクトロニクス",
+      "discovered_at": "2026-11-28",
+      "discovered_by": "❤️レイ",
+      "origin_ref": "https://github.com/sadouninc/Sado-Investment-Lab/issues/861#issuecomment-7236580233",
+      "research_state": "RESEARCH_ONLY",
+      "note": "#861 の 800V 直流給電の個社深掘り対象（デジタル電源）。仮説ファイルは未作成。"
+    },
+    {
+      "code": "8035",
+      "name": "東京エレクトロン",
+      "discovered_at": "2026-11-22",
+      "discovered_by": "❤️レイ",
+      "origin_ref": "https://github.com/sadouninc/Sado-Investment-Lab/issues/861#issuecomment-7079510259",
+      "research_state": "RESEARCH_ONLY",
+      "note": "#861 の日本上場の検証候補（地域別受注・数量の計測対象。Rapidus の装置需要の背景は #861 7071567900）。仮説ファイルは未作成。"
+    },
+    {
+      "code": "6857",
+      "name": "アドバンテスト",
+      "discovered_at": "2026-11-22",
+      "discovered_by": "❤️レイ",
+      "origin_ref": "https://github.com/sadouninc/Sado-Investment-Lab/issues/861#issuecomment-7079510259",
+      "research_state": "RESEARCH_ONLY",
+      "note": "#861 の日本上場の検証候補（地域別受注・数量の計測対象。Rapidus の検査・テスト需要の背景は #861 7071567900）。仮説ファイルは未作成。"
+    },
+    {
+      "code": "6920",
+      "name": "レーザーテック",
+      "discovered_at": "2026-11-22",
+      "discovered_by": "❤️レイ",
+      "origin_ref": "https://github.com/sadouninc/Sado-Investment-Lab/issues/861#issuecomment-7071567900",
+      "research_state": "RESEARCH_ONLY",
+      "note": "#861 の Rapidus 2nm 量産準備から装置・検査需要への検証対象。仮説ファイルは未作成。"
     }
   ]
 }
