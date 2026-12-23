@@ -78,7 +78,141 @@
   "hypotheses_source": {
     "status": "OK"
   },
+  "discovery_registry": {
+    "status": "OK",
+    "path": "data/research/discovery-registry.json",
+    "updated_at": "2026-12-23",
+    "loaded": 5,
+    "excluded": {
+      "missing_origin_ref": 0,
+      "invalid": 0
+    }
+  },
   "securities": {
+    "2326": {
+      "security_code": "2326",
+      "name": "デジタルアーツ",
+      "direct": [],
+      "indirect": [],
+      "upcoming": [],
+      "relations": [],
+      "coverage": {
+        "developing_signals": {
+          "status": "STALE",
+          "path": "data/signals/developing-signals.jsonl",
+          "last_updated": "2026-08-12",
+          "note": "最終更新が 7 日より前"
+        },
+        "earnings_change": {
+          "status": "STALE",
+          "path": "data/candidates/earnings-change.json",
+          "last_updated": "2026-12-15",
+          "note": "最終更新が 7 日より前",
+          "coverage_confirmed": false
+        },
+        "events:earnings": {
+          "status": "STALE",
+          "path": "data/events/sources/earnings.json",
+          "last_updated": "2026-12-11",
+          "note": "最終更新が 7 日より前",
+          "coverage_confirmed": false,
+          "security_confirmed": false
+        },
+        "events:economic": {
+          "status": "NOT_APPLICABLE",
+          "path": "data/events/sources/economic.json",
+          "last_updated": "2026-12-01",
+          "note": "銘柄に結び付くイベントを持たない情報源",
+          "coverage_confirmed": false
+        },
+        "events:market_calendar": {
+          "status": "NOT_APPLICABLE",
+          "path": "data/events/sources/market_calendar.json",
+          "last_updated": "2026-12-01",
+          "note": "銘柄に結び付くイベントを持たない情報源",
+          "coverage_confirmed": false
+        },
+        "events:policy": {
+          "status": "NOT_APPLICABLE",
+          "path": "data/events/sources/policy.json",
+          "last_updated": "2026-12-01",
+          "note": "銘柄に結び付くイベントを持たない情報源",
+          "coverage_confirmed": false
+        },
+        "news_theme": {
+          "status": "OK",
+          "path": "data/candidates/news-theme.json",
+          "last_updated": "2026-12-18"
+        },
+        "relations": {
+          "status": "STALE",
+          "path": "data/research/security-relations.json",
+          "last_updated": "2026-12-09",
+          "note": "最終更新が 7 日より前"
+        },
+        "research_notes": {
+          "status": "STALE",
+          "path": "03_Companies",
+          "last_updated": "2026-08-13",
+          "note": "最終更新が 7 日より前"
+        }
+      },
+      "research_scope": {
+        "relations": {
+          "status": "NOT_CURATED",
+          "count": 0,
+          "source_status": "STALE"
+        },
+        "direct_by_source": {
+          "developing_signals": {
+            "count": 0,
+            "source_status": "STALE"
+          },
+          "earnings_change": {
+            "count": 0,
+            "source_status": "STALE"
+          },
+          "events:earnings": {
+            "count": 0,
+            "source_status": "STALE"
+          },
+          "events:economic": {
+            "count": 0,
+            "source_status": "NOT_APPLICABLE"
+          },
+          "events:market_calendar": {
+            "count": 0,
+            "source_status": "NOT_APPLICABLE"
+          },
+          "events:policy": {
+            "count": 0,
+            "source_status": "NOT_APPLICABLE"
+          },
+          "news_theme": {
+            "count": 0,
+            "source_status": "OK"
+          },
+          "research_notes": {
+            "count": 0,
+            "source_status": "STALE"
+          }
+        },
+        "discovery_status": {
+          "status": "DISCOVERED_ONLY",
+          "count": 1
+        }
+      },
+      "hypotheses": [],
+      "discovery_records": [
+        {
+          "name": "デジタルアーツ",
+          "research_state": "RESEARCH_ONLY",
+          "discovered_at": "2026-12-17",
+          "origin_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1618#issuecomment-7824679050",
+          "note": "#1618（国産サイバー防衛AI）の比較対象。照合リスト（7824679050）に一次資料の整理あり（不正アクセスの詳細は二次のみ）。仮説ファイルは未作成。"
+        }
+      ]
+    },
     "278A": {
       "security_code": "278A",
       "name": "Terra Drone",
@@ -222,9 +356,14 @@
             "count": 1,
             "source_status": "STALE"
           }
+        },
+        "discovery_status": {
+          "status": "NOT_LISTED",
+          "count": 0
         }
       },
-      "hypotheses": []
+      "hypotheses": [],
+      "discovery_records": []
     },
     "285A": {
       "security_code": "285A",
@@ -452,9 +591,14 @@
             "count": 0,
             "source_status": "STALE"
           }
+        },
+        "discovery_status": {
+          "status": "NOT_LISTED",
+          "count": 0
         }
       },
-      "hypotheses": []
+      "hypotheses": [],
+      "discovery_records": []
     },
     "3291": {
       "security_code": "3291",
@@ -583,9 +727,138 @@
             "count": 0,
             "source_status": "STALE"
           }
+        },
+        "discovery_status": {
+          "status": "NOT_LISTED",
+          "count": 0
         }
       },
-      "hypotheses": []
+      "hypotheses": [],
+      "discovery_records": []
+    },
+    "3692": {
+      "security_code": "3692",
+      "name": "FFRIセキュリティ",
+      "direct": [],
+      "indirect": [],
+      "upcoming": [],
+      "relations": [],
+      "coverage": {
+        "developing_signals": {
+          "status": "STALE",
+          "path": "data/signals/developing-signals.jsonl",
+          "last_updated": "2026-08-12",
+          "note": "最終更新が 7 日より前"
+        },
+        "earnings_change": {
+          "status": "STALE",
+          "path": "data/candidates/earnings-change.json",
+          "last_updated": "2026-12-15",
+          "note": "最終更新が 7 日より前",
+          "coverage_confirmed": false
+        },
+        "events:earnings": {
+          "status": "STALE",
+          "path": "data/events/sources/earnings.json",
+          "last_updated": "2026-12-11",
+          "note": "最終更新が 7 日より前",
+          "coverage_confirmed": false,
+          "security_confirmed": false
+        },
+        "events:economic": {
+          "status": "NOT_APPLICABLE",
+          "path": "data/events/sources/economic.json",
+          "last_updated": "2026-12-01",
+          "note": "銘柄に結び付くイベントを持たない情報源",
+          "coverage_confirmed": false
+        },
+        "events:market_calendar": {
+          "status": "NOT_APPLICABLE",
+          "path": "data/events/sources/market_calendar.json",
+          "last_updated": "2026-12-01",
+          "note": "銘柄に結び付くイベントを持たない情報源",
+          "coverage_confirmed": false
+        },
+        "events:policy": {
+          "status": "NOT_APPLICABLE",
+          "path": "data/events/sources/policy.json",
+          "last_updated": "2026-12-01",
+          "note": "銘柄に結び付くイベントを持たない情報源",
+          "coverage_confirmed": false
+        },
+        "news_theme": {
+          "status": "OK",
+          "path": "data/candidates/news-theme.json",
+          "last_updated": "2026-12-18"
+        },
+        "relations": {
+          "status": "STALE",
+          "path": "data/research/security-relations.json",
+          "last_updated": "2026-12-09",
+          "note": "最終更新が 7 日より前"
+        },
+        "research_notes": {
+          "status": "STALE",
+          "path": "03_Companies",
+          "last_updated": "2026-08-13",
+          "note": "最終更新が 7 日より前"
+        }
+      },
+      "research_scope": {
+        "relations": {
+          "status": "NOT_CURATED",
+          "count": 0,
+          "source_status": "STALE"
+        },
+        "direct_by_source": {
+          "developing_signals": {
+            "count": 0,
+            "source_status": "STALE"
+          },
+          "earnings_change": {
+            "count": 0,
+            "source_status": "STALE"
+          },
+          "events:earnings": {
+            "count": 0,
+            "source_status": "STALE"
+          },
+          "events:economic": {
+            "count": 0,
+            "source_status": "NOT_APPLICABLE"
+          },
+          "events:market_calendar": {
+            "count": 0,
+            "source_status": "NOT_APPLICABLE"
+          },
+          "events:policy": {
+            "count": 0,
+            "source_status": "NOT_APPLICABLE"
+          },
+          "news_theme": {
+            "count": 0,
+            "source_status": "OK"
+          },
+          "research_notes": {
+            "count": 0,
+            "source_status": "STALE"
+          }
+        },
+        "discovery_status": {
+          "status": "DISCOVERED_ONLY",
+          "count": 1
+        }
+      },
+      "hypotheses": [],
+      "discovery_records": [
+        {
+          "name": "FFRIセキュリティ",
+          "research_state": "RESEARCH_ONLY",
+          "discovered_at": "2026-12-17",
+          "origin_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1618#issuecomment-7824679050",
+          "note": "#1618（国産サイバー防衛AI）の比較対象。照合リスト（7824679050）に一次資料の整理あり。仮説ファイルは未作成。"
+        }
+      ]
     },
     "4204": {
       "security_code": "4204",
@@ -714,9 +987,262 @@
             "count": 0,
             "source_status": "STALE"
           }
+        },
+        "discovery_status": {
+          "status": "NOT_LISTED",
+          "count": 0
         }
       },
-      "hypotheses": []
+      "hypotheses": [],
+      "discovery_records": []
+    },
+    "4258": {
+      "security_code": "4258",
+      "name": "網屋",
+      "direct": [],
+      "indirect": [],
+      "upcoming": [],
+      "relations": [],
+      "coverage": {
+        "developing_signals": {
+          "status": "STALE",
+          "path": "data/signals/developing-signals.jsonl",
+          "last_updated": "2026-08-12",
+          "note": "最終更新が 7 日より前"
+        },
+        "earnings_change": {
+          "status": "STALE",
+          "path": "data/candidates/earnings-change.json",
+          "last_updated": "2026-12-15",
+          "note": "最終更新が 7 日より前",
+          "coverage_confirmed": false
+        },
+        "events:earnings": {
+          "status": "STALE",
+          "path": "data/events/sources/earnings.json",
+          "last_updated": "2026-12-11",
+          "note": "最終更新が 7 日より前",
+          "coverage_confirmed": false,
+          "security_confirmed": false
+        },
+        "events:economic": {
+          "status": "NOT_APPLICABLE",
+          "path": "data/events/sources/economic.json",
+          "last_updated": "2026-12-01",
+          "note": "銘柄に結び付くイベントを持たない情報源",
+          "coverage_confirmed": false
+        },
+        "events:market_calendar": {
+          "status": "NOT_APPLICABLE",
+          "path": "data/events/sources/market_calendar.json",
+          "last_updated": "2026-12-01",
+          "note": "銘柄に結び付くイベントを持たない情報源",
+          "coverage_confirmed": false
+        },
+        "events:policy": {
+          "status": "NOT_APPLICABLE",
+          "path": "data/events/sources/policy.json",
+          "last_updated": "2026-12-01",
+          "note": "銘柄に結び付くイベントを持たない情報源",
+          "coverage_confirmed": false
+        },
+        "news_theme": {
+          "status": "OK",
+          "path": "data/candidates/news-theme.json",
+          "last_updated": "2026-12-18"
+        },
+        "relations": {
+          "status": "STALE",
+          "path": "data/research/security-relations.json",
+          "last_updated": "2026-12-09",
+          "note": "最終更新が 7 日より前"
+        },
+        "research_notes": {
+          "status": "STALE",
+          "path": "03_Companies",
+          "last_updated": "2026-08-13",
+          "note": "最終更新が 7 日より前"
+        }
+      },
+      "research_scope": {
+        "relations": {
+          "status": "NOT_CURATED",
+          "count": 0,
+          "source_status": "STALE"
+        },
+        "direct_by_source": {
+          "developing_signals": {
+            "count": 0,
+            "source_status": "STALE"
+          },
+          "earnings_change": {
+            "count": 0,
+            "source_status": "STALE"
+          },
+          "events:earnings": {
+            "count": 0,
+            "source_status": "STALE"
+          },
+          "events:economic": {
+            "count": 0,
+            "source_status": "NOT_APPLICABLE"
+          },
+          "events:market_calendar": {
+            "count": 0,
+            "source_status": "NOT_APPLICABLE"
+          },
+          "events:policy": {
+            "count": 0,
+            "source_status": "NOT_APPLICABLE"
+          },
+          "news_theme": {
+            "count": 0,
+            "source_status": "OK"
+          },
+          "research_notes": {
+            "count": 0,
+            "source_status": "STALE"
+          }
+        },
+        "discovery_status": {
+          "status": "DISCOVERED_ONLY",
+          "count": 1
+        }
+      },
+      "hypotheses": [],
+      "discovery_records": [
+        {
+          "name": "網屋",
+          "research_state": "RESEARCH_ONLY",
+          "discovered_at": "2026-12-17",
+          "origin_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1618#issuecomment-7824679050",
+          "note": "#1618（国産サイバー防衛AI）の比較対象。照合リスト（7824679050）に一次資料の整理あり（業績予想の修正などは二次のみ）。仮説ファイルは未作成。"
+        }
+      ]
+    },
+    "4493": {
+      "security_code": "4493",
+      "name": "サイバーセキュリティクラウド",
+      "direct": [],
+      "indirect": [],
+      "upcoming": [],
+      "relations": [],
+      "coverage": {
+        "developing_signals": {
+          "status": "STALE",
+          "path": "data/signals/developing-signals.jsonl",
+          "last_updated": "2026-08-12",
+          "note": "最終更新が 7 日より前"
+        },
+        "earnings_change": {
+          "status": "STALE",
+          "path": "data/candidates/earnings-change.json",
+          "last_updated": "2026-12-15",
+          "note": "最終更新が 7 日より前",
+          "coverage_confirmed": false
+        },
+        "events:earnings": {
+          "status": "STALE",
+          "path": "data/events/sources/earnings.json",
+          "last_updated": "2026-12-11",
+          "note": "最終更新が 7 日より前",
+          "coverage_confirmed": false,
+          "security_confirmed": false
+        },
+        "events:economic": {
+          "status": "NOT_APPLICABLE",
+          "path": "data/events/sources/economic.json",
+          "last_updated": "2026-12-01",
+          "note": "銘柄に結び付くイベントを持たない情報源",
+          "coverage_confirmed": false
+        },
+        "events:market_calendar": {
+          "status": "NOT_APPLICABLE",
+          "path": "data/events/sources/market_calendar.json",
+          "last_updated": "2026-12-01",
+          "note": "銘柄に結び付くイベントを持たない情報源",
+          "coverage_confirmed": false
+        },
+        "events:policy": {
+          "status": "NOT_APPLICABLE",
+          "path": "data/events/sources/policy.json",
+          "last_updated": "2026-12-01",
+          "note": "銘柄に結び付くイベントを持たない情報源",
+          "coverage_confirmed": false
+        },
+        "news_theme": {
+          "status": "OK",
+          "path": "data/candidates/news-theme.json",
+          "last_updated": "2026-12-18"
+        },
+        "relations": {
+          "status": "STALE",
+          "path": "data/research/security-relations.json",
+          "last_updated": "2026-12-09",
+          "note": "最終更新が 7 日より前"
+        },
+        "research_notes": {
+          "status": "STALE",
+          "path": "03_Companies",
+          "last_updated": "2026-08-13",
+          "note": "最終更新が 7 日より前"
+        }
+      },
+      "research_scope": {
+        "relations": {
+          "status": "NOT_CURATED",
+          "count": 0,
+          "source_status": "STALE"
+        },
+        "direct_by_source": {
+          "developing_signals": {
+            "count": 0,
+            "source_status": "STALE"
+          },
+          "earnings_change": {
+            "count": 0,
+            "source_status": "STALE"
+          },
+          "events:earnings": {
+            "count": 0,
+            "source_status": "STALE"
+          },
+          "events:economic": {
+            "count": 0,
+            "source_status": "NOT_APPLICABLE"
+          },
+          "events:market_calendar": {
+            "count": 0,
+            "source_status": "NOT_APPLICABLE"
+          },
+          "events:policy": {
+            "count": 0,
+            "source_status": "NOT_APPLICABLE"
+          },
+          "news_theme": {
+            "count": 0,
+            "source_status": "OK"
+          },
+          "research_notes": {
+            "count": 0,
+            "source_status": "STALE"
+          }
+        },
+        "discovery_status": {
+          "status": "DISCOVERED_ONLY",
+          "count": 1
+        }
+      },
+      "hypotheses": [],
+      "discovery_records": [
+        {
+          "name": "サイバーセキュリティクラウド",
+          "research_state": "RESEARCH_ONLY",
+          "discovered_at": "2026-12-17",
+          "origin_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1618#issuecomment-7824679050",
+          "note": "#1618（国産サイバー防衛AI）の比較対象。照合リスト（7824679050）に一次資料の整理あり（情報漏えいの第二報は二次のみ）。仮説ファイルは未作成。"
+        }
+      ]
     },
     "6232": {
       "security_code": "6232",
@@ -874,9 +1400,14 @@
             "count": 1,
             "source_status": "STALE"
           }
+        },
+        "discovery_status": {
+          "status": "NOT_LISTED",
+          "count": 0
         }
       },
-      "hypotheses": []
+      "hypotheses": [],
+      "discovery_records": []
     },
     "6247": {
       "security_code": "6247",
@@ -1003,9 +1534,14 @@
             "count": 0,
             "source_status": "STALE"
           }
+        },
+        "discovery_status": {
+          "status": "NOT_LISTED",
+          "count": 0
         }
       },
-      "hypotheses": []
+      "hypotheses": [],
+      "discovery_records": []
     },
     "6376": {
       "security_code": "6376",
@@ -1130,9 +1666,14 @@
             "count": 0,
             "source_status": "STALE"
           }
+        },
+        "discovery_status": {
+          "status": "NOT_LISTED",
+          "count": 0
         }
       },
-      "hypotheses": []
+      "hypotheses": [],
+      "discovery_records": []
     },
     "6504": {
       "security_code": "6504",
@@ -1257,9 +1798,14 @@
             "count": 0,
             "source_status": "STALE"
           }
+        },
+        "discovery_status": {
+          "status": "NOT_LISTED",
+          "count": 0
         }
       },
-      "hypotheses": []
+      "hypotheses": [],
+      "discovery_records": []
     },
     "6622": {
       "security_code": "6622",
@@ -1384,6 +1930,10 @@
             "count": 0,
             "source_status": "STALE"
           }
+        },
+        "discovery_status": {
+          "status": "NOT_LISTED",
+          "count": 0
         }
       },
       "hypotheses": [
@@ -1419,11 +1969,12 @@
             "observations": []
           }
         }
-      ]
+      ],
+      "discovery_records": []
     },
     "6702": {
       "security_code": "6702",
-      "name": null,
+      "name": "富士通",
       "direct": [],
       "indirect": [],
       "upcoming": [],
@@ -1528,6 +2079,10 @@
             "count": 0,
             "source_status": "STALE"
           }
+        },
+        "discovery_status": {
+          "status": "LISTED",
+          "count": 1
         }
       },
       "hypotheses": [
@@ -1570,6 +2125,15 @@
             "incomplete_fields": [],
             "observations": []
           }
+        }
+      ],
+      "discovery_records": [
+        {
+          "name": "富士通",
+          "research_state": "HYPOTHESIS",
+          "discovered_at": "2026-12-16",
+          "origin_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1598",
+          "note": "PHOTON（#1598）。仮説 hyp-6702-photon-ai-platform として仮説台帳に収録済み。"
         }
       ]
     },
@@ -1712,6 +2276,10 @@
             "count": 0,
             "source_status": "STALE"
           }
+        },
+        "discovery_status": {
+          "status": "NOT_LISTED",
+          "count": 0
         }
       },
       "hypotheses": [
@@ -1791,7 +2359,8 @@
             "observations": []
           }
         }
-      ]
+      ],
+      "discovery_records": []
     },
     "7806": {
       "security_code": "7806",
@@ -1916,9 +2485,14 @@
             "count": 0,
             "source_status": "STALE"
           }
+        },
+        "discovery_status": {
+          "status": "NOT_LISTED",
+          "count": 0
         }
       },
-      "hypotheses": []
+      "hypotheses": [],
+      "discovery_records": []
     }
   }
 }
