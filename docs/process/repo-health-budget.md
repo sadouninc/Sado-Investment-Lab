@@ -226,6 +226,8 @@ python3 scripts/repo_health_digest.py --as-of 2026-12-23T21:00:00+09:00 \
 | `SIZE_REPO_STALE` / `SIZE_REPO_NO_DATA` | 容量の repo の `state` が `STALE` / `NO_DATA` |
 | `TREE_SIZE_WARNING` | ツリーの `size_warnings` が1件以上（`count`） |
 | `PARTIAL_INVALID` | 読込負荷・Actions の入力の中に INVALID のファイルがある（`count`） |
+| `TREE_COMPARE_INVALID` | ツリーの `compare.status` が `INVALID`（前回出力が読めず前回比が不明。`NOT_PROVIDED` は異常にしない）（#1707） |
+| `BROADCAST_HEAD_NOT_FOUND` | 読込負荷のある issue の `broadcast_head.status` が `NOT_FOUND`（マーカーはあるが対応コメントがない。`issue` は番号。`ABSENT`・`FOUND` は異常にしない）（#1707） |
 
 抑制された容量の警告は異常に入れない。
 

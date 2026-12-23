@@ -400,3 +400,116 @@ def test_markdown_and_json_agree():
 
 def test_stale_threshold_is_single_constant():
     assert rhd.STALE_AFTER == timedelta(hours=48)
+
+
+# --- #1707（S5-F）: 「測れなかった」状態を要確認に出す ---------------------------------------------
+
+
+# 変更前（#1704 merge 時点 78bea31c）の 4 入力 OK・異常なしの Markdown。正常時の出力を変えないことの固定。
+ALL_OK_MARKDOWN_BEFORE_1707 = (
+    "**リポジトリの健全性（2026-12-23 21:00 JST）** 異常なし（4項目すべて計測済み）\n"
+    "- 容量: sadouninc/Sado-Investment-Lab NORMAL 101.5 MiB、7日 +0.7 MiB（非公開として除外 1 件）\n"
+    "- ツリー: 0123456（基準時刻なし） 合計 3.0 MiB、50MiB 超のファイル 0 件\n"
+    "- 読込負荷: 重い順 #738 197字/5件、#99 132字/3件、#5 41字/2件；#99 の broadcast-head 以降 1 件\n"
+    "- Actions: 直近7日の失敗 1/3、残っている artifact 3.0 MiB\n"
+)
+
+
+def read_load_with_heads(*, marker_id: int | None, extra: tuple[int, ...] = ()) -> dict:
+    """#99 の本文に broadcast-head マーカーを置く。marker_id がコメントにない id なら NOT_FOUND。"""
+
+    def issue(number: int, n_comments: int, body: str) -> dict:
+        comments = [
+            {"id": number * 1000 + i, "body": SECRET_BODY, "created_at": "2026-12-20T00:00:00Z", "user": {"login": SECRET_USER}}
+            for i in range(n_comments)
+        ]
+        return {"issue": {"number": number, "body": body, "comments": n_comments}, "comments": comments}
+
+    marker = "" if marker_id is None else f"{SECRET_BODY}<!-- broadcast-head: comment_id={marker_id} comments=2 -->"
+    sources = [("i99.json", issue(99, 3, marker)), ("i738.json", issue(738, 2, "本文"))]
+    for number in extra:
+        sources.append((f"i{number}.json", issue(number, 1, "<!-- broadcast-head: comment_id=987654321 comments=1 -->")))
+    return irl.evaluate(sources, 100, AS_OF.date())
+
+
+def test_all_ok_output_is_unchanged_by_1707():
+    md, doc = run(all_ok())
+    assert md == ALL_OK_MARKDOWN_BEFORE_1707
+    assert doc["anomalies"] == []
+    assert set(doc) == {"schema", "doc", "as_of", "stale_after_hours", "inputs", "anomalies", "summary_line", "note"}
+
+
+def test_tree_compare_invalid_is_anomaly():
+    docs = all_ok()
+    docs["tree"] = tree_doc(previous={"schema": "unreadable"})
+    assert docs["tree"]["compare"]["status"] == "INVALID"
+    md, doc = run(docs)
+    assert doc["anomalies"] == [{"kind": rhd.ANOMALY_TREE_COMPARE_INVALID, "source": "tree"}]
+    assert rhd.ANOMALY_TREE_COMPARE_INVALID == "TREE_COMPARE_INVALID"
+    assert doc["summary_line"] == "要確認: ツリーの前回比 不明（INVALID）"
+    assert "異常なし" not in doc["summary_line"]
+    tree_line = next(l for l in md.splitlines() if l.startswith("- ツリー:"))
+    assert tree_line.endswith("、前回比 不明（INVALID）")
+    assert doc["inputs"]["tree"]["state"] == "OK"  # 本体は読めている
+
+
+def test_tree_compare_invalid_and_big_file_are_both_reported():
+    docs = all_ok()
+    docs["tree"] = tree_doc(big=True, previous={"schema": "unreadable"})
+    _, doc = run(docs)
+    assert kinds(doc) == ["TREE_SIZE_WARNING", "TREE_COMPARE_INVALID"]
+
+
+def test_tree_compare_not_provided_is_not_anomaly():
+    docs = all_ok()
+    docs["tree"] = tree_doc(previous=None)
+    assert docs["tree"]["compare"]["status"] == "NOT_PROVIDED"
+    md, doc = run(docs)
+    assert doc["anomalies"] == []
+    assert "前回比" not in md
+
+
+def test_broadcast_head_not_found_is_anomaly():
+    docs = all_ok()
+    docs["read_load"] = read_load_with_heads(marker_id=424242)
+    assert [i["broadcast_head"]["status"] for i in docs["read_load"]["issues"] if i["number"] == 99] == ["NOT_FOUND"]
+    md, doc = run(docs)
+    assert doc["anomalies"] == [{"kind": rhd.ANOMALY_BROADCAST_HEAD_NOT_FOUND, "source": "read_load", "issue": 99}]
+    assert rhd.ANOMALY_BROADCAST_HEAD_NOT_FOUND == "BROADCAST_HEAD_NOT_FOUND"
+    assert doc["summary_line"] == "要確認: #99 の broadcast-head 未検出"
+    read_line = next(l for l in md.splitlines() if l.startswith("- 読込負荷:"))
+    assert read_line.endswith("；#99 の broadcast-head 未検出")
+    assert "broadcast-head 以降" not in read_line
+    # 出るのは識別子と整数だけ。マーカーの id・本文・ユーザー名は出さない。
+    text = md + json.dumps(doc, ensure_ascii=False)
+    for secret in ("424242", SECRET_BODY, SECRET_USER):
+        assert secret not in text
+    assert isinstance(doc["anomalies"][0]["issue"], int)
+
+
+def test_broadcast_head_not_found_on_several_issues_is_sorted():
+    docs = all_ok()
+    docs["read_load"] = read_load_with_heads(marker_id=424242, extra=(1208,))
+    md, doc = run(docs)
+    assert [a["issue"] for a in doc["anomalies"]] == [99, 1208]
+    assert "；#99 の broadcast-head 未検出、#1208 の broadcast-head 未検出" in md
+    assert "987654321" not in md + json.dumps(doc, ensure_ascii=False)
+
+
+@pytest.mark.parametrize("marker_id, expected", [(None, "ABSENT"), (99001, "FOUND")])
+def test_broadcast_head_absent_or_found_is_not_anomaly(marker_id, expected):
+    docs = all_ok()
+    docs["read_load"] = read_load_with_heads(marker_id=marker_id)
+    assert [i["broadcast_head"]["status"] for i in docs["read_load"]["issues"] if i["number"] == 99] == [expected]
+    md, doc = run(docs)
+    assert doc["anomalies"] == []
+    assert "未検出" not in md
+
+
+def test_broadcast_head_status_with_non_integer_number_is_invalid():
+    docs = all_ok()
+    docs["read_load"] = read_load_with_heads(marker_id=424242)
+    docs["read_load"]["issues"][0]["number"] = "99 " + SECRET_BODY
+    md, doc = run(docs)
+    assert doc["inputs"]["read_load"]["state"] == "INVALID"
+    assert SECRET_BODY not in md + json.dumps(doc, ensure_ascii=False)

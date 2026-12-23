@@ -64,6 +64,13 @@ ANOMALY_SIZE_REPO_STALE = "SIZE_REPO_STALE"
 ANOMALY_SIZE_REPO_NO_DATA = "SIZE_REPO_NO_DATA"
 ANOMALY_TREE_SIZE_WARNING = "TREE_SIZE_WARNING"
 ANOMALY_PARTIAL_INVALID = "PARTIAL_INVALID"
+# #1707（S5-F）: 「測れなかった」状態。ツリーの前回比が取れない／#99 等の broadcast-head マーカーに対応するコメントがない。
+ANOMALY_TREE_COMPARE_INVALID = "TREE_COMPARE_INVALID"
+ANOMALY_BROADCAST_HEAD_NOT_FOUND = "BROADCAST_HEAD_NOT_FOUND"
+
+# 下位 CLI（S2・S3）の状態値。比較するだけで、出力には自分の定数・整数だけを出す。
+TREE_COMPARE_INVALID = "INVALID"
+HEAD_NOT_FOUND = "NOT_FOUND"
 
 CODE_RE = re.compile(r"[A-Za-z0-9_]{1,64}")
 REPO_RE = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
@@ -240,16 +247,20 @@ def parse_read_load(doc: dict[str, Any]) -> tuple[datetime | None, dict[str, Any
     issues = doc.get("issues")
     need(isinstance(issues, list))
     after_head = []
+    head_not_found = []
     for item in issues:
         need(isinstance(item, dict) and is_count(item.get("number")))
         head = item.get("broadcast_head")
         if isinstance(head, dict) and isinstance(head.get("after_head"), dict) and is_count(head["after_head"].get("comments")):
             after_head.append({"number": item["number"], "comments": head["after_head"]["comments"]})
+        elif isinstance(head, dict) and head.get("status") == HEAD_NOT_FOUND:
+            head_not_found.append(item["number"])
     invalid = doc.get("invalid")
     need(isinstance(invalid, list))
     return source_as_of, {
         "top": top[:READ_LOAD_TOP],
         "after_head": sorted(after_head, key=lambda r: r["number"]),
+        "head_not_found": sorted(set(head_not_found)),
         "invalid_files": len(invalid),
     }
 
@@ -328,10 +339,16 @@ def find_anomalies(results: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
                     anomalies.append({"kind": ANOMALY_SIZE_REPO_STALE, "source": key, "repo": row["repo"]})
                 elif row["state"] == "NO_DATA":
                     anomalies.append({"kind": ANOMALY_SIZE_REPO_NO_DATA, "source": key, "repo": row["repo"]})
-        elif key == "tree" and values["size_warning_count"]:
-            anomalies.append({"kind": ANOMALY_TREE_SIZE_WARNING, "source": key, "count": values["size_warning_count"]})
-        elif key in ("read_load", "actions") and values["invalid_files"]:
-            anomalies.append({"kind": ANOMALY_PARTIAL_INVALID, "source": key, "count": values["invalid_files"]})
+        elif key == "tree":
+            if values["size_warning_count"]:
+                anomalies.append({"kind": ANOMALY_TREE_SIZE_WARNING, "source": key, "count": values["size_warning_count"]})
+            if values["compare_status"] == TREE_COMPARE_INVALID:
+                anomalies.append({"kind": ANOMALY_TREE_COMPARE_INVALID, "source": key})
+        elif key in ("read_load", "actions"):
+            if values["invalid_files"]:
+                anomalies.append({"kind": ANOMALY_PARTIAL_INVALID, "source": key, "count": values["invalid_files"]})
+            for number in values.get("head_not_found", []):
+                anomalies.append({"kind": ANOMALY_BROADCAST_HEAD_NOT_FOUND, "source": key, "issue": number})
     return anomalies
 
 
@@ -350,6 +367,10 @@ def anomaly_text(anomaly: dict[str, Any]) -> str:
         return f"容量の観測なし（{anomaly['repo']}）"
     if kind == ANOMALY_TREE_SIZE_WARNING:
         return f"ツリーの大きいファイル {anomaly['count']} 件"
+    if kind == ANOMALY_TREE_COMPARE_INVALID:
+        return "ツリーの前回比 不明（INVALID）"
+    if kind == ANOMALY_BROADCAST_HEAD_NOT_FOUND:
+        return f"#{anomaly['issue']} の broadcast-head 未検出"
     return f"{label}の入力に INVALID のファイル {anomaly['count']} 件"
 
 
@@ -399,6 +420,8 @@ def line_tree(values: dict[str, Any]) -> str:
     text = f"{values['ref_short']}（基準時刻なし） 合計 {fmt_mib(values['total_mib'])}、50MiB 超のファイル {values['size_warning_count']} 件"
     if values["compare_mib"] is not None:
         text += f"、前回比 {fmt_signed_mib(values['compare_mib'])}"
+    elif values["compare_status"] == TREE_COMPARE_INVALID:
+        text += "、前回比 不明（INVALID）"
     return text
 
 
@@ -409,6 +432,8 @@ def line_read_load(values: dict[str, Any]) -> str:
         body = "対象の Issue なし"
     if values["after_head"]:
         body += "；" + "、".join(f"#{r['number']} の broadcast-head 以降 {r['comments']} 件" for r in values["after_head"])
+    if values["head_not_found"]:
+        body += "；" + "、".join(f"#{number} の broadcast-head 未検出" for number in values["head_not_found"])
     if values["invalid_files"]:
         body += f"；INVALID のファイル {values['invalid_files']} 件"
     return body
