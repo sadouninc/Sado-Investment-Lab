@@ -9,9 +9,11 @@
 from __future__ import annotations
 
 import copy
+import importlib
 import importlib.util
 import json
 import re
+import sys
 import tempfile
 import unittest
 from unittest import mock
@@ -22,6 +24,18 @@ ROOT = HERE.parents[1]
 spec = importlib.util.spec_from_file_location("build_yume", HERE / "build_yume.py")
 by = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(by)
+
+
+def load_ledger():
+    """``scripts/yume/ledger.py`` を読み込む（標準ライブラリとこのリポジトリの scripts だけを使う）。
+
+    ledger.py は ``from scripts import corporate_actions`` を使うので、リポジトリ直下を
+    ``sys.path`` に入れてからパッケージとして読み込む（.github/pages の build_* と同じ方法）。
+    """
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))
+    return importlib.import_module("scripts.yume.ledger")
+
 
 SUMMARY = {
     "schema": "yume-summary-v1",
@@ -271,21 +285,17 @@ class StatusReasonsTest(unittest.TestCase):
         self.assertNotIn("<b>説明</b>", page)
 
     def test_table_covers_every_code_the_ledger_emits(self) -> None:
-        """scripts/yume/ledger.py が status_reasons に入れるコードを漏れなく表に載せる。"""
-        source = (ROOT / "scripts" / "yume" / "ledger.py").read_text(encoding="utf-8")
-        # #1668 以降の ledger.py は理由コードを REASON_* 定数で書く（#1694）。
-        # 定数名→値の対応を取り、使われている定数を値に直して集める。
-        constants = dict(re.findall(r'^(REASON_[A-Z_]+) = "([A-Z_]+)"$', source, re.M))
-        used = re.findall(r'self\.status_reasons\.append\((REASON_[A-Z_]+)\)', source)
-        used += re.findall(r'_empty_ledger\([^,]+, \[(REASON_[A-Z_]+)\]', source)
-        undefined = sorted(set(used) - set(constants))
-        self.assertEqual(undefined, [], "ledger.py で定義されていない REASON_* 定数が使われている")
-        emitted = {constants[name] for name in used}
-        # 旧書式（文字列の直書き）が残っても拾う。
-        emitted |= set(re.findall(r'self\.status_reasons\.append\("([A-Z_]+)"\)', source))
-        emitted |= set(re.findall(r'_empty_ledger\([^,]+, \["([A-Z_]+)"\]', source))
-        self.assertGreaterEqual(len(emitted), 10)
-        self.assertEqual(emitted, set(by.STATUS_REASONS))
+        """scripts/yume/ledger.py が status_reasons に入れるコードを漏れなく表に載せる。
+
+        #1697: ソースを正規表現で探すと ledger.py の書き方の変更で壊れる（#1694）。
+        ledger.py 自身が持つ全理由コードのタプル ``STATUS_REASON_CODES`` と直接比べる
+        （定数との一致は tests/test_yume_ledger.py が固定している）。
+        """
+        ledger = load_ledger()
+        codes = ledger.STATUS_REASON_CODES
+        self.assertEqual(len(codes), len(set(codes)), "STATUS_REASON_CODES に重複がある")
+        self.assertGreaterEqual(len(codes), 10)
+        self.assertEqual(set(codes), set(by.STATUS_REASONS))
 
 
 if __name__ == "__main__":
