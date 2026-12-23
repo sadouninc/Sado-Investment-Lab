@@ -175,6 +175,71 @@ python3 scripts/repo_tree_breakdown.py \
 - `USED` のとき: `previous_ref`・`same_ref`、合計の差（`total.change`・`files_change`）、最上位ディレクトリ別と拡張子別の差分（`status`: `OK` / `ADDED` / `REMOVED`、増加の大きい順）。
 - 拡張子は上位 N しか出力に残らないので、前回「その他」にまとめられていた拡張子は `PREVIOUS_UNKNOWN`、今回「その他」にまとめられた拡張子は `CURRENT_UNKNOWN` とし、**0 や削除とみなさない**（差分を出さず末尾に並べる）。
 
+## 日報用の要約（#1704、#1677 計測案 5「日報は簡潔な状態と異常」の要約部分）
+
+実装: `scripts/repo_health_digest.py`、テスト: `tests/test_repo_health_digest.py`（S1〜S4 の計算関数に合成データを通した fixture のみ）。
+
+S1〜S4 の4つの計算 CLI の **保存済み出力** を読み、開発日報（#1208）にそのまま貼れる短い「状態と異常」の要約にする。各 CLI の計算・閾値・出力形式は変えない（読むだけ）。
+
+```bash
+python3 scripts/repo_health_digest.py --as-of 2026-12-23T21:00:00+09:00 \
+  [--size repo-size-budget.json] [--tree repo-tree-breakdown.json] \
+  [--read-load issue-read-load.json] [--actions actions-usage.json] \
+  [--output digest.md] [--json-output digest.json]
+```
+
+- 入力はすべて任意。`--as-of`（タイムゾーン付き ISO 8601）は必須で、無い・タイムゾーンが無いときは終了コード 2。
+- ネットワークに出ない。書き込むのは `--output`（Markdown。既定は標準出力）と `--json-output` だけ。
+- 入力の1つが INVALID でも、他の入力は出す（終了コード 0）。
+
+### 入力ごとの状態
+
+| 状態 | 条件 | 表示 |
+| --- | --- | --- |
+| `OK` | 読めて、基準時刻が `--as-of` から 48 時間未満前 | 値を出す |
+| `NOT_PROVIDED` | 指定なし | 「未計測」。0 や「正常」にしない |
+| `INVALID` | 下の理由コード | `INVALID（理由コード）` |
+| `STALE` | 基準時刻が `--as-of` の 48 時間以上前（定数 `STALE_AFTER` の1か所） | 値は出し、先頭に「【古い: 基準 …】」 |
+
+- 基準時刻: 容量・Actions は出力の `as_of`、読込負荷は `as_of_jst`（日付だけなので **その JST 日付の 00:00** とみなす。古さを短く見積もらない側）。
+- ツリー（`repo-tree-breakdown-v1`）は基準時刻を持たないので、`ref` の短縮 SHA と「基準時刻なし」を出し、STALE の判定はしない（JSON の `reason` は `no_source_as_of`）。
+- INVALID の理由コード: `unreadable`（読めない）/ `invalid_json` / `wrong_schema`（オブジェクトでない・`schema` が違う）/ `missing_field`（要約に必要な項目が無い・形が違う）/ `future_as_of`（基準時刻が `--as-of` より後）。
+
+### 出すもの（入力ごとに1行）
+
+| 入力 | 出すもの |
+| --- | --- |
+| 容量 | `repos[]` の repo ごとに `level`・`latest` の MiB・`delta_7d`（取れなければその `reason`）、`state` が OK 以外ならその状態、**抑制されていない** 警告の種類。抑制された警告（`suppressed: true`）は件数だけ。`counts.excluded_non_public` は件数だけ |
+| ツリー | 短縮 SHA・`total` の MiB・`size_warnings` の件数（パスは出さない）・`compare.status` が `USED` なら合計の差 |
+| 読込負荷 | `heaviest_first` の上位 3 件の Issue 番号・文字数・コメント数、`broadcast_head.after_head` がある Issue のその件数、`invalid[]` の件数。概算トークンは出さない |
+| Actions | 全 workflow の直近 7 日の失敗を **分子/分母** で（分母 0 は「率は不明」。0% にしない）、残っている artifact（`size_in_bytes.not_expired`）の MiB（`artifacts` が null なら「未計測」）、`invalid[]` の件数 |
+
+先頭の1行が総括で、異常があれば「要確認: …」、無ければ「異常なし」。**未計測の入力があるときは「異常なし（未計測: …）」と書き、「異常なし」だけで終わらせない。** 4入力すべて計測済みで異常が無いときは「異常なし（4項目すべて計測済み）」。正常時の Markdown は総括を含めて 5 行。
+
+### 異常（`anomalies[].kind`）
+
+| kind | 条件 |
+| --- | --- |
+| `INPUT_INVALID` | 入力が INVALID（`detail` に理由コード） |
+| `INPUT_STALE` | 入力が STALE |
+| `SIZE_WARNING` | 容量の抑制されていない警告（`detail` に種類、`repo`） |
+| `SIZE_REPO_STALE` / `SIZE_REPO_NO_DATA` | 容量の repo の `state` が `STALE` / `NO_DATA` |
+| `TREE_SIZE_WARNING` | ツリーの `size_warnings` が1件以上（`count`） |
+| `PARTIAL_INVALID` | 読込負荷・Actions の入力の中に INVALID のファイルがある（`count`） |
+
+抑制された容量の警告は異常に入れない。
+
+### 出力 `repo-health-digest-v1`
+
+`as_of`、`stale_after_hours`（48）、`inputs`（`size` / `tree` / `read_load` / `actions` ごとに `state`・`reason`・`source_as_of`・`source_file`）、`anomalies[]`、`summary_line`（Markdown の総括と同じ文）、`note`。Markdown と JSON は同じ判定から作る。
+
+### 公開・非公開の分離
+
+- 出す repo 名は容量の `repos[]`（S1 の許可リストを通ったもの）だけ。許可リスト外は `excluded_non_public` の件数だけ。
+- ツリーのパス（`largest_files`・`size_warnings`）、コメント本文・ユーザー名、workflow・artifact の名前は出さない。
+- `source_file` はファイル名だけで、ディレクトリは出さない。レベル名・理由コードなどは英数字と `_` の短いコードに限り、それ以外は `unknown` と出す（入力の文章をそのまま出さない）。
+- **非公開 repo に対して実行した S1〜S4 の結果を入力にした要約を、公開側に貼らない。**
+
 ## 範囲外（後続 slice）
 
 GitHub API の呼び出し、データの保存先、workflow・日次実行、日報への組み込み、通知、Actions・LFS・AI 読込負荷の計測（#1677 計測案 2〜4）、大ファイルの走査、削除・履歴書換え・GC・LFS 移行・課金・権限変更。
