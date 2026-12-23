@@ -163,7 +163,7 @@ class CardTest(unittest.TestCase):
             importance="high", revision=1,
         )]))
         for text in ("7011", "278A", "合成テーマ", "🪐ソラ（合成）", "影響の合成文", "未確認の合成1",
-                     "R-TEST-1", "revision 1", "2026-12-16 09:00 JST", "2026-12-18 09:05 JST", "3日前",
+                     "R-TEST-1", "版 1", "2026-12-16 09:00 JST", "2026-12-18 09:05 JST", "3日前",
                      "重要度: 高", 'rf-item" data-importance="high"', "元の記録を開く"):
             self.assertIn(text, page)
 
@@ -191,7 +191,7 @@ class CardTest(unittest.TestCase):
         page = build_page(feed)
         self.assertIn("revision 4 が除外されている", page)
         self.assertIn('class="codex-alert" data-state="challenging"', page)
-        self.assertIn("この版は revision 2（訂正）を置き換えています", page)
+        self.assertIn("この版は版 2（訂正）を置き換えています", page)
         self.assertIn("前の版（2件）", page)
         self.assertIn("<details", page)
         self.assertIn("最初の版", page)
@@ -299,6 +299,63 @@ class PermalinkTest(unittest.TestCase):
             self.assertEqual(brf.main(["--feed", str(src), "--site-dir", str(out)]), 0)
             self.assertIn("R-TEST-1", (out / "index.md").read_text(encoding="utf-8"))
         self.assertEqual(brf.FEED_FILE, ROOT / "data" / "research" / "feed" / "read-model.json")
+
+
+class DesignGateFollowupTest(unittest.TestCase):
+    """#1691（PR #1664 ⭐️ミナ D-P3-1・D-P3-2）: 版の表記と、棄却の色。"""
+
+    def _three_versions(self, **over):
+        return feed_of([
+            entry(revision=1, status="flash", summary="最初の版", **over),
+            entry(revision=2, status="corrected", summary="訂正の版", feed_published_at="2026-12-18T10:00:00+09:00", **over),
+            entry(revision=3, status="retracted", summary="棄却の版", feed_published_at="2026-12-18T11:00:00+09:00", **over),
+        ])
+
+    def test_version_is_written_as_han_in_all_three_places(self):
+        feed = self._three_versions()
+        self.assertEqual([], feed["items"][0]["warnings"])
+        body = body_of(build_page(feed))
+        # 英語の revision は見出し・supersedes・history のどこにも残らない。
+        self.assertNotIn("revision", body)
+        # 見出し行: research_id の隣に「版 N」。
+        self.assertIn('<code>R-TEST-1</code></span> <span class="rf-nowrap">版 3</span>', body)
+        # supersedes。
+        self.assertIn("この版は版 2（訂正）を置き換えています", body)
+        # history: 前の版の各行も「版 N」。
+        history = body.split("<details", 1)[1]
+        self.assertIn('<span class="rf-nowrap">版 1</span>', history)
+        self.assertIn('<span class="rf-nowrap">版 2</span>', history)
+
+    def test_retracted_is_grey_and_says_retracted(self):
+        body = body_of(build_page(self._three_versions()))
+        card_head = body.split('<p class="rf-summary">', 1)[0]
+        self.assertIn('<span class="codex-status-chip" data-state="unavailable">棄却</span>', card_head)
+        self.assertNotIn('data-state="critical">棄却', body)
+        self.assertEqual({"label": "棄却", "state": "unavailable"}, brf.STATUSES["retracted"])
+        # 訂正とほかの状態は変えない。
+        self.assertEqual("challenging", brf.STATUSES["corrected"]["state"])
+        self.assertEqual({"flash": "unknown", "investigating": "unknown", "review_waiting": "unknown", "verified": "normal"},
+                         {k: brf.STATUSES[k]["state"] for k in ("flash", "investigating", "review_waiting", "verified")})
+
+    def test_critical_is_left_only_for_high_importance(self):
+        normal = body_of(build_page(feed_of(six_status_entries())))
+        self.assertNotIn('data-state="critical"', normal)
+        rows = six_status_entries()
+        rows[5]["importance"] = "high"  # 棄却の記録を重要度・高にしても、状態の札は灰のまま。
+        high = body_of(build_page(feed_of(rows)))
+        self.assertEqual(['<span class="codex-status-chip" data-state="critical">重要度: 高</span>'],
+                         re.findall(r'<span class="codex-status-chip" data-state="critical">[^<]*</span>', high))
+        self.assertIn('data-state="unavailable">棄却</span>', high)
+        self.assertIn('rf-item" data-importance="high"', high)
+        # 重要度・高の左罫線（critical）はそのまま。
+        self.assertIn('.rf-item[data-importance="high"] { border-left: .3rem solid var(--codex-state-critical); }', brf.STYLE)
+
+    def test_docs_section_7_matches_the_page(self):
+        doc = (ROOT / "docs" / "platform" / "research-feed-v1.md").read_text(encoding="utf-8")
+        section = doc.split("## 7.", 1)[1]
+        self.assertIn("棄却＝`unavailable`", section)
+        self.assertNotIn("棄却＝`critical`", section)
+        self.assertIn("この版は版 N（状態）を置き換えています", section)
 
 
 if __name__ == "__main__":
