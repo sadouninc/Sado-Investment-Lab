@@ -86,6 +86,7 @@ python3 scripts/actions_usage.py --runs runs-1.json --runs runs-2.json [--runs .
 
 - `(id, run_attempt)` が同じ run は1件にまとめる（ページの重なり）。`updated_at` の新しい方を残す。まとめた数は `totals.duplicates_merged`。
 - 同じ `id` でも `run_attempt` が違えば別の試行として数える。`retry_attempts` は `run_attempt > 1` の試行の数。
+- **読み方の注意（入力に含まれる試行）**: 数えるのは入力に含まれた試行だけ。`actions/runs` の一覧の取得方法によっては、1つの run の過去の試行（例: 1回目 failure → 再実行で success）が入力に含まれないことがある。その場合、`retry_attempts` と失敗率は**入力に含まれた試行（多くは最新の試行）を基準にした値**になり、再実行で消えた失敗は数に出ない。過去の試行も数えたいときは、`runs/{id}/attempts/{n}` などで別途取得した応答を入力に足す。
 
 ### workflow ごと（`workflows[]`、30 日の実行数の多い順）
 
@@ -107,6 +108,8 @@ python3 scripts/actions_usage.py --runs runs-1.json --runs runs-2.json [--runs .
 | `other_breakdown` | `other` の内訳（`timed_out`・`action_required`・`startup_failure`・`neutral`・`stale`、完了なのに null は `null`） |
 | `failure_rate` | `numerator`（`failure`・`timed_out`・`startup_failure`）と `denominator`（完了した試行から `cancelled`・`skipped` を除いたもの）と `rate`。**分母 0 は `"UNKNOWN"`**（0% にしない） |
 | `wall_clock_seconds_approx` | 完了した試行の `run_started_at` → `updated_at` の秒数の `total`・`median`・`max` と、計算できた数 `runs_measured`・時刻が読めない／逆順で除外した数 `runs_excluded`。未完了は除外数にも入れない。計算できた試行が無いとき `median`・`max` は null |
+
+**失敗率の読み方の注意（分母）**: 失敗率の分母には、`success`・`failure` のほかに `action_required`・`stale`・`neutral` や、完了なのに conclusion が null の試行も入る（内訳は `other_breakdown` に出る）。これらは分子には入らないため、これらが多い workflow では失敗率が低めに出る。失敗率を比べるときは `other_breakdown` もあわせて見る。分子・分母の定義そのものは上の表のとおり。
 
 ### 全体（`totals`）
 
