@@ -1298,6 +1298,20 @@ def test_shipped_registry_matches_its_contract_and_loads_every_row() -> None:
     assert sum(len(rows) for rows in by_code.values()) == len(data["discoveries"])
 
 
+def test_shipped_registry_with_keys_outside_the_contract_is_rejected() -> None:
+    # #1690 (❤️レイ P3-2): the shipped registry passes its schema, and the same registry with one key the
+    # contract does not name (top level or in a row) does not.
+    schema = json.loads(DISCOVERY_SCHEMA.read_text(encoding="utf-8"))
+    data = json.loads(DISCOVERY_REGISTRY.read_text(encoding="utf-8"))
+    validator = jsonschema.Draft202012Validator(schema, format_checker=jsonschema.FormatChecker())
+    assert validator.is_valid(data)
+    assert data["discoveries"], "the shipped registry has rows"
+    assert not validator.is_valid({**data, "owner_note": "x"})
+    rows = [dict(row) for row in data["discoveries"]]
+    rows[0]["verdict"] = "BUY"
+    assert not validator.is_valid({**data, "discoveries": rows})
+
+
 def test_contract_rejects_rows_the_read_model_excludes() -> None:
     schema = json.loads(DISCOVERY_SCHEMA.read_text(encoding="utf-8"))
     base = {"schema": "discovery-registry-v1", "schema_version": 1, "discoveries": []}

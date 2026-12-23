@@ -36,6 +36,8 @@ For every security code found in the already-supplied data, collect
   "could not read" is never taken for "no hypothesis". With a past
   ``--as-of`` only ``evidence`` is point-in-time: the texts are always the
   CURRENT revision of the file (``revised_at`` may be later than ``as_of``).
+  The discovery registry is read the same way: its current revision is used,
+  so rows whose ``discovered_at`` is later than ``as_of`` are listed too (#1690).
 * ``discovery_records`` - #1395 S-DR: the rows of the discovery registry
   (``DISCOVERY_REGISTRY_PATH``, discovery-registry-v1) naming the security:
   the research state, when it was found, the original research

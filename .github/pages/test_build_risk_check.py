@@ -923,7 +923,8 @@ setTimeout(function () {{
   nodes['risk-check-code'].value = {json.dumps(code)};
   nodes['risk-check-form'].on.submit({{ preventDefault: function () {{}} }});
   const out = [];
-  (function walk(n) {{ out.push({{ tag: n.tag, cls: n.attrs['class'] || '', state: n.attrs['data-state'] || '', text: n.textContent }}); n.kids.forEach(walk); }})(
+  (function walk(n) {{ out.push({{ tag: n.tag, cls: n.attrs['class'] || '', state: n.attrs['data-state'] || '', text: n.textContent,
+    href: n.attrs['href'] || '' }}); n.kids.forEach(walk); }})(
     nodes['risk-check-result']);
   process.stdout.write(JSON.stringify(out));
 }}, 0);
@@ -2457,6 +2458,9 @@ class WordingAndDesignContractTest(unittest.TestCase):
         self.assertNotIn("</", brc._config_json())
 
 
+LAB_COMMENT_URL = "https://github.com/sadouninc/Sado-Investment-Lab/issues/1618#issuecomment-1"
+
+
 def _discovery_index(registry_status: str = "OK") -> dict:
     """#1395 S-DR: 台帳にだけある 7001、台帳にも根拠にもある 9999 を足した合成 index。"""
     index = copy.deepcopy(INDEX)
@@ -2468,7 +2472,7 @@ def _discovery_index(registry_status: str = "OK") -> dict:
         index["discovery_registry"].update({"reason": "発掘台帳: ファイルがない", "loaded": 0})
     record = {
         "name": "合成発掘", "research_state": "RESEARCH_ONLY", "discovered_at": "2026-12-17",
-        "origin_url": "https://github.com/example/issues/1618#issuecomment-1", "note": "合成の補足",
+        "origin_url": LAB_COMMENT_URL, "note": "合成の補足",
     }
     index["securities"]["7001"] = {
         "security_code": "7001", "name": "合成発掘", "direct": [], "indirect": [], "upcoming": [], "relations": [],
@@ -2512,7 +2516,8 @@ class DiscoveryRegistryTest(unittest.TestCase):
         self.assertEqual("研究のみ・仮説は未作成（RESEARCH_ONLY）", item["label"])
         self.assertEqual("unknown", item["state"])
         self.assertEqual("発掘日: 2026-12-17", item["date"])
-        self.assertEqual("https://github.com/example/issues/1618#issuecomment-1", item["link"])
+        self.assertEqual(LAB_COMMENT_URL, item["link"])
+        self.assertEqual("#1618 のコメント（原研究）", item["linkText"])
         self.assertEqual("合成の補足", item["note"])
         self.assertNotIn("by", item)
 
@@ -2531,7 +2536,8 @@ class DiscoveryRegistryTest(unittest.TestCase):
         self.assertLess(next(i for i, t in enumerate(texts) if t.startswith("投資仮説と、崩れる条件")), heading)
         self.assertLess(heading, next(i for i, t in enumerate(texts) if t.startswith("次に決まること")))
         links = [n for n in nodes[heading:] if n["tag"] == "a"]
-        self.assertEqual("https://github.com/example/issues/1618#issuecomment-1", links[0]["text"])
+        self.assertEqual("#1618 のコメント（原研究）", links[0]["text"])
+        self.assertEqual(LAB_COMMENT_URL, links[0]["href"])
 
     def test_listed_security_with_evidence_keeps_its_view(self):
         plain = self.run_core(INDEX, "9999")
@@ -2607,6 +2613,68 @@ class DiscoveryRegistryTest(unittest.TestCase):
         self.assertIsNone(item["note"])
         texts = [n["text"] for n in self.render_texts(index, "7001")]
         self.assertIn("原研究: 未設定", texts)
+
+    def _index_with_origin(self, url: str) -> dict:
+        index = _discovery_index()
+        index["securities"]["7001"]["discovery_records"][0]["origin_url"] = url
+        return index
+
+    def _origin(self, url: str) -> tuple:
+        """表示モデルの (link, linkText) と、描画した「原研究: 」の行とその中の a 要素を返す。"""
+        index = self._index_with_origin(url)
+        (item,) = self.run_core(index, "7001")["discovery"]["items"]
+        nodes = self.render_texts(index, "7001")
+        line = next(n for n in nodes if n["text"].startswith("原研究: "))
+        (a,) = [n for n in nodes if n["tag"] == "a" and n["href"] == item["link"]]
+        return item["link"], item["linkText"], a, line
+
+    def test_origin_link_text_is_short_japanese_and_href_is_unchanged(self):
+        # #1690（⭐️ミナ D-P3-1）: 文字だけ短くし、リンク先は元の URL のまま。
+        lab = "https://github.com/sadouninc/Sado-Investment-Lab"
+        cases = {
+            lab + "/issues/1618#issuecomment-7824679050": "#1618 のコメント（原研究）",
+            lab + "/issues/1598": "#1598（原研究）",
+            lab + "/pull/1678": "#1678（原研究）",
+            "https://github.com/SADOUNINC/sado-investment-lab/issues/12": "#12（原研究）",
+            "https://example.com/report?id=1": "example.com（原研究）",
+            "http://user@Docs.Example.co.jp:8080/a#b": "docs.example.co.jp（原研究）",
+            # Lab 以外の GitHub、Lab でも Issue・PR 以外や余分な続きは、ホスト名で出す。
+            "https://github.com/other/repo/issues/5": "github.com（原研究）",
+            lab + "/issues/1618#issuecomment-": "github.com（原研究）",
+            lab + "/pull/1678#issuecomment-1": "github.com（原研究）",
+            lab + "/issues/1598/": "github.com（原研究）",
+        }
+        for url, text in cases.items():
+            href, link_text, a, line = self._origin(url)
+            self.assertEqual((url, text), (href, link_text), url)
+            self.assertEqual((text, url), (a["text"], a["href"]), url)
+            self.assertEqual("原研究: " + text, line["text"], url)
+
+    def test_origin_without_a_usable_host_says_link(self):
+        for url in ("https://", "http:///path", "https://ex<b>ample.com/", "https://-bad-.example/", "https://[::1]/x"):
+            href, link_text, a, _ = self._origin(url)
+            self.assertEqual((url, "原研究のリンク"), (href, link_text), url)
+            self.assertEqual(("原研究のリンク", url), (a["text"], a["href"]), url)
+
+    def test_origin_link_text_is_text_not_markup(self):
+        # 文字は既存どおり textContent で入れる（HTML として解釈しない）。番号に数字以外が混じれば Lab 形式とみなさない。
+        url = "https://github.com/sadouninc/Sado-Investment-Lab/issues/12<img src=x onerror=alert(1)>"
+        href, link_text, a, _ = self._origin(url)
+        self.assertEqual("github.com（原研究）", link_text)
+        self.assertEqual(url, a["href"])
+        self.assertIn("textContent = String(text)", brc.SCRIPT)
+        self.assertNotIn("innerHTML", brc.SCRIPT)
+        # 文言は TEXT に置き、ページ側に直書きしない。
+        for key in ("disc_link_comment", "disc_link_issue", "disc_link_host", "disc_link_fallback"):
+            self.assertIn("t." + key, brc.SCRIPT)
+
+    def test_non_http_origin_is_still_not_a_link(self):
+        for url in ("javascript:alert(1)", "ftp://example.com/x", "#1618", "  "):
+            index = self._index_with_origin(url)
+            (item,) = self.run_core(index, "7001")["discovery"]["items"]
+            self.assertEqual((None, None), (item["link"], item["linkText"]), url)
+            nodes = self.render_texts(index, "7001")
+            self.assertFalse([n for n in nodes if n["tag"] == "a" and n["href"] == url], url)
 
     def test_known_list_marks_discovered_only(self):
         rows = self.run_js("core.knownSecurities(" + json.dumps(_discovery_index(), ensure_ascii=False) + ")")

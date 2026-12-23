@@ -127,7 +127,7 @@ S1 の read model（``scripts/risk_check/build_security_risk_index.py`` が作�
   「発掘研究あり・購入前の根拠は未収録」を出す。直接の根拠の 0 件の文も「未収録」と言い、
   「リスクなし」「根拠0件」と同じ読み方にしない。既知銘柄の一覧でも「根拠未収録」と分かるようにする。
 * 「投資仮説と、崩れる条件」の後（10分欄）に「発掘の記録（原研究）」として、研究の状態・発掘日・
-  原研究（Issue・コメント）へのリンク・補足を出す（発掘者は read model に無いので出さない。仮説の提案者と同じ扱い）。仮説や根拠がある銘柄にも、台帳に行があれば出す。
+  原研究（Issue・コメント）へのリンク（#1690: 文字は「#n のコメント（原研究）」などの短い日本語、href は元の URL）・補足を出す（発掘者は read model に無いので出さない。仮説の提案者と同じ扱い）。仮説や根拠がある銘柄にも、台帳に行があれば出す。
 * 台帳を読めない（``discovery_registry.status`` が ``OK`` でない）ときは「確認できません」と理由を出し、
   発掘の記録が無いこととは混ぜない。``discovery_registry`` の無い古い index では何も足さない。
 * 台帳は根拠ではないので、件数の要約・内訳・情報源の状態は変えない。
@@ -418,6 +418,11 @@ TEXT = {
     "disc_reason_mismatch": "根拠データの発掘の記録が調査範囲と一致しません",
     "disc_discovered": "発掘日: {date}",
     "disc_origin": "原研究: ",
+    # #1690: 原研究リンクの文字（リンク先の href は変えない）。
+    "disc_link_comment": "#{number} のコメント（原研究）",
+    "disc_link_issue": "#{number}（原研究）",
+    "disc_link_host": "{host}（原研究）",
+    "disc_link_fallback": "原研究のリンク",
     "disc_state_unknown": "状態不明（{state}）",
     "known_discovered_only": "（根拠未収録）",
 }
@@ -1194,6 +1199,20 @@ function riskCheckCore(config) {
       !objectItems(sec.upcoming).length && !objectItems(sec.hypotheses).length;
   }
 
+  // #1690: 原研究リンクの表示文字。Lab の Issue のコメントは「#n のコメント（原研究）」、Issue・PR は「#n（原研究）」、
+  // それ以外はホスト名＋「（原研究）」、ホスト名を取れなければ「原研究のリンク」。href は呼び出し側で元の URL のまま使う。
+  var LAB_ITEM_RE = /^https?:\/\/github\.com\/sadouninc\/Sado-Investment-Lab\/(issues|pull)\/(\d+)(?:#issuecomment-(\d+))?$/i;
+  var HOST_RE = /^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/;
+  function originLinkText(url) {
+    var t = config.text;
+    var m = LAB_ITEM_RE.exec(url);
+    if (m && m[3] && m[1].toLowerCase() === 'issues') { return fill(t.disc_link_comment, { number: m[2] }); }
+    if (m && !m[3]) { return fill(t.disc_link_issue, { number: m[2] }); }
+    var auth = /^https?:\/\/([^\/?#]*)/i.exec(url);
+    var host = auth ? auth[1].replace(/^.*@/, '').replace(/:\d*$/, '').toLowerCase() : '';
+    return HOST_RE.test(host) ? fill(t.disc_link_host, { host: host }) : t.disc_link_fallback;
+  }
+
   function discoveryItem(row) {
     var t = config.text;
     var state = typeof row.research_state === 'string' ? row.research_state : String(row.research_state);
@@ -1204,6 +1223,7 @@ function riskCheckCore(config) {
       state: known ? known.state : 'unknown',
       date: fill(t.disc_discovered, { date: formatJst(row.discovered_at) || '不明' }),
       link: /^https?:\/\//.test(ref) ? ref : null,
+      linkText: /^https?:\/\//.test(ref) ? originLinkText(ref) : null,
       note: typeof row.note === 'string' && row.note.trim() ? row.note.trim() : null
     };
   }
@@ -1543,7 +1563,7 @@ if (typeof document !== 'undefined') {
           meta.appendChild(el('span', { 'class': 'risk-check-date' }, item.date));
           card.appendChild(meta);
           var origin = el('p', { 'class': 'codex-evidence__meta' }, config.text.disc_origin + (item.link ? '' : config.text.hyp_not_set));
-          if (item.link) { origin.appendChild(link(item.link, item.link)); }
+          if (item.link) { origin.appendChild(link(item.link, item.linkText)); }
           card.appendChild(origin);
           if (item.note) { card.appendChild(el('p', { 'class': 'risk-check-note' }, item.note)); }
           list.appendChild(card);
