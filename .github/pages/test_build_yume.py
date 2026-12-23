@@ -237,5 +237,47 @@ class BuildYumeTest(unittest.TestCase):
             self.assertIn(order["decision_id"], page)
 
 
+class StatusReasonsTest(unittest.TestCase):
+    """#1661（⭐️ミナ D-P3-2）: 理由のコードに日本語の説明を併記する。コードは隠さない。"""
+
+    def page_with(self, reasons) -> str:
+        summary = copy.deepcopy(SUMMARY)
+        summary["status"] = "PARTIAL"
+        summary["status_reasons"] = reasons
+        return build_page(summary)
+
+    def test_known_codes_show_japanese_and_code(self) -> None:
+        page = self.page_with(["PRICE_MISSING", "ORDER_UNKNOWN"])
+        self.assertIn("日足が欠けて約定・失効を決められない注文がある（<code>PRICE_MISSING</code>）", page)
+        self.assertIn("結果を決められない注文がある（<code>ORDER_UNKNOWN</code>）", page)
+        self.assertIn('<p class="yume-reasons-label">理由:</p><ul class="yume-reasons">', page)
+        self.assertEqual(page.count("<li>日足が欠けて"), 1)
+
+    def test_every_known_code_renders_with_description(self) -> None:
+        for code, text in by.STATUS_REASONS.items():
+            page = self.page_with([code])
+            self.assertIn(f"{by.esc(text)}（<code>{code}</code>）", page, code)
+
+    def test_unknown_code_is_code_only(self) -> None:
+        page = self.page_with(["SOMETHING_NEW:3"])
+        body = page.split("</style>", 1)[1]
+        self.assertIn("<li><code>SOMETHING_NEW:3</code></li>", body)
+        self.assertNotIn("（<code>SOMETHING_NEW:3</code>）", body)
+
+    def test_description_is_escaped(self) -> None:
+        with mock.patch.dict(by.STATUS_REASONS, {"X_CODE": "<b>説明</b> {{ site.x }}"}):
+            page = self.page_with(["X_CODE"])
+        self.assertIn("&lt;b&gt;説明&lt;/b&gt; &#123;&#123; site.x &#125;&#125;（<code>X_CODE</code>）", page)
+        self.assertNotIn("<b>説明</b>", page)
+
+    def test_table_covers_every_code_the_ledger_emits(self) -> None:
+        """scripts/yume/ledger.py が status_reasons に入れるコードを漏れなく表に載せる。"""
+        source = (ROOT / "scripts" / "yume" / "ledger.py").read_text(encoding="utf-8")
+        emitted = set(re.findall(r'self\.status_reasons\.append\("([A-Z_]+)"\)', source))
+        emitted |= set(re.findall(r'_empty_ledger\([^,]+, \["([A-Z_]+)"\]', source))
+        self.assertGreaterEqual(len(emitted), 10)
+        self.assertEqual(emitted, set(by.STATUS_REASONS))
+
+
 if __name__ == "__main__":
     unittest.main()
