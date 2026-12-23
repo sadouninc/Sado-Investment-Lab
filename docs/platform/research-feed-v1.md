@@ -173,7 +173,7 @@ Issue コメントの本文に埋め込んだ記録を取り出して §5 の re
 
 ### 1件のカード
 
-read model の並び（`feed_published_at` の新しい順）のまま出し、並べ替えない。出すもの: 状態（§2 を日本語で: 速報／調査中／レビュー待ち／検証済み／訂正／棄却）、重要度（高のときだけ目立たせる）、`research_id`・版（`revision` を「版 N」と書く、#1691）、要約、`warnings`（あれば注意の枠）、`supersedes`（「この版は版 N（状態）を置き換えています」）、銘柄、テーマ、担当、内容の時点（`event_as_of`、JST）と経過日数（`age_days`、`null` は「不明」）、掲載時刻（`feed_published_at`、JST）、投資仮説への影響、未確認事項、元の記録へのリンク（`source_url`）、正式証跡、`history`（折りたたみ、各行も「版 N」）。
+read model の並び（`feed_published_at` の新しい順）のまま出し、並べ替えない。出すもの: 状態（§2 を日本語で: 速報／調査中／レビュー待ち／検証済み／訂正／棄却）、重要度（高のときだけ目立たせる）、`research_id`・版（`revision` を「版 N」と書く、#1691）、要約、`warnings`（あれば注意の枠）、`supersedes`（「版 N（状態）を置き換えた版です」、#1691）、銘柄、テーマ、担当、内容の時点（`event_as_of`、JST）と経過日数（`age_days`、`null` は「不明」）、掲載時刻（`feed_published_at`、JST）、投資仮説への影響、未確認事項、元の記録へのリンク（`source_url`）、正式証跡、`history`（折りたたみ、各行も「版 N」）。
 
 - 状態の色は Design System（#320）の既存の `data-state` だけ: 速報・調査中・レビュー待ち＝`unknown`、検証済み＝`normal`、訂正＝`challenging`、棄却＝`unavailable`（灰。文字「棄却」で示し、銘柄の悪材料と読ませない、#1691）。`critical` は重要度・高の表示（状態の札と左罫線）にだけ使う。表に無い状態はコードを「不明（…）」で出す。
 - 正式証跡: このリポジトリの PR は「PR #番号」のリンク、リポジトリ内の相対パスは GitHub 上のファイル（`blob/main/…`）へのリンク。それ以外は文字。

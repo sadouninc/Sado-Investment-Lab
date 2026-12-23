@@ -191,7 +191,7 @@ class CardTest(unittest.TestCase):
         page = build_page(feed)
         self.assertIn("revision 4 が除外されている", page)
         self.assertIn('class="codex-alert" data-state="challenging"', page)
-        self.assertIn("この版は版 2（訂正）を置き換えています", page)
+        self.assertIn("版 2（訂正）を置き換えた版です", page)
         self.assertIn("前の版（2件）", page)
         self.assertIn("<details", page)
         self.assertIn("最初の版", page)
@@ -320,7 +320,7 @@ class DesignGateFollowupTest(unittest.TestCase):
         # 見出し行: research_id の隣に「版 N」。
         self.assertIn('<code>R-TEST-1</code></span> <span class="rf-nowrap">版 3</span>', body)
         # supersedes。
-        self.assertIn("この版は版 2（訂正）を置き換えています", body)
+        self.assertIn("版 2（訂正）を置き換えた版です", body)
         # history: 前の版の各行も「版 N」。
         history = body.split("<details", 1)[1]
         self.assertIn('<span class="rf-nowrap">版 1</span>', history)
@@ -354,8 +354,9 @@ class DesignGateFollowupTest(unittest.TestCase):
         doc = (ROOT / "docs" / "platform" / "research-feed-v1.md").read_text(encoding="utf-8")
         section = doc.split("## 7.", 1)[1]
         self.assertIn("棄却＝`unavailable`", section)
+        self.assertNotIn("この版は版", section)
         self.assertNotIn("棄却＝`critical`", section)
-        self.assertIn("この版は版 N（状態）を置き換えています", section)
+        self.assertIn("「版 N（状態）を置き換えた版です」", section)
 
 
 if __name__ == "__main__":

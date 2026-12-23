@@ -277,8 +277,8 @@ def item_card(item: dict[str, Any]) -> str:
     supersedes = item["supersedes"]
     if supersedes is not None:
         parts.append(
-            f'<p class="rf-supersedes">この版は版 {esc(supersedes["revision"])}'
-            f'（{esc(_status_label(supersedes["status"]))}）を置き換えています。</p>'
+            f'<p class="rf-supersedes">版 {esc(supersedes["revision"])}'
+            f'（{esc(_status_label(supersedes["status"]))}）を置き換えた版です。</p>'
         )
 
     tickers = "、".join(_nowrap(t) for t in item["tickers"]) or esc(TEXT["none"])
