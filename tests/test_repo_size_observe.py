@@ -239,7 +239,7 @@ def test_repo_outside_allowlist_exits_2_without_naming_it(tmp_path, capsys, repo
     assert repo not in err
 
 
-def test_allow_repo_option_extends_allowlist(tmp_path, capsys):
+def test_allow_repo_option_allows_listed_repo(tmp_path, capsys):
     code, out, _ = run_cli(
         tmp_path, "--repo", OTHER_REPO, "--allow-repo", OTHER_REPO, "--observed-at", OBSERVED_AT, "--fetch-status", "FORBIDDEN", capsys=capsys
     )
@@ -354,6 +354,125 @@ def test_output_writes_only_that_file(tmp_path, capsys):
     assert code == 0 and out == ""
     assert sorted(p.name for p in tmp_path.iterdir()) == sorted(before + ["out.json"])
     assert json.loads(out_path.read_text(encoding="utf-8"))["observations"][0]["size_kb"] == 123_456
+
+
+# --- 6b. --output の書き込み（#1711：一時ファイル＋置き換え、output_unwritable） -----------------------
+
+
+def _observe_into_history(tmp_path, capsys, hist):
+    resp = write_json(tmp_path / "resp.json", response(size=101_000))
+    return run_cli(
+        tmp_path,
+        "--repo", LAB, "--observed-at", OBSERVED_AT, "--response", str(resp),
+        "--history", str(hist), "--output", str(hist),
+        capsys=capsys,
+    )
+
+
+def test_output_same_as_history_leaves_no_temp_file(tmp_path, capsys):
+    hist = write_json(tmp_path / "hist.json", history_doc(old_obs()))
+    before = sorted(p.name for p in tmp_path.iterdir())
+    code, out, err = _observe_into_history(tmp_path, capsys, hist)
+    assert code == 0 and out == "" and err == ""
+    assert sorted(p.name for p in tmp_path.iterdir()) == sorted(before + ["resp.json"])
+    assert len(json.loads(hist.read_text(encoding="utf-8"))["observations"]) == 2
+
+
+def test_output_uses_temp_file_in_same_directory_and_os_replace(tmp_path, capsys, monkeypatch):
+    calls = []
+    real_replace = rso.os.replace
+
+    def spy(src, dst):
+        calls.append((Path(src), Path(dst)))
+        return real_replace(src, dst)
+
+    monkeypatch.setattr(rso.os, "replace", spy)
+    hist = write_json(tmp_path / "hist.json", history_doc(old_obs()))
+    code, _, _ = _observe_into_history(tmp_path, capsys, hist)
+    assert code == 0
+    assert len(calls) == 1
+    src, dst = calls[0]
+    assert dst == hist and src.parent == hist.parent and src != hist
+
+
+def _assert_unwritable(code, out, err, *secrets):
+    assert code == 2 and out == ""
+    assert err == "ERROR: output_unwritable\n"  # トレースバック・パス・repo 名を出さない
+    for secret in secrets:
+        assert secret not in err
+
+
+def test_replace_failure_keeps_history_bytes_and_removes_temp(tmp_path, capsys, monkeypatch):
+    hist = tmp_path / "hist.json"
+    original = (json.dumps(history_doc(old_obs()), indent=4) + "\n").encode("utf-8")
+    hist.write_bytes(original)
+
+    def broken_replace(src, dst):
+        raise OSError("simulated replace failure")
+
+    monkeypatch.setattr(rso.os, "replace", broken_replace)
+    code, out, err = _observe_into_history(tmp_path, capsys, hist)
+    _assert_unwritable(code, out, err, str(tmp_path), LAB, "simulated")
+    assert hist.read_bytes() == original
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["hist.json", "resp.json"]
+
+
+def test_write_failure_keeps_history_bytes_and_removes_temp(tmp_path, capsys, monkeypatch):
+    hist = tmp_path / "hist.json"
+    original = (json.dumps(history_doc(old_obs())) + "\n").encode("utf-8")
+    hist.write_bytes(original)
+    real_fdopen = rso.os.fdopen
+
+    class BrokenHandle:
+        def __init__(self, handle):
+            self._handle = handle
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            self._handle.close()
+            return False
+
+        def write(self, text):
+            self._handle.write(text[: len(text) // 2])  # 途中まで書いてから失敗する
+            raise OSError("simulated write failure")
+
+    monkeypatch.setattr(rso.os, "fdopen", lambda fd, *a, **k: BrokenHandle(real_fdopen(fd, *a, **k)))
+    code, out, err = _observe_into_history(tmp_path, capsys, hist)
+    _assert_unwritable(code, out, err, str(tmp_path), LAB, "simulated")
+    assert hist.read_bytes() == original
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["hist.json", "resp.json"]
+
+
+def test_missing_output_directory_exits_2(tmp_path, capsys):
+    target = tmp_path / "no-such-dir" / "out.json"
+    code, out, err = run_cli(
+        tmp_path, "--repo", LAB, "--observed-at", OBSERVED_AT, "--fetch-status", "FORBIDDEN", "--output", str(target), capsys=capsys
+    )
+    _assert_unwritable(code, out, err, str(tmp_path), LAB, "no-such-dir")
+    assert not target.parent.exists()
+
+
+def test_output_that_is_a_directory_exits_2_and_leaves_no_temp(tmp_path, capsys):
+    target = tmp_path / "out.json"
+    target.mkdir()
+    code, out, err = run_cli(
+        tmp_path, "--repo", LAB, "--observed-at", OBSERVED_AT, "--fetch-status", "FORBIDDEN", "--output", str(target), capsys=capsys
+    )
+    _assert_unwritable(code, out, err, str(tmp_path), LAB)
+    assert target.is_dir() and list(target.iterdir()) == []
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["out.json"]
+
+
+def test_stdout_mode_is_unchanged_when_output_is_omitted(tmp_path, capsys):
+    before = sorted(p.name for p in tmp_path.iterdir())
+    code, out, err = run_cli(
+        tmp_path, "--repo", LAB, "--observed-at", OBSERVED_AT, "--fetch-status", "FORBIDDEN", capsys=capsys
+    )
+    assert code == 0 and err == ""
+    assert json.loads(out)["observations"][0]["status"] == "FORBIDDEN"
+    assert sorted(p.name for p in tmp_path.iterdir()) == before
 
 
 def test_append_observation_does_not_mutate_input():
