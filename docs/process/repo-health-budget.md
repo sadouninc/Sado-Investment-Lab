@@ -242,6 +242,35 @@ python3 scripts/repo_health_digest.py --as-of 2026-12-23T21:00:00+09:00 \
 - `source_file` はファイル名だけで、ディレクトリは出さない。レベル名・理由コードなどは英数字と `_` の短いコードに限り、それ以外は `unknown` と出す（入力の文章をそのまま出さない）。
 - **非公開 repo に対して実行した S1〜S4 の結果を入力にした要約を、公開側に貼らない。**
 
+## 観測の作成（S6、#1709、#1677 計測案 1 の「取得結果 → 観測1件」の変換部分）
+
+実装: `scripts/repo_size_observe.py`、テスト: `tests/test_repo_size_observe.py`（合成データのみ）。
+
+`GET /repos/{owner}/{repo}` の応答を **保存した JSON**（または取得失敗の事実）から `repo-size-observations-v1` の観測1件を作り、任意の既存履歴に足した文書を出す。API は呼ばない（取得・保存先・日次実行は後続 slice）。
+
+```bash
+python3 scripts/repo_size_observe.py --repo sadouninc/Sado-Investment-Lab \
+  --observed-at 2026-12-24T09:00:00+09:00 \
+  (--response repos-response.json | --fetch-status FETCH_FAILED|FORBIDDEN) \
+  [--history observations.json] [--allow-repo owner/name] [--output observations.json]
+```
+
+- ネットワークに出ない。書き込むのは `--output` の1ファイルだけ（既定は標準出力）。エラーで止まるときは何も書かない。
+- 終了コード 2（何も書かない）: `--repo`・`--observed-at`（タイムゾーン付き ISO 8601）が無い・不正、`--response` と `--fetch-status` の両方・どちらも無し、`--repo` が許可リスト外、応答の `full_name` が別の repo、容量はあるが `full_name` が無い（照合できない）、既存履歴が壊れている。
+- 許可リストは S1 の `repo_size_budget.DEFAULT_ALLOWED_REPOS`（`--allow-repo` で置き換え）。許可リスト外のときも、標準エラーには理由コードだけを出し repo 名を出さない。
+- 観測は必ず5項目（`repo`・`observed_at`・`size_kb`・`status`・`source: github_api_repos_size`）だけ。応答の `private`・`owner`・URL など他の値は出さない。`repo` は許可リスト側の表記、`observed_at` は指定した文字列のまま、`size_kb` は応答の `size`（KB = KiB）を変換しない。
+
+| 入力 | 観測 | 標準エラー |
+| --- | --- | --- |
+| 応答の `size` が 0 以上の整数・`full_name` が一致（大文字小文字は無視） | `status: OK`、`size_kb: size` | なし |
+| 応答が読めない / JSON でない / オブジェクトでない / `size` が無い / `size` が整数でない・負 | `status: FETCH_FAILED`、`size_kb: null` | `FETCH_FAILED: unreadable` / `invalid_json` / `not_an_object` / `missing_size` / `invalid_size` |
+| `--fetch-status FETCH_FAILED` / `FORBIDDEN` | その `status`、`size_kb: null` | なし |
+
+- 既存履歴（`--history`）: 読めない（`history_unreadable`）・JSON でない（`history_invalid_json`）・`schema` が違う（`history_wrong_schema`）・`observations` が配列でない（`history_observations_not_array`）ときは終了コード 2。既存の観測と他の項目は並び・値を変えず、不正な要素も消さない（判定は S1 の `rejected[]`）。
+- 冪等: 同じ repo（大文字小文字を無視）・同じ `observed_at`（表記が違っても時刻として同一）の観測が既にあれば追加しない。終了コード 0、出力は入力と同じ観測列、標準エラーに `SKIPPED: already_observed`。
+- 取得失敗も観測として残すので、S1 ではその日が `missing_days[]` に `FETCH_FAILED` / `FORBIDDEN` として出る（0 や「変化なし」にならない）。
+- **非公開 repo の応答から作った観測を、公開側の履歴に入れない。**
+
 ## 範囲外（後続 slice）
 
 GitHub API の呼び出し、データの保存先、workflow・日次実行、日報への組み込み、通知、Actions・LFS・AI 読込負荷の計測（#1677 計測案 2〜4）、大ファイルの走査、削除・履歴書換え・GC・LFS 移行・課金・権限変更。
