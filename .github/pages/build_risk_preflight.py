@@ -328,7 +328,7 @@ inline invoke / result retrievalが認証境界を壊さず成立するまでは
       `quantity=${{preparedInput.quantity}}`,
       `price=${{preparedInput.price}}`,
       `account_type=${{preparedInput.account_type}}`
-    ].join('\n');
+    ].join('\\n');
     try {{
       await navigator.clipboard.writeText(text);
       copyInputsButton.textContent = '入力内容をコピー済み';
