@@ -148,7 +148,10 @@ def node_check(script: Script, workdir: Path) -> str | None:
 
 def _main_function(source: str) -> ast.FunctionDef:
     tree = ast.parse(source)
-    return next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "main")
+    main = next((n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "main"), None)
+    if main is None:
+        raise AssertionError("ソースに def main() が見つからない")
+    return main
 
 
 def builder_calls_from_source(source: str) -> list[tuple[str, list[str], dict[str, str]]]:
@@ -444,6 +447,8 @@ class CoverageGuardTest(unittest.TestCase):
         self.assertEqual([n for n, _, _ in builder_calls_from_source(source)], ["build_a"])
         self.assertEqual(unread_builder_calls(source), ["build_bar", "build_baz", "build_foo"])
         self.assertEqual(unread_builder_calls("def main():\n    build_a(SITE)\n"), [])
+        with self.assertRaisesRegex(AssertionError, "def main"):
+            unread_builder_calls("def other():\n    build_a(SITE)\n")
 
     def test_copied_page_sources_are_read_from_main(self) -> None:
         source = (
