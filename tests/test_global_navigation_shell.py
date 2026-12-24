@@ -67,6 +67,26 @@ class GlobalNavigationShellTest(unittest.TestCase):
         self.assertIn("currentPath !== matchedRoute.route", shell)
         self.assertIn("span.setAttribute('aria-current', 'page')", shell)
 
+    def test_shell_hides_only_page_breadcrumb_that_points_at_same_page(self):
+        # #1736: 共通パンくずの最後の項目と、ページ側パンくずの最後の区切りが同じときだけ隠す。
+        shell = build_architecture.GLOBAL_NAVIGATION_SHELL
+        self.assertIn("document.querySelector('main .breadcrumb:not(#codex-global-breadcrumb)')", shell)
+        self.assertIn("items[items.length - 1].label", shell)
+        self.assertIn(".split(' / ')", shell)
+        self.assertIn("const pageLastLabel = pageSegments[pageSegments.length - 1];", shell)
+        self.assertIn("if (pageLastLabel !== sharedLastLabel) return;", shell)
+        # ページ側に共通パンくずに無い親（例: Architecture / Themes）があれば残す。
+        self.assertIn("if (!pageSegments.every((label) => sharedLabels.has(label))) return;", shell)
+        self.assertIn("pageBreadcrumb.hidden = true;", shell)
+        self.assertLess(shell.index("if (pageLastLabel !== sharedLastLabel) return;"), shell.index("pageBreadcrumb.hidden = true;"))
+        # 判定は共通パンくずを表示した後だけ（currentPath === '/' では return 済み）。
+        self.assertLess(shell.index("breadcrumb.hidden = false;"), shell.index("hideDuplicatePageBreadcrumb"))
+        self.assertLess(shell.index("if (!breadcrumb || currentPath === '/') return;"), shell.index("hideDuplicatePageBreadcrumb"))
+        # スクリプトは main より前にあるため、main の読み込み後に判定する。
+        self.assertIn("document.addEventListener('DOMContentLoaded', hideDuplicatePageBreadcrumb, { once: true });", shell)
+        # 要素は削除しない（hidden のみ）。
+        self.assertNotIn("pageBreadcrumb.remove()", shell)
+
     def test_cockpit_has_explicit_japanese_breadcrumb_segments(self):
         payload = navigation.load_navigation(PAGES / "navigation-v1.json")
         cockpit = next(row for row in payload["routes"] if row.get("route") == "/decision-cockpit/daihen/")
