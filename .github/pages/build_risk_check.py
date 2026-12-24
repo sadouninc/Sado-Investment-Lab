@@ -425,6 +425,10 @@ TEXT = {
     "disc_link_fallback": "原研究のリンク",
     "disc_state_unknown": "状態不明（{state}）",
     "known_discovered_only": "（根拠未収録）",
+    # #1722（⭐️ミナ D-P3-1）: 一覧は「根拠あり」を先、「発掘研究のみ」を後の入れ子の折りたたみに分ける。
+    "known_title": "調べられる銘柄",
+    "known_evidence_title": "根拠あり（{count}件）",
+    "known_discovered_title": "発掘研究のみ・根拠未収録（{count}件）",
 }
 
 
@@ -1322,8 +1326,22 @@ function riskCheckCore(config) {
     });
   }
 
+  // #1722: 一覧を「根拠あり」と「発掘研究のみ（根拠未収録）」に分ける。各まとまりの中は knownSecurities の順のまま。
+  // 0 件のまとまりは見出しを null にする（画面に出さない）。
+  function knownGroups(index) {
+    var rows = knownSecurities(index);
+    var evidence = rows.filter(function (row) { return !row.discoveredOnly; });
+    var discovered = rows.filter(function (row) { return row.discoveredOnly; });
+    return {
+      evidence: evidence,
+      discovered: discovered,
+      evidenceTitle: evidence.length ? fill(config.text.known_evidence_title, { count: evidence.length }) : null,
+      discoveredTitle: discovered.length ? fill(config.text.known_discovered_title, { count: discovered.length }) : null
+    };
+  }
+
   return { normalizeCode: normalizeCode, codeFromHash: codeFromHash, formatJst: formatJst, view: view,
-    knownSecurities: knownSecurities, scopeRowText: scopeRowText };
+    knownSecurities: knownSecurities, knownGroups: knownGroups, scopeRowText: scopeRowText };
 }
 
 if (typeof document !== 'undefined') {
@@ -1338,6 +1356,10 @@ if (typeof document !== 'undefined') {
     var input = document.getElementById('risk-check-code');
     var result = document.getElementById('risk-check-result');
     var known = document.getElementById('risk-check-known');
+    var knownEvidenceTitle = document.getElementById('risk-check-known-evidence-title');
+    var knownDiscoveredGroup = document.getElementById('risk-check-known-discovered-group');
+    var knownDiscoveredTitle = document.getElementById('risk-check-known-discovered-title');
+    var knownDiscovered = document.getElementById('risk-check-known-discovered');
     var index = null;
     var loadError = false;
     // #1559: 読み込み完了前に「根拠を表示」が押されたか（完了時にその時点の入力欄の値で出す）。
@@ -1749,14 +1771,26 @@ if (typeof document !== 'undefined') {
       showResult();
     }
 
-    function renderKnown() {
-      known.textContent = '';
-      core.knownSecurities(index).forEach(function (row) {
+    function knownButtons(container, rows) {
+      container.textContent = '';
+      rows.forEach(function (row) {
         var b = el('button', { type: 'button', 'class': 'codex-action codex-action--secondary' }, row.code + (row.name ? ' ' + row.name : '') +
           (row.discoveredOnly ? config.text.known_discovered_only : ''));
         b.addEventListener('click', function () { input.value = row.code; requestRender(row.code); });
-        known.appendChild(b);
+        container.appendChild(b);
       });
+    }
+
+    // #1722: 「根拠あり」を先に開いたまま出し、「発掘研究のみ」は既定で閉じた入れ子の折りたたみにする。
+    function renderKnown() {
+      var groups = core.knownGroups(index);
+      knownButtons(known, groups.evidence);
+      knownButtons(knownDiscovered, groups.discovered);
+      knownEvidenceTitle.textContent = groups.evidenceTitle || '';
+      knownEvidenceTitle.hidden = !groups.evidenceTitle;
+      known.hidden = !groups.evidenceTitle;
+      knownDiscoveredTitle.textContent = groups.discoveredTitle || '';
+      knownDiscoveredGroup.hidden = !groups.discoveredTitle;
     }
 
     form.addEventListener('submit', function (event) {
@@ -1818,7 +1852,8 @@ STYLE = """
 .risk-check-observations > li { min-width: 0; padding-left: var(--codex-space-2); border-left: 2px solid var(--codex-border-emphasis); }
 .risk-check-note { margin: .15rem 0 0 0; color: var(--codex-text-primary); white-space: pre-line; overflow-wrap: anywhere; }
 #risk-check .codex-evidence__meta { margin: .15rem 0; overflow-wrap: anywhere; }
-#risk-check-known .codex-action { min-height: 2.4rem; font-size: .85rem; }
+#risk-check-known .codex-action, #risk-check-known-discovered .codex-action { min-height: 2.4rem; font-size: .85rem; }
+.risk-check-known-discovered { margin: var(--codex-space-3) 0 0 0; }
 .risk-check-again-row { margin: 0; }
 .risk-check-again { display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0 var(--codex-space-1); margin-left: calc(-1 * var(--codex-space-1)); }
 #risk-check-result { padding: var(--codex-space-1); border-radius: var(--codex-radius-sm); scroll-margin-top: 6rem; }
@@ -1862,8 +1897,15 @@ permalink: /risk-check/
 <div id="risk-check-result" tabindex="-1" aria-live="polite"></div>
 
 <details class="codex-disclosure">
-  <summary>根拠データがある銘柄</summary>
-  <div class="codex-disclosure__body"><div id="risk-check-known" class="codex-action-row"></div></div>
+  <summary>{html.escape(TEXT["known_title"])}</summary>
+  <div class="codex-disclosure__body">
+    <p id="risk-check-known-evidence-title" class="risk-check-label" hidden></p>
+    <div id="risk-check-known" class="codex-action-row"></div>
+    <details id="risk-check-known-discovered-group" class="codex-disclosure risk-check-known-discovered" hidden>
+      <summary id="risk-check-known-discovered-title"></summary>
+      <div class="codex-disclosure__body"><div id="risk-check-known-discovered" class="codex-action-row"></div></div>
+    </details>
+  </div>
 </details>
 
 <p>ポートフォリオ全体への影響（集中度・現金余力）は <a href="{{{{ '/risk-preflight/' | relative_url }}}}">売買前のポートフォリオ確認</a> で確認できます。</p>

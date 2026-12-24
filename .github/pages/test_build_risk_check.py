@@ -2685,6 +2685,146 @@ class DiscoveryRegistryTest(unittest.TestCase):
         self.assertIn("config.text.known_discovered_only", brc.SCRIPT)
 
 
+def _discovered_only_index() -> dict:
+    """#1722: 発掘台帳にだけある銘柄（7001）しか持たない合成 index。"""
+    index = _discovery_index()
+    index["securities"] = {"7001": index["securities"]["7001"]}
+    return index
+
+
+@unittest.skipUnless(NODE, "node is required to execute the page logic")
+class KnownGroupsTest(unittest.TestCase):
+    """#1722（⭐️ミナ D-P3-1）: 一覧を「根拠あり」と「発掘研究のみ（根拠未収録）」に分ける。"""
+
+    run_js = CoreLogicTest.run_js
+
+    def groups(self, index: dict) -> dict:
+        return self.run_js("core.knownGroups(" + json.dumps(index, ensure_ascii=False) + ")")
+
+    def open_known(self, index: dict, click: str | None = None) -> dict:
+        """ページを読み込んだ後の一覧の各要素（見出し・hidden・ボタン）を返す。click はボタンを押すコード。"""
+        config = json.loads(brc._config_json().replace("<\\/", "</"))
+        harness = (
+            f"const CONFIG = {json.dumps(config, ensure_ascii=False)};\nconst INDEX = {json.dumps(index, ensure_ascii=False)};\n"
+            f"const CLICK = {json.dumps(click)};\n"
+            """
+function Node(tag) { this.tag = tag; this.attrs = {}; this.kids = []; this.own = ''; this.on = {}; this.value = ''; this.hidden = 'unset'; }
+Node.prototype = {
+  setAttribute: function (k, v) { this.attrs[k] = v; },
+  appendChild: function (n) { this.kids.push(n); return n; },
+  addEventListener: function (k, f) { this.on[k] = f; },
+  focus: function () {}, select: function () {}, scrollIntoView: function () {},
+  set textContent(v) { this.own = v; this.kids = []; },
+  get textContent() { return this.own + this.kids.map(function (k) { return k.textContent; }).join(''); }
+};
+const nodes = {};
+globalThis.document = {
+  getElementById: function (id) { return nodes[id] || (nodes[id] = new Node('#' + id)); },
+  createElement: function (tag) { return new Node(tag); },
+  createTextNode: function (text) { const n = new Node('#text'); n.textContent = text; return n; }
+};
+globalThis.window = { location: { href: 'https://example.com/risk-check/', origin: 'https://example.com' } };
+globalThis.fetch = function () { return Promise.resolve({ ok: true, json: function () { return INDEX; } }); };
+document.getElementById('risk-check-config').textContent = JSON.stringify(CONFIG);
+"""
+            + brc.SCRIPT + """
+setTimeout(function () {
+  function buttons(id) { return nodes[id].kids.map(function (b) { return b.textContent; }); }
+  if (CLICK) {
+    const all = nodes['risk-check-known'].kids.concat(nodes['risk-check-known-discovered'].kids)
+      .filter(function (b) { return b.textContent.split(' ')[0] === CLICK; });
+    if (all.length !== 1) { throw new Error('known button count: ' + all.length); }
+    all[0].on.click();
+  }
+  process.stdout.write(JSON.stringify({
+    evidenceTitle: nodes['risk-check-known-evidence-title'].textContent,
+    evidenceTitleHidden: nodes['risk-check-known-evidence-title'].hidden,
+    evidenceHidden: nodes['risk-check-known'].hidden,
+    evidence: buttons('risk-check-known'),
+    discoveredTitle: nodes['risk-check-known-discovered-title'].textContent,
+    discoveredHidden: nodes['risk-check-known-discovered-group'].hidden,
+    discovered: buttons('risk-check-known-discovered'),
+    input: nodes['risk-check-code'].value,
+    result: nodes['risk-check-result'].textContent
+  }));
+}, 0);
+""")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "harness.js"
+            path.write_text(harness, encoding="utf-8")
+            out = subprocess.run([NODE, str(path)], capture_output=True, text=True, check=True, timeout=30)
+        return json.loads(out.stdout)
+
+    def test_both_groups_keep_order_and_counts(self):
+        got = self.groups(_discovery_index())
+        self.assertEqual(["285A", "9999"], [row["code"] for row in got["evidence"]])
+        self.assertEqual(["7001"], [row["code"] for row in got["discovered"]])
+        self.assertEqual("根拠あり（2件）", got["evidenceTitle"])
+        self.assertEqual("発掘研究のみ・根拠未収録（1件）", got["discoveredTitle"])
+        # 各まとまりの中は knownSecurities の順のまま（まとめ直しても並びは変えない）。
+        rows = self.run_js("core.knownSecurities(" + json.dumps(_discovery_index(), ensure_ascii=False) + ")")
+        self.assertEqual([r for r in rows if not r["discoveredOnly"]], got["evidence"])
+        self.assertEqual([r for r in rows if r["discoveredOnly"]], got["discovered"])
+
+    def test_empty_group_has_no_title(self):
+        evidence_only = self.groups(INDEX)
+        self.assertEqual([], evidence_only["discovered"])
+        self.assertIsNone(evidence_only["discoveredTitle"])
+        self.assertEqual(f"根拠あり（{len(INDEX['securities'])}件）", evidence_only["evidenceTitle"])
+        discovered_only = self.groups(_discovered_only_index())
+        self.assertEqual([], discovered_only["evidence"])
+        self.assertIsNone(discovered_only["evidenceTitle"])
+        self.assertEqual("発掘研究のみ・根拠未収録（1件）", discovered_only["discoveredTitle"])
+        empty = self.groups({"securities": {}})
+        self.assertEqual((None, None), (empty["evidenceTitle"], empty["discoveredTitle"]))
+
+    def test_registry_unknown_keeps_current_list(self):
+        # 発掘台帳が読めない（UNKNOWN）ときは今のまま: 全件が今までの一覧と同じ並びで、発掘のみのまとまりは出ない。
+        index = _discovery_index("UNKNOWN")
+        got = self.groups(index)
+        rows = self.run_js("core.knownSecurities(" + json.dumps(index, ensure_ascii=False) + ")")
+        self.assertEqual(rows, got["evidence"])
+        self.assertIsNone(got["discoveredTitle"])
+
+    def test_page_draws_two_groups(self):
+        page = self.open_known(_discovery_index())
+        self.assertEqual(("根拠あり（2件）", False, False), (page["evidenceTitle"], page["evidenceTitleHidden"], page["evidenceHidden"]))
+        self.assertEqual(["285A", "9999 合成テスト工業"], page["evidence"])
+        self.assertEqual(("発掘研究のみ・根拠未収録（1件）", False), (page["discoveredTitle"], page["discoveredHidden"]))
+        self.assertEqual(["7001 合成発掘（根拠未収録）"], page["discovered"])
+
+    def test_page_hides_empty_group(self):
+        page = self.open_known(INDEX)
+        self.assertTrue(page["discoveredHidden"])
+        self.assertEqual(("", []), (page["discoveredTitle"], page["discovered"]))
+        self.assertFalse(page["evidenceHidden"])
+        page = self.open_known(_discovered_only_index())
+        self.assertTrue(page["evidenceTitleHidden"])
+        self.assertTrue(page["evidenceHidden"])
+        self.assertEqual([], page["evidence"])
+        self.assertEqual(["7001 合成発掘（根拠未収録）"], page["discovered"])
+
+    def test_button_behavior_is_unchanged(self):
+        # 押すと入力欄に入れて表示する（どちらのまとまりでも同じ）。
+        for code in ("9999", "7001"):
+            page = self.open_known(_discovery_index(), click=code)
+            self.assertEqual(code, page["input"])
+            self.assertIn(code, page["result"])
+
+    def test_markup_and_text_live_in_config(self):
+        content = brc.page_content("2026-12-24")
+        self.assertIn("<summary>調べられる銘柄</summary>", content)
+        self.assertNotIn("根拠データがある銘柄", content)
+        # 発掘のみのまとまりは「根拠あり」の下の、既定で閉じた入れ子の折りたたみ（open 属性なし）。
+        evidence = content.index('id="risk-check-known"')
+        nested = content.index('<details id="risk-check-known-discovered-group" class="codex-disclosure')
+        self.assertLess(evidence, nested)
+        self.assertNotIn(" open", content[nested:content.index(">", nested)])
+        for key in ("known_evidence_title", "known_discovered_title"):
+            self.assertIn("config.text." + key, brc.SCRIPT)
+            self.assertNotIn(brc.TEXT[key], brc.SCRIPT)
+
+
 class BuildTest(unittest.TestCase):
     def test_build_copies_index_and_writes_page(self):
         with tempfile.TemporaryDirectory() as tmp:
