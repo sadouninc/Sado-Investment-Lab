@@ -106,7 +106,9 @@ def extract_scripts(origin: str, text: str) -> tuple[list[Script], dict[str, str
 def node_check(script: Script, workdir: Path) -> str | None:
     """``node --check`` の結果。問題なければ None、構文エラーならそのメッセージ。"""
     safe = re.sub(r"[^A-Za-z0-9_.-]+", "_", script.label)
-    path = workdir / (safe + (".mjs" if script.module else ".js"))
+    # ラベルの置き換えで名前が重なっても上書きしないよう、呼ぶたびに別のファイルにする。
+    number = len(list(workdir.iterdir()))
+    path = workdir / f"{number:04d}_{safe}{'.mjs' if script.module else '.js'}"
     path.write_text(script.body, encoding="utf-8")
     result = subprocess.run(
         [NODE, "--check", str(path)], capture_output=True, text=True, timeout=60, check=False
@@ -121,7 +123,9 @@ def site_builder_calls(build_site) -> list[tuple[str, list[str], dict[str, str]]
     tree = ast.parse(Path(build_site.__file__).read_text(encoding="utf-8"))
     main = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "main")
     calls = []
-    for node in ast.walk(main):
+    # main() の文を上から順に読む（ast.walk は順序を保証しないため使わない）。
+    for statement in main.body:
+        node = statement.value if isinstance(statement, ast.Expr) else None
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id.startswith("build_"):
             args = [a.id for a in node.args if isinstance(a, ast.Name)]
             if len(args) != len(node.args):
