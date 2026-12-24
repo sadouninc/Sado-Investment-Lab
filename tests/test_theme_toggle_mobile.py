@@ -133,6 +133,19 @@ class ThemeToggleMobileTests(unittest.TestCase):
         self.assertGreaterEqual(ls_340, 0.0)
         self.assertLessEqual(ls_360, 0.015)
         self.assertEqual(0.0, ls_340)
+        # #1731 Scope 追補（⭐️ミナ D-P2-1）: 本番相当フォントでも全文が入るよう、360px 以下はブランド名の字サイズも .68rem に下げる。
+        # 実描画（本番相当フォント）: 360px「企業を理解する」・320px「判断する」が省略なし、ボタンとの隙間 10px。結果は PR に添付する。
+        def rem(value: str) -> float:
+            self.assertTrue(value.endswith("rem"), value)
+            return float(value[:-3])
+
+        base_fs = rem(decl(rule(narrow_header, ".codex-global-brand"), "font-size"))
+        fs_360 = rem(decl(rule(media_block(self.design, "max-width: 360px"), ".codex-global-brand"), "font-size"))
+        self.assertLess(fs_360, base_fs)
+        self.assertEqual(0.68, fs_360)
+        # 340px 以下では字サイズをさらに下げない（.65rem は AC 外）。
+        with self.assertRaises(AssertionError):
+            decl(rule(media_block(self.design, "max-width: 340px"), ".codex-global-brand"), "font-size")
         # 狭い幅の規則は 760px 以下の規則より後にある（カスケードで勝つ）。
         last_760 = self.design.rindex("@media (max-width: 760px) {")
         self.assertLess(last_760, self.design.index("@media (max-width: 360px) {"))
