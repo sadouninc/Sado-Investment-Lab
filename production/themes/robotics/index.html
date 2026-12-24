@@ -137,6 +137,26 @@
       });
       breadcrumb.replaceChildren(fragment);
       breadcrumb.hidden = false;
+
+      // #1736: 共通パンくずと同じページを指すだけのページ側パンくずは隠す（削除はしない）。
+      // このスクリプトは main より前に置かれるため、main の読み込み後に判定する。
+      // ページ側の方が情報が多い（共通パンくずに無い親の項目を含む）ときは残す。
+      const sharedLastLabel = String(items[items.length - 1].label || '').trim();
+      const sharedLabels = new Set(items.map((item) => String(item.label || '').trim()));
+      const hideDuplicatePageBreadcrumb = () => {
+        const pageBreadcrumb = document.querySelector('main .breadcrumb:not(#codex-global-breadcrumb)');
+        if (!pageBreadcrumb || !sharedLastLabel) return;
+        const pageSegments = (pageBreadcrumb.textContent || '').replace(/\s+/g, ' ').split(' / ').map((label) => label.trim());
+        const pageLastLabel = pageSegments[pageSegments.length - 1];
+        if (pageLastLabel !== sharedLastLabel) return;
+        if (!pageSegments.every((label) => sharedLabels.has(label))) return;
+        pageBreadcrumb.hidden = true;
+      };
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', hideDuplicatePageBreadcrumb, { once: true });
+      } else {
+        hideDuplicatePageBreadcrumb();
+      }
     })();
   </script>
   <main class="book-shell">
