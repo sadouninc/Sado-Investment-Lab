@@ -7,6 +7,10 @@
 固定する。入力パスはコードの定数から列挙し、文字列で二重に書かない
 （`SOURCE_PATHS` に入力が増えて paths に無ければ、このテストが落ちる）。
 
+#1726: 入力が「ファイル」か「ディレクトリ」かは、下の明示した一覧
+（`FILE_INPUTS`・`DIRECTORY_INPUTS`）だけで決める。ファイルシステムの状態には頼らない。
+新しい入力を足すときは、どちらかの一覧に種類を書く（書かなければテストが落ちる）。
+
 担当: 🪐ソラ
 """
 from __future__ import annotations
@@ -57,8 +61,30 @@ def _declared_inputs() -> dict[str, str]:
     return inputs
 
 
-def _is_directory_input(name: str, path: str) -> bool:
-    return name.endswith("_DIR") or (ROOT / path).is_dir()
+# #1726: the kind of each declared input, written out explicitly. Keys are the
+# names `_declared_inputs()` returns. Every declared input must be in exactly one set.
+FILE_INPUTS = frozenset({
+    "SOURCE_PATHS[news_theme]",
+    "SOURCE_PATHS[earnings_change]",
+    "SOURCE_PATHS[developing_signals]",
+    "SOURCE_PATHS[relations]",
+    "HYPOTHESIS_LEDGER_PATH",
+    "DISCOVERY_REGISTRY_PATH",
+})
+DIRECTORY_INPUTS = frozenset({
+    "SOURCE_PATHS[research_notes]",
+    "EVENTS_DIR",
+    "HYPOTHESES_DIR",
+})
+
+
+def _is_directory_input(name: str) -> bool:
+    """Decided by the explicit lists only, never by what exists on disk."""
+    if name in DIRECTORY_INPUTS:
+        return True
+    if name in FILE_INPUTS:
+        return False
+    raise KeyError(f"input kind not declared in FILE_INPUTS / DIRECTORY_INPUTS: {name}")
 
 
 def _representative_files(name: str, path: str) -> list[str]:
@@ -67,7 +93,7 @@ def _representative_files(name: str, path: str) -> list[str]:
     For a directory both a direct child and a nested file are checked, so the paths
     entry has to cover the whole directory, not only the loader's current pattern.
     """
-    if _is_directory_input(name, path):
+    if _is_directory_input(name):
         return [f"{path}/example.json", f"{path}/example/example.md"]
     return [path]
 
@@ -117,6 +143,30 @@ class PublishSiteResearchTriggerTest(unittest.TestCase):
                 for sample in _representative_files(name, path):
                     with self.subTest(event=event, constant=name, path=sample):
                         self.assertTrue(any(m.match(sample) for m in matchers), sample)
+
+    def test_every_declared_input_has_exactly_one_kind(self) -> None:
+        # #1726: an input added to the risk index without a declared kind fails here.
+        self.assertFalse(FILE_INPUTS & DIRECTORY_INPUTS, "an input is listed as both kinds")
+        declared = set(_declared_inputs())
+        for name in sorted(declared):
+            with self.subTest(constant=name):
+                kinds = (name in FILE_INPUTS) + (name in DIRECTORY_INPUTS)
+                self.assertEqual(kinds, 1, f"{name} must be in exactly one of FILE_INPUTS / DIRECTORY_INPUTS")
+        # A stale entry (no longer declared) would hide a renamed input.
+        self.assertEqual(set(), (FILE_INPUTS | DIRECTORY_INPUTS) - declared)
+
+    def test_declared_kind_matches_existing_paths(self) -> None:
+        # #1726: where the input exists in the repository, its declared kind must agree.
+        # A missing input is classified only by the lists and does not fail this test.
+        for name, path in _declared_inputs().items():
+            location = ROOT / path
+            if not location.exists():
+                continue
+            with self.subTest(constant=name, path=path):
+                if _is_directory_input(name):
+                    self.assertTrue(location.is_dir(), f"{path} is declared a directory but is a file")
+                else:
+                    self.assertTrue(location.is_file(), f"{path} is declared a file but is a directory")
 
     def test_glob_matcher_semantics(self) -> None:
         matcher = _glob_to_regex(RESEARCH_GLOB)
