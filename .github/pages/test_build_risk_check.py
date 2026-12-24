@@ -898,6 +898,7 @@ class CoreLogicTest(unittest.TestCase):
 function Node(tag) { this.tag = tag; this.id = tag.charAt(0) === '#' ? tag.slice(1) : ''; this.attrs = {}; this.kids = []; this.own = ''; this.on = {}; }
 Node.prototype = {
   setAttribute: function (k, v) { this.attrs[k] = v; },
+  removeAttribute: function (k) { delete this.attrs[k]; },
   appendChild: function (n) { this.kids.push(n); return n; },
   addEventListener: function (k, f) { this.on[k] = f; },
   focus: function () {},
@@ -951,6 +952,7 @@ setTimeout(function () {{
 function Node(tag) { this.tag = tag; this.id = tag.charAt(0) === '#' ? tag.slice(1) : ''; this.attrs = {}; this.kids = []; this.own = ''; this.on = {}; this.value = ''; this.focused = 0; this.scrolled = 0; this.selected = 0; }
 Node.prototype = {
   setAttribute: function (k, v) { this.attrs[k] = v; },
+  removeAttribute: function (k) { delete this.attrs[k]; },
   appendChild: function (n) { this.kids.push(n); return n; },
   addEventListener: function (k, f) { this.on[k] = f; },
   focus: function () { this.focused += 1; },
@@ -2711,6 +2713,7 @@ class KnownGroupsTest(unittest.TestCase):
 function Node(tag) { this.tag = tag; this.attrs = {}; this.kids = []; this.own = ''; this.on = {}; this.value = ''; this.hidden = 'unset'; }
 Node.prototype = {
   setAttribute: function (k, v) { this.attrs[k] = v; },
+  removeAttribute: function (k) { delete this.attrs[k]; },
   appendChild: function (n) { this.kids.push(n); return n; },
   addEventListener: function (k, f) { this.on[k] = f; },
   focus: function () {}, select: function () {}, scrollIntoView: function () {},
@@ -2744,6 +2747,13 @@ setTimeout(function () {
     discoveredTitle: nodes['risk-check-known-discovered-title'].textContent,
     discoveredHidden: nodes['risk-check-known-discovered-group'].hidden,
     discovered: buttons('risk-check-known-discovered'),
+    evidenceAttrs: nodes['risk-check-known'].attrs,
+    discoveredAttrs: nodes['risk-check-known-discovered'].attrs,
+    titles: { 'risk-check-known-evidence-title': nodes['risk-check-known-evidence-title'].textContent,
+              'risk-check-known-discovered-title': nodes['risk-check-known-discovered-title'].textContent },
+    discoveredTitleOwn: nodes['risk-check-known-discovered-title'].own,
+    discoveredTitleKids: nodes['risk-check-known-discovered-title'].kids.map(function (k) {
+      return { tag: k.tag, cls: k.attrs['class'] || '', text: k.textContent }; }),
     input: nodes['risk-check-code'].value,
     result: nodes['risk-check-result'].textContent
   }));
@@ -2810,6 +2820,46 @@ setTimeout(function () {
             page = self.open_known(_discovery_index(), click=code)
             self.assertEqual(code, page["input"])
             self.assertIn(code, page["result"])
+
+    # #1724（❤️レイ P3-1・⭐️ミナ D-P3-1）: 2つのボタン列は role="group" で、見出しを aria-labelledby で指す。
+    # 0 件のまとまりは role も aria-labelledby も付けない（空の見出しを名前に指さない）。
+    GROUP_CASES = (
+        ("両方あり", _discovery_index, True, True),
+        ("根拠ありのみ", lambda: INDEX, True, False),
+        ("発掘のみ", _discovered_only_index, False, True),
+        ("0件", lambda: {**INDEX, "securities": {}}, False, False),
+    )
+
+    def test_groups_are_labelled_by_their_titles(self):
+        for name, make, has_evidence, has_discovered in self.GROUP_CASES:
+            with self.subTest(name):
+                page = self.open_known(make())
+                for attrs, present, title_id in (
+                    (page["evidenceAttrs"], has_evidence, "risk-check-known-evidence-title"),
+                    (page["discoveredAttrs"], has_discovered, "risk-check-known-discovered-title"),
+                ):
+                    if present:
+                        self.assertEqual("group", attrs.get("role"))
+                        self.assertEqual(title_id, attrs.get("aria-labelledby"))
+                        self.assertTrue(page["titles"][title_id])  # 指す先の見出しは空でない
+                    else:
+                        self.assertNotIn("role", attrs)
+                        self.assertNotIn("aria-labelledby", attrs)
+
+    def test_discovered_summary_keeps_unrecorded_count_on_one_line(self):
+        # #1724（⭐️ミナ D-P3-2）: 「根拠未収録（N件）」を折り返さない span で包み、語の途中で折れないようにする。
+        page = self.open_known(_discovery_index())
+        self.assertEqual("発掘研究のみ・根拠未収録（1件）", page["discoveredTitle"])
+        self.assertEqual("発掘研究のみ・", page["discoveredTitleOwn"])
+        self.assertEqual([{"tag": "span", "cls": "risk-check-nowrap", "text": "根拠未収録（1件）"}], page["discoveredTitleKids"])
+        # 文言は TEXT に置いたまま（スクリプトに直書きしない）。見出しの末尾が折り返さない部分と一致する。
+        self.assertTrue(brc.TEXT["known_discovered_title"].endswith(brc.TEXT["known_discovered_nowrap"]))
+        self.assertIn("config.text.known_discovered_nowrap", brc.SCRIPT)
+        self.assertNotIn(brc.TEXT["known_discovered_nowrap"], brc.SCRIPT)
+        self.assertRegex(brc.STYLE, r"\.risk-check-nowrap[^{]*\{[^}]*white-space:\s*nowrap")
+        # 0 件のまとまりは見出しの中身も空のまま。
+        empty = self.open_known(INDEX)
+        self.assertEqual(("", []), (empty["discoveredTitle"], empty["discoveredTitleKids"]))
 
     def test_markup_and_text_live_in_config(self):
         content = brc.page_content("2026-12-24")
