@@ -653,7 +653,8 @@ def test_history_card_with_exit_date_keeps_exit_date_label():
     evaluated = bmc.generate_market_compass_projection()
     section = _history_section(bmc.render_market_compass_page(evaluated, generated_on=GENERATED_ON))
     for item in evaluated["reentry_watch"]:
-        exit_date = item["reentry_candidate"]["exit_date"]
+        exit_date = (item.get("reentry_candidate") or {}).get("exit_date")
+        assert exit_date, f"exit_date がない記録: {item.get('security_code')}"
         card = bmc._render_security_card(item, is_current_holding=False)
         assert f'<span class="mc-meta-item">売却確定日: {exit_date}' in card
         assert "売却日不明" not in card
