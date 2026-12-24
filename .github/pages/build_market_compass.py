@@ -260,7 +260,8 @@ def _render_security_card(item: dict[str, Any], is_current_holding: bool) -> str
         qty_str = f"保有数: {quantity}株{pos_type_str}" if quantity is not None else "現在保有"
         lines.append(f'    <span class="mc-meta-item">{qty_str}</span>')
     else:
-        exit_str = f"売却確定日: {html.escape(str(exit_date))}" if exit_date else "売却済み候補"
+        # #1748: 売却確定日が無い記録は「売却日不明」と書く（「候補」は今の売買の候補と読めるため使わない）。
+        exit_str = f"売却確定日: {html.escape(str(exit_date))}" if exit_date else "売却日不明"
         exit_price = reentry.get("exit_price")
         benchmark = reentry.get("benchmark")
         meta_items = [exit_str]
@@ -393,6 +394,8 @@ def render_market_compass_page(
 .mc-grid { display: grid; grid-template-columns: 1fr; gap: 1rem; }
 @media (min-width: 768px) { .mc-grid { grid-template-columns: repeat(2, 1fr); } }
 .mc-card { min-width: 0; }
+/* #1748: 節3の折りたたみの中だけ、カードの枠と左右の余白をなくして 320px でも本文の幅を確保する（区切りは上の線1本）。 */
+.mc-history-details .mc-card { border: 0; border-top: 1px solid var(--codex-border-subtle, #d4c8b6); border-radius: 0; padding-left: 0; padding-right: 0; }
 .mc-card-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 0.5rem; margin-bottom: 0.5rem; }
 .mc-card-title { display: flex; align-items: center; gap: 0.5rem; }
 .mc-code { font-weight: bold; background: var(--codex-border-subtle, #e5ded0); padding: 0.1rem 0.4rem; border-radius: 0.2rem; font-size: 0.85rem; }
