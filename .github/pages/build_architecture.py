@@ -129,6 +129,20 @@ GLOBAL_NAVIGATION_SHELL = r'''  <header class="codex-global-header">
         pageBreadcrumb.hidden = true;
       };
       if (document.readyState === 'loading') {
+        // #1744: 遅い回線でページ側パンくずが一度出てから消え、見出しが跳ねないように、
+        // 読み込み中は文書を監視し、ページ側パンくずを読み終えた時点（後ろに次のノードが来た時点）で判定する。
+        // 読み途中の文字列では判定しない。判定を1回行うか DOMContentLoaded が来たら監視を止める。
+        if (typeof MutationObserver === 'function') {
+          const pageBreadcrumbObserver = new MutationObserver(() => {
+            const pageBreadcrumb = document.querySelector('main .breadcrumb:not(#codex-global-breadcrumb)');
+            if (!pageBreadcrumb || !pageBreadcrumb.nextSibling) return;
+            pageBreadcrumbObserver.disconnect();
+            hideDuplicatePageBreadcrumb();
+          });
+          pageBreadcrumbObserver.observe(document.documentElement, { childList: true, subtree: true });
+          document.addEventListener('DOMContentLoaded', () => pageBreadcrumbObserver.disconnect(), { once: true });
+        }
+        // 監視で拾えなかった場合の保険（同じ要素に2回判定しても結果は同じ）。
         document.addEventListener('DOMContentLoaded', hideDuplicatePageBreadcrumb, { once: true });
       } else {
         hideDuplicatePageBreadcrumb();

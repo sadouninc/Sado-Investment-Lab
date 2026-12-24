@@ -87,6 +87,34 @@ class GlobalNavigationShellTest(unittest.TestCase):
         # 要素は削除しない（hidden のみ）。
         self.assertNotIn("pageBreadcrumb.remove()", shell)
 
+    def test_shell_judges_page_breadcrumb_while_loading_and_keeps_fallback(self):
+        # #1744: 読み込み中は MutationObserver でページ側パンくずが読み終わった時点で判定し、
+        # 1回判定したら、または DOMContentLoaded が来たら監視を止める。DOMContentLoaded の判定は保険として残す。
+        shell = build_architecture.GLOBAL_NAVIGATION_SHELL
+        loading_branch = shell[shell.index("if (document.readyState === 'loading') {"):shell.index("} else {\n        hideDuplicatePageBreadcrumb();")]
+        self.assertIn("typeof MutationObserver === 'function'", loading_branch)
+        self.assertIn("new MutationObserver(", loading_branch)
+        self.assertIn("pageBreadcrumbObserver.observe(document.documentElement, { childList: true, subtree: true });", loading_branch)
+        # 監視では、ページ側パンくずの後ろに次のノードが来た（中身を読み終えた）ときだけ判定する。
+        self.assertIn("if (!pageBreadcrumb || !pageBreadcrumb.nextSibling) return;", loading_branch)
+        self.assertIn("document.querySelector('main .breadcrumb:not(#codex-global-breadcrumb)')", loading_branch)
+        # 判定の前に監視を止める（1回だけ）。
+        self.assertLess(
+            loading_branch.index("pageBreadcrumbObserver.disconnect();\n            hideDuplicatePageBreadcrumb();"),
+            loading_branch.index("pageBreadcrumbObserver.observe("),
+        )
+        self.assertIn("document.addEventListener('DOMContentLoaded', () => pageBreadcrumbObserver.disconnect(), { once: true });", loading_branch)
+        # 保険の DOMContentLoaded 判定は残る（MutationObserver が無い環境でも動く）。
+        self.assertIn("document.addEventListener('DOMContentLoaded', hideDuplicatePageBreadcrumb, { once: true });", loading_branch)
+        self.assertLess(
+            loading_branch.index("if (typeof MutationObserver === 'function') {"),
+            loading_branch.index("document.addEventListener('DOMContentLoaded', hideDuplicatePageBreadcrumb, { once: true });"),
+        )
+        # 判定の中身（隠す条件）は監視側で重複させない。
+        self.assertNotIn("pageBreadcrumb.hidden", loading_branch)
+        # 読み込み済みのときは今どおりすぐ判定する。
+        self.assertIn("} else {\n        hideDuplicatePageBreadcrumb();\n      }", shell)
+
     def test_cockpit_has_explicit_japanese_breadcrumb_segments(self):
         payload = navigation.load_navigation(PAGES / "navigation-v1.json")
         cockpit = next(row for row in payload["routes"] if row.get("route") == "/decision-cockpit/daihen/")
