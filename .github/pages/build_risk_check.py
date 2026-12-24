@@ -429,6 +429,8 @@ TEXT = {
     "known_title": "調べられる銘柄",
     "known_evidence_title": "根拠あり（{count}件）",
     "known_discovered_title": "発掘研究のみ・根拠未収録（{count}件）",
+    # #1724（⭐️ミナ D-P3-2）: 見出しの末尾のこの部分は折り返さない（320px で「根拠未収 / 録」と語の途中で折れないように）。
+    "known_discovered_nowrap": "根拠未収録（{count}件）",
 }
 
 
@@ -1328,15 +1330,20 @@ function riskCheckCore(config) {
 
   // #1722: 一覧を「根拠あり」と「発掘研究のみ（根拠未収録）」に分ける。各まとまりの中は knownSecurities の順のまま。
   // 0 件のまとまりは見出しを null にする（画面に出さない）。
+  // #1724: discoveredTitleTail は見出しの末尾の折り返さない部分（見出しがその文字で終わるときだけ）。
   function knownGroups(index) {
     var rows = knownSecurities(index);
     var evidence = rows.filter(function (row) { return !row.discoveredOnly; });
     var discovered = rows.filter(function (row) { return row.discoveredOnly; });
+    var discoveredTitle = discovered.length ? fill(config.text.known_discovered_title, { count: discovered.length }) : null;
+    var tail = discoveredTitle ? fill(config.text.known_discovered_nowrap, { count: discovered.length }) : null;
     return {
       evidence: evidence,
       discovered: discovered,
       evidenceTitle: evidence.length ? fill(config.text.known_evidence_title, { count: evidence.length }) : null,
-      discoveredTitle: discovered.length ? fill(config.text.known_discovered_title, { count: discovered.length }) : null
+      discoveredTitle: discoveredTitle,
+      discoveredTitleTail: tail && tail.length < discoveredTitle.length &&
+        discoveredTitle.slice(-tail.length) === tail ? tail : null
     };
   }
 
@@ -1781,6 +1788,18 @@ if (typeof document !== 'undefined') {
       });
     }
 
+    // #1724（❤️レイ P3-1・⭐️ミナ D-P3-1）: ボタン列を role="group" にして見出しを名前として指す。
+    // 0 件（見出しなし）のまとまりは属性を外す（空の見出しを名前に指さない）。
+    function labelGroup(node, titleId, present) {
+      if (present) {
+        node.setAttribute('role', 'group');
+        node.setAttribute('aria-labelledby', titleId);
+      } else {
+        node.removeAttribute('role');
+        node.removeAttribute('aria-labelledby');
+      }
+    }
+
     // #1722: 「根拠あり」を先に開いたまま出し、「発掘研究のみ」は既定で閉じた入れ子の折りたたみにする。
     function renderKnown() {
       var groups = core.knownGroups(index);
@@ -1789,8 +1808,13 @@ if (typeof document !== 'undefined') {
       knownEvidenceTitle.textContent = groups.evidenceTitle || '';
       knownEvidenceTitle.hidden = !groups.evidenceTitle;
       known.hidden = !groups.evidenceTitle;
-      knownDiscoveredTitle.textContent = groups.discoveredTitle || '';
+      labelGroup(known, 'risk-check-known-evidence-title', !!groups.evidenceTitle);
+      var title = groups.discoveredTitle || '';
+      var tail = groups.discoveredTitleTail;
+      knownDiscoveredTitle.textContent = tail ? title.slice(0, title.length - tail.length) : title;
+      if (tail) { knownDiscoveredTitle.appendChild(el('span', { 'class': 'risk-check-nowrap' }, tail)); }
       knownDiscoveredGroup.hidden = !groups.discoveredTitle;
+      labelGroup(knownDiscovered, 'risk-check-known-discovered-title', !!groups.discoveredTitle);
     }
 
     form.addEventListener('submit', function (event) {
@@ -1845,6 +1869,7 @@ STYLE = """
 .risk-check-summary { margin: 0 0 .3rem 0; font-weight: 700; color: var(--codex-text-primary); overflow-wrap: anywhere; }
 .codex-status-chip + .risk-check-summary { margin-top: var(--codex-space-1); }
 .risk-check-date { white-space: nowrap; }
+.risk-check-nowrap { white-space: nowrap; }
 .risk-check-label { margin: var(--codex-space-2) 0 0 0; font-weight: 700; }
 .risk-check-conditions { margin: .15rem 0 0 0; padding-left: 1.25rem; overflow-wrap: anywhere; }
 .risk-check-coverage { overflow-wrap: anywhere; }
