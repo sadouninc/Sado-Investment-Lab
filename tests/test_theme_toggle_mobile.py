@@ -114,6 +114,54 @@ class ThemeToggleMobileTests(unittest.TestCase):
         narrow_width = px(decl(narrow_toggle, "width"))
         self.assertGreaterEqual(pad_inline + reserved - (narrow_right + narrow_width), min_gap)
 
+    def test_narrow_brand_letter_spacing_lets_context_label_fit(self):
+        # #1731: 360px 以下はブランド名の字間を詰めて「現在地」を全文出す（360px で最長、340px 以下はさらに 0）。
+        # 実描画（代替フォント）: 360px で「現在地: 企業を理解する」、320px で「現在地: 判断する」が省略なし。結果は PR に添付する。
+        def em(value: str) -> float:
+            if value == "0":
+                return 0.0
+            self.assertTrue(value.endswith("em") and not value.endswith("rem"), value)
+            return float(value[:-2])
+
+        narrow_header = media_block(self.design, "max-width: 760px")
+        base_ls = em(decl(rule(narrow_header, ".codex-global-brand"), "letter-spacing"))
+        ls_360 = em(decl(rule(media_block(self.design, "max-width: 360px"), ".codex-global-brand"), "letter-spacing"))
+        ls_340 = em(decl(rule(media_block(self.design, "max-width: 340px"), ".codex-global-brand"), "letter-spacing"))
+        # 狭いほど詰める。ただし字間は 0 未満にしない。
+        self.assertLess(ls_360, base_ls)
+        self.assertLessEqual(ls_340, ls_360)
+        self.assertGreaterEqual(ls_340, 0.0)
+        self.assertLessEqual(ls_360, 0.015)
+        self.assertEqual(0.0, ls_340)
+        # #1731 Scope 追補（⭐️ミナ D-P2-1）: 本番相当フォントでも全文が入るよう、360px 以下はブランド名の字サイズも .68rem に下げる。
+        # 実描画（本番相当フォント）: 360px「企業を理解する」・320px「判断する」が省略なし、ボタンとの隙間 10px。結果は PR に添付する。
+        def rem(value: str) -> float:
+            self.assertTrue(value.endswith("rem"), value)
+            return float(value[:-3])
+
+        base_fs = rem(decl(rule(narrow_header, ".codex-global-brand"), "font-size"))
+        fs_360 = rem(decl(rule(media_block(self.design, "max-width: 360px"), ".codex-global-brand"), "font-size"))
+        self.assertLess(fs_360, base_fs)
+        self.assertEqual(0.68, fs_360)
+        # 340px 以下では字サイズをさらに下げない（.65rem は AC 外）。
+        with self.assertRaises(AssertionError):
+            decl(rule(media_block(self.design, "max-width: 340px"), ".codex-global-brand"), "font-size")
+        # 狭い幅の規則は 760px 以下の規則より後にある（カスケードで勝つ）。
+        last_760 = self.design.rindex("@media (max-width: 760px) {")
+        self.assertLess(last_760, self.design.index("@media (max-width: 360px) {"))
+        self.assertLess(self.design.index("@media (max-width: 360px) {"), self.design.index("@media (max-width: 340px) {"))
+        # 360px 以下の規則はブランド名の字間だけを変える（隙間・ボタン・「現在地」の max-width は触らない）。
+        for query in ("max-width: 360px", "max-width: 340px"):
+            block = re.sub(r"/\*.*?\*/", "", media_block(self.design, query), flags=re.DOTALL)
+            self.assertNotIn("padding-right", block)
+            self.assertNotIn("max-width", block)
+            self.assertNotIn("theme-toggle", block)
+
+    def test_book_css_comment_matches_reserved_width(self):
+        # #1731（❤️レイ P3-2）: コメントの値を現在の予約幅にそろえる。
+        self.assertNotIn("2.75rem", self.mobile)
+        self.assertIn("padding-right: 3.25rem で空けている場所", self.mobile)
+
     def test_tap_area_is_at_least_40px(self):
         base = rule(self.book, ".theme-toggle, .back-to-top")
         self.assertGreaterEqual(px(decl(base, "width")), 40)
