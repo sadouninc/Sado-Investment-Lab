@@ -386,9 +386,10 @@
 }
 
 @media (max-width: 360px) {
-  /* #1731: 360px 以下ではブランド名の字間を詰め、「現在地」を全文出す（360px で最長「企業を理解する」、320px で4文字のラベル）。
+  /* #1731: 360px 以下ではブランド名の字間と字サイズを詰め、「現在地」を全文出す（360px で最長「企業を理解する」、320px で4文字のラベル）。
+     字サイズ .68rem は本番と同じ系統のフォント（Noto Serif JP / Noto Sans JP）で全文が入るための値（⭐️ミナ D-P2-1、#1731 Scope 追補）。
      右端の隙間（#1728、8px 以上）・ボタンの大きさと位置・「現在地」の max-width は変えない。字間は 0 未満にしない。 */
-  .codex-global-brand { letter-spacing: .015em; }
+  .codex-global-brand { font-size: .68rem; letter-spacing: .015em; }
 }
 @media (max-width: 340px) {
   .codex-global-brand { letter-spacing: 0; }
