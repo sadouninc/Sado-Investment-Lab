@@ -105,9 +105,10 @@ class ThemeToggleMobileTests(unittest.TestCase):
         narrow = media_block(self.book, "max-width: 360px")
         self.assertIn("right: 10px", narrow)
         self.assertIn("width: 40px; height: 40px", narrow)
-        # 360px 以下では同じセレクタの規則が2つある（right と width）。後の規則が勝つ順にまとめて読む。
+        # 360px 以下では同じセレクタの規則が2つある（right と width）。
+        # decl() は最初に一致した値を返すので、後の規則（カスケードで勝つ側）が先に来るよう逆順につなぐ。
         narrow_toggle = ";".join(
-            re.findall(r"(?m)^\s*\.theme-toggle, \.back-to-top\s*\{([^}]*)\}", narrow)
+            reversed(re.findall(r"(?m)^\s*\.theme-toggle, \.back-to-top\s*\{([^}]*)\}", narrow))
         )
         narrow_right = px(decl(narrow_toggle, "right"))
         narrow_width = px(decl(narrow_toggle, "width"))
