@@ -141,7 +141,7 @@ def build_themes() -> None:
             f"<strong>{title}</strong><span>{source.name}</span></a>"
         )
         page = front_matter(title, f"{title}のテーマ分析", url)
-        page += '<p class="breadcrumb"><a href="{{ \'/themes/\' | relative_url }}">Themes</a> / '
+        page += '<p class="breadcrumb"><a href="{{ \'/themes/\' | relative_url }}">投資テーマ</a> / '
         page += f"{title}</p>\n\n"
         page += source.read_text(encoding="utf-8")
         write(SITE / "themes" / page_slug / "index.md", page)

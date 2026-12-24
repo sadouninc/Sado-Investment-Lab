@@ -101,3 +101,56 @@ def test_navigation_config_does_not_mutate_source_contracts() -> None:
     navigation.load_navigation(CONFIG_PATH)
     assert OS_MAP_PATH.read_text(encoding="utf-8") == before_os
     assert CONCEPT_PATH.read_text(encoding="utf-8") == before_concept
+
+
+def _shell_match(payload: dict, current_path: str) -> dict | None:
+    """Same rule as GLOBAL_NAVIGATION_SHELL: AVAILABLE, prefix match ('/' exact), longest route wins."""
+    candidates = [
+        record
+        for record in payload["routes"]
+        if record.get("availability") == "AVAILABLE" and record.get("route")
+        and (current_path == "/" if record["route"] == "/" else current_path.startswith(record["route"]))
+    ]
+    candidates.sort(key=lambda record: len(record["route"]), reverse=True)
+    return candidates[0] if candidates else None
+
+
+def test_themes_route_is_discover_stage_investment_themes() -> None:
+    payload = navigation.load_navigation(CONFIG_PATH)
+    navigation.validate_navigation(payload)
+    rows = [record for record in payload["routes"] if record.get("route") == "/themes/"]
+    assert len(rows) == 1
+    row = rows[0]
+    assert row["primary_journey_stage"] == "discover"
+    assert row["secondary_journey_stages"] == ["understand"]
+    assert row["user_facing_label_ja"] == "投資テーマ"
+    assert row["parent_route"] == "/"
+    assert row["canonical_destination"] == "/themes/"
+    assert row["legacy_aliases"] == []
+    assert row["concept_route"] is None
+    assert row["availability"] == "AVAILABLE"
+    assert navigation.resolve_route(payload, "/themes/")["primary_journey_stage"] == "discover"
+
+
+def test_each_theme_page_resolves_to_themes_row_by_shell_prefix_rule() -> None:
+    payload = navigation.load_navigation(CONFIG_PATH)
+    for path in ("/themes/", "/themes/ai/", "/themes/datacenter/"):
+        matched = _shell_match(payload, path)
+        assert matched is not None, path
+        assert matched["route"] == "/themes/", path
+
+
+def test_build_themes_page_breadcrumb_uses_investment_themes_label(tmp_path, monkeypatch) -> None:
+    spec = importlib.util.spec_from_file_location("build_site_for_themes", ROOT / ".github" / "pages" / "build_site.py")
+    assert spec and spec.loader
+    build_site = importlib.util.module_from_spec(spec)
+    monkeypatch.setitem(sys.modules, spec.name, build_site)
+    spec.loader.exec_module(build_site)
+    monkeypatch.setattr(build_site, "SITE", tmp_path)
+    build_site.build_themes()
+    pages = sorted((tmp_path / "themes").glob("*/index.md"))
+    assert pages, "build_themes() produced no theme pages"
+    for page in pages:
+        text = page.read_text(encoding="utf-8")
+        assert '<p class="breadcrumb"><a href="{{ \'/themes/\' | relative_url }}">投資テーマ</a> / ' in text, page
+        assert "Themes</a>" not in text, page
