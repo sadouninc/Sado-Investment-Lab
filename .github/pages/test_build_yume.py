@@ -251,6 +251,32 @@ class BuildYumeTest(unittest.TestCase):
             self.assertIn(order["decision_id"], page)
 
 
+class NavigationRouteTest(unittest.TestCase):
+    """#1733（⭐️ミナ D-P3-3）: /yume/ を経路の分類表に載せ、共通ヘッダーを「現在地: 振り返る」にする。"""
+
+    def test_navigation_route(self) -> None:
+        nav = json.loads((HERE / "navigation-v1.json").read_text(encoding="utf-8"))
+        rows = [row for row in nav["routes"] if row.get("route") == "/yume/"]
+        self.assertEqual(1, len(rows))
+        row = rows[0]
+        self.assertEqual("/yume/", row["canonical_destination"])
+        self.assertEqual("review", row["primary_journey_stage"])
+        self.assertEqual(["record"], row["secondary_journey_stages"])
+        self.assertEqual(by.TEXT["title"], row["user_facing_label_ja"])
+        self.assertEqual("/", row["parent_route"])
+        self.assertEqual([], row["legacy_aliases"])
+        self.assertIsNone(row["concept_route"])
+        self.assertEqual("AVAILABLE", row["availability"])
+        # 分類表として正しい（重複 route・重複 canonical なし）。「振り返る」のまとまりに解決される。
+        nav_spec = importlib.util.spec_from_file_location("navigation", HERE / "navigation.py")
+        navigation = importlib.util.module_from_spec(nav_spec)
+        nav_spec.loader.exec_module(navigation)
+        navigation.validate_navigation(nav)
+        self.assertEqual("review", navigation.resolve_route(nav, "/yume/")["primary_journey_stage"])
+        groups = {group["id"]: group["label_ja"] for group in nav["navigation_groups"]}
+        self.assertEqual("振り返る", groups["review"])
+
+
 class StatusReasonsTest(unittest.TestCase):
     """#1661（⭐️ミナ D-P3-2）: 理由のコードに日本語の説明を併記する。コードは隠さない。"""
 
