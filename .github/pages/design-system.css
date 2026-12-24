@@ -358,10 +358,11 @@
 }
 
 @media (max-width: 760px) {
+  /* #1728: 右端は padding-inline 8px ＋ 52px = 60px を空ける。ボタン（right 10px ＋ 幅 42px = 52px）と「現在地」の間に 8px 以上の隙間を残す。 */
   .codex-global-header__brand-row {
     min-height: 2.1rem;
     gap: .4rem;
-    padding-right: 2.75rem;
+    padding-right: 3.25rem;
   }
   .codex-global-brand { font-size: .72rem; letter-spacing: .035em; }
   .codex-global-context { max-width: 38vw; }

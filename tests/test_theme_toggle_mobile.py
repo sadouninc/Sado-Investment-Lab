@@ -72,7 +72,7 @@ class ThemeToggleMobileTests(unittest.TestCase):
     def test_toggle_breakpoint_matches_shared_header_reservation(self):
         # #1544: 641〜760px で従来位置（top: 78px）に残り、章ナビの下に潜っていた。
         # ボタンを動かす幅と、共通ヘッダーが場所を空ける幅を同じ 760px にする。
-        self.assertIn("padding-right: 2.75rem", media_block(self.design, "max-width: 760px", self.design.index("@media (max-width: 760px) {") + 1))
+        self.assertIn("padding-right: 3.25rem", media_block(self.design, "max-width: 760px", self.design.index("@media (max-width: 760px) {") + 1))
         self.assertIn(".theme-toggle { top: 0; right: 10px; z-index: 16; }", self.mobile)
         # 640px 以下の共通ブロックで別の位置に上書きしない（帯域ごとに位置が割れないように）。
         self.assertNotIn(".theme-toggle", media_block(self.book, "max-width: 640px"))
@@ -98,11 +98,20 @@ class ThemeToggleMobileTests(unittest.TestCase):
         right = px(decl(self.toggle, "right"))
         base = rule(self.book, ".theme-toggle, .back-to-top")
         width = px(decl(base, "width"))
-        self.assertLessEqual(right + width, pad_inline + reserved)
-        # 360px 以下の共通規則（right: 10px、40×40）でも収まる。
+        # #1728: 等号では文字がボタンの縁に接する。目で分かる隙間（8px 以上）を求める。
+        min_gap = 8.0
+        self.assertGreaterEqual(pad_inline + reserved - (right + width), min_gap)
+        # 360px 以下の共通規則（right: 10px、40×40）でも 8px 以上空く。
         narrow = media_block(self.book, "max-width: 360px")
         self.assertIn("right: 10px", narrow)
         self.assertIn("width: 40px; height: 40px", narrow)
+        # 360px 以下では同じセレクタの規則が2つある（right と width）。後の規則が勝つ順にまとめて読む。
+        narrow_toggle = ";".join(
+            re.findall(r"(?m)^\s*\.theme-toggle, \.back-to-top\s*\{([^}]*)\}", narrow)
+        )
+        narrow_right = px(decl(narrow_toggle, "right"))
+        narrow_width = px(decl(narrow_toggle, "width"))
+        self.assertGreaterEqual(pad_inline + reserved - (narrow_right + narrow_width), min_gap)
 
     def test_tap_area_is_at_least_40px(self):
         base = rule(self.book, ".theme-toggle, .back-to-top")
