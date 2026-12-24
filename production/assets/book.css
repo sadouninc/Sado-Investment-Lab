@@ -266,7 +266,7 @@ main.book-shell li {
 .theme-toggle { top: 78px; font-size: 1.1rem; }
 .back-to-top { bottom: 18px; }
 @media (max-width: 760px) {
-  /* #1536 / #1544: 本文の上に浮かせず、共通ヘッダーのブランド行の右端（design-system.css が 760px 以下で padding-right: 2.75rem で空けている場所）に置く。
+  /* #1536 / #1544: 本文の上に浮かせず、共通ヘッダーのブランド行の右端（design-system.css が 760px 以下で padding-right: 3.25rem で空けている場所）に置く。
      ヘッダー（z-index: 15）より上に出し、進捗バー（20）より下。本文はヘッダーより下を流れるので、見える本文には重ならない。
      共通ヘッダーが空ける幅（760px 以下）にそろえ、641〜760px で章ナビの下に潜る隙間をなくす。 */
   .theme-toggle { top: 0; right: 10px; z-index: 16; }
