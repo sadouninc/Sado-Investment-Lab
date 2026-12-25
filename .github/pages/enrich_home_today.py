@@ -1104,7 +1104,7 @@ def render_portfolio_impact(dataset: Mapping[str, Any]) -> str:
     for row in positions:
         if not isinstance(row, Mapping):
             continue
-        name = row.get("name") or row.get("security_code") or "名称不明"
+        name = row.get("name") or row.get("security_name") or row.get("security_code") or "名称不明"
         security_code = row.get("security_code")
         code_html = f'<span class="home-portfolio-position__code">{_e(security_code)}</span>' if security_code else ""
         details: list[str] = []
@@ -1114,7 +1114,7 @@ def render_portfolio_impact(dataset: Mapping[str, Any]) -> str:
             details.append(_e(row.get("details")))
         detail_html = " / ".join(details) if details else "確認済みの保有に記録された銘柄"
         cards.append(
-            '<article class="home-portfolio-position">'
+            '<article class="home-portfolio-position" role="listitem">'
             f'{code_html}<h3>{_e(name)}</h3>'
             f'<p>{detail_html}</p>'
             '<p class="home-portfolio-position__impact">影響判定: 未接続 / UNKNOWN</p>'
@@ -1136,7 +1136,7 @@ def render_portfolio_impact(dataset: Mapping[str, Any]) -> str:
       <p>{_date_html(reason)}</p>
       <p>{_e(freshness_note)} Portfolio as of: {_date_html(as_of)}</p>
     </div>
-    <div class="home-portfolio-grid" aria-label="保有銘柄の一覧">
+    <div class="home-portfolio-grid" role="list" aria-label="保有銘柄の一覧">
 {grid}
     </div>
     <div class="codex-evidence home-portfolio-evidence">
