@@ -398,7 +398,7 @@ def render_market_compass_page(
 .mc-history-details .mc-card { border: 0; border-top: 1px solid var(--codex-border-subtle, #d4c8b6); border-radius: 0; padding-left: 0; padding-right: 0; }
 .mc-card-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 0.5rem; margin-bottom: 0.5rem; }
 .mc-card-title { display: flex; align-items: center; gap: 0.5rem; }
-.mc-code { font-weight: bold; background: var(--codex-border-subtle, #e5ded0); padding: 0.1rem 0.4rem; border-radius: 0.2rem; font-size: 0.85rem; }
+.mc-code { font-weight: bold; background: var(--codex-border-subtle, #e5ded0); padding: 0.1rem 0.4rem; border-radius: 0.2rem; font-size: 0.85rem; white-space: nowrap; }
 .mc-name { margin: 0; font-size: 1.05rem; }
 .mc-badges { display: flex; flex-wrap: wrap; gap: 0.3rem; }
 .mc-badge, .mc-integrity-badge, .mc-authority-badge { font-size: 0.75rem; }
@@ -421,7 +421,7 @@ def render_market_compass_page(
     page.append('<div class="mc-container codex-page-shell">')
 
     # Breadcrumb & Page Header
-    page.append('  <p class="mc-breadcrumb"><a href="{{ \'/\' | relative_url }}">Home</a> / Research / Market Compass</p>')
+    page.append('  <p class="mc-breadcrumb breadcrumb"><a href="{{ \'/\' | relative_url }}">Home</a> / 市場コンパス</p>')
     page.append('  <div class="mc-header codex-page-header">')
     page.append('    <h1>🧭 市場コンパス</h1>')
     page.append('    <p class="mc-subtitle">Market Compass v0.1 · 読み取り専用エビデンス</p>')

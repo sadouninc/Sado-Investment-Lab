@@ -154,3 +154,31 @@ def test_build_themes_page_breadcrumb_uses_investment_themes_label(tmp_path, mon
         text = page.read_text(encoding="utf-8")
         assert '<p class="breadcrumb"><a href="{{ \'/themes/\' | relative_url }}">投資テーマ</a> / ' in text, page
         assert "Themes</a>" not in text, page
+
+
+def test_market_compass_route_is_decide_stage() -> None:
+    """#1750: 市場コンパスは「判断する」（保有の危険管理に使う画面）。"""
+    payload = navigation.load_navigation(CONFIG_PATH)
+    navigation.validate_navigation(payload)
+    rows = [record for record in payload["routes"] if record.get("route") == "/research/market-compass/"]
+    assert len(rows) == 1
+    row = rows[0]
+    assert row["primary_journey_stage"] == "decide"
+    assert row["secondary_journey_stages"] == ["review"]
+    assert row["user_facing_label_ja"] == "市場コンパス"
+    assert row["parent_route"] == "/"
+    assert row["canonical_destination"] == "/research/market-compass/"
+    assert row["legacy_aliases"] == []
+    assert row["concept_route"] is None
+    assert row["availability"] == "AVAILABLE"
+    assert navigation.resolve_route(payload, "/research/market-compass/")["primary_journey_stage"] == "decide"
+
+
+def test_market_compass_page_resolves_to_its_row_by_shell_prefix_rule() -> None:
+    payload = navigation.load_navigation(CONFIG_PATH)
+    matched = _shell_match(payload, "/research/market-compass/")
+    assert matched is not None
+    assert matched["route"] == "/research/market-compass/"
+    # 既存の /research/ 配下の行の解決は変わらない。
+    assert _shell_match(payload, "/research/market-phase/ai-semiconductor/")["route"] == "/research/market-phase/ai-semiconductor/"
+    assert _shell_match(payload, "/research/investor-dna/")["route"] == "/research/investor-dna/"
