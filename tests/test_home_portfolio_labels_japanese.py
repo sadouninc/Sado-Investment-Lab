@@ -9,7 +9,8 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 MODULE_PATH = ROOT / ".github" / "pages" / "enrich_home_today.py"
 spec = importlib.util.spec_from_file_location("enrich_home_today", MODULE_PATH)
-assert spec and spec.loader
+if spec is None or spec.loader is None:
+    raise ImportError(f"Cannot load module from {MODULE_PATH}")
 module = sys.modules.get(spec.name)
 if module is None:
     module = importlib.util.module_from_spec(spec)
