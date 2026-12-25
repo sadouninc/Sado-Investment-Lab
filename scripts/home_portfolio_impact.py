@@ -53,6 +53,5 @@ def project_portfolio_impact(dataset: Mapping[str, Any]) -> dict[str, Any]:
         "impact_reason": (
             "保有銘柄は確認できますが、"
             "銘柄ごとの市場・研究・シグナルとのひも付けはまだ接続していません。"
-            "ホームでは独自の影響スコアや売買の判断を出しません。"
         ),
     }
