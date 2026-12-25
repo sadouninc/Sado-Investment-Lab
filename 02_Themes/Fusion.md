@@ -1,9 +1,9 @@
 # 核融合
 
-## Thesis
-## Demand Drivers
-## Supply Chain
-## Beneficiaries
-## Risks
-## Indicators
-## Sources
+## 投資仮説
+## 需要の源
+## 供給網
+## 恩恵を受ける企業
+## リスク
+## 先行指標
+## 出典

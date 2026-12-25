@@ -129,6 +129,14 @@ def build_framework() -> None:
     write(SITE / "framework" / "index.md", output)
 
 
+def theme_is_not_researched(text: str) -> bool:
+    """見出し行（``#`` で始まる行）と空行しか無いテーマを「調査前」とみなす（#1754）。
+
+    ファイル名では決め打ちしない。本文が1行でも書き足されれば「分析あり」になる。
+    """
+    return all(not line.strip() or line.lstrip().startswith("#") for line in text.splitlines())
+
+
 def build_themes() -> None:
     sources = sorted((ROOT / "02_Themes").glob("*.md"))
     cards: list[str] = []
@@ -136,14 +144,23 @@ def build_themes() -> None:
         page_slug = slug(source.stem)
         title = title_from_markdown(source)
         url = f"/themes/{page_slug}/"
+        text = source.read_text(encoding="utf-8")
+        not_researched = theme_is_not_researched(text)
+        # カードの下段はファイル名ではなく調査の状態を出す（#1754、文言は⭐️ミナ確定）。
+        status = "調査前（見出しのみ）" if not_researched else "分析あり"
         cards.append(
             f'<a class="content-card" href="{{{{ \'{url}\' | relative_url }}}}">'
-            f"<strong>{title}</strong><span>{source.name}</span></a>"
+            f"<strong>{title}</strong><span>{status}</span></a>"
         )
         page = front_matter(title, f"{title}のテーマ分析", url)
         page += '<p class="breadcrumb"><a href="{{ \'/themes/\' | relative_url }}">投資テーマ</a> / '
         page += f"{title}</p>\n\n"
-        page += source.read_text(encoding="utf-8")
+        if not_researched:
+            page += (
+                '<p class="codex-alert" data-state="unknown">'
+                "このテーマは調査前です（見出しだけで、本文はまだありません）。</p>\n\n"
+            )
+        page += text
         write(SITE / "themes" / page_slug / "index.md", page)
 
     index = front_matter("投資テーマ", "社会変化と需要の波及から投資テーマを考える", "/themes/")

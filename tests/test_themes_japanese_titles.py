@@ -100,12 +100,14 @@ def test_each_theme_page_title_breadcrumb_and_card_follow_japanese_h1(built_them
         assert f"title: {stem}\n" not in page, stem
         assert f"</a> / {stem}</p>" not in page, stem
         assert f"\n# {stem}\n" not in page, stem
-        # カードの見出しとリンク先（カード下のファイル名表示は変えない）
+        # カードの見出しとリンク先。下段は調査の状態（#1754）で、ファイル名は出さない
+        status = "分析あり" if stem == "AI" else "調査前（見出しのみ）"
         card = (
             f'<a class="content-card" href="{{{{ \'/themes/{page_slug}/\' | relative_url }}}}">'
-            f"<strong>{title}</strong><span>{stem}.md</span></a>"
+            f"<strong>{title}</strong><span>{status}</span></a>"
         )
         assert card in index, stem
+        assert f"<span>{stem}.md</span>" not in index, stem
         assert f"<strong>{stem}</strong>" not in index, stem
 
 
