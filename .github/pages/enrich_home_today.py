@@ -1112,7 +1112,7 @@ def render_portfolio_impact(dataset: Mapping[str, Any]) -> str:
             details.append(f"数量: {_e(row.get('quantity'))}")
         if row.get("details"):
             details.append(_e(row.get("details")))
-        detail_html = " / ".join(details) if details else "Canonical Portfolioに記録された保有銘柄"
+        detail_html = " / ".join(details) if details else "確認済みの保有に記録された銘柄"
         cards.append(
             '<article class="home-portfolio-position">'
             f'{code_html}<h3>{_e(name)}</h3>'
@@ -1136,7 +1136,7 @@ def render_portfolio_impact(dataset: Mapping[str, Any]) -> str:
       <p>{_date_html(reason)}</p>
       <p>{_e(freshness_note)} Portfolio as of: {_date_html(as_of)}</p>
     </div>
-    <div class="home-portfolio-grid" aria-label="Canonical Portfolio holdings">
+    <div class="home-portfolio-grid" aria-label="保有銘柄の一覧">
 {grid}
     </div>
     <div class="codex-evidence home-portfolio-evidence">
