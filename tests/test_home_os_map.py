@@ -147,6 +147,6 @@ def test_home_mobile_layout_preserves_priority_and_anchor_compatibility() -> Non
 def test_home_remains_read_only_and_does_not_claim_priority_scoring() -> None:
     home = HOME_PATH.read_text(encoding="utf-8")
 
-    assert "Home独自のBUY/SELL判定や優先順位スコアは作りません" in home
+    assert "ホームでは独自の売買判定や優先順位のスコアは作りません" in home
     assert "Home専用のCanonical truthを作らない" in home
     assert "取得できていない状態を「問題なし」「最新」とは扱いません" in home

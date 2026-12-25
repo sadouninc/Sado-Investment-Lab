@@ -422,7 +422,8 @@ def test_portfolio_impact_renders_holdings_but_keeps_impact_unknown():
     assert "影響判定: 未接続 / UNKNOWN" in rendered
     assert "自分への影響: 未判定 / UNKNOWN" in rendered
     assert "/risk-preflight/" in rendered
-    assert "BUY/SELL" in rendered
+    # #1766: 売買の判断を作らないという read-only の明示を、日本語の文で保つ。
+    assert "独自の影響スコア・売買の判断・個別銘柄への導線は作りません" in rendered
     assert payload == before
 
 
@@ -445,7 +446,7 @@ def test_portfolio_impact_missing_fails_closed_without_fake_empty_holdings():
 
     assert "自分への影響は判定できません / UNAVAILABLE" in rendered
     assert "home-portfolio-position" not in rendered
-    assert "Portfolio source: 取得できません / MISSING" in rendered
+    assert "保有の取得元: 取得できません / MISSING" in rendered
 
 
 def test_portfolio_mobile_uses_stack_grid_not_horizontal_table():
@@ -1636,8 +1637,8 @@ def test_home_status_section_has_no_bare_date_when_current(portfolio_status):
         f"nikkei225 ({_DATE_UNIT}2026-08-10</span> &lt; expected {_DATE_UNIT}2026-08-11</span>)"
     ) in rendered
     portfolio_as_of = "2026-08-12" if portfolio_status == "OK" else "2026-08-01"
-    assert f"Portfolio as of: {_DATE_UNIT}{portfolio_as_of}</span>" in rendered
-    assert f"Portfolio as of: {portfolio_as_of}" in visible
+    assert f"保有の基準日: {_DATE_UNIT}{portfolio_as_of}</span>" in rendered
+    assert f"保有の基準日: {portfolio_as_of}" in visible
 
 
 def test_home_status_section_has_no_bare_date_when_not_generated_today():
@@ -1674,7 +1675,7 @@ def test_home_unavailable_sector_and_portfolio_reasons_keep_dates_as_units():
     assert _bare_dates(rendered) == []
     assert "<b>no snapshot</b>" not in rendered
     assert f"&lt;b&gt;no snapshot&lt;/b&gt; after {_DATE_UNIT}2026-08-09</span>" in rendered
-    assert "Portfolio source: 取得できません / MISSING / as of: 時点不明" in rendered
+    assert "保有の取得元: 取得できません / MISSING / 基準日: 時点不明" in rendered
 
 
 def test_home_date_lines_keep_read_model_plain():

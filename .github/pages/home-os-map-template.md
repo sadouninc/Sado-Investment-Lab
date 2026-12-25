@@ -18,7 +18,7 @@ permalink: /
   <section class="home-os-section home-today" aria-labelledby="today-title">
     <p class="eyebrow">TODAY</p>
     <h2 id="today-title">今日見る</h2>
-    <p>Home独自のBUY/SELL判定や優先順位スコアは作りません。既存のread-only画面へ直接進みます。</p>
+    <p>ホームでは独自の売買判定や優先順位のスコアは作りません。既存の閲覧専用の画面へ直接進みます。</p>
     <!-- SIL:TODAY_ENTRIES -->
   </section>
 
