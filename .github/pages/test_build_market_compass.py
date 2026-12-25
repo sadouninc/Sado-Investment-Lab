@@ -618,3 +618,62 @@ def test_observed_zero_margin_says_none(tmp_path, monkeypatch):
     )
     rendered = bmc.render_market_compass_page(evaluated, generated_on="2026-12-19")
     assert "信用建玉:</strong> なし（観測で建玉が0件）" in rendered
+
+
+# --- #1748: 節3の売却日なし表記と 320px の折りたたみ内の幅 ---------------------------
+
+
+def _evaluated_with_one_exit_date_removed():
+    import copy
+
+    evaluated = copy.deepcopy(bmc.generate_market_compass_projection())
+    target = evaluated["reentry_watch"][0]
+    candidate = dict(target.get("reentry_candidate") or {})
+    candidate.pop("exit_date", None)
+    target["reentry_candidate"] = candidate
+    return evaluated, target
+
+
+def test_history_card_without_exit_date_says_exit_date_unknown_not_candidate():
+    """#1748 AC1: 売却確定日が無い記録は「売却日不明」。「売却済み候補」は生成物のどこにも出さない。"""
+    evaluated, target = _evaluated_with_one_exit_date_removed()
+    card = bmc._render_security_card(target, is_current_holding=False)
+    assert '<span class="mc-meta-item">売却日不明' in card
+    assert "売却確定日" not in card
+
+    rendered = bmc.render_market_compass_page(evaluated, generated_on=GENERATED_ON)
+    assert card in _history_section(rendered)
+    assert "売却済み候補" not in rendered
+    # 実データの生成物にも出ない。
+    assert "売却済み候補" not in _real_rendered()
+
+
+def test_history_card_with_exit_date_keeps_exit_date_label():
+    """#1748 AC2: 売却確定日がある記録は今までどおり「売却確定日: <日付>」。"""
+    evaluated = bmc.generate_market_compass_projection()
+    section = _history_section(bmc.render_market_compass_page(evaluated, generated_on=GENERATED_ON))
+    for item in evaluated["reentry_watch"]:
+        exit_date = (item.get("reentry_candidate") or {}).get("exit_date")
+        assert exit_date, f"exit_date がない記録: {item.get('security_code')}"
+        card = bmc._render_security_card(item, is_current_holding=False)
+        assert f'<span class="mc-meta-item">売却確定日: {exit_date}' in card
+        assert "売却日不明" not in card
+        assert card in section
+
+
+def test_history_cards_drop_frame_and_side_padding_only_inside_history_details():
+    """#1748 AC3 の静的な裏付け: 枠と左右の余白をなくすのは節3の折りたたみの中のカードだけ。"""
+    rendered = _real_rendered()
+    style = rendered.split("<style>", 1)[1].split("</style>", 1)[0]
+    rule = (
+        ".mc-history-details .mc-card { border: 0; border-top: 1px solid var(--codex-border-subtle, #d4c8b6); "
+        "border-radius: 0; padding-left: 0; padding-right: 0; }"
+    )
+    assert rule in style
+    # 節1・節2のカード（.mc-card 全体）の規則は変えない。
+    assert "\n.mc-card { min-width: 0; }\n" in style
+    card_rules = [line for line in style.splitlines() if ".mc-card {" in line or ".mc-card{" in line]
+    assert card_rules == [".mc-card { min-width: 0; }", rule]
+    # 色は既存のトークンだけ（新しい --codex-* を定義しない）。
+    assert "--codex-border-subtle" in rule
+    assert "--codex-" not in style.replace("var(--codex-", "")
