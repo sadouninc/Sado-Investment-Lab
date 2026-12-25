@@ -64,7 +64,9 @@ def test_weekday_closures_match_the_table_both_ways(calendar, table):
     in_calendar = {
         e["date"] for e in _closure_rows(calendar) if start <= e["date"] <= end and _is_weekday(e["date"])
     }
-    in_table = {c["date"] for c in table["closures"] if start <= c["date"] <= end}
+    # Weekday filter on both sides (the table lists weekdays only today; see
+    # tests/test_jpx_trading_sessions_reference.py), so the comparison stays symmetric.
+    in_table = {c["date"] for c in table["closures"] if start <= c["date"] <= end and _is_weekday(c["date"])}
     assert in_table, "expected table closures in the shared period"
     assert sorted(in_table - in_calendar) == [], "table closures missing from market_calendar"
     assert sorted(in_calendar - in_table) == [], "market_calendar closures not in the table"
