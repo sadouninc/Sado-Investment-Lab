@@ -739,3 +739,16 @@ def test_subtitle_and_section_headings_are_japanese_only():
         assert old not in rendered, old
     # Non-goals: Authority の行と重要ルールの行は残す
     assert "BOJ RED != 全銘柄AVOID" in rendered
+
+
+def test_section1_and_section2_body_labels_are_japanese_only():
+    """#1758（⭐️ミナ D-P3-1・❤️レイ P3-1）: 節1・節2の本文ラベルから英語の括弧書きを外す。意味は変えない。"""
+    rendered = _real_rendered()
+    lines = [line.strip() for line in rendered.splitlines()]
+    assert "<p>日銀政策金利・マクロ先行リスク指標:" in lines
+    assert "<strong>保有ポジション状態:</strong> <code>data/portfolio/current.json</code>" in lines
+    for old in ("(BOJ Sensor State)", "(Canonical Portfolio)"):
+        assert old not in rendered, old
+    # Non-goals: 重要ルールの行と Authority の行は残す
+    assert "<code>BOJ RED != 全銘柄AVOID</code>" in rendered
+    assert '<p class="mc-meta">Authority: <code>READ_ONLY_EVIDENCE</code></p>' in rendered

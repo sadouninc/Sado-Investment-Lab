@@ -451,7 +451,7 @@ def render_market_compass_page(
     }.get(boj_upper, "unknown")
     css_boj = f"mc-macro-{boj_upper.lower()}"
 
-    page.append('      <p>日銀政策金利・マクロ先行リスク指標 (BOJ Sensor State):')
+    page.append('      <p>日銀政策金利・マクロ先行リスク指標:')
     page.append(f'        <span class="mc-macro-status {css_boj} codex-status-chip" data-state="{boj_visual_role}">{html.escape(boj_label)}</span>')
     page.append('      </p>')
     page.append('      <small style="color: var(--codex-text-muted, #555);">')
@@ -465,7 +465,7 @@ def render_market_compass_page(
     page.append('  <section class="mc-section">')
     page.append('    <h2 class="mc-section-title">2. 現在保有の危険管理</h2>')
     page.append('    <div class="mc-notice-box codex-alert">')
-    page.append('      <strong>保有ポジション状態 (Canonical Portfolio):</strong> <code>data/portfolio/current.json</code>')
+    page.append('      <strong>保有ポジション状態:</strong> <code>data/portfolio/current.json</code>')
     has_provisional = any(
         item.get("portfolio_authority_status") == "PROVISIONAL"
         for item in current_holdings + membership_unknown
