@@ -142,3 +142,81 @@ def test_grid_slice_is_not_shortened_by_inner_div():
     assert "<div" not in grid[len('<div class="home-portfolio-grid"'):]
     assert grid.count("</article>") == 2
     assert grid.rstrip().endswith("</article>")
+
+
+# --- #1766: 注意枠の重複する2行目と、節の英語の文を日本語にする ---
+
+
+def _alert(html: str) -> str:
+    start = html.index('<div class="codex-alert"')
+    end = html.index("</div>", start)
+    return html[start:end]
+
+
+def _alert_paragraphs(html: str) -> list[str]:
+    import re
+
+    return re.findall(r"<p>(.*?)</p>", _alert(html))
+
+
+def _section_text(html: str) -> str:
+    import re
+
+    return re.sub(r"<[^>]+>", "", html)
+
+
+def test_not_stale_second_line_is_only_the_portfolio_date():
+    html = module.render_portfolio_impact(_dataset())
+    alert = _alert(html)
+    second = _alert_paragraphs(html)[1]
+
+    assert _section_text(second) == "保有の基準日: 2026-12-25"
+    assert "Market/Research/Signal" not in alert
+    # 1行目（#1763 の impact_reason）と同じ文を2行目で繰り返さない
+    assert "保有銘柄は確認できますが" not in second
+    assert _section_text(alert).count("保有銘柄は確認できますが") == 1
+    assert "Portfolio as of" not in html
+    # 日付の折り返し防止は維持する
+    assert '<span style="white-space:nowrap;">2026-12-25</span>' in second
+
+
+def test_stale_keeps_freshness_sentence_before_the_portfolio_date():
+    data = _dataset()
+    data["source_status"][0]["status"] = "STALE"
+    html = module.render_portfolio_impact(data)
+    second = _section_text(_alert_paragraphs(html)[1])
+
+    assert second == (
+        "保有情報が古いため、銘柄評価ではなく鮮度問題として扱います。保有の基準日: 2026-12-25"
+    )
+    assert "Market/Research/Signal" not in html
+
+
+def test_unavailable_source_line_is_japanese_and_keeps_date_unit():
+    data = {
+        "source_status": [
+            {"name": "portfolio", "status": "MISSING", "as_of": "2026-12-24", "reason": "なし"}
+        ],
+        "portfolio": None,
+    }
+    html = module.render_portfolio_impact(data)
+    text = _section_text(html)
+
+    assert "保有の取得元: 取得できません / MISSING / 基準日: 2026-12-24" in text
+    assert "Portfolio source" not in html
+    assert "as of:" not in html
+    assert '<span style="white-space:nowrap;">2026-12-24</span>' in html
+
+
+def test_section_has_no_english_read_only_wording():
+    for status in ("OK", "STALE", "PARTIAL"):
+        data = _dataset()
+        data["source_status"][0]["status"] = status
+        html = module.render_portfolio_impact(data)
+
+        assert (
+            "ホームは保有情報を表示するだけで、独自の影響スコア・売買の判断・個別銘柄への導線は作りません。"
+            in html
+        )
+        for word in ("read-only", "impact score", "BUY/SELL"):
+            assert word not in html, (status, word)

@@ -1094,7 +1094,7 @@ def render_portfolio_impact(dataset: Mapping[str, Any]) -> str:
     <div class="codex-alert" data-state="unavailable">
       <strong>自分への影響は判定できません / UNAVAILABLE</strong>
       <p>{_date_html(reason)}</p>
-      <p>Portfolio source: {_e(label)} / {_e(status)} / as of: {_date_html(as_of)}</p>
+      <p>保有の取得元: {_e(label)} / {_e(status)} / 基準日: {_date_html(as_of)}</p>
     </div>
   </section>
 
@@ -1126,7 +1126,7 @@ def render_portfolio_impact(dataset: Mapping[str, Any]) -> str:
     freshness_note = (
         "保有情報が古いため、銘柄評価ではなく鮮度問題として扱います。"
         if status == "STALE"
-        else "保有銘柄は確認できますが、個別銘柄へのMarket/Research/Signal影響は未接続です。"
+        else ""
     )
     return f'''  <section class="home-os-section home-portfolio-impact" aria-labelledby="portfolio-impact-title">
     <p class="eyebrow">PORTFOLIO IMPACT</p>
@@ -1134,14 +1134,14 @@ def render_portfolio_impact(dataset: Mapping[str, Any]) -> str:
     <div class="codex-alert" data-state="{alert_token}">
       <strong>自分への影響: 未判定 / {impact_state}</strong>
       <p>{_date_html(reason)}</p>
-      <p>{_e(freshness_note)} Portfolio as of: {_date_html(as_of)}</p>
+      <p>{_e(freshness_note)}保有の基準日: {_date_html(as_of)}</p>
     </div>
     <div class="home-portfolio-grid" role="list" aria-label="保有銘柄の一覧">
 {grid}
     </div>
     <div class="codex-evidence home-portfolio-evidence">
       <a href="{{{{ '{PORTFOLIO_PREFLIGHT_ROUTE}' | relative_url }}}}">Portfolio Preflightで保有・リスクを確認する</a>
-      <p class="codex-evidence__meta">Homeは保有情報をread-only表示し、独自のimpact score・BUY/SELL・個別銘柄routeを生成しません。</p>
+      <p class="codex-evidence__meta">ホームは保有情報を表示するだけで、独自の影響スコア・売買の判断・個別銘柄への導線は作りません。</p>
     </div>
   </section>
 
