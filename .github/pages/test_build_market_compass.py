@@ -63,7 +63,8 @@ def test_section_separation_and_membership():
 
     rendered = bmc.render_market_compass_page(evaluated, generated_on=GENERATED_ON)
 
-    assert "2. 現在保有の危険管理 (Current Holdings)" in rendered
+    assert '<h2 class="mc-section-title">2. 現在保有の危険管理</h2>' in rendered
+    assert "(Current Holdings)" not in rendered
     assert "3. 売却済み銘柄の過去の観測記録（2026-08 時点・更新停止）" in rendered
     assert "富士通" in rendered
     assert "売却価格: 3715.0円" in rendered
@@ -259,7 +260,9 @@ def test_shared_visual_contract_and_japanese_primary_title():
 
     assert "title: 市場コンパス" in rendered
     assert "<h1>🧭 市場コンパス</h1>" in rendered
-    assert "Market Compass v0.1 · 読み取り専用エビデンス" in rendered
+    assert '<p class="mc-subtitle">読み取り専用の観測記録（売買の推奨・発注はしない）</p>' in rendered
+    assert "Market Compass v0.1" not in rendered
+    assert "読み取り専用エビデンス" not in rendered
     assert 'class="mc-container codex-page-shell"' in rendered
     assert "codex-page-header" in rendered
     assert "codex-summary-grid" in rendered
@@ -709,3 +712,30 @@ def test_security_code_chip_does_not_wrap():
         ".mc-code { font-weight: bold; background: var(--codex-border-subtle, #e5ded0); padding: 0.1rem 0.4rem; "
         "border-radius: 0.2rem; font-size: 0.85rem; white-space: nowrap; }"
     ]
+
+
+def test_subtitle_and_section_headings_are_japanese_only():
+    """#1755（⭐️ミナ D-P3-1）: 副題と節1・2・4の見出しから英語の括弧書き・内部識別子を外す。節3は不変。"""
+    rendered = _real_rendered()
+    assert '<p class="mc-subtitle">読み取り専用の観測記録（売買の推奨・発注はしない）</p>' in rendered
+    titles = [
+        line.strip()
+        for line in rendered.splitlines()
+        if line.strip().startswith('<h2 class="mc-section-title">')
+    ]
+    assert titles == [
+        '<h2 class="mc-section-title">1. マクロリスク状況（日銀の早期警戒）</h2>',
+        '<h2 class="mc-section-title">2. 現在保有の危険管理</h2>',
+        '<h2 class="mc-section-title">3. 売却済み銘柄の過去の観測記録（2026-08 時点・更新停止）</h2>',
+        '<h2 class="mc-section-title">4. 未確定状態・データ品質と原則</h2>',
+    ]
+    for old in (
+        "Market Compass v0.1",
+        "読み取り専用エビデンス",
+        "BOJ Early Warning #512",
+        "(Current Holdings)",
+        "Data Quality & Fail-Closed",
+    ):
+        assert old not in rendered, old
+    # Non-goals: Authority の行と重要ルールの行は残す
+    assert "BOJ RED != 全銘柄AVOID" in rendered
