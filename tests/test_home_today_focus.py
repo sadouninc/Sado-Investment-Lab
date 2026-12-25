@@ -98,7 +98,7 @@ class HomeTodayFocusTest(unittest.TestCase):
             self.assertEqual(once, twice)
             self.assertLess(once.index("today-focus-title"), once.index("map-title"))
             self.assertIn("最大3件", once)
-            self.assertIn("Home独自の順位付け（score・ranking）", once)
+            self.assertIn("ホームでは独自の点数・順位付けや売買の判断は出しません。", once)
 
 
 # --- #1295: per-reason observation dates from the derived watchlist (#1244) ----

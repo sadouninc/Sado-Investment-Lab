@@ -494,7 +494,7 @@ def render_today_focus(
     return f'''{FOCUS_MARKER}
     <p class="eyebrow">TODAY FOCUS</p>
     <h2 id="today-focus-title">では今日何を見る？</h2>
-    <p>保有・信用建玉・朝の注目候補から組み立てた先頭最大3件を表示します。Home独自の順位付け（score・ranking）や売買判断（BUY/SELL）はしません。</p>
+    <p>保有・信用建玉・朝の注目候補から組み立てた先頭最大3件を表示します。ホームでは独自の点数・順位付けや売買の判断は出しません。</p>
     {stale_note}
     <div class="summary-grid home-today-focus-grid">
 {cards_html}
