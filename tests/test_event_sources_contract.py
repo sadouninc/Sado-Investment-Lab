@@ -38,6 +38,14 @@ COUNTRIES = {"JP", "US"}
 # can be recorded (#1506). The lower bound is unchanged.
 E1_PERIOD_START = date(2026, 12, 1)
 E1_PERIOD_END = date(2027, 6, 30)
+# #1773: market_calendar only carries the exchange closures through 2027-12-31,
+# copied from data/reference/jpx-trading-sessions.json (range.end 2027-12-31).
+# economic / policy keep E1_PERIOD_END.
+MARKET_CALENDAR_PERIOD_END = date(2027, 12, 31)
+
+
+def _period_upper_bound(category: str) -> date:
+    return MARKET_CALENDAR_PERIOD_END if category == "market_calendar" else E1_PERIOD_END
 
 
 def _raw(category: str) -> dict:
@@ -63,19 +71,26 @@ def test_file_shape_and_conservative_coverage(category):
 # #1644: the reviewed files declare the period they were scoped to (#1176 E1,
 # 2026-12 to 2027-03). This is not a coverage claim; coverage stays false above.
 E1_SCOPED_PERIOD_END = "2027-03-31"
+# #1773: market_calendar was extended to the end of the confirmed trading-session table.
+SCOPED_PERIOD_END_BY_CATEGORY = {
+    "market_calendar": MARKET_CALENDAR_PERIOD_END.isoformat(),
+    "economic": E1_SCOPED_PERIOD_END,
+    "policy": E1_SCOPED_PERIOD_END,
+}
 
 
 @pytest.mark.parametrize("category", CATEGORIES)
 def test_period_end_is_a_plain_date_matching_the_scoped_period(category):
     raw = _raw(category)
-    assert raw["period_end"] == E1_SCOPED_PERIOD_END
+    expected = SCOPED_PERIOD_END_BY_CATEGORY[category]
+    assert raw["period_end"] == expected
     period_end = _plain_date(raw["period_end"])
-    assert E1_PERIOD_START <= period_end <= E1_PERIOD_END
+    assert E1_PERIOD_START <= period_end <= _period_upper_bound(category)
     for event in raw["events"]:
         assert _plain_date(event["date"]) <= period_end, f"event after period_end: {event['date']}"
     spec = SourceSpec(category, SOURCES / f"{category}.json", f"repository-reviewed-{category}")
     payload = collect([spec], as_of=raw["as_of"])
-    assert payload["period_end_by_category"][category] == E1_SCOPED_PERIOD_END
+    assert payload["period_end_by_category"][category] == expected
     assert payload["collector_diagnostics"][0]["period_end_error"] is None
 
 
@@ -89,12 +104,12 @@ def test_collector_reads_every_event_with_no_malformed(category):
     assert complete is False  # coverage_confirmed stays false
 
 
-def _check_event_fields(event: dict) -> None:
+def _check_event_fields(event: dict, *, period_end: date = E1_PERIOD_END) -> None:
     title = event.get("title")
     assert isinstance(title, str) and title.strip()
     when = _plain_date(event["date"])
-    assert E1_PERIOD_START <= when <= E1_PERIOD_END, (
-        f"outside the E1 period {E1_PERIOD_START.isoformat()}..{E1_PERIOD_END.isoformat()}: {event['date']}"
+    assert E1_PERIOD_START <= when <= period_end, (
+        f"outside the E1 period {E1_PERIOD_START.isoformat()}..{period_end.isoformat()}: {event['date']}"
     )
     if "start_date" in event:
         assert _plain_date(event["start_date"]) <= when
@@ -124,7 +139,7 @@ def _check_country_matches_source(event: dict) -> None:
 @pytest.mark.parametrize("category", CATEGORIES)
 def test_each_event_has_official_source_and_valid_fields(category):
     for event in _raw(category)["events"]:
-        _check_event_fields(event)
+        _check_event_fields(event, period_end=_period_upper_bound(category))
 
 
 def test_country_matches_source_and_timezone():
@@ -190,6 +205,15 @@ def test_e1_period_accepts_dates_within_bounds(value):
     _check_event_fields(_synthetic_event(date=value))
 
 
+def test_only_market_calendar_has_the_extended_upper_bound():
+    assert _period_upper_bound("market_calendar") == date(2027, 12, 31)
+    for category in ("economic", "policy"):
+        assert _period_upper_bound(category) == E1_PERIOD_END == date(2027, 6, 30)
+    _check_event_fields(_synthetic_event(date="2027-12-31"), period_end=MARKET_CALENDAR_PERIOD_END)
+    with pytest.raises(AssertionError, match=re.escape("outside the E1 period 2026-12-01..2027-12-31: 2028-01-01")):
+        _check_event_fields(_synthetic_event(date="2028-01-01"), period_end=MARKET_CALENDAR_PERIOD_END)
+
+
 @pytest.mark.parametrize("value", ["2026-11-30", "2027-07-01"])
 def test_e1_period_rejects_dates_outside_bounds(value):
     period = f"outside the E1 period {E1_PERIOD_START.isoformat()}..{E1_PERIOD_END.isoformat()}: {value}"
@@ -217,4 +241,9 @@ def test_collector_turns_missing_into_partial_events():
     total = sum(len(v) for v in payload["events"].values())
     assert total == sum(len(_raw(c)["events"]) for c in CATEGORIES) > 0
     assert payload.get("empty_confirmed") is not True
-    assert all(d["error"] is None for d in payload["collector_diagnostics"])
+    # #1773: the files may carry different as_of dates (market_calendar was updated
+    # alone), so each source is checked for errors at its own declared as_of.
+    for spec in specs:
+        own = collect([spec], as_of=_raw(spec.category)["as_of"])
+        assert own.get("empty_confirmed") is not True
+        assert all(d["error"] is None for d in own["collector_diagnostics"]), spec.category
