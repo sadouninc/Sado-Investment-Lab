@@ -30,8 +30,9 @@ def test_projects_canonical_holdings_without_inventing_impact():
     assert result["as_of"] == "2026-08-12"
     assert [row["security_code"] for row in result["positions"]] == ["6622", "3110"]
     assert result["impact_state"] == "UNKNOWN"
-    assert "未接続" in result["impact_reason"]
-    assert "BUY/SELL" in result["impact_reason"]
+    # 意味を保って日本語の文に合わせた（#1763）: 未接続であること・売買の判断を出さないこと
+    assert "まだ接続していません" in result["impact_reason"]
+    assert "売買の判断を出しません" in result["impact_reason"]
     assert dataset == before
 
 
@@ -73,3 +74,28 @@ def test_missing_source_status_fails_closed():
     assert result["status"] == "MISSING"
     assert result["positions"] == []
     assert result["impact_state"] == "UNAVAILABLE"
+
+
+def test_usable_holdings_reason_is_japanese_without_internal_terms():
+    # #1763: 注意枠の説明文に内部の呼び名・英語を出さない。判定は UNKNOWN のまま。
+    dataset = {
+        "source_status": [{"name": "portfolio", "status": "OK", "as_of": "2026-12-25"}],
+        "portfolio": {"positions": [{"security_code": "6622", "security_name": "ダイヘン"}]},
+    }
+
+    result = project_portfolio_impact(dataset)
+
+    assert result["impact_state"] == "UNKNOWN"
+    reason = result["impact_reason"]
+    assert reason == (
+        "保有銘柄は確認できますが、銘柄ごとの市場・研究・シグナルとのひも付けはまだ接続していません。"
+        "ホームでは独自の影響スコアや売買の判断を出しません。"
+    )
+    for term in ("Canonical Portfolio", "security-level", "join", "BUY/SELL", "score", "Home"):
+        assert term not in reason
+
+
+def test_unavailable_reason_is_unchanged():
+    result = project_portfolio_impact({"portfolio": {"positions": [{"name": "ダイヘン"}]}})
+
+    assert result["impact_reason"] == "保有銘柄を確認できないため、自分への影響を判定しません。"

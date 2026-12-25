@@ -51,8 +51,8 @@ def project_portfolio_impact(dataset: Mapping[str, Any]) -> dict[str, Any]:
         "positions": positions,
         "impact_state": "UNKNOWN",
         "impact_reason": (
-            "保有銘柄はCanonical Portfolioから確認できますが、"
-            "security-levelのMarket/Research/Signal joinは未接続です。"
-            "Homeで独自の影響score・BUY/SELLを生成しません。"
+            "保有銘柄は確認できますが、"
+            "銘柄ごとの市場・研究・シグナルとのひも付けはまだ接続していません。"
+            "ホームでは独自の影響スコアや売買の判断を出しません。"
         ),
     }
