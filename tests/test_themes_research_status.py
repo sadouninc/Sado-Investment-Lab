@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import re
 import sys
 from pathlib import Path
 
@@ -132,3 +133,32 @@ def test_alert_follows_the_source_not_the_file_name(build_site, tmp_path, monkey
     ai = (tmp_path / "site" / "themes" / "ai" / "index.md").read_text(encoding="utf-8")
     assert ALERT not in space
     assert ALERT in ai
+
+
+def _theme_cards(built_themes: Path) -> dict[str, str]:
+    index = (built_themes / "index.md").read_text(encoding="utf-8")
+    cards = re.findall(r'<a class="content-card" href="[^"]*/themes/([^/]+)/[^"]*">(.*?)</a>', index)
+    return dict(cards)
+
+
+def test_theme_cards_show_research_status_not_file_name(built_themes: Path) -> None:
+    cards = _theme_cards(built_themes)
+    assert len(cards) == len(NOT_RESEARCHED) + 1
+    assert cards["ai"] == "<strong>AI（人工知能）</strong><span>分析あり</span>"
+    for _stem, (page_slug, title) in NOT_RESEARCHED.items():
+        assert cards[page_slug] == f"<strong>{title}</strong><span>調査前（見出しのみ）</span>", page_slug
+    for body in cards.values():
+        assert ".md" not in body
+
+
+def test_card_status_follows_the_source_not_the_file_name(build_site, tmp_path, monkeypatch) -> None:
+    themes = tmp_path / "repo" / "02_Themes"
+    themes.mkdir(parents=True)
+    (themes / "Space.md").write_text("# 宇宙\n\n## 投資仮説\n打ち上げ需要。\n", encoding="utf-8")
+    (themes / "AI.md").write_text("# AI（人工知能）\n\n## はじめに\n", encoding="utf-8")
+    monkeypatch.setattr(build_site, "ROOT", tmp_path / "repo")
+    monkeypatch.setattr(build_site, "SITE", tmp_path / "site")
+    build_site.build_themes()
+    cards = _theme_cards(tmp_path / "site" / "themes")
+    assert cards["space"] == "<strong>宇宙</strong><span>分析あり</span>"
+    assert cards["ai"] == "<strong>AI（人工知能）</strong><span>調査前（見出しのみ）</span>"

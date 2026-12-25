@@ -146,9 +146,11 @@ def build_themes() -> None:
         url = f"/themes/{page_slug}/"
         text = source.read_text(encoding="utf-8")
         not_researched = theme_is_not_researched(text)
+        # カードの下段はファイル名ではなく調査の状態を出す（#1754、文言は⭐️ミナ確定）。
+        status = "調査前（見出しのみ）" if not_researched else "分析あり"
         cards.append(
             f'<a class="content-card" href="{{{{ \'{url}\' | relative_url }}}}">'
-            f"<strong>{title}</strong><span>{source.name}</span></a>"
+            f"<strong>{title}</strong><span>{status}</span></a>"
         )
         page = front_matter(title, f"{title}のテーマ分析", url)
         page += '<p class="breadcrumb"><a href="{{ \'/themes/\' | relative_url }}">投資テーマ</a> / '
