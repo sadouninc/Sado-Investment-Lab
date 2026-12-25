@@ -1,4 +1,4 @@
-# RareEarth
+# レアアース
 
 ## Thesis
 ## Demand Drivers

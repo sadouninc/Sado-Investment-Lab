@@ -146,8 +146,8 @@ def build_themes() -> None:
         page += source.read_text(encoding="utf-8")
         write(SITE / "themes" / page_slug / "index.md", page)
 
-    index = front_matter("Themes", "社会変化と需要の波及から投資テーマを考える", "/themes/")
-    index += "# Themes\n\n社会変化から需要の流れ、ボトルネック、関連企業を整理します。\n\n"
+    index = front_matter("投資テーマ", "社会変化と需要の波及から投資テーマを考える", "/themes/")
+    index += "# 投資テーマ\n\n社会変化から需要の流れ、ボトルネック、関連企業を整理します。\n\n"
     index += '<div class="content-grid">\n' + "\n".join(cards) + "\n</div>\n"
     write(SITE / "themes" / "index.md", index)
 
