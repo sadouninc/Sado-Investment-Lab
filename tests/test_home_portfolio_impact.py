@@ -30,9 +30,11 @@ def test_projects_canonical_holdings_without_inventing_impact():
     assert result["as_of"] == "2026-08-12"
     assert [row["security_code"] for row in result["positions"]] == ["6622", "3110"]
     assert result["impact_state"] == "UNKNOWN"
-    # 意味を保って日本語の文に合わせた（#1763）: 未接続であること・売買の判断を出さないこと
+    # 意味を保って日本語の文に合わせた（#1763）: 未接続であること
     assert "まだ接続していません" in result["impact_reason"]
-    assert "売買の判断を出しません" in result["impact_reason"]
+    # #1769: 「売買の判断を出さない」約束は節末尾に一本化した（節末尾の文と1回だけ出ることは
+    # tests/test_home_portfolio_labels_japanese.py で確かめる）。1行目には重ねて書かない。
+    assert "売買の判断" not in result["impact_reason"]
     assert dataset == before
 
 
@@ -87,10 +89,11 @@ def test_usable_holdings_reason_is_japanese_without_internal_terms():
 
     assert result["impact_state"] == "UNKNOWN"
     reason = result["impact_reason"]
+    # #1769: 「影響スコア・売買の判断を出さない」約束は節末尾に一本化し、1行目は状態の説明だけにする。
     assert reason == (
         "保有銘柄は確認できますが、銘柄ごとの市場・研究・シグナルとのひも付けはまだ接続していません。"
-        "ホームでは独自の影響スコアや売買の判断を出しません。"
     )
+    assert "影響スコア" not in reason
     for term in ("Canonical Portfolio", "security-level", "join", "BUY/SELL", "score", "Home"):
         assert term not in reason
 

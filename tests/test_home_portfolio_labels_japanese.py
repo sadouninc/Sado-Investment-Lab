@@ -220,3 +220,19 @@ def test_section_has_no_english_read_only_wording():
         )
         for word in ("read-only", "impact score", "BUY/SELL"):
             assert word not in html, (status, word)
+
+
+def test_section_states_no_impact_score_promise_only_once():
+    # #1769: 同じ節で「影響スコア・売買の判断を出さない」約束を繰り返さない（節末尾だけに残す）。
+    for status in ("OK", "STALE", "PARTIAL"):
+        data = _dataset()
+        data["source_status"][0]["status"] = status
+        html = module.render_portfolio_impact(data)
+        text = _section_text(html)
+
+        assert text.count("影響スコア") == 1, status
+        assert (
+            "ホームは保有情報を表示するだけで、独自の影響スコア・売買の判断・個別銘柄への導線は作りません。"
+            in text
+        ), status
+        assert "ホームでは独自の影響スコアや売買の判断を出しません。" not in html, status
