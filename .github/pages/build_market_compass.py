@@ -424,7 +424,7 @@ def render_market_compass_page(
     page.append('  <p class="mc-breadcrumb breadcrumb"><a href="{{ \'/\' | relative_url }}">Home</a> / 市場コンパス</p>')
     page.append('  <div class="mc-header codex-page-header">')
     page.append('    <h1>🧭 市場コンパス</h1>')
-    page.append('    <p class="mc-subtitle">Market Compass v0.1 · 読み取り専用エビデンス</p>')
+    page.append('    <p class="mc-subtitle">読み取り専用の観測記録（売買の推奨・発注はしない）</p>')
     # #1189 I1: 観測基準日と「何日前か」を共通部品で出す（上流の判定なし＝パターン1。判定はしない）。
     page.append("    " + render_data_date(as_of, generated_on, label="観測基準日"))
     page.append('    <p class="mc-meta">Authority: <code>READ_ONLY_EVIDENCE</code></p>')
@@ -432,7 +432,7 @@ def render_market_compass_page(
 
     # Macro Risk Context Section (#512 BOJ Early Warning)
     page.append('  <section class="mc-section">')
-    page.append('    <h2 class="mc-section-title">1. マクロリスク状況 (BOJ Early Warning #512)</h2>')
+    page.append('    <h2 class="mc-section-title">1. マクロリスク状況（日銀の早期警戒）</h2>')
     page.append('    <div class="mc-macro-panel">')
 
     boj_upper = (macro_state or "UNKNOWN").upper()
@@ -463,7 +463,7 @@ def render_market_compass_page(
 
     # Section A: Current Holdings (現在保有の危険管理)
     page.append('  <section class="mc-section">')
-    page.append('    <h2 class="mc-section-title">2. 現在保有の危険管理 (Current Holdings)</h2>')
+    page.append('    <h2 class="mc-section-title">2. 現在保有の危険管理</h2>')
     page.append('    <div class="mc-notice-box codex-alert">')
     page.append('      <strong>保有ポジション状態 (Canonical Portfolio):</strong> <code>data/portfolio/current.json</code>')
     has_provisional = any(
@@ -515,7 +515,7 @@ def render_market_compass_page(
 
     # Section C: Membership Unknown / Data Quality & Semantics
     page.append('  <section class="mc-section">')
-    page.append('    <h2 class="mc-section-title">4. 未確定状態・データ品質と原則 (Data Quality & Fail-Closed)</h2>')
+    page.append('    <h2 class="mc-section-title">4. 未確定状態・データ品質と原則</h2>')
 
     if membership_unknown:
         page.append('    <div class="mc-notice-box codex-alert" data-state="unknown">')
