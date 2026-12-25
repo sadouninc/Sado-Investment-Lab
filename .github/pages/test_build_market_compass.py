@@ -677,3 +677,35 @@ def test_history_cards_drop_frame_and_side_padding_only_inside_history_details()
     # 色は既存のトークンだけ（新しい --codex-* を定義しない）。
     assert "--codex-border-subtle" in rule
     assert "--codex-" not in style.replace("var(--codex-", "")
+
+
+def test_page_breadcrumb_is_hidable_by_shared_shell_and_japanese():
+    """#1750 Scope 2: ページ側パンくずは共通シェルの判定（main .breadcrumb）の対象で、文字は Home / 市場コンパス。"""
+    rendered = _real_rendered()
+    expected = '  <p class="mc-breadcrumb breadcrumb"><a href="{{ \'/\' | relative_url }}">Home</a> / 市場コンパス</p>'
+    assert expected in rendered.splitlines()
+    assert "Research / Market Compass" not in rendered
+    breadcrumbs = [line for line in rendered.splitlines() if "breadcrumb" in line and "<p " in line]
+    assert breadcrumbs == [expected]
+    # 共通パンくず（Home / 判断する / 市場コンパス）と最後の項目・全項目が一致し、シェルの判定で隠れる。
+    import json
+
+    nav = json.loads((HERE / "navigation-v1.json").read_text(encoding="utf-8"))
+    row = next(r for r in nav["routes"] if r.get("route") == "/research/market-compass/")
+    stage = next(s for s in nav["navigation_groups"] if s["id"] == row["primary_journey_stage"])
+    shared_labels = ["Home", stage["label_ja"], row["user_facing_label_ja"]]
+    assert shared_labels == ["Home", "判断する", "市場コンパス"]
+    page_segments = ["Home", "市場コンパス"]
+    assert page_segments[-1] == shared_labels[-1]
+    assert all(label in shared_labels for label in page_segments)
+
+
+def test_security_code_chip_does_not_wrap():
+    """#1750 Scope 3（⭐️ミナ D-P3-1）: 320px で銘柄コードのチップが「458 / 8」と折れない。"""
+    rendered = _real_rendered()
+    style = rendered.split("<style>", 1)[1].split("</style>", 1)[0]
+    rules = [line for line in style.splitlines() if line.startswith(".mc-code ")]
+    assert rules == [
+        ".mc-code { font-weight: bold; background: var(--codex-border-subtle, #e5ded0); padding: 0.1rem 0.4rem; "
+        "border-radius: 0.2rem; font-size: 0.85rem; white-space: nowrap; }"
+    ]
