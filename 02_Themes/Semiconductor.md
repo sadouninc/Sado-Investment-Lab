@@ -1,4 +1,4 @@
-# Semiconductor
+# 半導体
 
 ## Thesis
 ## Demand Drivers

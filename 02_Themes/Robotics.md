@@ -1,4 +1,4 @@
-# Robotics
+# ロボティクス
 
 ## Thesis
 ## Demand Drivers

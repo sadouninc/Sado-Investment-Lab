@@ -1,4 +1,4 @@
-# AI
+# AI（人工知能）
 
 > **Version 1.0**  
 > Sado Investment Lab

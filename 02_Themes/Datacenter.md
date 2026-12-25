@@ -1,4 +1,4 @@
-# Datacenter
+# データセンター
 
 ## Thesis
 ## Demand Drivers
