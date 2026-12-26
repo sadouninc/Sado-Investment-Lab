@@ -1451,7 +1451,7 @@ def test_count_lines_name_sources_then_themes_with_hoka_and_separate_unconfirmed
     rendered = _render_themes(payload, monkeypatch)
     assert (
         '<p class="home-freshness-coverage-count">取得状況に欠けがあるもの: 4件'
-        f"（{_CN}セクター循環</span>、{_CN}AIデータセンター・電力インフラ</span>、"
+        f"（{_CN}セクター循環、</span>{_CN}AIデータセンター・電力インフラ、</span>"
         f"{_CN}防衛ドローン・小型量産の国内調達</span> ほか 1件）</p>"
     ) in rendered
     # market has no coverage (NOT_SUPPLIED) + theme:z UNKNOWN
@@ -1844,8 +1844,8 @@ def test_count_line_names_are_keep_all_units_and_stay_escaped(monkeypatch):
     )
     line = rendered.split('<p class="home-freshness-coverage-count">', 1)[1].split("</p>", 1)[0]
     # (f) every name is wrapped; wording, order (sources, then themes) and count are unchanged
-    assert line.startswith(f"取得状況に欠けがあるもの: 3件（{_CN}セクター循環</span>、")
-    assert f"{_CN}&lt;b&gt;名前&lt;/b&gt;&amp;</span>" in line
+    assert line.startswith(f"取得状況に欠けがあるもの: 3件（{_CN}セクター循環、</span>")
+    assert f"{_CN}&lt;b&gt;名前&lt;/b&gt;&amp;、</span>" in line
     assert f"{_CN}AIデータセンター・電力インフラ</span>" in line
     assert line.count(_CN) == 3 and line.endswith("</span>）")
     assert "<b>" not in rendered
@@ -1854,6 +1854,6 @@ def test_count_line_names_are_keep_all_units_and_stay_escaped(monkeypatch):
 def test_named_count_wraps_each_shown_name_and_keeps_the_hoka_rule():
     html_text = module._named_count("取得状況に欠けがあるもの", ["a<b", "c", "d", "e", "f"])
     assert html_text == (
-        f"取得状況に欠けがあるもの: 5件（{_CN}a&lt;b</span>、{_CN}c</span>、{_CN}d</span> ほか 2件）"
+        f"取得状況に欠けがあるもの: 5件（{_CN}a&lt;b、</span>{_CN}c、</span>{_CN}d</span> ほか 2件）"
     )
     assert module._named_count("取得状況に欠けがあるもの", []) == "取得状況に欠けがあるもの: 0件"
