@@ -1140,7 +1140,7 @@ def render_portfolio_impact(dataset: Mapping[str, Any]) -> str:
 {grid}
     </div>
     <div class="codex-evidence home-portfolio-evidence">
-      <a href="{{{{ '{PORTFOLIO_PREFLIGHT_ROUTE}' | relative_url }}}}">保有とリスクの確認（Portfolio Preflight）を開く</a>
+      <a href="{{{{ '{PORTFOLIO_PREFLIGHT_ROUTE}' | relative_url }}}}">売買前のポートフォリオ確認を開く</a>
       <p class="codex-evidence__meta">ホームは保有情報を表示するだけで、独自の影響スコア・売買の判断・個別銘柄への導線は作りません。</p>
     </div>
   </section>

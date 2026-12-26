@@ -129,5 +129,5 @@ def test_portfolio_preflight_link_text_is_japanese_and_target_unchanged():
     assert match, rendered
     href, label = match.group(1), _text(match.group(2))
     assert today.PORTFOLIO_PREFLIGHT_ROUTE in href
-    assert label == "保有とリスクの確認（Portfolio Preflight）を開く"
+    assert label == "売買前のポートフォリオ確認を開く"
     _assert_japanese(label)
