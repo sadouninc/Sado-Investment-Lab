@@ -289,6 +289,55 @@ class ListCheckTest(unittest.TestCase):
         self.assertFalse(any(c[0] == SEARCH for c in transport.calls))
 
 
+class StopAndListCheckTest(unittest.TestCase):
+    """#1806: a per-PR stop and a listing-check result together; the re-run hint only on MISMATCH."""
+
+    RERUN = "時間をおいて再実行し、MATCH の結果だけを比較に使う"
+
+    def _routes(self, search_body, pr_error=None):
+        routes = base_routes()
+        routes[SEARCH] = search_body
+        if pr_error is not None:
+            routes[f"{P}/pulls/3/comments"] = {"error": pr_error}
+        return routes
+
+    def test_read_pr_stop_with_mismatch_keeps_read_pr_and_has_both_notes(self):
+        report = run(self._routes(search(4), pr_error=429))
+        self.assertEqual(report["stopped"]["stage"], "read_pr")
+        self.assertEqual(report["stopped"]["http_status"], 429)
+        self.assertEqual(report["status"], rbc.PARTIAL)
+        self.assertEqual(report["list_check"]["status"], rbc.MISMATCH)
+        self.assertIn("COMPLETE としない", report["note"])
+        self.assertIn(self.RERUN, report["note"])
+        self.assertIn("索引に未反映", report["note"])
+        self.assertEqual(report["prs_unread"], [3, 4])
+
+    def test_read_pr_stop_with_unavailable_has_no_rerun_hint(self):
+        report = run(self._routes({"error": 403}, pr_error=429))
+        self.assertEqual(report["stopped"]["stage"], "read_pr")
+        self.assertEqual(report["list_check"]["status"], rbc.UNAVAILABLE)
+        self.assertEqual(report["status"], rbc.PARTIAL)
+        self.assertIn("COMPLETE としない", report["note"])
+        self.assertNotIn(self.RERUN, report["note"])
+
+    def test_mismatch_without_stop_has_rerun_hint_and_match_has_none(self):
+        report = run(self._routes(search(4)))
+        self.assertEqual(report["stopped"]["stage"], "list_check")
+        self.assertEqual(report["status"], rbc.PARTIAL)
+        self.assertIn(self.RERUN, report["note"])
+        self.assertNotIn("\n", report["note"])
+
+        match = run(self._routes(search(3)))
+        self.assertEqual(match["list_check"]["status"], rbc.MATCH)
+        self.assertEqual(match["status"], rbc.COMPLETE)
+        self.assertNotIn(self.RERUN, match["note"])
+
+    def test_unavailable_without_stop_has_no_rerun_hint(self):
+        report = run(self._routes({"error": 429}))
+        self.assertEqual(report["stopped"]["stage"], "list_check")
+        self.assertNotIn(self.RERUN, report["note"])
+
+
 class FinalHeadDenominatorTest(unittest.TestCase):
     """#1804: PRs whose final head is unknown are not in the final-head denominator."""
 

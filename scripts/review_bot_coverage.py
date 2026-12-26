@@ -23,7 +23,9 @@ Contract points:
   ``MATCH``, ``MISMATCH`` or ``UNAVAILABLE`` (403, 429, network, unexpected
   shape or ``incomplete_results``; no retry).  Anything but ``MATCH`` makes the
   report ``PARTIAL`` with ``stopped.stage = list_check``; the numbers that were
-  read are still given.
+  read are still given.  The Search index can lag just after a merge, so a
+  ``MISMATCH`` for a range ending recently may be temporary: on ``MISMATCH`` the
+  ``note`` says to re-run later and compare only ``MATCH`` results (#1806).
 * **Rates carry numerator and denominator.**  The denominator is the PRs that
   were actually read; for ``prs_with_bot_review_on_final_head`` the PRs whose
   final head is unknown are left out of it as well (#1804).
@@ -72,6 +74,7 @@ DENOMINATOR_NOTE = (
     "分母: prs_with_bot_review は読めた PR の数、"
     "prs_with_bot_review_on_final_head は読めた PR から最終 head が不明な PR を除いた数"
 )
+RERUN_NOTE = "直近の merge が search の索引に未反映のことがある。時間をおいて再実行し、MATCH の結果だけを比較に使う"
 
 
 @dataclass(frozen=True)
@@ -266,6 +269,8 @@ def build_report(reader: Reader, since: date, until: date, bot: str, *, now: dat
                 stopped[key] = list_check[key]
     if list_check["status"] != MATCH:
         notes.append("一覧の件数を search で確かめられていないため COMPLETE としない")
+    if list_check["status"] == MISMATCH:
+        notes.append(RERUN_NOTE)
 
     report.update(
         status=COMPLETE if stopped is None else PARTIAL,
