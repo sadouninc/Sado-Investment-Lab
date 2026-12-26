@@ -1251,14 +1251,14 @@ def render_status_section(
         sector_card["status"] = "STALE" if freshness == "NOT_GENERATED_TODAY" else "PARTIAL"
         sector_card["reason"] = "Home表示の確定日・payload検証が未成立。前営業日の確定値として表示できません。"
     cards = "\n".join([
-        _status_card("市場データ", market, "Morning Datasetの既存market source状態を表示します。"),
+        _status_card("市場データ", market, "朝のデータのうち、市場の情報源の状態を表示します。"),
         _status_card("Sector Rotation", sector_card, sector_detail),
     ])
     if freshness == "NOT_GENERATED_TODAY":
         dataset_alert = f'''<div class="codex-alert" data-state="stale">
       <strong>今日のMorning Datasetはまだ生成されていません / NOT_GENERATED_TODAY</strong>
       <p>表示中: {_date_html(dataset.get('as_of') or '時点不明')} / 期待営業日: {_date_html(expected.isoformat())}</p>
-      <p>source completenessのPARTIALとは別の、当日pipeline未生成状態です。</p>
+      <p>情報源の一部不足（PARTIAL）とは別で、今日の朝のデータがまだ作られていない状態です。</p>
     </div>'''
     elif freshness == "DATASET_DATE_INVALID":
         dataset_alert = f'''<div class="codex-alert" data-state="unavailable">
@@ -1268,7 +1268,7 @@ def render_status_section(
     else:
         dataset_alert = f'''<div class="codex-alert" data-state="{quality_token}">
       <strong>Morning Dataset: {_e(quality_label)} / {_e(quality_status)}</strong>
-      <p>Dataset as of: {_date_html(dataset.get('as_of') or '時点不明')} / completeness: {_e(quality.get('completeness_label') or '不明')}</p>
+      <p>データの時点: {_date_html(dataset.get('as_of') or '時点不明')} / そろった情報源: {_e(quality.get('completeness_label') or '不明')}</p>
     </div>'''
 
     return f'''{STATUS_SECTION_START}
