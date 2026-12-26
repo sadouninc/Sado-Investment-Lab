@@ -95,6 +95,15 @@ _VERDICT_RE = re.compile(
 _DOD_VERIFIED_RE = re.compile(
     r"DOD_VERIFIED:\s*(L[1-6](?:-R)?)\s+feature=(.+?)\s+evidence=(\S+)", re.M
 )
+# ``Refs #N`` / ``Closes #N`` / ``Fixes #N`` in a PR body (#1798): the work
+# contract Issue(s).  ``fix_of:`` / ``type: fix`` in the block are not matched
+# (``fix_of`` has no word boundary after ``fix``; ``type: fix`` is not followed
+# by ``#``).  ``Refs #1, #2`` reads both.
+_PR_REFS_RE = re.compile(
+    r"(?<![0-9A-Za-z_])(?:refs?|close[sd]?|fix(?:e[sd])?)(?![0-9A-Za-z_])[ \t]*[:：]?[ \t]*"
+    r"((?:#\d+(?:[ \t]*[,、][ \t]*|[ \t]+(?=#))?)+)",
+    re.I,
+)
 
 
 # --------------------------------------------------------------------------
@@ -1095,6 +1104,16 @@ def _problem_time(problem: str) -> datetime:
         return datetime.min.replace(tzinfo=timezone.utc)
 
 
+def _pr_refs(pr: PR) -> list[int]:
+    """Issue numbers the PR body cites with ``Refs`` / ``Closes`` / ``Fixes`` (#1798)."""
+
+    found: set[int] = set()
+    for group in _PR_REFS_RE.findall(pr.body or ""):
+        found.update(int(n) for n in _ISSUE_REF_RE.findall(group))
+    found.discard(pr.number)
+    return sorted(found)
+
+
 def _verified_lines(texts: Iterable[str]) -> set[tuple[str, str, str]]:
     found: set[tuple[str, str, str]] = set()
     for text in texts:
@@ -1124,12 +1143,19 @@ def metric_r1(reader: Reader, day_prs: list[PR], as_of: datetime) -> dict[str, A
             row["prs"].append(pr.number)
             row["targets"].append(pr.block["dod_target"])
             row["claims"].append(pr.block["dod_claimed"])
-    texts: list[str] = []
+    refs = {pr.number: _pr_refs(pr) for pr in with_block}
+    # Each PR's own sources (#1798): its reviews, its comments and the comments
+    # of the Issues its body ``Refs``.  A proof matched via ``Refs`` counts for a
+    # PR only if it is written in one of these.
+    own_sources = {
+        n: {f"/pulls/{n}/reviews", f"/issues/{n}/comments"} | {f"/issues/{r}/comments" for r in refs[n]}
+        for n in refs
+    }
+    source_texts: dict[str, list[str]] = {}
     fetch_failed: list[str] = []
     after_as_of = 0
     no_timestamp = 0
-    sources = {f"/pulls/{n}/reviews" for row in features.values() for n in row["prs"]}
-    sources |= {f"/issues/{n}/comments" for row in features.values() for n in row["prs"]}
+    sources = {s for own in own_sources.values() for s in own}
     sources |= {f"/issues/{_feature_issue(f)}/comments" for f in features if _feature_issue(f)}
     for suffix in sorted(sources):
         try:
@@ -1137,6 +1163,7 @@ def metric_r1(reader: Reader, day_prs: list[PR], as_of: datetime) -> dict[str, A
         except ApiError:
             fetch_failed.append(suffix)
             continue
+        kept = source_texts.setdefault(suffix, [])
         for item in items:
             body = str(item.get("body") or "")
             if not _DOD_VERIFIED_RE.search(body):
@@ -1149,21 +1176,54 @@ def metric_r1(reader: Reader, day_prs: list[PR], as_of: datetime) -> dict[str, A
             elif posted > as_of:
                 after_as_of += 1
             else:
-                texts.append(body)
-    verified = _verified_lines(texts)
+                kept.append(body)
+    verified = _verified_lines(t for texts in source_texts.values() for t in texts)
+    own_verified = {
+        n: _verified_lines(t for s in sorted(own) for t in source_texts.get(s, [])) for n, own in own_sources.items()
+    }
+
+    def rank(hit: tuple[str, str, str]) -> tuple[int, str, str]:
+        return (DOD_RANK[hit[0]], hit[1], hit[2])
+
     rows = {}
     for key, row in sorted(features.items()):
-        hits = sorted({(lvl, ev) for feat, lvl, ev in verified if feat == key}, key=lambda h: (DOD_RANK[h[0]], h[1]))
+        prs = sorted(set(row["prs"]))
+        # Matched via the feature string: pooled over every source, as before.
+        hits = {(lvl, ev, "feature") for feat, lvl, ev in verified if feat == key}
+        per_pr: dict[str, dict[str, Any]] = {}
+        for n in prs:
+            ref_keys = {f"#{r}": r for r in refs[n]}
+            pr_levels = []
+            for feat, lvl, ev in own_verified[n]:
+                if feat == key:
+                    pr_levels.append(lvl)
+                elif feat in ref_keys:
+                    pr_levels.append(lvl)
+                    hits.add((lvl, ev, f"refs #{ref_keys[feat]}"))
+            per_pr[str(n)] = {"refs": refs[n], "dod_verified": _max_level(pr_levels)}
+        ordered = sorted(hits, key=rank)
         rows[key] = {
-            "prs": sorted(set(row["prs"])),
+            "prs": prs,
             "dod_target": _max_level(row["targets"]),
             "dod_claimed": _max_level(row["claims"]),
-            "dod_verified": _max_level(lvl for lvl, _ in hits),
-            "verified": [{"level": lvl, "evidence": ev} for lvl, ev in hits],
+            "dod_verified": _max_level(lvl for lvl, _, _ in ordered),
+            # ``matched_via`` is written only for a ``refs #N`` match; an entry
+            # without it matched the feature string (shape kept from M2).
+            "verified": [
+                {"level": lvl, "evidence": ev} if via == "feature" else {"level": lvl, "evidence": ev, "matched_via": via}
+                for lvl, ev, via in ordered
+            ],
+            "per_pr": per_pr,
+            "verified_prs": sum(1 for p in per_pr.values() if p["dod_verified"]),
         }
+    verified_prs = {
+        n for row in rows.values() for n, p in row["per_pr"].items() if p["dod_verified"]
+    }
     breakdown = {
         "features": rows,
         "verified_features": sum(1 for r in rows.values() if r["dod_verified"]),
+        "verified_prs": len(verified_prs),
+        "prs_with_block": len(with_block),
         "unknown_prs": unknown_prs,
         "verified_cutoff": iso_jst(as_of),
         "ignored_posts_after_cutoff": after_as_of,

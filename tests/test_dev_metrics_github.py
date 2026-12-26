@@ -845,3 +845,169 @@ class Q3GateAuxTest(unittest.TestCase):
         q3 = self.q3("gate-ok", mutate=break_jobs)
         self.assertEqual("UNKNOWN", q3["status"])
         self.assertIn("801", q3["reason"])
+
+
+class R1RefsMatchTest(unittest.TestCase):
+    """#1798: DOD_VERIFIED matched via the PR body's ``Refs #N`` and counted per PR."""
+
+    AS_OF = "2026-12-02T15:00:00Z"
+    T_OK = "2026-12-02T14:00:00Z"
+    T_LATE = "2026-12-02T15:00:01Z"
+
+    @staticmethod
+    def pr(number, feature, refs_line="", target="L5", claimed="L1"):
+        body = (
+            f"{refs_line}\n\n<!-- dev-metrics-v1\ntype: feat\nfeature: {feature}\n"
+            f"dod_target: {target}\ndod_claimed: {claimed}\n-->"
+        )
+        ts = dm.parse_ts("2026-12-02T10:00:00Z")
+        return dm.PR(
+            number=number, title=f"feat: {number}", body=body, url="", created_at=ts,
+            merged_at=ts, head_ref=None, block=dm.parse_block(body),
+        )
+
+    @staticmethod
+    def proof(level, feature, evidence, at, key="created_at"):
+        item = {"id": 1, "body": f"DOD_VERIFIED: {level} feature={feature} evidence={evidence} by=⭐️ミナ"}
+        if at:
+            item[key] = at
+        return item
+
+    def r1(self, prs, posts):
+        """``posts``: {source suffix: [items]}; every other source is empty."""
+
+        responses = {}
+        for pr in prs:
+            for suffix in (f"/pulls/{pr.number}/reviews", f"/issues/{pr.number}/comments"):
+                responses[REPO_PATH + suffix] = {"pages": [[]]}
+            for ref in dm._pr_refs(pr):
+                responses[f"{REPO_PATH}/issues/{ref}/comments"] = {"pages": [[]]}
+            number = dm._feature_issue(pr.block["features"][0])
+            responses[f"{REPO_PATH}/issues/{number}/comments"] = {"pages": [[]]}
+        for suffix, items in posts.items():
+            responses[REPO_PATH + suffix] = {"pages": [items]}
+        reader = dm.Reader(FakeTransport(responses), "example/lab", per_page=100)
+        return dm.metric_r1(reader, prs, dm.parse_ts(self.AS_OF))
+
+    def test_refs_parsing(self):
+        self.assertEqual([1788], dm._pr_refs(self.pr(1789, "#1229", "Refs #1788（作業契約）")))
+        self.assertEqual([1, 2, 3], dm._pr_refs(self.pr(9, "#5", "refs: #2, #1\nCloses #3")))
+        self.assertEqual([4], dm._pr_refs(self.pr(9, "#5", "Fixes #4")))
+        # ``fix_of: #90`` / ``type: fix`` in the block are not Refs.
+        body = "<!-- dev-metrics-v1\ntype: fix\nfeature: #5\nfix_of: #90\nfix_cause: regression\n-->"
+        self.assertEqual([], dm._pr_refs(dm.PR(9, "t", body, "", None, None, None, dm.parse_block(body))))
+
+    def test_a_feature_match_unchanged(self):
+        r1 = self.r1([self.pr(10, "#200")], {"/issues/10/comments": [self.proof("L5", "#200", "e1", self.T_OK)]})
+        row = r1["breakdown"]["features"]["#200"]
+        self.assertEqual([{"level": "L5", "evidence": "e1"}], row["verified"])
+        self.assertEqual({"10": {"refs": [], "dod_verified": "L5"}}, row["per_pr"])
+        self.assertEqual((1, 1), (r1["numerator"], r1["denominator"]))
+
+    def test_b_refs_match_on_pr_comment_and_on_refs_issue(self):
+        prs = [self.pr(11, "#1229", "Refs #1788"), self.pr(12, "#1229", "Refs #1771")]
+        r1 = self.r1(
+            prs,
+            {
+                "/issues/11/comments": [self.proof("L5-R", "#1788", "shot-a", self.T_OK)],
+                "/issues/1771/comments": [self.proof("L5-R", "#1771", "shot-b", self.T_OK)],
+            },
+        )
+        row = r1["breakdown"]["features"]["#1229"]
+        self.assertEqual("L5-R", row["dod_verified"])
+        self.assertEqual(
+            [
+                {"level": "L5-R", "evidence": "shot-a", "matched_via": "refs #1788"},
+                {"level": "L5-R", "evidence": "shot-b", "matched_via": "refs #1771"},
+            ],
+            row["verified"],
+        )
+        self.assertEqual(2, row["verified_prs"])
+        self.assertEqual((2, 2), (r1["breakdown"]["verified_prs"], r1["breakdown"]["prs_with_block"]))
+        self.assertEqual((1, 1), (r1["numerator"], r1["denominator"]))  # R1 value stays per feature
+
+    def test_b_review_submitted_at_counts(self):
+        r1 = self.r1(
+            [self.pr(11, "#1229", "Refs #1788")],
+            {"/pulls/11/reviews": [self.proof("L5", "#1788", "rv", self.T_OK, key="submitted_at")]},
+        )
+        self.assertEqual("L5", r1["breakdown"]["features"]["#1229"]["per_pr"]["11"]["dod_verified"])
+
+    def test_c_unmatched_feature_is_not_counted(self):
+        r1 = self.r1(
+            [self.pr(11, "#1229", "Refs #1788")],
+            {"/issues/11/comments": [self.proof("L5", "#9999", "x", self.T_OK), self.proof("L5", "#1788 I2", "y", self.T_OK)]},
+        )
+        row = r1["breakdown"]["features"]["#1229"]
+        self.assertIsNone(row["dod_verified"])
+        self.assertEqual([], row["verified"])
+        self.assertEqual((0, 1), (r1["numerator"], r1["denominator"]))
+
+    def test_d_two_prs_one_verified_and_no_cross_pr_credit(self):
+        # #12 also Refs #1788, but the proof is written only in #11's own comments.
+        prs = [self.pr(11, "#1229", "Refs #1788"), self.pr(12, "#1229", "Refs #1788 #1790")]
+        r1 = self.r1(prs, {"/issues/11/comments": [self.proof("L5-R", "#1788", "shot", self.T_OK)]})
+        row = r1["breakdown"]["features"]["#1229"]
+        self.assertEqual("L5-R", row["dod_verified"])  # row: highest level present
+        self.assertEqual({"refs": [1788], "dod_verified": "L5-R"}, row["per_pr"]["11"])
+        self.assertEqual({"refs": [1788, 1790], "dod_verified": None}, row["per_pr"]["12"])
+        self.assertEqual(1, row["verified_prs"])
+        self.assertEqual((1, 2), (r1["breakdown"]["verified_prs"], r1["breakdown"]["prs_with_block"]))
+
+    def test_d_refs_issue_shared_by_two_prs_counts_for_both(self):
+        prs = [self.pr(11, "#1229", "Refs #1788"), self.pr(12, "#1229", "Refs #1788")]
+        r1 = self.r1(prs, {"/issues/1788/comments": [self.proof("L5", "#1788", "e", self.T_OK)]})
+        self.assertEqual(2, r1["breakdown"]["features"]["#1229"]["verified_prs"])
+
+    def test_e_l5_and_l5r_kept_apart(self):
+        r1 = self.r1(
+            [self.pr(11, "#1229", "Refs #1788")],
+            {"/issues/11/comments": [self.proof("L5-R", "#1788", "r", self.T_OK), self.proof("L5", "#1229", "p", self.T_OK)]},
+        )
+        row = r1["breakdown"]["features"]["#1229"]
+        self.assertEqual(
+            [{"level": "L5-R", "evidence": "r", "matched_via": "refs #1788"}, {"level": "L5", "evidence": "p"}],
+            row["verified"],
+        )  # L5-R ranks below L5 and is listed as its own entry
+        self.assertEqual("L5", row["dod_verified"])
+        self.assertEqual("L5", row["per_pr"]["11"]["dod_verified"])
+
+    def test_e_l5r_only_stays_l5r(self):
+        r1 = self.r1(
+            [self.pr(11, "#1229", "Refs #1788")],
+            {"/issues/11/comments": [self.proof("L5-R", "#1788", "r", self.T_OK)]},
+        )
+        self.assertEqual("L5-R", r1["breakdown"]["features"]["#1229"]["per_pr"]["11"]["dod_verified"])
+
+    def test_f_after_cutoff_or_no_timestamp_not_counted_via_refs(self):
+        r1 = self.r1(
+            [self.pr(11, "#1229", "Refs #1788")],
+            {
+                "/issues/1788/comments": [
+                    self.proof("L5", "#1788", "late", self.T_LATE),
+                    self.proof("L5", "#1788", "nots", None),
+                ]
+            },
+        )
+        b = r1["breakdown"]
+        self.assertIsNone(b["features"]["#1229"]["dod_verified"])
+        self.assertEqual(0, b["verified_prs"])
+        self.assertEqual((1, 1), (b["ignored_posts_after_cutoff"], b["ignored_posts_without_timestamp"]))
+
+    def test_g_pr_without_refs(self):
+        r1 = self.r1([self.pr(13, "#300")], {"/issues/13/comments": [self.proof("L5", "#1788", "e", self.T_OK)]})
+        row = r1["breakdown"]["features"]["#300"]
+        self.assertEqual({"13": {"refs": [], "dod_verified": None}}, row["per_pr"])
+        self.assertEqual(0, row["verified_prs"])
+
+    def test_refs_issue_fetch_failure_is_unknown(self):
+        # Fail closed when a Refs Issue cannot be read.
+        prs = [self.pr(11, "#1229", "Refs #1788")]
+        responses = {}
+        for suffix in ("/pulls/11/reviews", "/issues/11/comments", "/issues/1229/comments"):
+            responses[REPO_PATH + suffix] = {"pages": [[]]}
+        responses[f"{REPO_PATH}/issues/1788/comments"] = {"error": 403}
+        reader = dm.Reader(FakeTransport(responses), "example/lab", per_page=100)
+        r1 = dm.metric_r1(reader, prs, dm.parse_ts(self.AS_OF))
+        self.assertEqual("UNKNOWN", r1["status"])
+        self.assertIn("/issues/1788/comments", r1["reason"])
