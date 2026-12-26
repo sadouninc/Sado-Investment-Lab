@@ -14,9 +14,19 @@ Contract points:
   shape) reading stops without retrying, ``status`` is ``PARTIAL`` and the
   output says how far it got and why.  A PR whose reviews could not be read is
   listed as unread, never counted as "no bot review", and nothing is filled
-  with 0.  ``status: COMPLETE`` only when every PR in the range was read.
+  with 0.  ``status: COMPLETE`` only when every PR in the range was read
+  *and* the listing count matched the Search API (below).
+* **Listing check (#1804).**  The listing pages by ``sort=updated``; a PR
+  updated while it is read can shift between pages and be missed silently.
+  After the listing, ``GET search/issues`` is read once (``per_page=1``) and its
+  ``total_count`` is compared with the number listed: ``list_check.status`` is
+  ``MATCH``, ``MISMATCH`` or ``UNAVAILABLE`` (403, 429, network, unexpected
+  shape or ``incomplete_results``; no retry).  Anything but ``MATCH`` makes the
+  report ``PARTIAL`` with ``stopped.stage = list_check``; the numbers that were
+  read are still given.
 * **Rates carry numerator and denominator.**  The denominator is the PRs that
-  were actually read.
+  were actually read; for ``prs_with_bot_review_on_final_head`` the PRs whose
+  final head is unknown are left out of it as well (#1804).
 
 Usage::
 
@@ -54,6 +64,14 @@ DEFAULT_BOT = "amazon-q-developer[bot]"
 DEFAULT_DAYS = 30
 COMPLETE = "COMPLETE"
 PARTIAL = "PARTIAL"
+MATCH = "MATCH"
+MISMATCH = "MISMATCH"
+UNAVAILABLE = "UNAVAILABLE"
+SEARCH_PATH = "/search/issues"
+DENOMINATOR_NOTE = (
+    "分母: prs_with_bot_review は読めた PR の数、"
+    "prs_with_bot_review_on_final_head は読めた PR から最終 head が不明な PR を除いた数"
+)
 
 
 @dataclass(frozen=True)
@@ -112,6 +130,35 @@ def fetch_merged_prs(reader: Reader, start: datetime, end: datetime) -> list[Mer
             head_sha=head.get("sha") if isinstance(head.get("sha"), str) else None,
         )
     return sorted(seen.values(), key=lambda pr: (pr.merged_at, pr.number))
+
+
+def search_query(repo: str, start: datetime, end: datetime) -> str:
+    """Search qualifier for the same range; ``..`` is inclusive, so the end is 1 s before ``end``."""
+
+    last = end - timedelta(seconds=1)
+    return f"repo:{repo} is:pr is:merged base:main merged:{iso_jst(start)}..{iso_jst(last)}"
+
+
+def check_listing(reader: Reader, start: datetime, end: datetime, listed: int) -> dict[str, Any]:
+    """Compare the listed count with Search's ``total_count``.  One GET, never retried."""
+
+    query = search_query(reader.repo, start, end)
+    check: dict[str, Any] = {"search_total": None, "listed": listed, "status": UNAVAILABLE, "query": query}
+    try:
+        data = reader.get(SEARCH_PATH, {"q": query, "per_page": 1})
+    except ApiError as exc:
+        check.update(path=exc.path, http_status=exc.status, reason=str(exc))
+        return check
+    total = data.get("total_count") if isinstance(data, Mapping) else None
+    if not isinstance(total, int) or isinstance(total, bool) or total < 0:
+        check["reason"] = "search の応答に total_count（0 以上の整数）がない"
+        return check
+    if data.get("incomplete_results") is not False:
+        check["reason"] = "search の incomplete_results が false でない（件数が確定していない）"
+        return check
+    check["search_total"] = total
+    check["status"] = MATCH if total == listed else MISMATCH
+    return check
 
 
 def read_pr(reader: Reader, pr: MergedPR, bot: str) -> dict[str, Any]:
@@ -176,6 +223,7 @@ def build_report(reader: Reader, since: date, until: date, bot: str, *, now: dat
         )
         return report
 
+    list_check = check_listing(reader, start, end, len(prs))
     per_pr: dict[str, Any] = {}
     unread: list[int] = []
     stopped: dict[str, Any] | None = None
@@ -200,12 +248,32 @@ def build_report(reader: Reader, since: date, until: date, bot: str, *, now: dat
     on_final = sum(1 for v in read if v["bot_review_on_final_head"] is True)
     final_unknown = sorted(int(n) for n, v in per_pr.items() if v["bot_review_on_final_head"] is None)
 
+    notes = [DENOMINATOR_NOTE]
+    if stopped is not None:
+        notes.append("途中で読めなくなったため再試行せず停止。未読の PR はレビューなしに数えない")
+    elif list_check["status"] != MATCH:
+        # The listing may have missed PRs: report what was read, but not as COMPLETE.
+        stopped = {
+            "stage": "list_check",
+            "reason": (
+                f"一覧の件数 {list_check['listed']} が search の {list_check['search_total']} と一致しない"
+                if list_check["status"] == MISMATCH
+                else f"一覧の件数を search と照合できない（{list_check.get('reason', '')}）"
+            ),
+        }
+        for key in ("path", "http_status"):
+            if key in list_check:
+                stopped[key] = list_check[key]
+    if list_check["status"] != MATCH:
+        notes.append("一覧の件数を search で確かめられていないため COMPLETE としない")
+
     report.update(
         status=COMPLETE if stopped is None else PARTIAL,
         prs_total=len(prs),
         prs_read=len(read),
+        list_check=list_check,
         prs_with_bot_review=_rate(len(with_review), len(read)),
-        prs_with_bot_review_on_final_head=_rate(on_final, len(read)),
+        prs_with_bot_review_on_final_head=_rate(on_final, len(read) - len(final_unknown)),
         bot_inline_comments_total=sum(v["bot_inline_comments"] for v in read),
         prs_without_bot_review=without_review,
         prs_final_head_unknown=final_unknown,
@@ -214,7 +282,7 @@ def build_report(reader: Reader, since: date, until: date, bot: str, *, now: dat
     )
     if stopped is not None:
         report["stopped"] = stopped
-        report["note"] = "途中で読めなくなったため再試行せず停止。分母は読めた PR だけ。未読の PR はレビューなしに数えない"
+    report["note"] = "。".join(notes)
     return report
 
 
