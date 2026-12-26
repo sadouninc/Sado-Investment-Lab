@@ -99,7 +99,7 @@ def test_render_uses_existing_canonical_status_without_mutating_input():
     assert "Sector Rotation" in rendered
     assert "WARMING 1件 / INFLOW 1件" in rendered
     assert "portfolio source is stale: fixture" in rendered
-    assert "順位や推奨はHomeで生成しません" in rendered
+    assert "ホームでは順位や推奨を出しません" in rendered
     assert payload == before
 
 
@@ -148,7 +148,7 @@ def test_heatmap_stale_payload_is_not_presented_as_current_sector_signal():
     assert "Sector Rotationのデータは古いため表示しません" in rendered
     assert 'data-state="stale"' in rendered
     assert "canonical history is old" in rendered
-    assert "状態件数を集計しません" in rendered
+    assert "状態の件数を数えません" in rendered
     assert "home-heatmap-cell" not in rendered
     assert "WARMING 1件" not in rendered
     assert payload == before
@@ -164,7 +164,7 @@ def test_heatmap_missing_source_with_leftover_payload_hides_old_cells():
     )
     assert "Sector Rotationは取得できません" in rendered
     assert "source unavailable" in rendered
-    assert "状態件数を集計しません" in rendered
+    assert "状態の件数を数えません" in rendered
     assert "home-heatmap-cell" not in rendered
     assert "WARMING 1件" not in rendered
 
@@ -179,7 +179,7 @@ def test_sector_source_payload_date_mismatch_fails_closed_without_changing_metad
     assert "Sector Rotationの日付が一致しないため表示しません" in rendered
     assert "home-heatmap-cell" not in rendered
     assert "WARMING 1件" not in rendered
-    assert "状態件数を集計しません" in rendered
+    assert "状態の件数を数えません" in rendered
     assert payload == before
 
 
@@ -191,11 +191,11 @@ def test_current_morning_rejects_matching_but_old_sector_source_and_payload_date
 
     rendered = module.render_status_section(payload, expected_as_of=date(2026, 8, 11))
     assert "Sector Rotationの日付が一致しないため表示しません" in rendered
-    assert "Morning Datasetの前営業日の確定値ではない" in rendered
+    assert "朝のデータの前営業日の確定値ではない" in rendered
     assert "home-heatmap-cell" not in rendered
     assert "WARMING 1件" not in rendered
     assert "INFLOW 1件" not in rendered
-    assert "状態件数を集計しません" in rendered
+    assert "状態の件数を数えません" in rendered
     assert payload == before
 
 
@@ -214,7 +214,7 @@ def test_sector_payload_date_mismatch_fails_closed_even_when_status_is_partial()
     payload["source_status"][1]["status"] = "PARTIAL"
     payload["sector_rotation"]["as_of"] = "2026-08-07"
     rendered = module.render_status_section(payload, expected_as_of=date(2026, 8, 11))
-    assert "状態件数を集計しません" in rendered
+    assert "状態の件数を数えません" in rendered
     assert "home-heatmap-cell" not in rendered
 
 
@@ -488,7 +488,7 @@ def test_global_stale_morning_dataset_hides_internally_matching_sector_cells_and
     assert "home-heatmap-cell" not in rendered
     assert "WARMING 1件" not in rendered
     assert "INFLOW 1件" not in rendered
-    assert "過去のセクター状態件数を今日の値として集計しません" in rendered
+    assert "前のセクター状態の件数を今日の値として数えません" in rendered
     assert payload == before
 
 
@@ -546,9 +546,9 @@ def test_home_load_uses_published_read_model_without_home_only_sector_collection
     assert loaded["source_status"][1]["status"] == "OK"
     rendered = module.render_status_section(loaded, expected_as_of=date(2026, 8, 11))
     assert "Sector Rotationは取得できません" in rendered
-    assert "公開JSONのSector Rotation payloadが欠損または空" in rendered
-    assert "sourceがSTALE/MISSING/UNKNOWNのため" not in rendered
-    assert "状態件数を集計しません" in rendered
+    assert "公開データのセクターの中身が欠けているか空" in rendered
+    assert "情報源が STALE / MISSING / UNKNOWN のため" not in rendered
+    assert "状態の件数を数えません" in rendered
     assert "WARMING 0件" not in rendered
     assert "home-heatmap-cell" not in rendered
 

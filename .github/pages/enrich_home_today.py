@@ -216,7 +216,7 @@ ALIGNMENT_DISPLAY = {
 
 FRESHNESS_NOTE = (
     "生成時刻と観測日は別の値です。基準日が一致していても、情報が新しいことの保証ではありません。"
-    "各sourceの状態は上流の source_status をそのまま表示し、Homeでは鮮度を判定しません。"
+    "各情報源の状態は元のデータの値をそのまま表示し、ホームでは鮮度を判定しません。"
 )
 
 
@@ -1209,12 +1209,12 @@ def render_status_section(
     inflow = sum(1 for row in sectors if isinstance(row, Mapping) and row.get("state") == "INFLOW")
     if sector_usable:
         sector_detail = (
-            f"Canonical snapshot内の WARMING {warming}件 / INFLOW {inflow}件。順位や推奨はHomeで生成しません。"
+            f"確定済みのセクター状態のうち WARMING {warming}件 / INFLOW {inflow}件。ホームでは順位や推奨を出しません。"
         )
     elif freshness != "CURRENT":
         sector_detail = (
-            "Morning Dataset全体が当日未生成または日付不正のため、"
-            "過去のセクター状態件数を今日の値として集計しません。"
+            "朝のデータが今日の分としてまだ作られていないか日付が正しくないため、"
+            "前のセクター状態の件数を今日の値として数えません。"
         )
     elif (
         sector_status in {"OK", "PARTIAL"}
@@ -1222,18 +1222,18 @@ def render_status_section(
         and not _sector_dates_match(sector, sector_payload, dataset_as_of=dataset.get("as_of"))
     ):
         sector_detail = (
-            "source_status.as_ofとsector_rotation.as_ofが不一致・無効、またはMorning Datasetの前営業日の確定値ではないため、"
-            "状態件数を集計しません。順位や推奨はHomeで生成しません。"
+            "情報源の状態の日付とセクターのデータの日付が一致しないか無効、または朝のデータの前営業日の確定値ではないため、"
+            "状態の件数を数えません。ホームでは順位や推奨を出しません。"
         )
     elif sector_status in {"OK", "PARTIAL"}:
         sector_detail = (
-            "source状態はOK/PARTIALですが、公開JSONのSector Rotation payloadが欠損または空のため、"
-            "状態件数を集計しません。順位や推奨はHomeで生成しません。"
+            "情報源の状態は OK / PARTIAL ですが、公開データのセクターの中身が欠けているか空のため、"
+            "状態の件数を数えません。ホームでは順位や推奨を出しません。"
         )
     else:
         sector_detail = (
-            "sourceがSTALE/MISSING/UNKNOWNのため、状態件数を集計しません。"
-            "順位や推奨はHomeで生成しません。"
+            "情報源が STALE / MISSING / UNKNOWN のため、状態の件数を数えません。"
+            "ホームでは順位や推奨を出しません。"
         )
     warnings = [str(item) for item in (dataset.get("warnings") or []) if item]
     warning_html = (
@@ -1249,7 +1249,7 @@ def render_status_section(
     sector_card = dict(sector)
     if sector_status in {"OK", "PARTIAL"} and not sector_usable:
         sector_card["status"] = "STALE" if freshness == "NOT_GENERATED_TODAY" else "PARTIAL"
-        sector_card["reason"] = "Home表示の確定日・payload検証が未成立。前営業日の確定値として表示できません。"
+        sector_card["reason"] = "ホームに出す確定日とデータの中身の検証が済んでいないため、前営業日の確定値として表示できません。"
     cards = "\n".join([
         _status_card("市場データ", market, "朝のデータのうち、市場の情報源の状態を表示します。"),
         _status_card("Sector Rotation", sector_card, sector_detail),
