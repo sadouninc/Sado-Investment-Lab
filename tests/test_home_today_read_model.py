@@ -1106,7 +1106,7 @@ def test_not_yet_due_sessions_are_not_counted_as_missing():
 def test_incomplete_source_in_the_ok_group_gets_a_count_line_next_to_the_chips():
     payload = _coverage_payload({"2026-08-06"})
     rendered = _render_with_coverage(payload)
-    count = f"取得状況に欠けがあるもの: 1件（{_CN}セクター循環</span>）"
+    count = f"取得状況に欠けがあるもの: 1件（{_CN}セクター循環）</span>"
     assert count in rendered
     chips_end = rendered.index("</ul>", rendered.index("home-freshness-summary"))
     count_at = rendered.index(count)
@@ -1139,7 +1139,7 @@ def test_duplicate_and_extra_observations_are_disclosed_not_counted_as_missing()
     assert _sector_line(rendered).endswith(
         " ・ 欠けた営業日 0日（ほかの取得の問題は「上流の理由（原文）」に記載）"
     )
-    assert f"取得状況に欠けがあるもの: 1件（{_CN}セクター循環</span>）" in rendered
+    assert f"取得状況に欠けがあるもの: 1件（{_CN}セクター循環）</span>" in rendered
     disclosure = rendered.split("上流の理由（原文）を見る", 1)[1]
     assert "同じ営業日に同じ内容の観測が複数: 2026-08-07" in _visible(disclosure)
     assert "同じ営業日に内容の異なる観測: 2026-08-10" in _visible(disclosure)
@@ -1452,7 +1452,7 @@ def test_count_lines_name_sources_then_themes_with_hoka_and_separate_unconfirmed
     assert (
         '<p class="home-freshness-coverage-count">取得状況に欠けがあるもの: 4件'
         f"（{_CN}セクター循環、</span>{_CN}AIデータセンター・電力インフラ、</span>"
-        f"{_CN}防衛ドローン・小型量産の国内調達</span> ほか 1件）</p>"
+        f"{_CN}防衛ドローン・小型量産の国内調達</span> {_CN}ほか 1件）</span></p>"
     ) in rendered
     # market has no coverage (NOT_SUPPLIED) + theme:z UNKNOWN
     assert '<p class="home-freshness-coverage-count">取得状況が未確認のもの: 2件</p>' in rendered
@@ -1463,7 +1463,7 @@ def test_count_lines_name_sources_then_themes_with_hoka_and_separate_unconfirmed
 
 def test_count_line_without_hoka_when_three_or_fewer(monkeypatch):
     rendered = _render_themes(_theme_payload({_AI: _theme_cov({"2026-08-06"})}), monkeypatch)
-    assert f"取得状況に欠けがあるもの: 1件（{_CN}AIデータセンター・電力インフラ</span>）</p>" in rendered
+    assert f"取得状況に欠けがあるもの: 1件（{_CN}AIデータセンター・電力インフラ）</span></p>" in rendered
 
 
 def test_source_incomplete_without_list_is_unconfirmed_not_a_gap():
@@ -1846,14 +1846,14 @@ def test_count_line_names_are_keep_all_units_and_stay_escaped(monkeypatch):
     # (f) every name is wrapped; wording, order (sources, then themes) and count are unchanged
     assert line.startswith(f"取得状況に欠けがあるもの: 3件（{_CN}セクター循環、</span>")
     assert f"{_CN}&lt;b&gt;名前&lt;/b&gt;&amp;、</span>" in line
-    assert f"{_CN}AIデータセンター・電力インフラ</span>" in line
-    assert line.count(_CN) == 3 and line.endswith("</span>）")
+    assert f"{_CN}AIデータセンター・電力インフラ）</span>" in line
+    assert line.count(_CN) == 3 and line.endswith("）</span>")
     assert "<b>" not in rendered
 
 
 def test_named_count_wraps_each_shown_name_and_keeps_the_hoka_rule():
     html_text = module._named_count("取得状況に欠けがあるもの", ["a<b", "c", "d", "e", "f"])
     assert html_text == (
-        f"取得状況に欠けがあるもの: 5件（{_CN}a&lt;b、</span>{_CN}c、</span>{_CN}d</span> ほか 2件）"
+        f"取得状況に欠けがあるもの: 5件（{_CN}a&lt;b、</span>{_CN}c、</span>{_CN}d</span> {_CN}ほか 2件）</span>"
     )
     assert module._named_count("取得状況に欠けがあるもの", []) == "取得状況に欠けがあるもの: 0件"
