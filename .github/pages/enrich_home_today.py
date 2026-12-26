@@ -729,18 +729,24 @@ def _named_count(label: str, names: list[str]) -> str:
     #1785 (⭐️ミナ PR #1783 6512666693): the separating 「、」 sits inside the
     preceding name's span, so at 320px it never starts a new line. The last
     shown name carries no 「、」; the visible text is unchanged.
+
+    #1788 (⭐️ミナ PR #1786 6513199812): the closing 「）」 never falls onto a line
+    by itself. Without 「ほか m件」 it sits inside the last name's span; with it,
+    「ほか m件）」 is one keep-all span (the space before it stays outside).
     """
     text = f"{_e(label)}: {len(names)}件"
     if names:
         shown = names[:_COUNT_NAMES_SHOWN]
+        rest = len(names) - _COUNT_NAMES_SHOWN
+        last = len(shown) - 1
         listed = "".join(
-            f'<span style="{_NAME_STYLE}">{_e(name)}{"、" if i < len(shown) - 1 else ""}</span>'
+            f'<span style="{_NAME_STYLE}">{_e(name)}'
+            f'{"、" if i < last else ("" if rest > 0 else "）")}</span>'
             for i, name in enumerate(shown)
         )
-        rest = len(names) - _COUNT_NAMES_SHOWN
         if rest > 0:
-            listed += f" ほか {rest}件"
-        text += f"（{listed}）"
+            listed += f' <span style="{_NAME_STYLE}">ほか {rest}件）</span>'
+        text += f"（{listed}"
     return text
 
 
