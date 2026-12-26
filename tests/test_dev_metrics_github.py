@@ -1011,3 +1011,53 @@ class R1RefsMatchTest(unittest.TestCase):
         r1 = dm.metric_r1(reader, prs, dm.parse_ts(self.AS_OF))
         self.assertEqual("UNKNOWN", r1["status"])
         self.assertIn("/issues/1788/comments", r1["reason"])
+
+
+class R1FullWidthRefsAndEvidenceTest(unittest.TestCase):
+    """#1800: full-width ``＃`` / ``（`` in Refs, and ``evidence=`` up to `` by=``."""
+
+    # Reuse the #1798 fixtures without re-running that class's tests.
+    AS_OF = R1RefsMatchTest.AS_OF
+    T_OK = R1RefsMatchTest.T_OK
+    pr = staticmethod(R1RefsMatchTest.pr)
+    proof = staticmethod(R1RefsMatchTest.proof)
+    r1 = R1RefsMatchTest.r1
+
+    def test_full_width_refs(self):
+        self.assertEqual([1798], dm._pr_refs(self.pr(9, "#5", "Refs: ＃1798")))
+        self.assertEqual([11], dm._pr_refs(self.pr(9, "#5", "Refs（#11）")))
+        self.assertEqual([11], dm._pr_refs(self.pr(9, "#5", "Refs（＃11）")))
+        self.assertEqual([1, 2], dm._pr_refs(self.pr(9, "#5", "Refs: ＃1, ＃2")))
+        self.assertEqual([1, 2], dm._pr_refs(self.pr(9, "#5", "Refs ＃2 #1")))
+
+    def test_full_width_refs_still_skip_fix_of_type_and_self(self):
+        body = "Refs ＃9\n<!-- dev-metrics-v1\ntype: fix\nfeature: ＃5\nfix_of: ＃90\nfix_cause: regression\n-->"
+        self.assertEqual([], dm._pr_refs(dm.PR(9, "t", body, "", None, None, None, dm.parse_block(body))))
+
+    def test_evidence_with_spaces_runs_to_by(self):
+        found = dm._verified_lines(["DOD_VERIFIED: L4 feature=#1207 evidence=run 51899909758 by=⭐️ミナ"])
+        self.assertEqual({("#1207", "L4", "run 51899909758")}, found)
+
+    def test_evidence_runs_to_line_end_without_by(self):
+        text = "DOD_VERIFIED: L4 feature=#1207 evidence=run 51899909758  \r\n次の行"
+        self.assertEqual({("#1207", "L4", "run 51899909758")}, dm._verified_lines([text]))
+
+    def test_evidence_url_unchanged(self):
+        url = "https://github.com/example/lab/actions/runs/1"
+        found = dm._verified_lines([f"DOD_VERIFIED: L5 feature=#200 evidence={url} by=❤️レイ"])
+        self.assertEqual({("#200", "L5", url)}, found)
+
+    def test_same_line_twice_counts_once(self):
+        line = "DOD_VERIFIED: L5 feature=#1788 evidence=run 7 by=⭐️ミナ"
+        self.assertEqual(1, len(dm._verified_lines([line, line + "\n" + line])))
+
+    def test_r1_via_full_width_refs_with_spaced_evidence(self):
+        r1 = self.r1(
+            [self.pr(11, "#1229", "Refs（＃1788）")],
+            {"/issues/11/comments": [self.proof("L5", "#1788", "run 51899909758", self.T_OK)]},
+        )
+        row = r1["breakdown"]["features"]["#1229"]
+        self.assertEqual(
+            [{"level": "L5", "evidence": "run 51899909758", "matched_via": "refs #1788"}], row["verified"]
+        )
+        self.assertEqual({"refs": [1788], "dod_verified": "L5"}, row["per_pr"]["11"])
