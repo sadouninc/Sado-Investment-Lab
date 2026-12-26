@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "as_of": "2026-12-26",
+  "as_of": "2026-12-27",
   "notice": "購入前リスクチェック用の根拠一覧（read model）。売買推奨・判定ラベル・点数ではない。項目がないこと、情報源が MISSING / STALE であることは「リスクなし」を意味しない。関係は1段だけたどる。",
   "freshness_rules": {
     "item_stale_after_days": 30,
@@ -601,7 +601,7 @@
           "occurred_at": "2026-08-13",
           "fetched_at": null,
           "freshness": "STALE",
-          "age_days": 135,
+          "age_days": 136,
           "confidence": "UNKNOWN"
         },
         {
@@ -620,8 +620,8 @@
           "source_ref": [],
           "occurred_at": "2026-11-26",
           "fetched_at": "2026-12-10T11:20:00Z",
-          "freshness": "FRESH",
-          "age_days": 30,
+          "freshness": "STALE",
+          "age_days": 31,
           "confidence": "UNKNOWN"
         }
       ],
@@ -765,7 +765,7 @@
           "occurred_at": "2026-08-12T12:24:28+00:00",
           "fetched_at": null,
           "freshness": "STALE",
-          "age_days": 136,
+          "age_days": 137,
           "confidence": "UNKNOWN",
           "signal_id": "signal:hormuz-supply-chain-cost-transmission:2026-08-12:1727cb0d6c1c",
           "via": {
@@ -782,7 +782,7 @@
             "observed_at": "2024-02-06",
             "fetched_at": "2026-12-09T11:40:00+09:00",
             "freshness": "STALE",
-            "age_days": 1054,
+            "age_days": 1055,
             "confidence": "SUPPORTING",
             "added_by": "❤️レイ [REI_CLAUDE_SCHEDULED] #1400"
           },
@@ -808,7 +808,7 @@
           "observed_at": "2026-12-03",
           "fetched_at": "2026-12-09T11:40:00+09:00",
           "freshness": "FRESH",
-          "age_days": 23,
+          "age_days": 24,
           "confidence": "UNVERIFIED",
           "added_by": "❤️レイ [REI_CLAUDE_SCHEDULED] #1400",
           "linked_items": 0
@@ -826,8 +826,8 @@
           "source_url": "https://www.kioxia.com/en-jp/business/news/2026/20261126-1.html",
           "observed_at": "2026-11-26",
           "fetched_at": "2026-12-09T11:40:00+09:00",
-          "freshness": "FRESH",
-          "age_days": 30,
+          "freshness": "STALE",
+          "age_days": 31,
           "confidence": "CONFIRMED",
           "added_by": "❤️レイ [REI_CLAUDE_SCHEDULED] #1400",
           "linked_items": 0
@@ -846,7 +846,7 @@
           "observed_at": "2026-11-25",
           "fetched_at": "2026-12-09T11:40:00+09:00",
           "freshness": "STALE",
-          "age_days": 31,
+          "age_days": 32,
           "confidence": "UNVERIFIED",
           "added_by": "❤️レイ [REI_CLAUDE_SCHEDULED] #1400",
           "linked_items": 0
@@ -865,7 +865,7 @@
           "observed_at": "2024-02-06",
           "fetched_at": "2026-12-09T11:40:00+09:00",
           "freshness": "STALE",
-          "age_days": 1054,
+          "age_days": 1055,
           "confidence": "SUPPORTING",
           "added_by": "❤️レイ [REI_CLAUDE_SCHEDULED] #1400",
           "linked_items": 1
@@ -1247,7 +1247,7 @@
           "occurred_at": "2026-08-12T12:24:28+00:00",
           "fetched_at": null,
           "freshness": "STALE",
-          "age_days": 136,
+          "age_days": 137,
           "confidence": "UNKNOWN",
           "signal_id": "signal:hormuz-supply-chain-cost-transmission:2026-08-12:1727cb0d6c1c"
         }
@@ -1632,7 +1632,7 @@
           "occurred_at": "2026-12-01",
           "fetched_at": "2026-12-07T11:20:00Z",
           "freshness": "FRESH",
-          "age_days": 25,
+          "age_days": 26,
           "confidence": "UNKNOWN"
         }
       ],
@@ -3012,7 +3012,7 @@
           "occurred_at": "2026-08-13",
           "fetched_at": null,
           "freshness": "STALE",
-          "age_days": 135,
+          "age_days": 136,
           "confidence": "UNKNOWN"
         },
         {
@@ -3027,7 +3027,7 @@
           "occurred_at": "2026-11-13",
           "fetched_at": "2026-12-01T14:30:00Z",
           "freshness": "STALE",
-          "age_days": 43,
+          "age_days": 44,
           "confidence": "UNKNOWN"
         },
         {
@@ -3045,7 +3045,7 @@
           "occurred_at": "2026-11-13",
           "fetched_at": "2026-12-11T11:18:00Z",
           "freshness": "STALE",
-          "age_days": 43,
+          "age_days": 44,
           "confidence": "UNKNOWN"
         }
       ],
@@ -3187,7 +3187,7 @@
           "occurred_at": null,
           "fetched_at": "2026-12-10T13:43:00Z",
           "freshness": "FRESH",
-          "age_days": 16,
+          "age_days": 17,
           "confidence": "UNKNOWN",
           "event_date": "2027-02-12",
           "event_status": "CONFIRMED"
@@ -3451,7 +3451,7 @@
           "occurred_at": "2026-11-13",
           "fetched_at": "2026-12-01T14:00:00Z",
           "freshness": "STALE",
-          "age_days": 43,
+          "age_days": 44,
           "confidence": "UNKNOWN"
         }
       ],
@@ -3839,7 +3839,7 @@
           "occurred_at": "2026-07-30",
           "fetched_at": "2026-12-07T11:20:00Z",
           "freshness": "STALE",
-          "age_days": 149,
+          "age_days": 150,
           "confidence": "UNKNOWN"
         }
       ],
@@ -3979,7 +3979,7 @@
           "occurred_at": "2026-11-05",
           "fetched_at": "2026-12-01T14:20:00Z",
           "freshness": "STALE",
-          "age_days": 51,
+          "age_days": 52,
           "confidence": "UNKNOWN"
         }
       ],
@@ -5557,7 +5557,7 @@
           "occurred_at": "2026-11-06",
           "fetched_at": "2026-12-01T14:00:00Z",
           "freshness": "STALE",
-          "age_days": 50,
+          "age_days": 51,
           "confidence": "UNKNOWN"
         },
         {
@@ -5575,7 +5575,7 @@
           "occurred_at": "2026-11-06",
           "fetched_at": "2026-12-10T11:20:00Z",
           "freshness": "STALE",
-          "age_days": 50,
+          "age_days": 51,
           "confidence": "UNKNOWN"
         }
       ],
@@ -5792,7 +5792,7 @@
           "occurred_at": "2026-11-11",
           "fetched_at": "2026-12-01T14:00:00Z",
           "freshness": "STALE",
-          "age_days": 45,
+          "age_days": 46,
           "confidence": "UNKNOWN"
         }
       ],
