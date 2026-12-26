@@ -1,0 +1,196 @@
+from __future__ import annotations
+
+import io
+import json
+import unittest
+from contextlib import redirect_stdout
+from datetime import date, datetime, timezone
+
+from scripts import dev_metrics_github as dm
+from scripts import review_bot_coverage as rbc
+
+REPO = "example/lab"
+P = f"/repos/{REPO}"
+BOT = "amazon-q-developer[bot]"
+
+
+class FakeTransport:
+    """Network-free GET transport.  ``routes[path]`` is a list of pages, or {"error": status}."""
+
+    def __init__(self, routes):
+        self.routes = routes
+        self.calls = []
+
+    def get(self, path, params):
+        self.calls.append((path, dict(params)))
+        route = self.routes.get(path)
+        if route is None:
+            raise dm.ApiError(404, path, "not in fixture")
+        if isinstance(route, dict) and "error" in route:
+            raise dm.ApiError(route["error"], path, "fixture error")
+        page = params.get("page", 1)
+        return route[page - 1] if page - 1 < len(route) else []
+
+
+def pr(number, merged_at, sha, updated_at=None, base="main"):
+    return {
+        "number": number,
+        "html_url": f"https://github.com/{REPO}/pull/{number}",
+        "merged_at": merged_at,
+        "updated_at": updated_at or merged_at,
+        "head": {"sha": sha},
+        "base": {"ref": base},
+    }
+
+
+def review(rid, login, commit):
+    return {"id": rid, "user": {"login": login}, "commit_id": commit, "state": "COMMENTED"}
+
+
+def comment(cid, login):
+    return {"id": cid, "user": {"login": login}}
+
+
+NOW = datetime(2026, 12, 27, 0, 0, tzinfo=timezone.utc)
+
+
+def base_routes():
+    # JST range 2026-12-10 .. 2026-12-11 == [12-09T15:00Z, 12-11T15:00Z)
+    return {
+        f"{P}/pulls": [[
+            pr(5, "2026-12-11T15:00:00Z", "e5"),  # 12-12 00:00 JST: after the range
+            pr(4, "2026-12-11T14:59:59Z", "d4"),  # 12-11 23:59:59 JST: in
+            pr(3, "2026-12-10T03:00:00Z", "c3"),  # in, bot reviewed an older head only
+            {**pr(2, None, "b2"), "updated_at": "2026-12-10T02:00:00Z"},  # closed, not merged
+            pr(1, "2026-12-09T15:00:00Z", "a1"),  # 12-10 00:00 JST: in
+            pr(0, "2026-12-09T14:59:59Z", "z0"),  # before the range
+        ]],
+        f"{P}/pulls/4/reviews": [[review(41, BOT, "d4"), review(42, "someone", "d4")]],
+        f"{P}/pulls/4/comments": [[comment(401, BOT), comment(402, BOT), comment(403, "someone")]],
+        f"{P}/pulls/3/reviews": [[review(31, BOT, "old")]],
+        f"{P}/pulls/3/comments": [[]],
+        f"{P}/pulls/1/reviews": [[review(11, "someone", "a1")]],
+        f"{P}/pulls/1/comments": [[comment(101, "someone")]],
+    }
+
+
+def run(routes, since=date(2026, 12, 10), until=date(2026, 12, 11), bot=BOT):
+    reader = dm.Reader(FakeTransport(routes), REPO)
+    return rbc.build_report(reader, since, until, bot, now=NOW)
+
+
+class RangeTest(unittest.TestCase):
+    def test_range_is_jst_inclusive_on_merged_at(self):
+        report = run(base_routes())
+        self.assertEqual(report["status"], rbc.COMPLETE)
+        self.assertEqual(sorted(int(n) for n in report["per_pr"]), [1, 3, 4])
+        self.assertEqual(report["prs_total"], 3)
+        self.assertEqual(report["period"]["start"], "2026-12-10T00:00:00+09:00")
+        self.assertEqual(report["period"]["end_exclusive"], "2026-12-12T00:00:00+09:00")
+
+    def test_non_main_base_is_excluded(self):
+        routes = base_routes()
+        routes[f"{P}/pulls"][0].append(pr(9, "2026-12-10T05:00:00Z", "x9", updated_at="2026-12-10T05:00:00Z", base="dev"))
+        self.assertNotIn("9", run(routes)["per_pr"])
+
+    def test_listing_filters_base_main(self):
+        transport = FakeTransport(base_routes())
+        rbc.build_report(dm.Reader(transport, REPO), date(2026, 12, 10), date(2026, 12, 11), BOT, now=NOW)
+        self.assertEqual(transport.calls[0][1]["base"], "main")
+        self.assertEqual(transport.calls[0][1]["state"], "closed")
+
+    def test_default_range_is_30_days_ending_yesterday_jst(self):
+        # 2026-12-27 00:00Z is 09:00 JST on 12-27 -> until 12-26, since 11-27
+        self.assertEqual(rbc.default_range(NOW), (date(2026, 11, 27), date(2026, 12, 26)))
+
+    def test_main_uses_default_range_and_rejects_reversed_dates(self):
+        out = io.StringIO()
+        with redirect_stdout(out):
+            code = rbc.main(["--repo", REPO, "--now", "2026-12-27T00:00:00Z"], transport=FakeTransport({f"{P}/pulls": [[]]}))
+        self.assertEqual(code, 0)
+        report = json.loads(out.getvalue())
+        self.assertEqual((report["period"]["since"], report["period"]["until"]), ("2026-11-27", "2026-12-26"))
+        self.assertEqual(report["schema"], "review_bot_coverage_v1")
+        self.assertEqual(report["status"], rbc.COMPLETE)
+        self.assertEqual(report["prs_with_bot_review"], {"numerator": 0, "denominator": 0, "value": None})
+        self.assertEqual(rbc.main(["--since", "2026-12-02", "--until", "2026-12-01"], transport=FakeTransport({})), 2)
+
+
+class CoverageTest(unittest.TestCase):
+    def test_review_presence_count_and_rate_with_numerator_denominator(self):
+        report = run(base_routes())
+        self.assertEqual(report["prs_with_bot_review"], {"numerator": 2, "denominator": 3, "value": 0.6667})
+        self.assertEqual(report["prs_without_bot_review"], [1])
+        self.assertEqual(report["per_pr"]["4"]["bot_reviews"], 1)
+        self.assertEqual(report["per_pr"]["1"]["bot_reviews"], 0)
+        self.assertEqual(report["bot"], BOT)
+
+    def test_final_head(self):
+        report = run(base_routes())
+        self.assertTrue(report["per_pr"]["4"]["bot_review_on_final_head"])
+        self.assertFalse(report["per_pr"]["3"]["bot_review_on_final_head"])
+        self.assertFalse(report["per_pr"]["1"]["bot_review_on_final_head"])
+        self.assertEqual(report["prs_with_bot_review_on_final_head"]["numerator"], 1)
+        self.assertEqual(report["prs_with_bot_review_on_final_head"]["denominator"], 3)
+
+    def test_missing_head_sha_is_unknown_not_false(self):
+        routes = base_routes()
+        routes[f"{P}/pulls"][0][1]["head"] = {}
+        report = run(routes)
+        self.assertIsNone(report["per_pr"]["4"]["bot_review_on_final_head"])
+        self.assertEqual(report["prs_final_head_unknown"], [4])
+        self.assertEqual(report["prs_with_bot_review_on_final_head"]["numerator"], 0)
+
+    def test_inline_comment_count_only_bot_and_deduplicated(self):
+        routes = base_routes()
+        routes[f"{P}/pulls/4/comments"][0].append(comment(401, BOT))  # duplicate id
+        report = run(routes)
+        self.assertEqual(report["per_pr"]["4"]["bot_inline_comments"], 2)
+        self.assertEqual(report["bot_inline_comments_total"], 2)
+
+    def test_other_bot_name(self):
+        report = run(base_routes(), bot="someone")
+        self.assertEqual(report["prs_with_bot_review"]["numerator"], 2)  # PR 4 and PR 1
+        self.assertEqual(report["prs_without_bot_review"], [3])
+
+
+class FailClosedTest(unittest.TestCase):
+    def test_429_on_a_pr_is_partial_and_unread_prs_are_not_counted(self):
+        for status in (403, 429, 0):
+            with self.subTest(status=status):
+                routes = base_routes()
+                routes[f"{P}/pulls/3/comments"] = {"error": status}
+                transport = FakeTransport(routes)
+                report = rbc.build_report(dm.Reader(transport, REPO), date(2026, 12, 10), date(2026, 12, 11), BOT, now=NOW)
+                self.assertEqual(report["status"], rbc.PARTIAL)
+                self.assertEqual(report["stopped"]["pr"], 3)
+                self.assertEqual(report["stopped"]["http_status"], status)
+                # Sorted by merge: 1 was read; 3 failed; 4 was never tried (no retry, no continue).
+                self.assertEqual(report["prs_unread"], [3, 4])
+                self.assertEqual(list(report["per_pr"]), ["1"])
+                self.assertEqual(report["prs_read"], 1)
+                self.assertEqual(report["prs_total"], 3)
+                self.assertEqual(report["prs_with_bot_review"], {"numerator": 0, "denominator": 1, "value": 0.0})
+                self.assertEqual(report["prs_without_bot_review"], [1])
+                self.assertNotIn(3, report["prs_without_bot_review"])
+                self.assertNotIn(4, report["prs_without_bot_review"])
+                failed_calls = [c for c in transport.calls if c[0] == f"{P}/pulls/3/comments"]
+                self.assertEqual(len(failed_calls), 1)
+                self.assertFalse(any(c[0].startswith(f"{P}/pulls/4/") for c in transport.calls))
+
+    def test_listing_failure_is_partial_without_zero_fill(self):
+        report = run({f"{P}/pulls": {"error": 403}})
+        self.assertEqual(report["status"], rbc.PARTIAL)
+        self.assertEqual(report["stopped"]["stage"], "list_merged_prs")
+        self.assertIsNone(report["prs_total"])
+        self.assertNotIn("prs_with_bot_review", report)
+        self.assertNotIn("bot_inline_comments_total", report)
+
+    def test_complete_has_no_unread(self):
+        report = run(base_routes())
+        self.assertEqual(report["prs_unread"], [])
+        self.assertNotIn("stopped", report)
+
+
+if __name__ == "__main__":
+    unittest.main()
