@@ -475,7 +475,7 @@ def test_previous_business_day_dataset_is_not_shown_as_normal_partial():
     assert "NOT_GENERATED_TODAY" in rendered
     assert "今日のMorning Datasetはまだ生成されていません" in rendered
     assert "表示中: <span style=\"white-space:nowrap;\">2026-08-11</span>" in rendered
-    assert "source completenessのPARTIALとは別" in rendered
+    assert "情報源の一部不足（PARTIAL）とは別" in rendered
     assert 'data-state="stale"' in rendered
 
 
@@ -1624,14 +1624,14 @@ def test_home_status_section_has_no_bare_date_when_current(portfolio_status):
     )
     assert _bare_dates(rendered) == []
     visible = _visible(rendered)
-    assert "Dataset as of: 2026-08-11 / completeness: 6 / 8" in visible
+    assert "データの時点: 2026-08-11 / そろった情報源: 6 / 8" in visible
     assert "as of: 2026-08-11" in visible
     assert "stale series: nikkei225 (2026-08-10 < expected 2026-08-11)" in visible
     assert "market partial: nikkei225 (2026-08-10 < expected 2026-08-11)" in visible
     assert "as of: 2026-08-10 / source: canonical sector-history.jsonl" in visible
     assert "観測日（基準日）: 2026-08-11" in visible
     assert (
-        f"Dataset as of: {_DATE_UNIT}2026-08-11</span> / completeness: 6 / 8"
+        f"データの時点: {_DATE_UNIT}2026-08-11</span> / そろった情報源: 6 / 8"
     ) in rendered
     assert (
         f"nikkei225 ({_DATE_UNIT}2026-08-10</span> &lt; expected {_DATE_UNIT}2026-08-11</span>)"
