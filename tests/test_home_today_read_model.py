@@ -226,7 +226,7 @@ def test_prior_confirmed_business_day_is_visible_and_not_intraday():
     rendered = module.render_status_section(payload, expected_as_of=date(2026, 11, 20))
     assert "WARMING 1件 / INFLOW 1件" in rendered
     assert 'data-sector-state="warming"' in rendered
-    assert "前の日本市場営業日に確定したデータ" in rendered
+    assert "基準日の前の営業日に確定した値です。当日のリアルタイムではありません。" in rendered
 
 
 def test_sector_previous_business_day_weekend_and_holiday_cutoff():
@@ -1714,7 +1714,7 @@ def test_heatmap_states_sector_state_predictive_validity_is_unverified():
     assert between.count("<p") == 1
     # Existing wording stays.
     assert module.SECTOR_COLD_EXPLANATION in rendered
-    assert "Homeで独自score・ranking・BUY/SELLは生成しません。" in rendered
+    assert "ホームでは独自の点数・順位付けや売買の判断は出しません。" in rendered
 
 
 def test_heatmap_caveat_is_hidden_when_sector_states_are_not_shown():

@@ -1027,7 +1027,7 @@ def render_sector_heatmap(
         return f'''  <section class="home-os-section home-heatmap" aria-labelledby="heatmap-title">
     <p class="eyebrow">MARKET HEATMAP</p>
     <h2 id="heatmap-title">市場・テーマの動き</h2>
-    <p>今日の判断に影響しそうな変化を、既存Canonical stateだけで俯瞰します。</p>
+    <p>今日の判断に影響しそうな変化を、記録済みのデータだけで見渡します。</p>
     <div class="codex-alert" data-state="{alert_token}">
       <strong>{unavailable_title}</strong>
       <p>{_date_html(unavailable_reason)}</p>
@@ -1060,7 +1060,7 @@ def render_sector_heatmap(
     return f'''  <section class="home-os-section home-heatmap" aria-labelledby="heatmap-title">
     <p class="eyebrow">MARKET HEATMAP</p>
     <h2 id="heatmap-title">市場・テーマの動き</h2>
-    <p>TOPIX-17 Sector RotationはMorning Dataset基準日の前の日本市場営業日に確定したデータです。当日リアルタイムではありません。Homeで独自score・ranking・BUY/SELLは生成しません。</p>
+    <p>TOPIX-17業種の資金の流れ（セクターローテーション）は、朝のデータの基準日の前の営業日に確定した値です。当日のリアルタイムではありません。ホームでは独自の点数・順位付けや売買の判断は出しません。</p>
     <p class="home-heatmap-note">{_e(SECTOR_COLD_EXPLANATION)}各業種の「TOPIX比」は、TOPIXに対する騰落の差（元データの値をそのまま表示）です。</p>
     <p class="home-heatmap-note home-heatmap-caveat">{_e(SECTOR_STATE_CAVEAT_LEAD)}<a href="{_e(SECTOR_STATE_CAVEAT_ISSUE_URL)}">{_e(SECTOR_STATE_CAVEAT_LINK_TEXT)}</a>{_e(SECTOR_STATE_CAVEAT_TAIL)}</p>
     <div class="codex-alert" data-state="{token}">
@@ -1140,7 +1140,7 @@ def render_portfolio_impact(dataset: Mapping[str, Any]) -> str:
 {grid}
     </div>
     <div class="codex-evidence home-portfolio-evidence">
-      <a href="{{{{ '{PORTFOLIO_PREFLIGHT_ROUTE}' | relative_url }}}}">Portfolio Preflightで保有・リスクを確認する</a>
+      <a href="{{{{ '{PORTFOLIO_PREFLIGHT_ROUTE}' | relative_url }}}}">保有とリスクの確認（Portfolio Preflight）を開く</a>
       <p class="codex-evidence__meta">ホームは保有情報を表示するだけで、独自の影響スコア・売買の判断・個別銘柄への導線は作りません。</p>
     </div>
   </section>
