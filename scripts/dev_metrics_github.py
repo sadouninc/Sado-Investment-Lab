@@ -92,18 +92,22 @@ _VERDICT_RE = re.compile(
     r"^\s*#*\s*(?:技術判定|判定|Verdict)\s*[:：]\s*[*`]*\s*(CHANGES_REQUIRED|CHANGES_REQUESTED|REQUEST_CHANGES)\b",
     re.M | re.I,
 )
+# ``evidence=`` runs to the end of the line or up to `` by=`` (#1800), so an
+# evidence with spaces (``evidence=run 51899909758 by=⭐️ミナ``) is kept whole.
 _DOD_VERIFIED_RE = re.compile(
-    r"DOD_VERIFIED:\s*(L[1-6](?:-R)?)\s+feature=(.+?)\s+evidence=(\S+)", re.M
+    r"DOD_VERIFIED:\s*(L[1-6](?:-R)?)\s+feature=(.+?)\s+evidence=[ \t]*(\S.*?)(?=[ \t]+by=|[ \t\r]*$)", re.M
 )
 # ``Refs #N`` / ``Closes #N`` / ``Fixes #N`` in a PR body (#1798): the work
 # contract Issue(s).  ``fix_of:`` / ``type: fix`` in the block are not matched
 # (``fix_of`` has no word boundary after ``fix``; ``type: fix`` is not followed
-# by ``#``).  ``Refs #1, #2`` reads both.
+# by ``#``).  ``Refs #1, #2`` reads both.  The full-width ``＃`` reads as ``#``
+# and a full-width ``（`` may sit right before it (``Refs（＃11）``, #1800).
 _PR_REFS_RE = re.compile(
-    r"(?<![0-9A-Za-z_])(?:refs?|close[sd]?|fix(?:e[sd])?)(?![0-9A-Za-z_])[ \t]*[:：]?[ \t]*"
-    r"((?:#\d+(?:[ \t]*[,、][ \t]*|[ \t]+(?=#))?)+)",
+    r"(?<![0-9A-Za-z_])(?:refs?|close[sd]?|fix(?:e[sd])?)(?![0-9A-Za-z_])[ \t]*[:：]?[ \t]*（?"
+    r"((?:[#＃]\d+(?:[ \t]*[,、][ \t]*|[ \t]+(?=[#＃]))?)+)",
     re.I,
 )
+_PR_REF_NUM_RE = re.compile(r"[#＃](\d+)")
 
 
 # --------------------------------------------------------------------------
@@ -1109,7 +1113,7 @@ def _pr_refs(pr: PR) -> list[int]:
 
     found: set[int] = set()
     for group in _PR_REFS_RE.findall(pr.body or ""):
-        found.update(int(n) for n in _ISSUE_REF_RE.findall(group))
+        found.update(int(n) for n in _PR_REF_NUM_RE.findall(group))
     found.discard(pr.number)
     return sorted(found)
 
@@ -1118,7 +1122,7 @@ def _verified_lines(texts: Iterable[str]) -> set[tuple[str, str, str]]:
     found: set[tuple[str, str, str]] = set()
     for text in texts:
         for level, feature, evidence in _DOD_VERIFIED_RE.findall(text or ""):
-            found.add((_normalize_feature(feature), level, evidence))
+            found.add((_normalize_feature(feature), level, evidence.strip()))
     return found
 
 
