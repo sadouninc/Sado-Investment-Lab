@@ -538,13 +538,27 @@ def _freshness_row(row: Mapping[str, Any]) -> str:
     facts += [
         text for text in (_alignment_phrase(row), _age_text(row), _coverage_phrase(row)) if text
     ]
+    # #1790 (⭐️ミナ PR #1786 Design Gate 6513199812): the 「・」 between facts never
+    # sits on a line by itself at 320px. It goes inside the preceding fact's span
+    # (right after the fact) in a no-wrap unit, so a fact that fills the line
+    # cannot leave 「 ・」 behind on its own; the space after it stays outside.
+    # The visible text is still ``_FACT_SEPARATOR.join(facts)``. The last fact
+    # has no 「・」.
+    mark = _FACT_SEPARATOR.rstrip()
+    gap = _FACT_SEPARATOR[len(mark):]
+    mark_html = f'<span style="white-space:nowrap;">{mark}</span>'
+    last = len(facts) - 1
+    fact_html = gap.join(
+        f'<span style="{_FACT_STYLE}">{_date_html(fact)}{mark_html if i < last else ""}</span>'
+        for i, fact in enumerate(facts)
+    )
     return (
         '<li>'
         f'<span class="codex-status-chip" data-state="{row["token"]}">'
         f'{_e(row["label"])} / {_e(row["status"])}</span> '
         + _name_html(main, code)
         + f'<p class="codex-evidence__meta" style="{_ROW_LINE_STYLE}">'
-        + _FACT_SEPARATOR.join(f'<span style="{_FACT_STYLE}">{_date_html(fact)}</span>' for fact in facts)
+        + fact_html
         + '</p>'
         '</li>'
     )
