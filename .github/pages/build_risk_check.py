@@ -409,6 +409,8 @@ TEXT = {
     # #1395 S-DR: 発掘台帳。最終文言は⭐️ミナの Design Gate で決める（PR では案）。
     "disc_only_title": "発掘研究あり・購入前の根拠は未収録",
     "disc_only": "この銘柄は研究対象として発掘されていますが、購入前リスクチェックの根拠（直接・間接・予定・仮説）はまだ収録されていません。下の件数が 0 件なのは未収録のためで、リスクがないという意味ではありません。原研究へは下の「発掘の記録（原研究）」から進めます。",
+    # #1793: 30秒欄の上の注意に、台帳の先頭の行の補足（note）をそのまま1行出す。文言は案（⭐️ミナの Design Gate で決める）。
+    "disc_only_reason": "発掘の理由: {note}",
     "no_direct_discovered": "発掘研究はありますが、この銘柄を直接名指しした根拠はまだ収録されていません（リスクがないという意味ではありません）。",
     "disc_title": "発掘の記録（原研究）",
     "disc_title_count": "発掘の記録（原研究）（{count}件）",
@@ -1205,6 +1207,14 @@ function riskCheckCore(config) {
       !objectItems(sec.upcoming).length && !objectItems(sec.hypotheses).length;
   }
 
+  // #1793: 30秒欄の「発掘研究あり・購入前の根拠は未収録」に足す1行。台帳の先頭の行の note を要約せずに出す。
+  // note が無い・空・文字列でないときは null（行を出さない。「理由なし」等の文も出さない）。
+  function discoveryReason(sec) {
+    var first = objectItems(sec && sec.discovery_records)[0];
+    var note = first ? first.note : null;
+    return typeof note === 'string' && note.trim() ? fill(config.text.disc_only_reason, { note: note.trim() }) : null;
+  }
+
   // #1690: 原研究リンクの表示文字。Lab の Issue のコメントは「#n のコメント（原研究）」、Issue・PR は「#n（原研究）」、
   // それ以外はホスト名＋「（原研究）」、ホスト名を取れなければ「原研究のリンク」。href は呼び出し側で元の URL のまま使う。
   var LAB_ITEM_RE = /^https?:\/\/github\.com\/sadouninc\/Sado-Investment-Lab\/(issues|pull)\/(\d+)(?:#issuecomment-(\d+))?$/i;
@@ -1292,6 +1302,7 @@ function riskCheckCore(config) {
     return {
       status: 'found',
       discoveryNotice: onlyDiscovered ? { title: config.text.disc_only_title, message: config.text.disc_only } : null,
+      discoveryReason: onlyDiscovered ? discoveryReason(sec) : null,
       discovery: discoveryView(index, sec),
       relationSummary: relationSummary(sec, relations),
       directBreakdown: breakdown ? breakdown.text : null,
@@ -1763,7 +1774,12 @@ if (typeof document !== 'undefined') {
         return;
       }
       // #1395 S-DR: 台帳にだけある銘柄は、0 件の欄より先に「未収録」と言う（「根拠0件」の枠と見た目を分ける）。
-      if (v.discoveryNotice) { result.appendChild(alertBox('stale', v.discoveryNotice.title, v.discoveryNotice.message)); }
+      if (v.discoveryNotice) {
+        // #1793: 発掘の理由は見出しの直後に1行（文として出す。色だけに頼らない）。理由が無ければ従来と同じ枠。
+        var discNotice = alertBox('stale', v.discoveryNotice.title, v.discoveryReason);
+        discNotice.appendChild(el('p', null, v.discoveryNotice.message));
+        result.appendChild(discNotice);
+      }
       if (v.hypothesisNotice) { result.appendChild(alertBox('unknown', v.hypothesisNotice.title, v.hypothesisNotice.message)); }
       result.appendChild(coverageNode(v));
       result.appendChild(section('直接の根拠', v.direct, v.emptyDirect));

@@ -2687,6 +2687,115 @@ class DiscoveryRegistryTest(unittest.TestCase):
         self.assertIn("config.text.known_discovered_only", brc.SCRIPT)
 
 
+@unittest.skipUnless(NODE, "node is required to execute the page logic")
+class DiscoveryReasonTest(unittest.TestCase):
+    """#1793: 「発掘研究あり・購入前の根拠は未収録」の注意に、台帳の先頭の行の補足（発掘の理由）を1行出す。"""
+
+    run_core = CoreLogicTest.run_core
+    render_texts = CoreLogicTest.render_texts
+
+    def _notice(self, index: dict, code: str) -> list[dict]:
+        """結果欄の注意の枠（発掘研究のみ）と、その中の要素を並び順で返す。無ければ空。"""
+        nodes = self.render_texts(index, code)
+        at = [i for i, n in enumerate(nodes)
+              if n["cls"] == "codex-alert" and n["text"].startswith(brc.TEXT["disc_only_title"])]
+        if not at:
+            return []
+        self.assertEqual(1, len(at))
+        i = at[0]
+        end = next((j for j in range(i + 1, len(nodes)) if nodes[j]["tag"] not in ("strong", "p", "#text")), len(nodes))
+        return nodes[i:end]
+
+    def _reason_texts(self, index: dict, code: str) -> list[str]:
+        prefix = brc.TEXT["disc_only_reason"].split("{note}")[0]
+        return [n["text"] for n in self.render_texts(index, code) if n["tag"] == "p" and n["text"].startswith(prefix)]
+
+    def test_reason_is_the_first_row_note_as_is_right_after_the_title(self):
+        view = self.run_core(_discovery_index(), "7001")
+        self.assertEqual("発掘の理由: 合成の補足", view["discoveryReason"])
+        # 既存の注意の中身（見出し・説明）は変えない。
+        self.assertEqual({"title": brc.TEXT["disc_only_title"], "message": brc.TEXT["disc_only"]}, view["discoveryNotice"])
+        notice = self._notice(_discovery_index(), "7001")
+        self.assertEqual("stale", notice[0]["state"])
+        parts = [(n["tag"], n["text"]) for n in notice[1:] if n["tag"] in ("strong", "p")]
+        self.assertEqual([("strong", brc.TEXT["disc_only_title"]), ("p", "発掘の理由: 合成の補足"),
+                          ("p", brc.TEXT["disc_only"])], parts)
+        self.assertEqual(["発掘の理由: 合成の補足"], self._reason_texts(_discovery_index(), "7001"))
+
+    def test_long_note_is_not_summarized_or_cut(self):
+        note = "政府のサイバー安全保障施策の強化で、ナショナルセキュリティ領域の受注が増える可能性。" * 2
+        index = _discovery_index()
+        index["securities"]["7001"]["discovery_records"][0]["note"] = note
+        self.assertEqual("発掘の理由: " + note, self.run_core(index, "7001")["discoveryReason"])
+
+    def test_special_characters_are_text_not_markup_or_placeholders(self):
+        note = "<script>alert(1)</script> & \"引用\" 'x' {note} {count}"
+        index = _discovery_index()
+        index["securities"]["7001"]["discovery_records"][0]["note"] = note
+        self.assertEqual("発掘の理由: " + note, self.run_core(index, "7001")["discoveryReason"])
+        # 文字として DOM の text に入る（要素は作らない）。
+        notice = self._notice(index, "7001")
+        self.assertEqual(["発掘の理由: " + note], [n["text"] for n in notice if n["tag"] == "p" and n["text"].startswith("発掘の理由")])
+        self.assertFalse(any(n["tag"] == "script" for n in self.render_texts(index, "7001")))
+        # 書き出したページの設定 JSON でも閉じタグを作らない（既存の </ のエスケープに乗る）。
+        self.assertNotIn("</", brc._config_json())
+
+    def test_missing_empty_or_non_string_note_adds_no_line(self):
+        plain = [(n["tag"], n["text"]) for n in self._notice(_discovery_index(), "7001")
+                 if n["tag"] in ("strong", "p") and not n["text"].startswith("発掘の理由")]
+        for note in (None, "", "   ", 123, ["x"], {"text": "x"}, True):
+            with self.subTest(note=note):
+                index = _discovery_index()
+                index["securities"]["7001"]["discovery_records"][0]["note"] = note
+                self.assertIsNone(self.run_core(index, "7001")["discoveryReason"])
+                notice = self._notice(index, "7001")
+                self.assertEqual(plain, [(n["tag"], n["text"]) for n in notice if n["tag"] in ("strong", "p")])
+                self.assertEqual([], self._reason_texts(index, "7001"))
+                self.assertNotIn("理由なし", "".join(n["text"] for n in self.render_texts(index, "7001")))
+        index = _discovery_index()
+        del index["securities"]["7001"]["discovery_records"][0]["note"]
+        self.assertIsNone(self.run_core(index, "7001")["discoveryReason"])
+
+    def test_only_the_first_row_is_used(self):
+        index = _discovery_index()
+        rows = index["securities"]["7001"]["discovery_records"]
+        rows.append(dict(rows[0], note="二つ目の補足"))
+        index["securities"]["7001"]["research_scope"]["discovery_status"]["count"] = 2
+        self.assertEqual("発掘の理由: 合成の補足", self.run_core(index, "7001")["discoveryReason"])
+        self.assertEqual(["発掘の理由: 合成の補足"], self._reason_texts(index, "7001"))
+        rows[0]["note"] = None
+        self.assertIsNone(self.run_core(index, "7001")["discoveryReason"])
+        self.assertEqual([], self._reason_texts(index, "7001"))
+
+    def test_other_states_are_unchanged(self):
+        # LISTED（根拠あり・台帳にも行あり）: 注意も理由も出さない。台帳の note があっても出さない。
+        listed = _discovery_index()
+        listed["securities"]["9999"]["discovery_records"][0]["note"] = "載せない補足"
+        self.assertIsNone(self.run_core(listed, "9999")["discoveryReason"])
+        self.assertEqual([], self._reason_texts(listed, "9999"))
+        # note は従来どおり 10 分欄の「発掘の記録（原研究）」の1か所だけに出る。
+        self.assertEqual(1, [n["text"] for n in self.render_texts(listed, "9999") if n["tag"] == "p"].count("載せない補足"))
+        # NOT_LISTED・UNKNOWN（台帳を読めない）・台帳の無い古い index・台帳に無い銘柄。
+        not_listed = _discovery_index()
+        not_listed["securities"]["7001"]["research_scope"]["discovery_status"] = {"status": "NOT_LISTED", "count": 0}
+        cases = [("NOT_LISTED", not_listed, "7001"), ("UNKNOWN", _discovery_index("UNKNOWN"), "7001"),
+                 ("UNKNOWN", _discovery_index("UNKNOWN"), "9999"), ("old", INDEX, "9999"), ("absent", _discovery_index(), "1234")]
+        for label, index, code in cases:
+            with self.subTest(label=label, code=code):
+                view = self.run_core(index, code)
+                self.assertIsNone(view.get("discoveryReason"))
+                self.assertIsNone(view.get("discoveryNotice"))
+                self.assertEqual([], self._reason_texts(index, code))
+                self.assertEqual([], self._notice(index, code))
+
+    def test_unreadable_registry_with_rows_left_adds_no_line(self):
+        # 台帳の状態が OK でなければ、銘柄側に行や DISCOVERED_ONLY が残っていても理由を出さない（注意も出さない）。
+        index = _discovery_index()
+        index["discovery_registry"]["status"] = "UNKNOWN"
+        self.assertIsNone(self.run_core(index, "7001")["discoveryReason"])
+        self.assertEqual([], self._reason_texts(index, "7001"))
+
+
 def _discovered_only_index() -> dict:
     """#1722: 発掘台帳にだけある銘柄（7001）しか持たない合成 index。"""
     index = _discovery_index()
