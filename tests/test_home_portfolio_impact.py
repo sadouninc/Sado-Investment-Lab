@@ -102,3 +102,80 @@ def test_unavailable_reason_is_unchanged():
     result = project_portfolio_impact({"portfolio": {"positions": [{"name": "ダイヘン"}]}})
 
     assert result["impact_reason"] == "保有銘柄を確認できないため、自分への影響を判定しません。"
+
+
+# #1775: ホームの表示の写しの中だけ、全角英数字を半角にそろえる。
+def _dataset_with_positions(positions):
+    return {
+        "source_status": [{"name": "portfolio", "status": "OK", "as_of": "2026-12-25"}],
+        "portfolio": {"positions": positions},
+    }
+
+
+def test_fullwidth_alnum_in_display_names_become_halfwidth_only_in_home_copy():
+    positions = [
+        {"security_code": "1321", "security_name": "ＮＥＸＴ ＦＵＮＤＳ 日経２２５連動型上場投信", "quantity": 1},
+        {"security_code": "247A", "name": "Ａｉロボティクス", "quantity": 100},
+        {"security_code": "9166", "name": "ＧＥＮＤＡ", "security_name": "ＧＥＮＤＡ", "quantity": 100},
+        {"security_code": "9348", "security_name": "ｉｓｐａｃｅ", "quantity": 100},
+        {"security_code": "9432", "name": "ＮＴＴ", "quantity": 1000},
+    ]
+    dataset = _dataset_with_positions(positions)
+    before = deepcopy(dataset)
+
+    result = project_portfolio_impact(dataset)
+    rows = result["positions"]
+
+    assert rows[0]["security_name"] == "NEXT FUNDS 日経225連動型上場投信"
+    assert rows[1]["name"] == "Aiロボティクス"
+    assert rows[2]["name"] == "GENDA"
+    assert rows[2]["security_name"] == "GENDA"
+    assert rows[3]["security_name"] == "ispace"
+    assert rows[4]["name"] == "NTT"
+    # 他の項目は変わらない。無い項目は足さない。
+    assert [row["security_code"] for row in rows] == ["1321", "247A", "9166", "9348", "9432"]
+    assert [row["quantity"] for row in rows] == [1, 100, 100, 100, 1000]
+    assert "name" not in rows[0]
+    assert "security_name" not in rows[1]
+    assert "name" not in rows[3]
+    # 呼び出し元の dataset は書き換えない。
+    assert dataset == before
+
+
+def test_names_without_fullwidth_alnum_and_other_chars_are_unchanged():
+    names = ["ダイヘン", "日東紡", "ｶﾅ（半角）・全角空白　と記号＆％", "Already ASCII 123"]
+    dataset = _dataset_with_positions(
+        [{"security_code": str(i), "name": name} for i, name in enumerate(names)]
+    )
+
+    result = project_portfolio_impact(dataset)
+
+    assert [row["name"] for row in result["positions"]] == names
+
+
+def test_non_string_name_values_do_not_raise():
+    dataset = _dataset_with_positions(
+        [
+            {"security_code": "1", "name": None},
+            {"security_code": "2", "security_name": 123},
+            {"security_code": "3", "name": ["Ｘ"]},
+        ]
+    )
+
+    result = project_portfolio_impact(dataset)
+
+    assert result["positions"][0]["name"] is None
+    assert result["positions"][1]["security_name"] == 123
+    assert result["positions"][2]["name"] == ["Ｘ"]
+
+
+def test_unavailable_branch_is_unchanged_by_name_normalization():
+    dataset = {
+        "source_status": [{"name": "portfolio", "status": "MISSING"}],
+        "portfolio": {"positions": [{"security_code": "9432", "name": "ＮＴＴ"}]},
+    }
+
+    result = project_portfolio_impact(dataset)
+
+    assert result["impact_state"] == "UNAVAILABLE"
+    assert result["positions"] == []
