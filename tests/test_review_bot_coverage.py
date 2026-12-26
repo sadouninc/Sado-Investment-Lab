@@ -93,6 +93,21 @@ class RangeTest(unittest.TestCase):
         routes[f"{P}/pulls"][0].append(pr(9, "2026-12-10T05:00:00Z", "x9", updated_at="2026-12-10T05:00:00Z", base="dev"))
         self.assertNotIn("9", run(routes)["per_pr"])
 
+    def test_missing_base_ref_is_excluded(self):
+        routes = base_routes()
+        routes[f"{P}/pulls"][0][1]["base"] = {}
+        report = run(routes)
+        self.assertNotIn("4", report["per_pr"])
+        self.assertEqual(report["prs_total"], 2)
+
+    def test_main_without_token_exits_2_before_any_request(self):
+        import os
+        from unittest import mock
+
+        with mock.patch.dict(os.environ, {}, clear=True), mock.patch.object(rbc, "UrllibTransport") as transport:
+            self.assertEqual(rbc.main(["--since", "2026-12-01", "--until", "2026-12-01"]), 2)
+        transport.assert_not_called()
+
     def test_listing_filters_base_main(self):
         transport = FakeTransport(base_routes())
         rbc.build_report(dm.Reader(transport, REPO), date(2026, 12, 10), date(2026, 12, 11), BOT, now=NOW)

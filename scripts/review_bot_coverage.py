@@ -25,7 +25,7 @@ Usage::
 
 Dates are JST and inclusive, filtered on ``merged_at``.  The default range is
 the 30 days ending the day before the run (JST).  The token is read from
-``GITHUB_TOKEN`` or ``GH_TOKEN``.
+``GITHUB_TOKEN`` or ``GH_TOKEN`` and is required (exit 2 without one).
 """
 
 from __future__ import annotations
@@ -102,8 +102,8 @@ def fetch_merged_prs(reader: Reader, start: datetime, end: datetime) -> list[Mer
         if merged is None or not (start <= merged < end) or item["number"] in seen:
             continue
         base = item.get("base") if isinstance(item.get("base"), Mapping) else {}
-        if base.get("ref") not in (None, "main"):
-            continue
+        if base.get("ref") != "main":
+            continue  # unknown base is not counted as main
         head = item.get("head") if isinstance(item.get("head"), Mapping) else {}
         seen[item["number"]] = MergedPR(
             number=item["number"],
@@ -241,7 +241,12 @@ def main(argv: list[str] | None = None, transport: Transport | None = None) -> i
         print("--since must not be after --until", file=sys.stderr)
         return 2
     if transport is None:
-        transport = UrllibTransport(os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN"))
+        token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
+        if not token:
+            # Unauthenticated limits would turn into an unexplained PARTIAL.
+            print("GITHUB_TOKEN or GH_TOKEN must be set", file=sys.stderr)
+            return 2
+        transport = UrllibTransport(token)
     report = build_report(Reader(transport, args.repo), since, until, args.bot, now=now)
     sys.stdout.write(json.dumps(report, ensure_ascii=False, indent=2) + "\n")
     return 0
