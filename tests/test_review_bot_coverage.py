@@ -52,6 +52,11 @@ def comment(cid, login):
 
 
 NOW = datetime(2026, 12, 27, 0, 0, tzinfo=timezone.utc)
+SEARCH = "/search/issues"
+
+
+def search(total, incomplete=False):
+    return [{"total_count": total, "incomplete_results": incomplete, "items": []}]
 
 
 def base_routes():
@@ -71,6 +76,7 @@ def base_routes():
         f"{P}/pulls/3/comments": [[]],
         f"{P}/pulls/1/reviews": [[review(11, "someone", "a1")]],
         f"{P}/pulls/1/comments": [[comment(101, "someone")]],
+        SEARCH: search(3),  # PRs 1, 3, 4
     }
 
 
@@ -121,7 +127,7 @@ class RangeTest(unittest.TestCase):
     def test_main_uses_default_range_and_rejects_reversed_dates(self):
         out = io.StringIO()
         with redirect_stdout(out):
-            code = rbc.main(["--repo", REPO, "--now", "2026-12-27T00:00:00Z"], transport=FakeTransport({f"{P}/pulls": [[]]}))
+            code = rbc.main(["--repo", REPO, "--now", "2026-12-27T00:00:00Z"], transport=FakeTransport({f"{P}/pulls": [[]], SEARCH: search(0)}))
         self.assertEqual(code, 0)
         report = json.loads(out.getvalue())
         self.assertEqual((report["period"]["since"], report["period"]["until"]), ("2026-11-27", "2026-12-26"))
@@ -205,6 +211,101 @@ class FailClosedTest(unittest.TestCase):
         report = run(base_routes())
         self.assertEqual(report["prs_unread"], [])
         self.assertNotIn("stopped", report)
+
+
+class ListCheckTest(unittest.TestCase):
+    """#1804: the listing count is checked once against Search; only MATCH is COMPLETE."""
+
+    def test_match_is_complete(self):
+        report = run(base_routes())
+        self.assertEqual(report["status"], rbc.COMPLETE)
+        self.assertEqual(report["list_check"]["status"], rbc.MATCH)
+        self.assertEqual((report["list_check"]["search_total"], report["list_check"]["listed"]), (3, 3))
+        self.assertNotIn("stopped", report)
+
+    def test_search_query_uses_jst_inclusive_bounds_and_is_read_once(self):
+        transport = FakeTransport(base_routes())
+        rbc.build_report(dm.Reader(transport, REPO), date(2026, 12, 10), date(2026, 12, 11), BOT, now=NOW)
+        calls = [c for c in transport.calls if c[0] == SEARCH]
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(
+            calls[0][1]["q"],
+            f"repo:{REPO} is:pr is:merged base:main merged:2026-12-10T00:00:00+09:00..2026-12-11T23:59:59+09:00",
+        )
+
+    def test_mismatch_is_partial_with_list_check_stage_and_numbers_kept(self):
+        routes = base_routes()
+        routes[SEARCH] = search(4)
+        report = run(routes)
+        self.assertEqual(report["status"], rbc.PARTIAL)
+        self.assertEqual(report["list_check"], {**report["list_check"], "status": rbc.MISMATCH, "search_total": 4, "listed": 3})
+        self.assertEqual(report["stopped"]["stage"], "list_check")
+        self.assertIn("4", report["stopped"]["reason"])
+        # Numbers that were read are still given.
+        self.assertEqual(report["prs_read"], 3)
+        self.assertEqual(report["prs_with_bot_review"], {"numerator": 2, "denominator": 3, "value": 0.6667})
+        self.assertIn("COMPLETE としない", report["note"])
+
+    def test_search_failure_is_unavailable_partial_without_retry(self):
+        for status in (403, 429, 0):
+            with self.subTest(status=status):
+                routes = base_routes()
+                routes[SEARCH] = {"error": status}
+                transport = FakeTransport(routes)
+                report = rbc.build_report(dm.Reader(transport, REPO), date(2026, 12, 10), date(2026, 12, 11), BOT, now=NOW)
+                self.assertEqual(report["status"], rbc.PARTIAL)
+                self.assertEqual(report["list_check"]["status"], rbc.UNAVAILABLE)
+                self.assertIsNone(report["list_check"]["search_total"])
+                self.assertEqual(report["stopped"]["stage"], "list_check")
+                self.assertEqual(report["stopped"]["http_status"], status)
+                self.assertEqual(len([c for c in transport.calls if c[0] == SEARCH]), 1)
+                # The PRs are still read and counted.
+                self.assertEqual(report["prs_read"], 3)
+                self.assertEqual(report["prs_with_bot_review"]["numerator"], 2)
+
+    def test_unexpected_search_shape_is_unavailable(self):
+        for body in ([{"items": []}], [{"total_count": "3", "incomplete_results": False}],
+                     [{"total_count": True, "incomplete_results": False}], [[]], search(3, incomplete=True)):
+            with self.subTest(body=body):
+                routes = base_routes()
+                routes[SEARCH] = body
+                report = run(routes)
+                self.assertEqual(report["list_check"]["status"], rbc.UNAVAILABLE)
+                self.assertEqual(report["status"], rbc.PARTIAL)
+                self.assertEqual(report["stopped"]["stage"], "list_check")
+
+    def test_read_pr_stop_stays_the_stop_reason_when_list_matches(self):
+        routes = base_routes()
+        routes[f"{P}/pulls/3/comments"] = {"error": 429}
+        report = run(routes)
+        self.assertEqual(report["list_check"]["status"], rbc.MATCH)
+        self.assertEqual(report["stopped"]["stage"], "read_pr")
+
+    def test_listing_failure_does_not_query_search(self):
+        transport = FakeTransport({f"{P}/pulls": {"error": 403}, SEARCH: search(3)})
+        report = rbc.build_report(dm.Reader(transport, REPO), date(2026, 12, 10), date(2026, 12, 11), BOT, now=NOW)
+        self.assertEqual(report["stopped"]["stage"], "list_merged_prs")
+        self.assertNotIn("list_check", report)
+        self.assertFalse(any(c[0] == SEARCH for c in transport.calls))
+
+
+class FinalHeadDenominatorTest(unittest.TestCase):
+    """#1804: PRs whose final head is unknown are not in the final-head denominator."""
+
+    def test_unknown_final_head_is_removed_from_denominator_only(self):
+        routes = base_routes()
+        routes[f"{P}/pulls"][0][2]["head"] = {}  # PR 3 (bot reviewed, head unknown)
+        report = run(routes)
+        self.assertEqual(report["prs_final_head_unknown"], [3])
+        self.assertEqual(report["prs_with_bot_review_on_final_head"], {"numerator": 1, "denominator": 2, "value": 0.5})
+        # Other rates keep the read PRs as denominator.
+        self.assertEqual(report["prs_with_bot_review"]["denominator"], 3)
+        self.assertEqual(report["status"], rbc.COMPLETE)
+
+    def test_denominator_definition_is_in_note(self):
+        report = run(base_routes())
+        self.assertIn("最終 head が不明な PR を除いた数", report["note"])
+        self.assertNotIn("\n", report["note"])
 
 
 if __name__ == "__main__":
