@@ -4,8 +4,6 @@ from __future__ import annotations
 import json
 import random
 
-import pytest
-
 from scripts import research_feed_latency as rl
 
 REPO = "https://github.com/sadouninc/Sado-Investment-Lab"
