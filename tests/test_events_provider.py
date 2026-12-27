@@ -499,9 +499,6 @@ class EventsProviderPeriodEndTest(unittest.TestCase):
         self.assertEqual(self.BY_CATEGORY, dataset["events"]["period_end_by_category"])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class EventsProviderCoverageReasonTest(unittest.TestCase):
     """#1812: the reason names the categories whose coverage is not confirmed."""
@@ -561,3 +558,7 @@ class EventsProviderCoverageReasonTest(unittest.TestCase):
             "coverage is not explicitly complete（未確認の区分: earnings, company）",
             result.reason,
         )
+
+
+if __name__ == "__main__":
+    unittest.main()
