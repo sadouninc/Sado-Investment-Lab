@@ -2318,16 +2318,18 @@ setTimeout(function () {
         self.assertIn(self.EARNINGS_LABEL + "の情報源", notes[0])
         self.assertIn("古い（STALE）", notes[0])
         self.assertIn("最終更新 2026-12-11", notes[0])
+        # #1828: 枠の中では未確認の注意を短くし、末尾を「。」にする。
         self.assertEqual(
             "決算の予定（🌅アサヒ）の情報源: 古い（STALE）・最終更新 2026-12-11。"
-            "この銘柄はまだ日程を確認できていません（予定がないという意味ではありません）",
+            "この銘柄の日程は未確認です。",
             notes[0])
 
     def test_zero_upcoming_unconfirmed_security_gets_the_existing_note(self):
-        # ② 0件 + 情報源は OK でも、この銘柄は未確認 → 既存の未確認の注意（unconfirmedNote）。
+        # ② 0件 + 情報源は OK でも、この銘柄は未確認 → 未確認の注意。
+        # #1828: 枠の1行目と同じ注意（かっこ書き）はくり返さず、末尾を「。」にする。
         for security_confirmed, expected in (
-            (False, "この銘柄はまだ日程を確認できていません（予定がないという意味ではありません）"),
-            (None, "一部の銘柄は日程を確認できていません（この銘柄に予定がないという意味ではありません）"),
+            (False, "この銘柄の日程は未確認です。"),
+            (None, "一部の銘柄は日程を確認できていません。"),
         ):
             with self.subTest(security_confirmed=security_confirmed):
                 row = {"status": "OK", "path": "x", "last_updated": "2026-12-26", "coverage_confirmed": False}
@@ -2377,7 +2379,7 @@ setTimeout(function () {
         index = self._zero_upcoming(None, {
             "events:earnings": {"status": "MISSING", "path": "x", "last_updated": None, "note": "ファイルがない"}})
         notes = self.run_core(index, "285A")["emptyUpcomingSources"]
-        self.assertEqual(["決算の予定（🌅アサヒ）の情報源: 見られなかった（MISSING）・更新日不明"], notes)
+        self.assertEqual(["決算の予定（🌅アサヒ）の情報源: 見られなかった（MISSING）・更新日不明。"], notes)
 
     def test_zero_upcoming_note_is_drawn_inside_the_same_card(self):
         index = self._zero_upcoming({
@@ -2393,6 +2395,76 @@ setTimeout(function () {
         self.assertEqual("p", note["tag"])
         # 予定の文が先、情報源の行が後。
         self.assertLess(box["text"].index(brc.TEXT["no_upcoming"]), box["text"].index("の情報源:"))
+
+    # --- #1828（#1822 後続）: 決算の情報源の欠け・注意文の重複・句点 ---
+
+    NOT_MEANING = "予定がないという意味ではありません"
+
+    def test_1828_missing_earnings_row_is_shown_as_unknown(self):
+        # ① 銘柄の coverage に events:* があるのに events:earnings だけ無い → 決算の行を「状態不明」で出す。
+        index = self._zero_upcoming({
+            "events:economic": self._na(),
+            "events:policy": {"status": "STALE", "path": "x", "last_updated": "2026-12-10"},
+        })
+        notes = self.run_core(index, "285A")["emptyUpcomingSources"]
+        self.assertEqual(
+            ["決算の予定（🌅アサヒ）の情報源: 状態不明（UNKNOWN）・更新日不明。",
+             "政策の予定（🍁カエデ）の情報源: 古い（STALE）・最終更新 2026-12-10。"],
+            notes)
+        # 決算の行があれば、追加の「状態不明」行は出さない（今のまま）。
+        index = self._zero_upcoming({
+            "events:earnings": {"status": "OK", "path": "x", "last_updated": "2026-12-26", "coverage_confirmed": True},
+            "events:economic": self._na(),
+        })
+        self.assertEqual([], self.run_core(index, "285A")["emptyUpcomingSources"])
+        # 全体の source_coverage へ切り替える条件（銘柄に events:* が1つも無い）は変えない。
+        index = self._zero_upcoming(None, {
+            "events:policy": {"status": "MISSING", "path": "x", "last_updated": None}})
+        self.assertEqual(["政策の予定（🍁カエデ）の情報源: 見られなかった（MISSING）・更新日不明。"],
+                         self.run_core(index, "285A")["emptyUpcomingSources"])
+
+    def test_1828_not_meaning_appears_once_in_the_zero_box(self):
+        # ② 0件の枠の中で「予定がないという意味ではありません」は1行目の1回だけ。
+        for security_confirmed in (False, None, True):
+            with self.subTest(security_confirmed=security_confirmed):
+                row = {"status": "STALE", "path": "x", "last_updated": "2026-12-11", "coverage_confirmed": False}
+                if security_confirmed is not None:
+                    row["security_confirmed"] = security_confirmed
+                index = self._zero_upcoming({"events:earnings": row})
+                drawn = self.render_texts(index, "285A")
+                heading = next(i for i, n in enumerate(drawn)
+                               if n["tag"] == "h3" and n["text"].startswith("次に決まること"))
+                box = drawn[heading + 1]
+                self.assertEqual(1, box["text"].count(self.NOT_MEANING), box["text"])
+        notes = self.run_core(self._zero_upcoming({"events:earnings": {
+            "status": "STALE", "path": "x", "last_updated": "2026-12-11",
+            "coverage_confirmed": False, "security_confirmed": False}}), "285A")["emptyUpcomingSources"]
+        self.assertEqual(["決算の予定（🌅アサヒ）の情報源: 古い（STALE）・最終更新 2026-12-11。"
+                          + brc.TEXT["upcoming_source_security_unconfirmed"]], notes)
+        # ほかの場所（情報源の明細）の文は変えない。
+        self.assertEqual("この銘柄はまだ日程を確認できていません（予定がないという意味ではありません）",
+                         brc.TEXT["coverage_security_unconfirmed"])
+
+    def test_1828_every_source_line_ends_with_kuten(self):
+        # ③ 情報源の行の末尾は「。」（1行目とそろえる）。
+        cases = (
+            {"events:earnings": {"status": "STALE", "path": "x", "last_updated": "2026-12-11",
+                                 "coverage_confirmed": False, "security_confirmed": False}},
+            {"events:earnings": {"status": "OK", "path": "x", "last_updated": "2026-12-26",
+                                 "coverage_confirmed": False}},
+            {"events:earnings": {"status": "OK", "path": "x", "last_updated": "2026-12-26",
+                                 "coverage_confirmed": False, "security_confirmed": True}},
+            {"events:earnings": {"status": "MISSING", "path": "x", "last_updated": None}},
+            {"events:earnings": {"status": "WEIRD"}},
+            None,
+        )
+        for events in cases:
+            with self.subTest(events=events):
+                notes = self.run_core(self._zero_upcoming(events), "285A")["emptyUpcomingSources"]
+                self.assertTrue(notes)
+                for note in notes:
+                    self.assertTrue(note.endswith("。"), note)
+                    self.assertNotIn("。。", note)
 
 
 class PrivacyContractTest(unittest.TestCase):
