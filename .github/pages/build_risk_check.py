@@ -372,6 +372,11 @@ TEXT = {
     "summary_latest_direct_freshness": "根拠の鮮度: {label}",
     # #1642 仕様2: 種類（kind）が欠けている・null・未知のときの表示（undefined / null を画面に出さない）。
     "kind_unknown": "種類不明",
+    # #1834 P2-1: 根拠カードの日付の見出し。occurred_at は情報源ごとに「何の日付か」が違う
+    # （発表日・記録日など）ので「発生日」と言い切らない。どれを occurred_at にするかはデータ定義のまま。
+    "evidence_date": "この根拠の日付: ",
+    # #1834 P3-1: 鮮度の基準を「情報の充足状況」に1回だけ書く。値は index の freshness_rules から読む。
+    "freshness_rule": "根拠は {item} 日、情報源は {source} 日を超えると「古い」と表示します。",
     "rel_unavailable_heading": "登録されているつながり",
     "rel_unavailable_title": "確認できません",
     "rel_unavailable": "登録されているつながりを確認できませんでした（{reason}）。つながりがないという意味ではありません。",
@@ -814,14 +819,56 @@ function riskCheckCore(config) {
     return config.text.no_indirect;
   }
 
+  // #1834 P3-3: 出典 URL の表示文だけをホスト名（先頭の www. を除く）にし、パスが .pdf で終わるときは「（PDF）」を付ける。
+  // href は元の URL のまま（呼び出し側）。ホスト名が取れない壊れた URL は今どおり URL をそのまま出す。
+  function urlText(url) {
+    var host = null;
+    var pathname = '';
+    try {
+      var parsed = new URL(url);
+      host = parsed.hostname;
+      pathname = parsed.pathname || '';
+    } catch (e) {
+      host = null;
+    }
+    if (!host) { return url; }
+    host = host.replace(/^www\./i, '');
+    if (!host) { return url; }
+    return host + (/\.pdf$/i.test(pathname) ? '（PDF）' : '');
+  }
+
+  // #1834 P3-1: 「根拠は N 日、情報源は M 日を超えると「古い」」の1行。基準が無い・数値でないときは null（推測の値を書かない）。
+  function freshnessRuleText(index) {
+    var rules = index && index.freshness_rules;
+    if (!rules || typeof rules !== 'object') { return null; }
+    var item = rules.item_stale_after_days;
+    var source = rules.source_stale_after_days;
+    var ok = function (n) { return typeof n === 'number' && isFinite(n) && n >= 0; };
+    if (!ok(item) || !ok(source)) { return null; }
+    return fill(config.text.freshness_rule, { item: item, source: source });
+  }
+
+  // #1834 P3-2: 直接の根拠を occurred_at（JST の日付）の新しい順に並べる。読めない項目は最後（その中は元の順）。
+  // 同じ日付は元の順を保つ（安定な並び）。latestDirect の「同じ日付なら先に出るもの」と一覧の先頭が一致する。
+  function newestFirst(items) {
+    return items.map(function (item, i) { return { item: item, i: i, key: jstDateKey(item.occurred_at) }; })
+      .sort(function (a, b) {
+        if (a.key === b.key) { return a.i - b.i; }
+        if (a.key === null) { return 1; }
+        if (b.key === null) { return -1; }
+        return a.key > b.key ? -1 : 1;
+      })
+      .map(function (entry) { return entry.item; });
+  }
+
   function linkList(item) {
     var links = [];
     (item.source_urls || []).forEach(function (url) {
-      if (typeof url === 'string' && /^https?:\/\//.test(url)) { links.push({ href: url, text: url }); }
+      if (typeof url === 'string' && /^https?:\/\//.test(url)) { links.push({ href: url, text: urlText(url) }); }
     });
     (item.source_ref || []).forEach(function (ref) {
       if (typeof ref !== 'string' || !ref) { return; }
-      if (/^https?:\/\//.test(ref)) { links.push({ href: ref, text: ref }); return; }
+      if (/^https?:\/\//.test(ref)) { links.push({ href: ref, text: urlText(ref) }); return; }
       if (/^[A-Za-z0-9_][A-Za-z0-9_\-./ ]*$/.test(ref) && ref.indexOf('..') === -1) {
         links.push({ href: config.repoBlobBase + ref.split('/').map(encodeURIComponent).join('/'), text: ref });
       } else {
@@ -1340,7 +1387,8 @@ function riskCheckCore(config) {
         scope: scopeView(null, index && index.source_coverage, true),
         hypotheses: hypothesesView(index, null),
         discovery: discoveryView(index, null),
-        coverageSummary: global.summary.replace(config.text.coverage_ok_title, config.text.source_status_title)
+        coverageSummary: global.summary.replace(config.text.coverage_ok_title, config.text.source_status_title),
+        freshnessRule: freshnessRuleText(index)
       };
     }
     var sec = securities[code] || {};
@@ -1370,10 +1418,11 @@ function riskCheckCore(config) {
       coverageMessage: cov.gap ? cov.gapMessage : config.text.coverage_note,
       coverageGaps: cov.gaps,
       coverageSummary: cov.summary,
+      freshnessRule: freshnessRuleText(index),
       scope: scope,
       hypotheses: hypotheses,
       hypothesisNotice: hypothesisNotice(hypotheses, sec),
-      direct: objectItems(sec.direct).map(toView),
+      direct: newestFirst(objectItems(sec.direct)).map(toView),
       relations: relations,
       indirect: objectItems(sec.indirect).map(toView),  // #1649: null・文字列・数値の要素は飛ばす（direct と同じ）
       upcoming: objectItems(sec.upcoming).map(toView),
@@ -1485,7 +1534,7 @@ if (typeof document !== 'undefined') {
       // #1504: 予定日の確定と内容の評価は別の軸。どちらも「見出し: 値」の同じ形で並べる。
       if (item.eventDate) { meta.push('予定日: ' + item.eventDate); }
       if (item.eventStatusText) { meta.push(item.eventStatusText); }
-      if (item.occurredAt) { meta.push('発生日: ' + item.occurredAt); }
+      if (item.occurredAt) { meta.push(config.text.evidence_date + item.occurredAt); }
       if (item.fetchedAt) { meta.push('取得日時: ' + item.fetchedAt); }
       if (!item.occurredAt && !item.fetchedAt && !item.eventDate) { meta.push('日付: 不明'); }
       meta.push(item.evidenceReview);
@@ -1675,6 +1724,9 @@ if (typeof document !== 'undefined') {
     function coverageNode(v) {
       var sec = el('section', { 'class': 'risk-check-section' });
       sec.appendChild(el('h3', null, '情報の充足状況'));
+      // #1834 P3-1: 鮮度の基準はこの枠に1回だけ（カードごとには繰り返さない）。基準が読めないときは出さない。
+      // 見出しのすぐ後に置き、情報源の状態の要約・欠けの一覧・折りたたみの並びは変えない。
+      if (v.freshnessRule) { sec.appendChild(el('p', null, v.freshnessRule)); }
       sec.appendChild(el('h4', null, config.text.source_status_title));
       // 1 行要約と警告文は折りたたみの外に常に出す（欠けを隠さない）。
       sec.appendChild(alertBox(v.coverageGap ? 'stale' : 'normal', v.coverageSummary, v.coverageMessage));
