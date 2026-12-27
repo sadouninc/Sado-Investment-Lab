@@ -223,3 +223,38 @@ def test_registry_format_and_unwritable_rows_follow_the_index(tmp_path: Path):
     assert audit["index_discovery_registry"] == {
         "status": "OK", "loaded": 1, "excluded": {"invalid": 1, "missing_origin_ref": 0}}
     assert "索引側の発掘台帳の読み込み: 状態 OK、読めた行 1" in audit_mod.render_markdown(audit)
+
+
+def _registry_under_root(tmp_path: Path, rows: list[dict]) -> tuple[Path, Path]:
+    """A registry at the index's own path, lone surrogates written as ASCII escapes (as JSON allows)."""
+    from scripts.risk_check import build_security_risk_index as index_mod
+
+    root = tmp_path / "root"
+    path = root / index_mod.DISCOVERY_REGISTRY_PATH
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps({"schema": "discovery-registry-v1", "schema_version": 1, "updated_at": "2026-12-27",
+                                "discoveries": rows}), encoding="utf-8")
+    return root, path
+
+
+@pytest.mark.parametrize(
+    ("key", "kept"),
+    [("discovered_by", True), ("name", False), ("note", False), ("origin_ref", False)],
+)
+def test_unwritable_row_is_judged_on_the_emitted_keys_like_the_index(tmp_path: Path, key: str, kept: bool):
+    """#1846 (❤️レイ P3-3): a lone surrogate only in a key the index does not emit stays in the denominator."""
+    bad = _reg_row("2222", "乙")
+    bad[key] = (bad.get(key) or "x") + "\ud800"
+    root, path = _registry_under_root(tmp_path, [_reg_row("1111", "甲"), bad])
+    from scripts.risk_check import build_security_risk_index as index_mod
+
+    registry, meta = audit_mod.load_registry(path)
+    index_meta = index_mod._load_discoveries(root)[1]
+    assert meta["usable_rows"] == index_meta["loaded"]
+    assert meta["excluded"] == dict(sorted(index_meta["excluded"].items()))
+    if kept:
+        assert sorted(registry) == ["1111", "2222"]
+        assert meta["excluded"]["invalid"] == 0
+    else:
+        assert sorted(registry) == ["1111"]
+        assert meta["excluded"]["invalid"] == 1
