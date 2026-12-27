@@ -52,7 +52,7 @@
     "news_theme": {
       "status": "OK",
       "path": "data/candidates/news-theme.json",
-      "last_updated": "2026-12-24"
+      "last_updated": "2026-12-27"
     },
     "relations": {
       "status": "STALE",
@@ -142,7 +142,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-24"
+          "last_updated": "2026-12-27"
         },
         "relations": {
           "status": "STALE",
@@ -266,7 +266,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-24"
+          "last_updated": "2026-12-27"
         },
         "relations": {
           "status": "STALE",
@@ -390,7 +390,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-24"
+          "last_updated": "2026-12-27"
         },
         "relations": {
           "status": "STALE",
@@ -446,11 +446,50 @@
           }
         },
         "discovery_status": {
-          "status": "DISCOVERED_ONLY",
+          "status": "LISTED",
           "count": 1
         }
       },
-      "hypotheses": [],
+      "hypotheses": [
+        {
+          "hypothesis_id": "hyp-2326-public-sector-contracts",
+          "version": 1,
+          "status": "ACTIVE",
+          "statement": "波及の経路: 国・自治体の施策（GIGAスクール構想 第2期の端末更新、「第３次自治体セキュリティ強靭化」、ISMAP 登録クラウドを前提とする省庁の調達）→ 学校・自治体・省庁との契約（会社が開示する公共向けの契約高）→ クラウドサービス系製品はサービス提供期間にわたって按分して売上計上（会社の注記、一次）→ 公共向けの売上 → 会社の利益。現在確認できる段階は「GIGA 第2期の大型の契約（2026年3月期）が、按分計上により2027年3月期の公共向け売上を押し上げている」まで。影響の大きさの目安（一次。比率は❤️レイの計算）: 2026年3月期 公共向けの契約高 10,639百万円（連結の契約高 16,604百万円の約64%）、売上 5,256百万円（連結売上 10,835百万円の約49%）。経営陣は公共の契約高の8割近くが GIGA 第2期と説明（2026年5月の決算説明会）。2027年3月期 中間期は公共の売上 3,230百万円（+37.3%、連結売上 6,024百万円の約54%）に対し、公共の契約高は 4,100百万円（−0.6%）で、会社は GIGA 第2期の契約高が前年の獲得集中の反動で前年を下回ったと説明。第1四半期の公共の契約高は 2,195百万円（+89.2%）なので、第2四半期単独は約1,905百万円で前年同期（約2,965百万円）から約36%減（❤️レイの計算。四半期単独の値は会社の開示ではない）。一方 GIGA 以外の契約高は約2倍、m-FILTER（自治体強靭化向け）の契約高は倍増と会社は説明。会社は2027年3月期の連結の契約高を 13,500百万円（前期 16,604百万円から約19%減、❤️レイの計算）と見込み、売上 12,000百万円の約40%は前期までに積み上がった繰入分、2028年3月期以降に繰り延べられる残高は約6,300百万円と説明。前受金は 7,800百万円（2026年3月末）→ 11,157百万円（2026年9月末）。したがって本仮説の中心の問いは「GIGA 第2期という一度きりの大型調達の山が売上に按分されて消えたあと、自治体強靭化・省庁・校務DX など GIGA 以外の公共の契約高が、その穴を埋める規模まで育つか」。GIGA 第2期の契約期間の内訳、残りの対象案件の規模（経営陣は約28%が2027年3月期に予定と説明）、省庁案件の金額・相手先は UNKNOWN。2026年10月21日に公表されたクラウドサービス運用環境への不正アクセス（会社は認証情報の第三者による不正取得が原因で自社製品の脆弱性ではないと説明、中間期短信では業績への影響額の記載なし・特別損失なし・通期予想は変更なし）が、公共の更新・新規の受注に影響するかは UNKNOWN。会社のお知らせ（一次）は本 run で取得できていない。株価の予測や売買推奨ではない。",
+          "must_happen": [
+            "GIGA 第2期の按分計上が続く間（2027〜2028年3月期）に、GIGA 以外の公共の契約高（自治体強靭化・省庁・校務DX）が年ごとに増える",
+            "連結の契約高が 2027年3月期の会社見込み 13,500百万円前後で着地し、2028年3月期に再び増加に転じる",
+            "2026年10月の不正アクセスが、ISMAP 登録の維持と官公庁・自治体の更新契約に大きな影響を与えない",
+            "按分計上で売上が増える間に、公共向けの売上の伸びが連結の営業利益の伸び（2027年3月期の会社予想 5,400百万円 +12.7%）として実現する"
+          ],
+          "invalidation_conditions": [
+            "2027年3月期の連結の契約高が会社見込み 13,500百万円を大きく下回る、または会社が契約高・売上の見込みを下方修正する",
+            "公共向けの契約高が 2027年3月期・2028年3月期と続けて減り、GIGA 以外の契約高の伸びで GIGA 第2期の反動を補えない（翌期以降の契約残高・前受金が減り始める）",
+            "不正アクセスを理由に、ISMAP 登録の取り消し・停止、または官公庁・自治体の取引停止・指名停止が公表される",
+            "GIGA 第2期の残り案件や次の自治体・省庁の調達で、受注シェアが会社説明の約70%からさらに下がり、公共の契約高の減少が会社の説明で競争によるものとされる"
+          ],
+          "time_horizon": "FY2027-FY2029（3月期。2027年3月期の第3四半期の契約高と前受金が最初の判定点。GIGA 第2期の按分が薄れる 2029年3月期に、GIGA 以外の公共で穴を埋められたかを判定する）",
+          "source_refs": [
+            "一次: デジタルアーツ 2027年3月期 第2四半期（中間期）決算短信〔日本基準〕（連結）（2026-10-30、会社 IR 掲載の写し、2026-12-23 JST に取得）p.1（売上 6,024百万円 +20.7%、営業利益 2,785百万円 +37.8%、通期予想 売上 12,000百万円・営業利益 5,400百万円、修正無）、p.3（契約高 6,889百万円 +3.9%、クラウドサービス系製品の按分計上の注記、不正アクセスの公表 2026-10-21 と原因の説明、NEC Cyber Secure Package）、p.4（企業向け 契約高 2,598 +13.2%・売上 2,604 +7.1%）、p.5（公共向け 契約高 4,100 −0.6%・売上 3,230 +37.3%、GIGA 第2期の反動、GIGA 以外の契約高は約2倍、m-FILTER の契約高は倍増、ISMAP 登録クラウドで省庁案件を獲得）、p.6（通期予想は2026-05-07 公表から変更なし）、p.7（前受金 7,800→11,157百万円）、p.8（特別損失なし）。頁は印字のフッター。 https://www.daj.jp/ir/data/daj2326_202703_2q.pdf",
+            "一次: デジタルアーツ 2027年3月期 第1四半期決算短信〔日本基準〕（連結）（2026-07-31、会社 IR 掲載の写し、2026-12-23 JST に取得）p.3（契約高 3,498百万円 +51.7%、売上 2,711百万円 +19.4%）、p.4（公共向け 契約高 2,195 +89.2%・売上 1,296 +29.8%、省庁案件と第3次自治体セキュリティ強靭化、契約高に比べ売上は緩やかな伸び）、p.6（前受金 9,718百万円） https://daj.jp/ir/data/daj2326_202703_1q.pdf",
+            "一次: デジタルアーツ 2026年3月期 決算短信（2026-05-07、JPX 掲載の iXBRL 要約部分、2026-12-23 JST に取得）売上 10,835百万円 +8.5%、営業利益 4,791百万円 +5.1%、2027年3月期予想。市場別の内訳は添付資料にあり、本 run では取得できていない https://www2.jpx.co.jp/disc/23260/081220260506517341_tse-acedjpsm-23260-20260507323260-ixbrl.htm",
+            "一次（会社の説明会の書き起こし）: デジタルアーツ 2026年3月期 決算説明会（2026-05-08）書き起こし p.3（2027年3月期の契約高見込み 13,500百万円、売上の約40%は繰入分、2028年3月期以降の繰延残高 約6,300百万円）、p.5（公共の契約高 約10,600百万円の8割近くが GIGA 第2期、公共の売上は +9.8%）、p.6（契約残高）、p.11（GIGA 第2期のシェア 90%超→第4四半期 70%）、p.17（対象案件の約28%が来期予定）、p.20〜21（期ずれ・競争） https://daj.jp/ir/data/daj2326_202603_Earnings_call_transcript.pdf",
+            "一次（照合リストからの引用、本 run では再取得していない）: 2026年3月期 公共向け 契約高 10,639百万円・売上 5,256百万円（#1618 7824679050 L33、DA2 = 2026年3月期 決算短信 添付資料）",
+            "二次（不正アクセスの詳細。業績の判断材料にはしない）: ScanNetSecurity 2026-11-02（会社のお知らせ webtopics/1354 を出典とする記事、#1618 7824679050 L32） https://scan.netsecurity.ne.jp/article/2026/11/02/56649.html"
+          ],
+          "revised_at": "2026-12-23",
+          "evidence": {
+            "supporting": 0,
+            "contradicting": 0,
+            "evidence_state": "UNDETERMINED",
+            "latest_observation_date": null,
+            "evidence_age_days": null,
+            "next_check_date": null,
+            "incomplete_fields": [],
+            "observations": []
+          }
+        }
+      ],
       "discovery_records": [
         {
           "name": "デジタルアーツ",
@@ -514,7 +553,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-24"
+          "last_updated": "2026-12-27"
         },
         "relations": {
           "status": "STALE",
@@ -614,6 +653,7 @@
             "https://terra-drone.net/29255",
             "https://www.mod.go.jp/atla/drone/pdf/r080825_drone.pdf",
             "https://prtimes.jp/main/html/rd/p/000000414.000020194.html",
+            "https://www.mod.go.jp/j/budget/yosan_gaiyo/fy2027/yosan_20261225.pdf",
             "https://www.mod.go.jp/j/budget/yosan_gaiyo/fy2027/yosan_20260831.pdf",
             "https://www.mofa.go.jp/mofaj/fp/nsp/pageit_000001_03415.html"
           ],
@@ -674,7 +714,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-24"
+          "last_updated": "2026-12-27"
         },
         "relations": {
           "status": "STALE",
@@ -917,7 +957,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-24"
+          "last_updated": "2026-12-27"
         },
         "relations": {
           "status": "STALE",
@@ -1033,7 +1073,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-24"
+          "last_updated": "2026-12-27"
         },
         "relations": {
           "status": "STALE",
@@ -1157,7 +1197,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-24"
+          "last_updated": "2026-12-27"
         },
         "relations": {
           "status": "STALE",
@@ -1301,7 +1341,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-24"
+          "last_updated": "2026-12-27"
         },
         "relations": {
           "status": "STALE",
@@ -1417,7 +1457,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-24"
+          "last_updated": "2026-12-27"
         },
         "relations": {
           "status": "STALE",
@@ -1473,11 +1513,52 @@
           }
         },
         "discovery_status": {
-          "status": "DISCOVERED_ONLY",
+          "status": "LISTED",
           "count": 1
         }
       },
-      "hypotheses": [],
+      "hypotheses": [
+        {
+          "hypothesis_id": "hyp-3692-national-security-services",
+          "version": 1,
+          "status": "ACTIVE",
+          "statement": "波及の経路: 政府のサイバー安全保障の施策（経済安全保障重要技術育成プログラム＝Kプログラム、能動的サイバー防御法の2026年10月からの段階的施行、政府による国産製品・サービスの調達）→ 官公庁・防衛産業向けの調査・研究・分析・教育の請負（セグメント「ナショナルセキュリティ・サービス」。会社の事業計画資料では主な顧客を「防衛省・官公庁」「防衛産業企業など」と記載）→ 同セグメントの売上 → 会社全体の利益。現在確認できる段階は「Kプログラム案件の増加で同セグメントの売上が伸びている」まで。注意: Kプログラムの研究開発案件は「利益排除」を条件とするものが多く、会社はこれを理由に同セグメントの売上総利益率が 67.8%（2025年3月期）→ 39.5%（2026年3月期）→ 46.5%（2027年3月期上期）に下がったと説明している（一次）。したがって本仮説の中心の問いは「施策が売上を増やすか」ではなく「売上の増加が利益の増加につながるか（利益排除でない案件・製品の採用へ移るか）」。影響の大きさの目安（一次。比率は❤️レイの計算）: ナショナルセキュリティ・サービスの売上は 2026年3月期 15.76億円（前年 9.44億円）＝連結売上 43.48億円の約36%。2027年3月期の会社予想は同セグメント 21.59億円（+37.0%）＝連結売上予想 51.35億円の約42%。上期実績は 6.20億円（+30.2%）＝上期連結売上 18.65億円の約33%、セグメント予想に対する進捗は約29%（前期の上期比率は約30%。会社は官公庁の予算執行のタイミングから下期に案件が集中してきたと説明）。連結では上期の売上 +2.2%・営業利益 −24.1%（4.16億円）、通期予想（売上 51.35億円・営業利益 14.52億円）は変更なし。Kプログラムの事業全体の予算（先進的サイバー防御機能・分析能力強化 290億円以下、JST 課題 最大6億円）は事業全体の枠で、FFRI の受注額ではない。公的な実施体制の一覧（NEDO 資料）に FFRI の社名はなく、実施予定先はサイバーリサーチコンソーシアム（CRC）。FFRI と CRC の関係・関与の程度は UNKNOWN（会社資料は CRC・JST の案件の表を載せているが、受注額は書いていない）。受注残高の開示はなく UNKNOWN。株価の予測や売買推奨ではない。",
+          "must_happen": [
+            "ナショナルセキュリティ・サービスの売上が会社予想（2027年3月期 21.59億円）に近い水準で着地し、次の期も増える",
+            "利益排除でない案件（通常の請負・製品・運用）が増え、同セグメントの売上総利益率が下げ止まる、または上がる",
+            "政府の施策（能動的サイバー防御、国産製品の調達）が、研究の請負だけでなく製品・サービスの採用・契約として会社の開示に現れる",
+            "人員の増加（エンジニアの採用）と研究開発費の増加を、売上の伸びが上回り、連結の営業利益が増える"
+          ],
+          "invalidation_conditions": [
+            "2027年3月期にナショナルセキュリティ・サービスの売上が会社予想 21.59億円を大きく下回る（例えば2026年3月期の 15.76億円を下回る）、または会社が同セグメントの予想を下方修正する",
+            "同セグメントの売上総利益率が2026年3月期の 39.5% を下回り続け、売上が伸びても連結の営業利益が2期続けて減る（政府需要が利益として捕捉されない）",
+            "Kプログラムの案件が終了・縮小し、後続の公募・採択や他の政府案件で補われない",
+            "政府・重要インフラの調達で、国産製品として他社（海外製品や大手 SIer の内製）が選ばれ、FFRI の製品・サービスの採用が会社・官のどちらからも公表されない状態が 2028年3月期まで続く"
+          ],
+          "time_horizon": "FY2027-FY2029（3月期。2027年3月期の第4四半期の着地が最初の判定点。製品・サービスの採用の確認はその後）",
+          "source_refs": [
+            "一次: FFRIセキュリティ 令和9年3月期 第2四半期（中間期）決算短信（令和8年11月12日）p.2 セグメント（ナショナルセキュリティ・サービス 619,653千円 +30.2%、「官公庁及び防衛産業向け」、Kプログラム関連の案件）・連結（売上 1,865,493千円 +2.2%、営業利益 416,396千円 −24.1%）、p.3 通期予想の変更なし https://www2.jpx.co.jp/disc/36920/140120261020553679.pdf",
+            "一次: FFRIセキュリティ 2027年3月期 第2四半期 決算短信補足説明資料（2026-11-12 の短信に対応。資料に日付の印字なし）スライド2（Kプログラム案件の増加、利益排除案件の増加で利益率低下）、スライド4（同セグメント 475→619百万円、売上総利益率 52.2%→46.5%）、スライド12（研究開発費 52→102百万円）、スライド16〜18（能動的サイバー防御法 令和8年10月から段階的施行）、スライド26〜27（Kプログラム・CRC・JST の表）、スライド29〜30（通期予想、同セグメント予想 2,159百万円） https://www2.jpx.co.jp/disc/36920/140120261112575054.pdf",
+            "一次: FFRIセキュリティ 2026年3月期 決算短信補足説明資料（2026-05-15 時点）スライド3（売上 4,348百万円 +43.1%、営業利益 1,364百万円）、スライド5（同セグメント 944→1,576百万円、売上総利益率 67.8%→39.5%、下期集中の説明）、スライド9（四半期の推移）、スライド13（研究開発費 165→99百万円、Kプログラムへの一部移行） https://www2.jpx.co.jp/disc/36920/140120260514534136.pdf",
+            "一次: FFRIセキュリティ 事業計画及び成長可能性に関する事項（2026年6月）スライド21（同セグメントの主な顧客「防衛省・官公庁」「防衛産業企業など」）、スライド18（政府機関の調達による実績作り）、スライド19（令和8年10月に能動的サイバー防御の運用開始予定） https://www2.jpx.co.jp/disc/36920/140120260629582844.pdf",
+            "一次: FFRIセキュリティ 令和9年3月期 第1四半期決算短信（令和8年8月13日）p.2（同セグメント 301,488千円 +31.2%） https://www2.jpx.co.jp/disc/36920/140120260716595283.pdf",
+            "一次・公的機関: NEDO Kプログラム 研究開発ビジョンと実施体制の一覧（実施体制は 2026-04-01 時点。サイバー空間の行の実施体制に FFRI の社名なし） https://www.nedo.go.jp/content/800055129.pdf",
+            "一次・官: NEDO 2024-07-19「先進的サイバー防御機能・分析能力強化に着手」（実施予定先 サイバーリサーチコンソーシアム、290億円以下は事業全体） https://www.nedo.go.jp/news/press/AA5_101762.html",
+            "照合リスト: #1618 7824679050（L04〜L08、L06）。本仮説はその一次資料を 2026-12-23 に再取得して数値と頁を確かめた"
+          ],
+          "revised_at": "2026-12-23",
+          "evidence": {
+            "supporting": 0,
+            "contradicting": 0,
+            "evidence_state": "UNDETERMINED",
+            "latest_observation_date": null,
+            "evidence_age_days": null,
+            "next_check_date": null,
+            "incomplete_fields": [],
+            "observations": []
+          }
+        }
+      ],
       "discovery_records": [
         {
           "name": "FFRIセキュリティ",
@@ -1541,7 +1622,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-24"
+          "last_updated": "2026-12-27"
         },
         "relations": {
           "status": "STALE",
@@ -1685,7 +1766,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-24"
+          "last_updated": "2026-12-27"
         },
         "relations": {
           "status": "STALE",
@@ -1809,7 +1890,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-24"
+          "last_updated": "2026-12-27"
         },
         "relations": {
           "status": "STALE",
@@ -1865,11 +1946,51 @@
           }
         },
         "discovery_status": {
-          "status": "DISCOVERED_ONLY",
+          "status": "LISTED",
           "count": 1
         }
       },
-      "hypotheses": [],
+      "hypotheses": [
+        {
+          "hypothesis_id": "hyp-4258-scs-supply-chain-demand",
+          "version": 1,
+          "status": "ACTIVE",
+          "statement": "波及の経路: 経済産業省・国家サイバー統括室の「サプライチェーン強化に向けたセキュリティ対策評価制度（SCS評価制度）」の開始（申請受付は令和8年度末頃＝2027年1〜3月頃の予定。★3＝専門家確認付き自己評価、★4＝第三者評価。任意の制度で、★の取得は発注側と受注側の取引契約で決める。特に中小企業を対象に想定）と、会社の 1Q 決算説明資料が政策として言及する防衛産業サイバーセキュリティ基準（契約の記載ではない） → サプライチェーン上の企業（主に中堅・中小）が取引先から求められた水準を満たすための対策（体制整備・システム防御・検知・インシデント対応）→ 網屋のデータセキュリティ（ログ管理 ALog など）とネットワークセキュリティ（クラウド型のネットワーク・運用サービス）の契約の積み上げ（ARR）→ セグメントの売上・利益。現在確認できる段階は「制度の要求事項と評価基準が公表され（制度構築方針 2026-03-27）、申請受付の開始前」まで。制度による網屋の受注・売上への寄与は、会社・官のどちらの資料にも数値がなく UNKNOWN。注意: 経済産業省は『特定のセキュリティ対策製品の導入が必須とされているものではない』と明記しており、制度が網屋の製品の採用に直結するとは言えない（需要が他社製品・人による対応・お助け隊サービスに流れる可能性がある）。網屋が中小企業向けの「サイバーセキュリティお助け隊サービス（新類型）」に参加しているかは未確認（UNKNOWN）。政府機関・重要インフラの調達での★の利用は『今後検討』（経済産業省）。影響の大きさの目安（一次。比率は❤️レイの計算）: 2025年12月期 連結売上 59.36億円（+24.5%）・営業利益 10.52億円（1,051,604千円。短信 p.1 の表は百万円未満切り捨てで 1,051百万円、+99.8%）。セグメントはデータセキュリティ 24.81億円（+29.5%、利益 10.24億円）、ネットワークセキュリティ 34.57億円（+21.2%、利益 10.08億円）で、売上の約42%と約58%。2026年12月期 中間期の連結売上 33.97億円（+23.7%）・営業利益 6.38億円（+31.3%）、この時点（2026-08-12）の通期予想は売上 70.02億円・営業利益 12.00億円で修正なし。二次資料（株探の集計）では 2026-10-27 に通期予想が売上 78.50億円・営業利益 14.70億円へ修正され、3Q累計は売上 53.20億円（+26.3%）・営業利益 10.30億円（+29.6%）とされるが、修正の一次（会社の開示本文・3Q 決算短信・3Q 決算説明資料）は本 run で取得できず未確認。修正理由も未確認。ARR は 1Q 時点 40.22億円（照合リスト L15、会社 1Q 決算説明資料。本 run では再取得できず）。株価の予測や売買推奨ではない。",
+          "must_happen": [
+            "SCS評価制度の申請受付が予定どおり（令和8年度末頃）始まり、発注側が取引契約で★3・★4 を求める例が広がる",
+            "取引先から求められた対策の手段として、ログ管理・ネットワークの運用サービスなど網屋の製品が選ばれ、会社の開示（ARR・セグメント売上・説明資料の本文）に制度・取引先要求の寄与が現れる",
+            "ARR の伸びが 2027年12月期も 2025年12月期の連結売上の伸び（+24.5%）に近い水準を保ち、セグメント利益が増える",
+            "販売網（富士通・NEC・日立などの販売代理店、筆頭株主となったキヤノンマーケティングジャパンとの資本業務提携）が中小企業向けの販売に効く。これは協業の証拠ではなく、寄与は開示で確かめる"
+          ],
+          "invalidation_conditions": [
+            "SCS評価制度の申請受付が大きく遅れる、または★を取引条件にする発注側がほとんど出ず、制度が需要の要因として会社・官の資料に現れない状態が 2027年12月期末まで続く",
+            "制度の開始後も網屋の ARR の伸びが 2026年12月期より下がり、2027年12月期の会社予想の増収率が例えば 15% を下回る、または期中に下方修正される",
+            "中小企業の対策が、網屋以外の製品・人による対応・お助け隊サービス（網屋が参加していない場合）に集まり、網屋の開示で制度の寄与が確認できない",
+            "網屋の自社のセキュリティ事故など信用の低下で、新規契約の伸びが止まる"
+          ],
+          "time_horizon": "FY2026-FY2028（12月期。2026年12月期の着地と2027年12月期の会社予想が最初の判定点。制度の申請受付開始（2027年1〜3月頃予定）後の 2027年12月期の ARR が中心の判定）",
+          "source_refs": [
+            "一次・官: 経済産業省「サプライチェーン強化に向けたセキュリティ対策評価制度（SCS評価制度）」のページ（最終更新 2026年5月20日。FAQ Q1 申請受付は令和8年度末頃（1月〜3月頃）、Q2 任意の制度・★取得は取引契約で決める、Q5 ★4 評価機関は令和8年12月頃公表予定、Q10 特定製品の導入は必須ではない、Q17 政府機関・重要インフラ調達での利用は今後検討、制度構築方針の公表 2026-03-27） https://www.meti.go.jp/policy/netsecurity/scs.html",
+            "一次・官: 経済産業省 2025-12-26 報道発表（制度構築方針（案）の公表と意見公募、★3・★4 の位置づけ、令和8年度末頃の制度開始を目指す、中小企業向けお助け隊サービス（新類型）） https://www.meti.go.jp/press/2025/12/20251226001/20251226001.html",
+            "一次: 網屋 2025年12月期 決算短信（2026-02-12）p.1（売上 5,936百万円 +24.5%、営業利益 1,051百万円 +99.8%、2026年12月期予想 売上 7,002・営業利益 1,200百万円）、p.2・p.16（データセキュリティ 2,480,738千円 +29.5%・利益 1,023,511千円、ネットワークセキュリティ 3,455,691千円 +21.2%・利益 1,007,783千円）、p.17 後発事象（筆頭株主がキヤノンマーケティングジャパンに異動予定 2026-02-19） https://www2.jpx.co.jp/disc/42580/140120260212557776.pdf",
+            "一次: 網屋 2026年12月期 第2四半期（中間期）決算短信 サマリー（2026-08-12、iXBRL。売上 3,397百万円 +23.7%、営業利益 638百万円 +31.3%、通期予想の修正 無） https://www2.jpx.co.jp/disc/42580/081220260812518249_tse-scedjpsy-42580-20260812342580-ixbrl.htm",
+            "一次（照合リストの記録。本 run では再取得できず）: 網屋 2026年12月期 1Q 決算説明資料（ARR 40.22億円、経産省の評価制度・防衛産業サイバーセキュリティ基準を政策として言及、富士通・NEC・日立は販売代理店、ISMAP 認証取得を投資項目として記載） https://www2.jpx.co.jp/disc/42580/140120260513528731.pdf （#1618 7824679050 L09〜L15）",
+            "二次・集計サイト: 株探「網屋（4258）業績」（2026-10-27 の通期予想修正 7,850／1,470百万円、3Q累計 5,320／1,030百万円。一次は未取得） https://s.kabutan.jp/stocks/4258/finance/ （#1618 7824679050 L16・L17）",
+            "未確認（取得不可）: 網屋 2026年12月期 第3四半期 決算短信・決算説明資料（TDnet release.tdnet.info は取得ツールの robots 制限、会社 IR の PDF も同じ）、1Q 決算説明資料の再取得（承認が得られず）"
+          ],
+          "revised_at": "2026-12-23",
+          "evidence": {
+            "supporting": 0,
+            "contradicting": 0,
+            "evidence_state": "UNDETERMINED",
+            "latest_observation_date": null,
+            "evidence_age_days": null,
+            "next_check_date": null,
+            "incomplete_fields": [],
+            "observations": []
+          }
+        }
+      ],
       "discovery_records": [
         {
           "name": "網屋",
@@ -1933,7 +2054,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-24"
+          "last_updated": "2026-12-27"
         },
         "relations": {
           "status": "STALE",
@@ -2057,7 +2178,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-24"
+          "last_updated": "2026-12-27"
         },
         "relations": {
           "status": "STALE",
@@ -2181,7 +2302,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-24"
+          "last_updated": "2026-12-27"
         },
         "relations": {
           "status": "STALE",
@@ -2305,7 +2426,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-24"
+          "last_updated": "2026-12-27"
         },
         "relations": {
           "status": "STALE",
@@ -2429,7 +2550,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-24"
+          "last_updated": "2026-12-27"
         },
         "relations": {
           "status": "STALE",
@@ -2553,7 +2674,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-24"
+          "last_updated": "2026-12-27"
         },
         "relations": {
           "status": "STALE",
@@ -2677,7 +2798,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-24"
+          "last_updated": "2026-12-27"
         },
         "relations": {
           "status": "STALE",
@@ -2801,7 +2922,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-24"
+          "last_updated": "2026-12-27"
         },
         "relations": {
           "status": "STALE",
@@ -2925,7 +3046,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-24"
+          "last_updated": "2026-12-27"
         },
         "relations": {
           "status": "STALE",
@@ -3037,6 +3158,7 @@
           "source_url": "https://www2.jpx.co.jp/disc/62320/140120261113578530.pdf",
           "source_urls": [
             "https://www2.jpx.co.jp/disc/62320/140120261113578530.pdf",
+            "https://www.mod.go.jp/j/budget/yosan_gaiyo/fy2027/yosan_20261225.pdf",
             "https://www.mod.go.jp/j/budget/yosan_gaiyo/fy2027/yosan_20260831.pdf",
             "https://www.acsl.co.jp/en/news-release/press-release/4709/",
             "https://www.mofa.go.jp/mofaj/fp/nsp/pageit_000001_03415.html"
@@ -3098,7 +3220,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-24"
+          "last_updated": "2026-12-27"
         },
         "relations": {
           "status": "STALE",
@@ -3158,7 +3280,48 @@
           "count": 1
         }
       },
-      "hypotheses": [],
+      "hypotheses": [
+        {
+          "hypothesis_id": "hyp-6232-defense-small-drone-orders",
+          "version": 1,
+          "status": "ACTIVE",
+          "statement": "波及の経路: 国家防衛戦略で無人アセットを中核能力とし、損耗前提の大量運用・緊急増産・国産化を掲げる（2026-12-18 閣議決定、一次）→ 年度予算で小型無人機の調達が増える → 防衛省の入札で ACSL の国産小型空撮機（SOTEN）などの受注が年をまたいで続く → 防衛・安全保障の売上 → 会社の言う売上規模（全社 50億円以上）での営業黒字化。影響の大きさの目安（会社一次。比率はレイの計算）: 2026年12月期に納入予定の防衛受注は、会社開示で 約10億円（2026-03-23）＋約3.5億円（2026-04-07）＝約13.5億円で、どちらも 2026-02-13 公表の通期予想に織り込み済み。通期売上高予想 40億円の約34%にあたる。一方、9か月の防衛・安全保障の売上は 252,073千円（前年同期 444,260千円）で、売上の大半は第4四半期の納入に偏る。中期の会社目標は FY28 防衛売上 15億円（全社 50億円）。2026-11-02 には SOTEN と異なる小型無人機で 約5億円（納入 2027年、FY26 業績への影響なし）を受注。2026-08-25 の迎撃ドローンの量産調達契約は別会社（TerraDrone）で、無人機の予算増がそのまま ACSL の受注になるとは限らない。株価の予測や売買推奨ではない。",
+          "must_happen": [
+            "2026年12月期 第4四半期に、2026年12月納入予定の防衛受注（会社開示 約10億円＋約3.5億円）が予定どおり納入・売上計上される",
+            "2027年度以降の防衛予算で、小型無人機の調達が少なくとも維持され、入札が単年で終わらない",
+            "ACSL が防衛省の入札で 2027年12月期に納入する受注を積み上げ、FY28 防衛売上 15億円の目標の経路上にとどまる",
+            "防衛売上の増加が全社の売上規模の拡大につながり、会社の言う 50億円以上での営業黒字化に近づく"
+          ],
+          "invalidation_conditions": [
+            "2026年12月期の防衛売上の実績が、納入予定の約13.5億円（または Q3 資料の Q4 納品予定 12.3億円＋9か月の 2.52億円）を大きく下回る、または納入が翌期へずれる",
+            "2027年12月期に納入予定の防衛受注が、開示済みの 約5億円と 約0.7億円から大きく積み上がらない",
+            "小型無人機・迎撃ドローンの量産調達が他社に集中し、ACSL の入札受注が途切れる",
+            "会社が FY28 防衛売上 15億円の目標を取り下げる、または下方修正する"
+          ],
+          "time_horizon": "FY2026Q4-FY2028（FY26 第4四半期の納入、FY27 の受注の積み上がり、FY28 の会社目標）",
+          "source_refs": [
+            "一次: ACSL 2026年12月期 第3四半期決算短信（2026-11-13）p.4（防衛・安全保障 9か月 252,073千円／前年同期 444,260千円）・p.5（業績予想は 2026-08-14 公表値から変更なし、通期売上高予想 4,000百万円は p.1）・p.3（2026-11-02 受注 約5億円、納入 2027年、FY26 業績への影響なし） https://www2.jpx.co.jp/disc/62320/140120261113578530.pdf",
+            "一次: ACSL 2026年12月期 第2四半期決算説明資料（2026-08-14）防衛の受注推移 FY24 3.7億円・FY25 5.2億円・FY26 約10億円、中期経営方針 FY28 防衛売上目標 15億円 https://www2.jpx.co.jp/disc/62320/140120260814520772.pdf",
+            "一次（英訳、日本語原文が優先）: ACSL Notice Concerning Large Project Order（2026-03-23）About 1 billion yen、December 2026 (scheduled)、防衛省の入札、2026-02-13 公表の通期予想に織り込み済み https://www.acsl.co.jp/en/news-release/press-release/4669/",
+            "一次（英訳、日本語原文が優先）: ACSL Notice Concerning Large Project Order（2026-04-07）About 350 million yen（December 2026）・About 70 million yen（December 2027）、3/23 の案件に続く追加の2案件 https://www.acsl.co.jp/en/news-release/press-release/4709/",
+            "一次: 防衛省 国家防衛戦略（令和8(2026)年12月）無人アセット防衛能力・緊急増産・国産化の記載 https://www.mod.go.jp/j/policy/agenda/guideline/strategy/pdf/strategy.pdf （🍁カエデ #1277 7859881655 の記録）",
+            "一次: 防衛装備庁「迎撃ドローン早期取得プログラムに基づく量産調達契約の締結について」（令和8年8月25日、契約先 TerraDrone） https://www.mod.go.jp/atla/drone/pdf/r080825_drone.pdf",
+            "TDnet 資料の第三者の写し（原本未照合）: Q3 決算説明資料（2026-11-13）FY26 受注残 12.3億円（Q4 納品予定）、FY28 防衛目標 15億円の維持 https://6ix.com/deck/ck6m82zg/acsl-q3-2026-earnings-presentation （#1261 7872555096 の記録）",
+            "二次: 営業外収益の計上見込み（2026-12-15）と通期予想は精査中 https://www.media-ir.com/news/?p=191502 （#1261 7873437594 の記録）"
+          ],
+          "revised_at": "2026-12-23",
+          "evidence": {
+            "supporting": 0,
+            "contradicting": 0,
+            "evidence_state": "UNDETERMINED",
+            "latest_observation_date": null,
+            "evidence_age_days": null,
+            "next_check_date": null,
+            "incomplete_fields": [],
+            "observations": []
+          }
+        }
+      ],
       "discovery_records": [
         {
           "name": "ACSL",
@@ -3240,7 +3403,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-24"
+          "last_updated": "2026-12-27"
         },
         "relations": {
           "status": "STALE",
@@ -3364,7 +3527,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-24"
+          "last_updated": "2026-12-27"
         },
         "relations": {
           "status": "STALE",
@@ -3504,7 +3667,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-24"
+          "last_updated": "2026-12-27"
         },
         "relations": {
           "status": "STALE",
@@ -3628,7 +3791,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-24"
+          "last_updated": "2026-12-27"
         },
         "relations": {
           "status": "STALE",
@@ -3752,7 +3915,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-24"
+          "last_updated": "2026-12-27"
         },
         "relations": {
           "status": "STALE",
@@ -3892,7 +4055,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-24"
+          "last_updated": "2026-12-27"
         },
         "relations": {
           "status": "STALE",
@@ -4032,7 +4195,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-24"
+          "last_updated": "2026-12-27"
         },
         "relations": {
           "status": "STALE",
@@ -4189,7 +4352,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-24"
+          "last_updated": "2026-12-27"
         },
         "relations": {
           "status": "STALE",
@@ -4313,7 +4476,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-24"
+          "last_updated": "2026-12-27"
         },
         "relations": {
           "status": "STALE",
@@ -4437,7 +4600,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-24"
+          "last_updated": "2026-12-27"
         },
         "relations": {
           "status": "STALE",
@@ -4602,7 +4765,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-24"
+          "last_updated": "2026-12-27"
         },
         "relations": {
           "status": "STALE",
@@ -4726,7 +4889,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-24"
+          "last_updated": "2026-12-27"
         },
         "relations": {
           "status": "STALE",
@@ -4850,7 +5013,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-24"
+          "last_updated": "2026-12-27"
         },
         "relations": {
           "status": "STALE",
@@ -4974,7 +5137,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-24"
+          "last_updated": "2026-12-27"
         },
         "relations": {
           "status": "STALE",
@@ -5098,7 +5261,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-24"
+          "last_updated": "2026-12-27"
         },
         "relations": {
           "status": "STALE",
@@ -5222,7 +5385,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-24"
+          "last_updated": "2026-12-27"
         },
         "relations": {
           "status": "STALE",
@@ -5346,7 +5509,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-24"
+          "last_updated": "2026-12-27"
         },
         "relations": {
           "status": "STALE",
@@ -5470,7 +5633,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-24"
+          "last_updated": "2026-12-27"
         },
         "relations": {
           "status": "STALE",
@@ -5628,7 +5791,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-24"
+          "last_updated": "2026-12-27"
         },
         "relations": {
           "status": "STALE",
@@ -5845,7 +6008,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-24"
+          "last_updated": "2026-12-27"
         },
         "relations": {
           "status": "STALE",
@@ -5961,7 +6124,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-24"
+          "last_updated": "2026-12-27"
         },
         "relations": {
           "status": "STALE",
@@ -6085,7 +6248,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-24"
+          "last_updated": "2026-12-27"
         },
         "relations": {
           "status": "STALE",
@@ -6209,7 +6372,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-24"
+          "last_updated": "2026-12-27"
         },
         "relations": {
           "status": "STALE",
@@ -6333,7 +6496,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-24"
+          "last_updated": "2026-12-27"
         },
         "relations": {
           "status": "STALE",
@@ -6457,7 +6620,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-24"
+          "last_updated": "2026-12-27"
         },
         "relations": {
           "status": "STALE",
