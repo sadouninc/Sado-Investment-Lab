@@ -60,6 +60,7 @@ fix_cause: regression | defect | hardening | review_followup | unknown   # type 
 -->
 ```
 
+- 推奨は本文に表示されない HTML コメント形式（上の `<!-- dev-metrics-v1 … -->`。外側の ```` ```text ```` は例の表示用で、本文には要らない）。コードフェンス（```` ```dev-metrics-v1 ````）で書いても同じに読む。ブロックは2つの形式を合わせて1つだけにする（2つ以上は UNKNOWN、#1839）。
 - `handoff` は必須（2026-12-02 追加、#1207）。F1（リードタイム）はこの値を最優先で使う。handoff なしで着手した PR（Owner の直接指示など）は `handoff: none（理由）` と書く。12/2 の実測で merge 26本中17本が依頼元を特定できず F1 から漏れたための追加。
 - `type` の定義: feat = 新しい振る舞い、fix = 既存の振る舞いの修正、test = テストのみ、data = データファイルの供給・更新、docs = 文書、design = 試作・デザイン、process = ルール・運用、mixed = 複数にまたがる。
 - `fix_cause` のうち Q1（回帰修正率）に数えるのは `regression` と `defect` だけ。

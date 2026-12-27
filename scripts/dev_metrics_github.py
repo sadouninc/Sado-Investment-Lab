@@ -75,6 +75,9 @@ CI_FAILURE_CONCLUSIONS = frozenset({"failure", "timed_out", "startup_failure"})
 DOD_RANK = {"L1": 1.0, "L2": 2.0, "L3": 3.0, "L4": 4.0, "L5-R": 4.5, "L5": 5.0, "L6": 6.0}
 
 _BLOCK_RE = re.compile(r"<!--\s*dev-metrics-v1\b(.*?)-->", re.S)
+# Code-fence form of the block (#1839): ```dev-metrics-v1 ... ```
+_FENCE_OPEN_RE = re.compile(r"^(`{3,})([^`]*)$")
+_FENCE_CLOSE_RE = re.compile(r"^(`{3,})[ \t]*$")
 _ISSUE_REF_RE = re.compile(r"#(\d+)")
 _TITLE_ISSUE_RE = re.compile(r"\(#(\d+)\)")
 _HANDOFF_ID_RE = re.compile(r"handoff\s*(?:comment\s*)?(\d{9,})", re.I)
@@ -260,12 +263,51 @@ def unknown(reason: str, **fields: Any) -> dict[str, Any]:
     return metric(UNKNOWN, reason=reason, **fields)
 
 
+def _fenced_blocks(body: str) -> list[str] | None:
+    """Contents of top-level code fences whose info string is ``dev-metrics-v1``.
+
+    #1839: some PR bodies write the block as a ```` ```dev-metrics-v1 ```` code
+    fence instead of the HTML comment.  A fence opens with three or more
+    backticks at the start of a line and closes at a line of only backticks,
+    at least as many as the opening.  Fences with another info string
+    (```` ```text ````, ```` ```yaml ````) are skipped whole, so an HTML comment
+    block inside them is counted only once, by ``_BLOCK_RE``.  An unclosed
+    ``dev-metrics-v1`` fence returns ``None`` (ambiguous).
+    """
+
+    blocks: list[str] = []
+    open_len = 0
+    is_metrics = False
+    content: list[str] = []
+    for line in body.splitlines():
+        if open_len:
+            closing = _FENCE_CLOSE_RE.match(line)
+            if closing and len(closing.group(1)) >= open_len:
+                if is_metrics:
+                    blocks.append("\n".join(content))
+                open_len, is_metrics, content = 0, False, []
+            elif is_metrics:
+                content.append(line)
+            continue
+        opening = _FENCE_OPEN_RE.match(line)
+        if opening:
+            open_len = len(opening.group(1))
+            is_metrics = opening.group(2).strip() == "dev-metrics-v1"
+    if open_len and is_metrics:
+        return None
+    return blocks
+
+
 def parse_block(body: Any) -> dict[str, Any] | None:
     """Parse the PR body ``dev-metrics-v1`` block.  Missing/ambiguous -> None."""
 
     if not isinstance(body, str):
         return None
-    blocks = _BLOCK_RE.findall(body)
+    fenced = _fenced_blocks(body)
+    if fenced is None:  # unclosed ```dev-metrics-v1 fence -> ambiguous
+        return None
+    # "Exactly one block" counts both forms together (#1839 spec 2).
+    blocks = _BLOCK_RE.findall(body) + fenced
     if len(blocks) != 1:
         return None
     fields: dict[str, str] = {}

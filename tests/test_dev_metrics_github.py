@@ -589,6 +589,62 @@ class BlockParsingTest(unittest.TestCase):
         self.assertEqual("unknown", block["fix_cause"])
 
 
+class FencedBlockParsingTest(unittest.TestCase):
+    """#1839: a ```dev-metrics-v1 code fence is read like the HTML comment form."""
+
+    FIELDS = (
+        "type: fix\n"
+        "feature: #1143 B1, #1144   # comment\n"
+        "handoff: 8124385003          # 依頼元\n"
+        "dod_target: L4\n"
+        "dod_claimed: L3\n"
+        "fix_of: #1157\n"
+        "fix_cause: defect\n"
+    )
+
+    def html(self, fields=None):
+        return f"<!-- dev-metrics-v1\n{fields or self.FIELDS}-->"
+
+    def fence(self, fields=None, ticks="```", info="dev-metrics-v1"):
+        return f"{ticks}{info}\n{fields or self.FIELDS}{ticks}"
+
+    def test_fence_equals_html_comment(self):
+        expected = dm.parse_block("本文\n" + self.html() + "\n後ろ")
+        self.assertIsNotNone(expected)
+        self.assertEqual(expected, dm.parse_block("本文\n" + self.fence() + "\n後ろ"))
+        self.assertEqual("8124385003", expected["handoff"])
+
+    def test_fence_variants(self):
+        expected = dm.parse_block(self.html())
+        # Space before the info string, longer fence, trailing spaces, CRLF.
+        self.assertEqual(expected, dm.parse_block(self.fence(info=" dev-metrics-v1 ")))
+        self.assertEqual(expected, dm.parse_block(self.fence(ticks="````") + "   "))
+        self.assertEqual(expected, dm.parse_block(self.fence().replace("\n", "\r\n")))
+        # A shorter backtick line does not close a longer fence.
+        body = "````dev-metrics-v1\n" + self.FIELDS + "```\n````"
+        self.assertEqual(expected, dm.parse_block(body))
+
+    def test_both_forms_or_two_fences_are_ambiguous(self):
+        self.assertIsNone(dm.parse_block(self.html() + "\n\n" + self.fence()))
+        self.assertIsNone(dm.parse_block(self.fence() + "\n\n" + self.fence("type: feat\n")))
+
+    def test_unclosed_fence_is_ambiguous(self):
+        self.assertIsNone(dm.parse_block("```dev-metrics-v1\ntype: feat\n"))
+
+    def test_html_comment_inside_text_fence_counts_once(self):
+        body = "例:\n```text\n" + self.html() + "\n```\n"
+        self.assertEqual(dm.parse_block(self.html()), dm.parse_block(body))
+
+    def test_other_info_string_fence_is_not_read(self):
+        self.assertIsNone(dm.parse_block("```yaml\ntype: feat\ndod_target: L4\n```"))
+        self.assertIsNone(dm.parse_block("```dev-metrics-v2\ntype: feat\n```"))
+        self.assertIsNone(dm.parse_block("```text\ntype: feat\n```"))
+
+    def test_metrics_fence_inside_other_fence_is_not_read(self):
+        body = "````markdown\n" + self.fence() + "\n````"
+        self.assertIsNone(dm.parse_block(body))
+
+
 HANDOFF_FIXTURE = Path(__file__).parent / "fixtures" / "dev_metrics" / "scenario_handoff_field.json"
 
 
