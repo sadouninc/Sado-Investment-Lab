@@ -2590,6 +2590,90 @@ setTimeout(function () {
         self.assertIn((urls[1], "example.com"), anchors)
         self.assertNotIn(urls[0], [text for _, text in anchors])
 
+    def _links(self, index):
+        return [[(link["href"], link["text"]) for link in card["links"]]
+                for card in self.run_core(index, "9999")["direct"]]
+
+    def test_duplicate_source_text_gets_sequence_numbers_per_card(self):
+        # #1836 仕様1: 同じ表示文が2つ以上なら、そのすべてに出てくる順で通し番号。1つだけなら付けない。
+        # PDF は「（PDF・n）」。リポジトリ参照・URL でない参照・壊れた URL には付けない。カードごとに 1 から。
+        first = dict(self._dated("カード1", "2026-12-02"), source_urls=[
+            "https://prtimes.jp/main/html/rd/p/000000001.html",
+            "https://www.mod.go.jp/j/press/a.pdf",
+            "https://prtimes.jp/main/html/rd/p/000000002.html",
+            "https://mod.go.jp/j/press/b.pdf",
+            "https://example.com/only-once",
+            "https://[::1",
+            "https://[::1",
+        ], source_ref=[
+            "https://www.mod.go.jp/j/press/c.PDF?x=1",
+            "https://mod.go.jp/j/press/index.html",
+            "03_Companies/X/9999_note.md",
+            "03_Companies/X/9999_note.md",
+            "社内メモ（URL でない）",
+            "社内メモ（URL でない）",
+        ])
+        second = dict(self._dated("カード2", "2026-12-01"), source_urls=[
+            "https://prtimes.jp/main/html/rd/p/000000003.html",
+            "https://prtimes.jp/main/html/rd/p/000000004.html",
+        ], source_ref=["https://www.mod.go.jp/j/press/d.pdf"])
+        cards = self._links(self._direct_index(first, second))
+        note = brc.REPO_BLOB_BASE + "03_Companies/X/9999_note.md"
+        self.assertEqual([
+            ("https://prtimes.jp/main/html/rd/p/000000001.html", "prtimes.jp（1）"),
+            ("https://www.mod.go.jp/j/press/a.pdf", "mod.go.jp（PDF・1）"),
+            ("https://prtimes.jp/main/html/rd/p/000000002.html", "prtimes.jp（2）"),
+            ("https://mod.go.jp/j/press/b.pdf", "mod.go.jp（PDF・2）"),
+            ("https://example.com/only-once", "example.com"),
+            ("https://[::1", "https://[::1"),
+            ("https://[::1", "https://[::1"),
+            ("https://www.mod.go.jp/j/press/c.PDF?x=1", "mod.go.jp（PDF・3）"),
+            ("https://mod.go.jp/j/press/index.html", "mod.go.jp"),
+            (note, "03_Companies/X/9999_note.md"),
+            (note, "03_Companies/X/9999_note.md"),
+            (None, "社内メモ（URL でない）"),
+            (None, "社内メモ（URL でない）"),
+        ], cards[0])
+        # 2枚目は 1 から数え直す。PDF が1つだけなら番号なし。
+        self.assertEqual([
+            ("https://prtimes.jp/main/html/rd/p/000000003.html", "prtimes.jp（1）"),
+            ("https://prtimes.jp/main/html/rd/p/000000004.html", "prtimes.jp（2）"),
+            ("https://www.mod.go.jp/j/press/d.pdf", "mod.go.jp（PDF）"),
+        ], cards[1])
+        # 画面のリンクも同じ（href は元の URL のまま）。
+        anchors = [(n["href"], n["text"]) for n in self.render_texts(self._direct_index(first, second), "9999")
+                   if n["tag"] == "a"]
+        self.assertIn(("https://prtimes.jp/main/html/rd/p/000000002.html", "prtimes.jp（2）"), anchors)
+        self.assertIn(("https://www.mod.go.jp/j/press/c.PDF?x=1", "mod.go.jp（PDF・3）"), anchors)
+        self.assertIn(("https://prtimes.jp/main/html/rd/p/000000003.html", "prtimes.jp（1）"), anchors)
+
+    def test_no_numbers_when_every_source_text_is_unique(self):
+        # #1836 仕様1: 重複がなければ #1834 の表示のまま。
+        item = dict(self._dated("重複なし", "2026-12-01"), source_urls=[
+            "https://prtimes.jp/a", "https://mod.go.jp/a.pdf", "https://mod.go.jp/a.html"],
+            source_ref=["03_Companies/X/9999_note.md"])
+        self.assertEqual(["prtimes.jp", "mod.go.jp（PDF）", "mod.go.jp", "03_Companies/X/9999_note.md"],
+                         [text for _, text in self._links(self._direct_index(item))[0]])
+
+    def test_japanese_domain_is_shown_readably(self):
+        # #1836 仕様2: ASCII 以外を含むホストは punycode（xn--）でなく元の文字列のホスト部分を出す。
+        # user@ とポートは除く。www. は除き、（PDF）の付け方は同じ。ASCII のホスト・壊れた URL は今どおり。
+        urls = [
+            "https://例え.jp/news/1",
+            "https://www.日本語.jp/files/a.pdf?dl=1",
+            "http://user:pw@例え.テスト:8080/path#x",
+            "https://xn--r8jz45g.jp/ascii-punycode",
+            "https://WWW.Example.co.jp/b.PDF",
+            "https://[::1",
+            "https://例え.jp/news/2",
+        ]
+        item = dict(self._dated("日本語ドメイン", "2026-12-01"), source_urls=urls)
+        links = self._links(self._direct_index(item))[0]
+        self.assertEqual(urls, [href for href, _ in links])  # href は変えない
+        self.assertEqual(["例え.jp（1）", "日本語.jp（PDF）", "例え.テスト", "xn--r8jz45g.jp", "example.co.jp（PDF）",
+                          "https://[::1", "例え.jp（2）"], [text for _, text in links])
+        self.assertFalse([text for _, text in links if text.startswith("xn--") and "例え" in text])
+
 
 class PrivacyContractTest(unittest.TestCase):
     """入力を保存・送信しないこと（ストレージ API・通信先の静的確認）。"""
