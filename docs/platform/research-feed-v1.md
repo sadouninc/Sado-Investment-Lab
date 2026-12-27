@@ -150,6 +150,19 @@ Issue コメントの本文に埋め込んだ記録を取り出して §5 の re
 
 許可リストの中身（どの Issue・どの印を載せてよいか。運用契約の変更として🎐リンが #1647 で決める）、GitHub API からの取得と収集の実行、workflow、Pages の画面、💰ユメへの入力、通知。平文の無害化は画面 slice の責務のまま（§3）。
 
+### 公開での取得（`scripts/research_feed_fetch.py`、#1816）
+
+publish-site の build job が公開のたびに1回呼ぶ。上の「この slice で決めないこと」のうち、取得と収集の実行・workflow・許可リストはここで決めた。
+
+- **許可リスト** `data/config/research-feed-allow.json`: `{"issues": [1815], "from_markers": ["[REI_CLAUDE_SCHEDULED]", "[ASAHI_SCHEDULED]", "[KAEDE_SCHEDULED]"]}`。中身を変えるのは🎐リンの運用契約（#1647）。
+- **取得**: 許可リストの Issue だけ、GitHub REST `issues/{n}/comments` を `per_page=100` で全ページ読む（`GITHUB_TOKEN`、build job だけ `issues: read`）。1ページでも失敗した・50ページを超えた・応答が JSON の配列でないときは失敗にする（途中で切れたまま「全件」として出さない）。
+- **抽出と画面**: `collect`（§6）で read model を作り、workspace の一時ファイル（`$RUNNER_TEMP/research-feed/read-model.json`）に書いて、§7 の `build` で `/research-feed/` を作る。**read model はコミットしない**（公開の成果物だけに入る）。`--merged-prs` は渡さない（`verified` は形だけの判定のまま）。
+- **失敗のとき**: build は落とさない（終了コード 0）。read model は作らず、画面は §7 の「速報を読み込めませんでした（理由）」にする。理由は取得の失敗の内容（例: 「#1815 のコメントを取得できない（HTTP 403）」）。前の実行の read model は使い回さない。
+- **起動**: 既存の起動に加えて `issue_comment: types: [created]`。build job の `if:` で `#1815` かつ本文に `research-feed-v1` を含むコメントだけに絞る。対象外のコメントの run は concurrency の group を run ごとに分け、本番の公開（main の group）を取り消さない。コメント本文は `run:` に展開しない。
+- **生成時刻**: 画面の「生成」はこの実行の時刻（失敗のときも出す）。Pages への反映時刻の目安で、正確な公開時刻は Actions の run で測る（S4）。
+
+コマンド例: `GH_TOKEN=… GITHUB_REPOSITORY=sadouninc/Sado-Investment-Lab python3 scripts/research_feed_fetch.py --output /tmp/read-model.json --site-dir site-src/research-feed [--now 2026-12-27T16:00:00+09:00]`
+
 ## 7. 画面（`.github/pages/build_research_feed.py`、#1662）
 
 §5 の read model（§6 の抽出器の出力でもよい）を Pages の1ページ `/research-feed/` に描く生成スクリプト。テスト: `.github/pages/test_build_research_feed.py`（合成データのみ。read model は `build_feed` で作る）。
@@ -186,3 +199,5 @@ read model の並び（`feed_published_at` の新しい順）のまま出し、�
 ### この slice で決めないこと
 
 workflow への組み込みと公開、実データの収集、掲載元の許可リスト（公開範囲に関わるため🎐リンが #1647 で決め、merge 前に👑Owner へ報告）、ナビへの追加、`collect`（§6）の表示。
+
+#1816 で、workflow への組み込み・実データの収集・許可リスト（§6「公開での取得」）と、ナビへの追加（`navigation-v1.json` の `/research-feed/`、「研究速報」）を決めた。`collect`（§6）の表示はまだ決めていない。
