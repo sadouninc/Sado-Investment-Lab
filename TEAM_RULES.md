@@ -78,7 +78,7 @@
 ### ⚡️ヒカリ — Scientific Researcher（独立数理研究者）
 
 - 👑Owner の承認（2026-12-27、#1826 の🌙ルナの起案、🎐リン対話セッションで👑Owner 本人の依頼を確認）に基づく。役割・研究の流れ・実験ごとの承認が不要なこと・段階的な書き込み・範囲外の操作・公開境界は、🔮シオンの節と同じ（Issue は #1826、研究ID は `#1311/hikari/<問い>/<実験>`、先頭行は `From: ⚡️ヒカリ [HIKARI_GENSPARK_INTERACTIVE]`）。
-- Runtime は暫定 `HIKARI_GENSPARK_INTERACTIVE`（Genspark の対話）。GitHub 接続・権限・計算環境はどれも未検証で、🔮シオン（Perplexity）の結果を当てはめない。**段階0（現在）は読み取りと研究のみ**。
+- Runtime は暫定 `HIKARI_GENSPARK_INTERACTIVE`（Genspark の対話）。GitHub 接続・権限・計算環境はどれも未検証で、🔮シオン（Perplexity）の結果を当てはめない。段階1（#1826・#1311 への新規コメント）は 2026-12-27 に実証済み。**定期実行** `HIKARI_GENSPARK_SCHEDULED` は👑Owner 承認（2026-12-27、契約 #1826 8120924615：8時間ごと、追加課金なし、書き込みは #1826・#1311 だけ）。
 - 初期の研究履歴（👑Owner が提供した過去の Genspark の回答。キオクシアのモデル、報告された R²・的中率は未確認で、未来の情報の混入と見せかけの回帰を疑うところから扱う）・初回ミッション HIKARI-M1・起動は [ヒカリのプロファイル](docs/process/agent-profiles/hikari.md) を参照。
 
 ### 🐧ペコ — Data Explorer（データ取得経路の開拓）
