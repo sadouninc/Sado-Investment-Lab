@@ -23,6 +23,11 @@ PERIOD_ENDING_SOON_ITEM = "{category} {period_end}（残り {days_left} 日）"
 PERIOD_ENDED_TEXT = "公式日程の収録期間が終わっている（この日より後の予定はファイルに無い）: {items}"
 PERIOD_ENDED_ITEM = "{category} {period_end}"
 
+# #1812: name the categories whose coverage is not confirmed, so readers of the
+# Morning Dataset can see which supply to check. Status is unchanged.
+COVERAGE_INCOMPLETE_TEXT = "coverage is not explicitly complete"
+COVERAGE_INCOMPLETE_WITH_KEYS_TEXT = COVERAGE_INCOMPLETE_TEXT + "（未確認の区分: {keys}）"
+
 # Event calendars never need integer literals longer than this. Rejecting longer
 # literals explicitly makes the result identical on every runtime instead of
 # depending on the interpreter's int-string conversion limit.
@@ -156,7 +161,7 @@ class EventsProvider:
             if invalid_items:
                 details.append(f"ignored {invalid_items} malformed event item(s)")
             if not coverage_complete:
-                details.append("coverage is not explicitly complete")
+                details.append(_coverage_incomplete_reason(raw))
             return ProviderResult.unavailable(
                 self.name,
                 status="PARTIAL",
@@ -225,7 +230,7 @@ class EventsProvider:
         if raw.get("empty_confirmed") is not True:
             problems.append("empty_confirmed is not true")
         if not coverage_complete:
-            problems.append("coverage is not explicitly complete")
+            problems.append(_coverage_incomplete_reason(raw))
         if missing_categories:
             problems.append("missing categories: " + ", ".join(missing_categories))
         if invalid_items:
@@ -252,6 +257,22 @@ class EventsProvider:
                 return None, "calendar as_of is missing and generated_at is invalid"
             return parsed, None
         return None, "calendar as_of is missing"
+
+
+def _coverage_incomplete_reason(raw: dict[str, Any]) -> str:
+    """Reason text for incomplete coverage, naming unconfirmed categories.
+
+    Only a dict ``coverage`` can name categories; any other shape keeps the
+    pre-#1812 sentence without category names.
+    """
+
+    coverage = raw.get("coverage")
+    if not isinstance(coverage, dict):
+        return COVERAGE_INCOMPLETE_TEXT
+    unconfirmed = [key for key in EVENT_KEYS if coverage.get(key) is not True]
+    if not unconfirmed:
+        return COVERAGE_INCOMPLETE_TEXT
+    return COVERAGE_INCOMPLETE_WITH_KEYS_TEXT.format(keys=", ".join(unconfirmed))
 
 
 def period_end_sentence(warnings: object) -> str | None:

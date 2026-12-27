@@ -443,7 +443,7 @@ class EventsProviderPeriodEndTest(unittest.TestCase):
         result = self.collect(self.payload(coverage=False, period_end_warnings=self.ENDED + self.SOON))
         self.assertEqual("PARTIAL", result.status)
         self.assertEqual(
-            "coverage is not explicitly complete; "
+            "coverage is not explicitly complete（未確認の区分: company）; "
             "公式日程の収録期間が終わっている（この日より後の予定はファイルに無い）: policy 2026-08-01; "
             "公式日程の収録期間の終わりが近い: economic 2026-08-20（残り 12 日）",
             result.reason,
@@ -468,7 +468,7 @@ class EventsProviderPeriodEndTest(unittest.TestCase):
         """Regression guard: pre-#1644 calendars keep status, reason and data keys."""
         cases = [
             (self.payload(), "OK", None),
-            (self.payload(coverage=False), "PARTIAL", "coverage is not explicitly complete"),
+            (self.payload(coverage=False), "PARTIAL", "coverage is not explicitly complete（未確認の区分: company）"),
             (self.payload(as_of="2026-08-05"), "STALE", "event calendar is 3 days old (freshness limit 1)"),
         ]
         for payload, status, reason in cases:
@@ -497,6 +497,67 @@ class EventsProviderPeriodEndTest(unittest.TestCase):
         self.assertEqual("OK", row["status"])
         self.assertIn("残り 12 日", row["reason"])
         self.assertEqual(self.BY_CATEGORY, dataset["events"]["period_end_by_category"])
+
+
+
+class EventsProviderCoverageReasonTest(unittest.TestCase):
+    """#1812: the reason names the categories whose coverage is not confirmed."""
+
+    def collect(self, payload: dict):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "calendar.json"
+            path.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+            return EventsProvider(path, today=date(2026, 8, 8)).collect()
+
+    def test_single_unconfirmed_category_is_named(self):
+        payload = EventsProviderTest().complete_payload()
+        payload["coverage"]["policy"] = False
+        result = self.collect(payload)
+        self.assertEqual("PARTIAL", result.status)
+        self.assertEqual("coverage is not explicitly complete（未確認の区分: policy）", result.reason)
+
+    def test_multiple_unconfirmed_categories_follow_event_keys_order(self):
+        payload = EventsProviderTest().complete_payload()
+        # Insertion order differs from EVENT_KEYS; a missing key and a non-True
+        # truthy value both count as unconfirmed.
+        payload["coverage"] = {"company": False, "economic": "true", "earnings": True, "policy": None}
+        result = self.collect(payload)
+        self.assertEqual("PARTIAL", result.status)
+        self.assertEqual(
+            "coverage is not explicitly complete（未確認の区分: economic, policy, market_calendar, company）",
+            result.reason,
+        )
+        self.assertEqual(payload["coverage"], result.data["coverage"])
+
+    def test_non_dict_coverage_keeps_the_previous_sentence(self):
+        for coverage in (None, "complete", ["earnings"], True):
+            with self.subTest(coverage=coverage):
+                payload = EventsProviderTest().complete_payload()
+                payload["coverage"] = coverage
+                result = self.collect(payload)
+                self.assertEqual("PARTIAL", result.status)
+                self.assertEqual("coverage is not explicitly complete", result.reason)
+
+    def test_missing_coverage_key_keeps_the_previous_sentence(self):
+        payload = EventsProviderTest().complete_payload()
+        del payload["coverage"]
+        result = self.collect(payload)
+        self.assertEqual("PARTIAL", result.status)
+        self.assertEqual("coverage is not explicitly complete", result.reason)
+
+    def test_missing_empty_day_reason_names_unconfirmed_categories(self):
+        payload = EventsProviderTest().complete_payload()
+        payload["events"] = {key: [] for key in ("earnings", "economic", "policy", "market_calendar", "company")}
+        payload["empty_confirmed"] = True
+        payload["coverage"]["earnings"] = False
+        payload["coverage"]["company"] = False
+        result = self.collect(payload)
+        self.assertEqual("MISSING", result.status)
+        self.assertEqual(
+            "event calendar contains no valid events and is not a verified empty day: "
+            "coverage is not explicitly complete（未確認の区分: earnings, company）",
+            result.reason,
+        )
 
 
 if __name__ == "__main__":
