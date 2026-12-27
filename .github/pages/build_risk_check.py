@@ -349,7 +349,10 @@ TEXT = {
     # #1822（⭐️ミナ P2-2）: 「次に決まること」が0件のとき、同じカードに日程の情報源の状態を出す。
     "upcoming_source": "{source}の情報源: {status}・{updated}",
     "upcoming_source_updated": "最終更新 {date}",
-    "upcoming_source_none": "予定の情報源: 状態不明（この銘柄にも全体にも予定の情報源の行がありません）",
+    "upcoming_source_none": "予定の情報源: 状態不明（この銘柄にも全体にも予定の情報源の行がありません）。",
+    # #1828（⭐️ミナ P3-1）: 0件の枠の1行目に「予定がないという意味ではありません」があるので、
+    # 枠の中の情報源の行では未確認の注意を短くする（ほかの場所の coverage_security_unconfirmed は変えない）。
+    "upcoming_source_security_unconfirmed": "この銘柄の日程は未確認です。",
     "scope_not_applicable": "この情報源は銘柄に結び付く項目を持ちません",
     "scope_source_status": "情報源の状態: {status}",
     "scope_zero_summary": "（根拠が0件の情報源: {count}）",
@@ -669,6 +672,10 @@ function riskCheckCore(config) {
     if (!keys.length) {
       coverage = globalCoverage;
       keys = eventKeys(globalCoverage);
+    } else if (keys.indexOf('events:earnings') < 0) {
+      // #1828（❤️レイ P3-2）: 銘柄の行に events:* があるのに決算だけ無いときは、黙らず状態不明として出す
+      // （下の forEach で行が無い = UNKNOWN になる）。全体へ切り替える条件は変えない。
+      keys = keys.concat(['events:earnings']).sort();
     }
     if (!keys.length) { return [t.upcoming_source_none]; }
     var notes = [];
@@ -684,7 +691,14 @@ function riskCheckCore(config) {
         status: statusText(status).label,
         updated: updated ? fill(t.upcoming_source_updated, { date: updated }) : t.coverage_date_unknown
       });
-      if (unconfirmed(row)) { text += '。' + unconfirmedNote(row, key, false); }
+      text += '。';
+      if (unconfirmed(row)) {
+        // #1828（⭐️ミナ P3-1・P3-2）: 枠の1行目と同じ注意をくり返さない。行の末尾は「。」。
+        var confirmed = securityConfirmed(row);
+        var note = confirmed === false ? t.upcoming_source_security_unconfirmed :
+          unconfirmedNote(row, key, false).replace(/（[^（）]*）$/, '');
+        text += /。$/.test(note) ? note : note + '。';
+      }
       notes.push(text);
     });
     return notes;
