@@ -58,9 +58,12 @@ class FetchError(RuntimeError):
 
 
 def _load_builder():
+    # 画面の生成器が読めないのはコードの不備（取得の失敗ではない）。「読み込めません」の画面も
+    # この生成器で作るため、ここは握りつぶさずに止める。
     spec = importlib.util.spec_from_file_location("build_research_feed", BUILDER)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"画面の生成器を読み込めない: {BUILDER}")
     module = importlib.util.module_from_spec(spec)
-    assert spec and spec.loader
     spec.loader.exec_module(module)
     return module
 

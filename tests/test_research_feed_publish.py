@@ -86,19 +86,18 @@ class FakeFetcher:
 
 
 def run_with(fetcher, allow: object | None = None, token: str | None = "t0ken"):
-    tmp = tempfile.TemporaryDirectory()
-    base = Path(tmp.name)
-    allow_file = base / "allow.json"
-    allow_file.write_text(json.dumps(json.load(ALLOW.open(encoding="utf-8")) if allow is None else allow),
-                          encoding="utf-8")
-    output = base / "tmp" / "read-model.json"
-    site = base / "site" / "research-feed"
-    result = fetch.run(allow_file=allow_file, output=output, site_dir=site, now=NOW,
-                       repo=REPO, token=token, fetcher=fetcher)
-    page = (site / "index.md").read_text(encoding="utf-8")
-    model = json.loads(output.read_text(encoding="utf-8")) if output.exists() else None
-    tmp.cleanup()
-    return result, page, model
+    with tempfile.TemporaryDirectory() as tmp:
+        base = Path(tmp)
+        allow_file = base / "allow.json"
+        allow_file.write_text(json.dumps(json.load(ALLOW.open(encoding="utf-8")) if allow is None else allow),
+                              encoding="utf-8")
+        output = base / "tmp" / "read-model.json"
+        site = base / "site" / "research-feed"
+        result = fetch.run(allow_file=allow_file, output=output, site_dir=site, now=NOW,
+                           repo=REPO, token=token, fetcher=fetcher)
+        page = (site / "index.md").read_text(encoding="utf-8")
+        model = json.loads(output.read_text(encoding="utf-8")) if output.exists() else None
+        return result, page, model
 
 
 class AllowListTest(unittest.TestCase):
@@ -159,6 +158,17 @@ class FetchTest(unittest.TestCase):
         result, page, _ = run_with(FakeFetcher(pages))
         self.assertEqual("unavailable", result["state"])
         self.assertIn("ページを超えた", page)
+
+
+class BuilderLoadTest(unittest.TestCase):
+    def test_missing_builder_is_a_code_error_not_a_silent_page(self) -> None:
+        original = fetch.BUILDER
+        fetch.BUILDER = Path("/nonexistent/build_research_feed.py")
+        try:
+            with self.assertRaises((RuntimeError, OSError)):
+                fetch._load_builder()
+        finally:
+            fetch.BUILDER = original
 
 
 class UnavailableTest(unittest.TestCase):
