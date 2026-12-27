@@ -2282,6 +2282,118 @@ setTimeout(function () {
                 self.assertIn(text, texts)
         self.assertIn(".risk-check-date { white-space: nowrap; }", brc.STYLE)
 
+    # --- #1822（⭐️ミナ P2-2）: 「次に決まること」0件のとき、同じカードに日程の情報源の状態を出す ---
+
+    EARNINGS_LABEL = "決算の予定（🌅アサヒ）"
+
+    def _zero_upcoming(self, events: dict | None, source_events: dict | None = None, upcoming: list | None = None) -> dict:
+        index = copy.deepcopy(INDEX)
+        sec = index["securities"]["285A"]
+        sec["upcoming"] = upcoming or []
+        if events is not None:
+            sec["coverage"].update(events)
+        if source_events is not None:
+            index["source_coverage"].update(source_events)
+        return index
+
+    @staticmethod
+    def _na(**over) -> dict:
+        row = {"status": "NOT_APPLICABLE", "path": "x", "last_updated": "2026-12-01",
+               "note": "銘柄に結び付くイベントを持たない情報源", "coverage_confirmed": False}
+        row.update(over)
+        return row
+
+    def test_zero_upcoming_stale_earnings_source_is_named_with_state_and_date(self):
+        # ① 0件 + events:earnings STALE → 情報源名・「古い」・更新日（4204 の実データと同じ形）。
+        index = self._zero_upcoming({
+            "events:earnings": {"status": "STALE", "path": "data/events/sources/earnings.json",
+                                "last_updated": "2026-12-11", "note": "最終更新が 7 日より前",
+                                "coverage_confirmed": False, "security_confirmed": False},
+            "events:economic": self._na(),
+            "events:market_calendar": self._na(last_updated="2026-12-26"),
+            "events:policy": self._na(),
+        })
+        notes = self.run_core(index, "285A")["emptyUpcomingSources"]
+        self.assertEqual(1, len(notes), notes)  # NOT_APPLICABLE の3つは 0 件の理由ではないので出さない
+        self.assertIn(self.EARNINGS_LABEL + "の情報源", notes[0])
+        self.assertIn("古い（STALE）", notes[0])
+        self.assertIn("最終更新 2026-12-11", notes[0])
+        self.assertEqual(
+            "決算の予定（🌅アサヒ）の情報源: 古い（STALE）・最終更新 2026-12-11。"
+            "この銘柄はまだ日程を確認できていません（予定がないという意味ではありません）",
+            notes[0])
+
+    def test_zero_upcoming_unconfirmed_security_gets_the_existing_note(self):
+        # ② 0件 + 情報源は OK でも、この銘柄は未確認 → 既存の未確認の注意（unconfirmedNote）。
+        for security_confirmed, expected in (
+            (False, "この銘柄はまだ日程を確認できていません（予定がないという意味ではありません）"),
+            (None, "一部の銘柄は日程を確認できていません（この銘柄に予定がないという意味ではありません）"),
+        ):
+            with self.subTest(security_confirmed=security_confirmed):
+                row = {"status": "OK", "path": "x", "last_updated": "2026-12-26", "coverage_confirmed": False}
+                if security_confirmed is not None:
+                    row["security_confirmed"] = security_confirmed
+                notes = self.run_core(self._zero_upcoming({"events:earnings": row}), "285A")["emptyUpcomingSources"]
+                self.assertEqual(1, len(notes), notes)
+                self.assertIn("確認できた", notes[0])
+                self.assertIn("最終更新 2026-12-26", notes[0])
+                self.assertTrue(notes[0].endswith("。" + expected), notes[0])
+
+    def test_zero_upcoming_all_ok_and_confirmed_adds_nothing(self):
+        # ③ 0件 + すべて OK・確認済み（NOT_APPLICABLE を含む）→ 追加の行なし。
+        index = self._zero_upcoming({
+            "events:earnings": {"status": "OK", "path": "x", "last_updated": "2026-12-26", "coverage_confirmed": True},
+            "events:policy": self._na(),
+        })
+        view = self.run_core(index, "285A")
+        self.assertEqual([], view["emptyUpcomingSources"])
+        self.assertEqual(brc.TEXT["no_upcoming"], view["emptyUpcoming"])
+
+    def test_one_or_more_upcoming_adds_nothing(self):
+        # ④ 1件以上 → 追加の行なし（情報源が STALE でも）。9999 は予定1件。
+        index = copy.deepcopy(INDEX)
+        index["securities"]["9999"]["coverage"]["events:earnings"] = {
+            "status": "STALE", "path": "x", "last_updated": "2026-12-01", "coverage_confirmed": False}
+        self.assertEqual([], self.run_core(index, "9999")["emptyUpcomingSources"])
+        drawn = self.render_texts(index, "9999")
+        self.assertFalse([n for n in drawn if "の情報源:" in n["text"] and n["cls"] == "risk-check-note"])
+
+    def test_zero_upcoming_unreadable_state_is_unknown(self):
+        # ⑤ 状態が読めない・行が無い → 推測せず「状態不明」。
+        for row, expected in (({"status": "WEIRD"}, "状態不明（WEIRD）"), ({}, "状態不明（UNKNOWN）"),
+                              (None, "状態不明（UNKNOWN）"), ("broken", "状態不明（UNKNOWN）")):
+            with self.subTest(row=row):
+                notes = self.run_core(self._zero_upcoming({"events:earnings": row}), "285A")["emptyUpcomingSources"]
+                self.assertEqual(1, len(notes), notes)
+                self.assertIn(self.EARNINGS_LABEL + "の情報源: " + expected, notes[0])
+                self.assertIn("更新日不明", notes[0])
+        # 銘柄にも全体にも events:* の行が無い（285A の既定）。
+        notes = self.run_core(INDEX, "285A")["emptyUpcomingSources"]
+        self.assertEqual([brc.TEXT["upcoming_source_none"]], notes)
+        self.assertIn("状態不明", notes[0])
+
+    def test_zero_upcoming_falls_back_to_source_coverage(self):
+        # 銘柄の coverage に events:* が無ければ、全体の source_coverage を使う。
+        index = self._zero_upcoming(None, {
+            "events:earnings": {"status": "MISSING", "path": "x", "last_updated": None, "note": "ファイルがない"}})
+        notes = self.run_core(index, "285A")["emptyUpcomingSources"]
+        self.assertEqual(["決算の予定（🌅アサヒ）の情報源: 見られなかった（MISSING）・更新日不明"], notes)
+
+    def test_zero_upcoming_note_is_drawn_inside_the_same_card(self):
+        index = self._zero_upcoming({
+            "events:earnings": {"status": "STALE", "path": "x", "last_updated": "2026-12-11",
+                                "coverage_confirmed": False, "security_confirmed": False}})
+        drawn = self.render_texts(index, "285A")
+        heading = next(i for i, n in enumerate(drawn) if n["tag"] == "h3" and n["text"].startswith("次に決まること"))
+        box = drawn[heading + 1]
+        self.assertEqual(("div", "codex-alert", "unknown"), (box["tag"], box["cls"], box["state"]))
+        self.assertIn(brc.TEXT["no_upcoming"], box["text"])
+        self.assertIn("決算の予定（🌅アサヒ）の情報源: 古い（STALE）・最終更新 2026-12-11", box["text"])
+        note = next(n for n in drawn[heading + 1:] if n["cls"] == "risk-check-note" and "の情報源:" in n["text"])
+        self.assertEqual("p", note["tag"])
+        # 予定の文が先、情報源の行が後。
+        self.assertLess(box["text"].index(brc.TEXT["no_upcoming"]), box["text"].index("の情報源:"))
+
 
 class PrivacyContractTest(unittest.TestCase):
     """入力を保存・送信しないこと（ストレージ API・通信先の静的確認）。"""

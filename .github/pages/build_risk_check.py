@@ -346,6 +346,10 @@ TEXT = {
     "coverage_security_unconfirmed": "この銘柄はまだ日程を確認できていません（予定がないという意味ではありません）",
     "coverage_security_unconfirmed_other": "この銘柄はまだ確認できていません（変化がないという意味ではありません）",
     "coverage_date_unknown": "更新日不明",
+    # #1822（⭐️ミナ P2-2）: 「次に決まること」が0件のとき、同じカードに日程の情報源の状態を出す。
+    "upcoming_source": "{source}の情報源: {status}・{updated}",
+    "upcoming_source_updated": "最終更新 {date}",
+    "upcoming_source_none": "予定の情報源: 状態不明（この銘柄にも全体にも予定の情報源の行がありません）",
     "scope_not_applicable": "この情報源は銘柄に結び付く項目を持ちません",
     "scope_source_status": "情報源の状態: {status}",
     "scope_zero_summary": "（根拠が0件の情報源: {count}）",
@@ -649,6 +653,41 @@ function riskCheckCore(config) {
       rows: rows, gap: gap, summary: summary, gaps: gaps,
       gapMessage: onlyUnconfirmed ? config.text.coverage_gap_unconfirmed : config.text.coverage_gap
     };
+  }
+
+  // #1822（⭐️ミナ P2-2）: 「次に決まること」が0件のときに、同じカードへ出す日程の情報源の行。
+  // 対象は events:* の情報源（銘柄の coverage にあればそれ、無ければ全体の source_coverage）のうち、
+  // 状態が OK でないもの、または OK でも coverage_confirmed: false のもの。NOT_APPLICABLE（銘柄に
+  // 結び付く予定を持たない情報源）は 0 件の理由にならないので出さない。行が無いときは推測せず状態不明。
+  function upcomingSourceNotes(secCoverage, globalCoverage) {
+    var t = config.text;
+    function eventKeys(coverage) {
+      return Object.keys(coverage || {}).filter(function (key) { return key.indexOf('events:') === 0; }).sort();
+    }
+    var coverage = secCoverage;
+    var keys = eventKeys(secCoverage);
+    if (!keys.length) {
+      coverage = globalCoverage;
+      keys = eventKeys(globalCoverage);
+    }
+    if (!keys.length) { return [t.upcoming_source_none]; }
+    var notes = [];
+    keys.forEach(function (key) {
+      var row = coverage[key];
+      if (!row || typeof row !== 'object') { row = {}; }
+      var status = typeof row.status === 'string' ? row.status : 'UNKNOWN';
+      if (status === 'NOT_APPLICABLE') { return; }
+      if (status === 'OK' && row.coverage_confirmed !== false) { return; }
+      var updated = formatJst(row.last_updated);
+      var text = fill(t.upcoming_source, {
+        source: label(config.sourceLabels, key),
+        status: statusText(status).label,
+        updated: updated ? fill(t.upcoming_source_updated, { date: updated }) : t.coverage_date_unknown
+      });
+      if (unconfirmed(row)) { text += '。' + unconfirmedNote(row, key, false); }
+      notes.push(text);
+    });
+    return notes;
   }
 
   function fill(template, values) {
@@ -1324,6 +1363,9 @@ function riskCheckCore(config) {
       relations: relations,
       indirect: objectItems(sec.indirect).map(toView),  // #1649: null・文字列・数値の要素は飛ばす（direct と同じ）
       upcoming: objectItems(sec.upcoming).map(toView),
+      // #1822: 0件のときだけ。1件以上なら空（今と同じ表示）。
+      emptyUpcomingSources: objectItems(sec.upcoming).length ? [] :
+        upcomingSourceNotes(sec.coverage, index && index.source_coverage),
       emptyDirect: onlyDiscovered ? config.text.no_direct_discovered : config.text.no_direct,
       emptyIndirect: emptyIndirectText(scope, relations),
       emptyUpcoming: config.text.no_upcoming,
@@ -1493,12 +1535,15 @@ if (typeof document !== 'undefined') {
       sec.appendChild(el('h4', null, config.text.rel_beyond.replace('{count}', count)));
     }
 
-    function section(title, items, emptyText, rel) {
+    // emptyNotes: 0件のとき、同じ枠の中に足す行（#1822、「次に決まること」の日程の情報源）。
+    function section(title, items, emptyText, rel, emptyNotes) {
       var sec = el('section', { 'class': 'risk-check-section' });
       sec.appendChild(el('h3', null, title + '（' + items.length + '件）'));
       if (rel) { relationsNode(sec, rel, items.length); }
       if (!items.length) {
-        sec.appendChild(alertBox('unknown', '0件', emptyText));
+        var box = alertBox('unknown', '0件', emptyText);
+        (emptyNotes || []).forEach(function (text) { box.appendChild(el('p', { 'class': 'risk-check-note' }, text)); });
+        sec.appendChild(box);
         return sec;
       }
       var list = el('ul', { 'class': 'risk-check-list' });
@@ -1786,7 +1831,7 @@ if (typeof document !== 'undefined') {
       result.appendChild(section('間接の根拠（関係を1段たどる）', v.indirect, v.emptyIndirect, v.relations));
       result.appendChild(hypothesesNode(v.hypotheses));
       if (v.discovery) { result.appendChild(discoveryNode(v.discovery)); }
-      result.appendChild(section('次に決まること', v.upcoming, v.emptyUpcoming));
+      result.appendChild(section('次に決まること', v.upcoming, v.emptyUpcoming, null, v.emptyUpcomingSources));
       var priced = el('section', { 'class': 'risk-check-section' });
       priced.appendChild(el('h3', null, '織り込み'));
       priced.appendChild(alertBox('unknown', '未評価', v.pricedIn));
