@@ -181,3 +181,45 @@ def test_markdown_states_scope_and_unknown(case):
     # Unknown rows first, then the most missing.
     order = [line.split("|")[1].strip() for line in text.splitlines() if line.startswith("| ") and line[2:6].isdigit()]
     assert order == ["3333", "2222", "1111"]
+
+
+def test_hypotheses_source_unknown_is_not_zero(tmp_path: Path):
+    """❤️レイ P2-1: the index empties every hypotheses list when it cannot read them."""
+    registry, meta = audit_mod.load_registry(_registry(tmp_path, [_reg_row("1111", "甲"), _reg_row("2222", "乙")]))
+    index = _index({"1111": _sec("1111", direct=[("FRESH", "2026-12-20")]), "2222": _sec("2222")})
+    index["hypotheses_source"] = {"status": "UNKNOWN", "reason": "仮説のディレクトリがない"}
+    audit = audit_mod.build_audit(index, registry, meta)
+    row = _row(audit, "1111")
+    assert row["hypotheses"] is None
+    assert row["hypotheses_with_observations"] is None and row["evidence_states"] is None
+    assert "hypotheses" not in row["missing"] and "observations" not in row["missing"]
+    assert {"hypotheses", "hypotheses_with_observations", "evidence_states"} <= set(row["unknown"])
+    assert row["reason"] == "hypotheses_source_unknown"
+    summary = audit["summary"]
+    assert summary["hypotheses"] == {"numerator": 0, "denominator": 2, "unknown": 2}
+    assert summary["observations"]["unknown"] == 2
+    assert summary["observations"]["denominator_with_hypotheses"] == 0
+    assert summary["hypotheses_and_direct_fresh"]["unknown"] == 2
+    assert summary["direct_fresh"] == {"numerator": 1, "denominator": 2, "unknown": 0}
+    assert "UNKNOWN: evidence_states、hypotheses、hypotheses_with_observations" in audit_mod.render_markdown(audit)
+
+
+def test_registry_format_and_unwritable_rows_follow_the_index(tmp_path: Path):
+    """❤️レイ P3-1 / P3-2: same format check and the same exclusion of unwritable rows."""
+    bad = tmp_path / "bad.json"
+    bad.write_text(json.dumps({"schema": "other", "schema_version": 1, "discoveries": []}), encoding="utf-8")
+    with pytest.raises(ValueError):
+        audit_mod.load_registry(bad)
+    lone = tmp_path / "lone.json"  # a lone surrogate written as an ASCII escape, as JSON allows
+    lone.write_text(json.dumps({"schema": "discovery-registry-v1", "schema_version": 1, "updated_at": "2026-12-27",
+                                "discoveries": [_reg_row("1111", "甲"), _reg_row("2222", "乙\ud800")]}),
+                    encoding="utf-8")
+    registry, meta = audit_mod.load_registry(lone)
+    assert sorted(registry) == ["1111"]
+    assert meta["excluded"]["invalid"] == 1
+    index = _index({"1111": _sec("1111")})
+    index["discovery_registry"] = {"status": "OK", "loaded": 1, "excluded": {"invalid": 1, "missing_origin_ref": 0}}
+    audit = audit_mod.build_audit(index, registry, meta)
+    assert audit["index_discovery_registry"] == {
+        "status": "OK", "loaded": 1, "excluded": {"invalid": 1, "missing_origin_ref": 0}}
+    assert "索引側の発掘台帳の読み込み: 状態 OK、読めた行 1" in audit_mod.render_markdown(audit)

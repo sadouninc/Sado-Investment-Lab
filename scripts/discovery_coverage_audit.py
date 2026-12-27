@@ -36,6 +36,8 @@ from scripts.risk_check.build_security_risk_index import (  # noqa: E402
 SCHEMA = "discovery-coverage-audit-v1"
 NOT_IN_INDEX = "not_in_index"
 EVIDENCE_UNKNOWN = "hypothesis_evidence_unknown"
+HYPOTHESES_SOURCE_UNKNOWN = "hypotheses_source_unknown"
+REGISTRY_SCHEMA = "discovery-registry-v1"
 
 # Per-security fields that are counts or states read from the index.
 INDEX_FIELDS = (
@@ -71,13 +73,22 @@ def load_registry(path: Path) -> tuple[dict[str, dict[str, Any]], dict[str, Any]
     denominator is exactly the set of registry codes the index loads.
     """
     data = json.loads(path.read_text(encoding="utf-8"))
-    rows = data.get("discoveries") if isinstance(data, dict) else None
-    if not isinstance(rows, list):
-        raise ValueError("発掘台帳に discoveries の一覧がない")
+    # Same format check as the index's loader: a different format is not a
+    # denominator at all (the index would show the registry as UNKNOWN).
+    if not isinstance(data, dict) or data.get("schema") != REGISTRY_SCHEMA \
+            or data.get("schema_version") != 1 or isinstance(data.get("schema_version"), bool) \
+            or not isinstance(data.get("discoveries"), list):
+        raise ValueError("発掘台帳の形式が契約と違う（schema / schema_version / discoveries）")
+    rows = data["discoveries"]
     excluded: dict[str, int] = {"missing_origin_ref": 0, "invalid": 0}
     by_code: dict[str, list[dict[str, Any]]] = {}
     for raw in rows:
         reason = _validate_discovery(raw)
+        if not reason:
+            try:  # the index also drops a row it cannot write as UTF-8
+                json.dumps(raw, ensure_ascii=False).encode("utf-8")
+            except UnicodeEncodeError:
+                reason = "invalid"
         if reason:
             excluded[reason] = excluded.get(reason, 0) + 1
             continue
@@ -112,7 +123,9 @@ def _null_row(code: str, reg: dict[str, Any], reason: str) -> dict[str, Any]:
     return row
 
 
-def security_row(code: str, reg: dict[str, Any], sec: dict[str, Any] | None) -> dict[str, Any]:
+def security_row(
+    code: str, reg: dict[str, Any], sec: dict[str, Any] | None, hypotheses_known: bool = True
+) -> dict[str, Any]:
     if sec is None:
         return _null_row(code, reg, NOT_IN_INDEX)
     hypotheses = sec.get("hypotheses") or []
@@ -122,7 +135,16 @@ def security_row(code: str, reg: dict[str, Any], sec: dict[str, Any] | None) -> 
     reasons: list[str] = []
 
     evidences = [hyp.get("evidence") for hyp in hypotheses]
-    if any(not isinstance(ev, dict) for ev in evidences):
+    n_hypotheses: int | None = len(hypotheses)
+    if not hypotheses_known:
+        # The index could not read the hypotheses at all and left every list
+        # empty: that is "unknown", never "no hypothesis".
+        n_hypotheses = None
+        with_obs = None
+        states = None
+        unknown += ["evidence_states", "hypotheses", "hypotheses_with_observations"]
+        reasons.append(HYPOTHESES_SOURCE_UNKNOWN)
+    elif any(not isinstance(ev, dict) for ev in evidences):
         # The ledger could not be read for at least one hypothesis: never 0.
         with_obs: int | None = None
         states: list[Any] | None = None
@@ -141,7 +163,7 @@ def security_row(code: str, reg: dict[str, Any], sec: dict[str, Any] | None) -> 
         "code": code,
         "name": reg["name"].strip(),
         "research_state": reg["research_state"],
-        "hypotheses": len(hypotheses),
+        "hypotheses": n_hypotheses,
         "hypotheses_with_observations": with_obs,
         "evidence_states": states,
         "direct": len(direct),
@@ -151,7 +173,7 @@ def security_row(code: str, reg: dict[str, Any], sec: dict[str, Any] | None) -> 
         "relations_status": relations,
     }
     missing: list[str] = []
-    if not row["hypotheses"]:
+    if n_hypotheses == 0:
         missing.append("hypotheses")
     elif with_obs == 0:
         # Observations can only exist on a hypothesis; without one, "hypotheses" says it.
@@ -195,10 +217,12 @@ def summarize(rows: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
     obs_known = lambda row: in_index(row) and row["hypotheses_with_observations"] is not None  # noqa: E731
     rel_known = lambda row: in_index(row) and row["relations_status"] != "UNKNOWN"  # noqa: E731
 
+    hyp_known = lambda row: in_index(row) and row["hypotheses"] is not None  # noqa: E731
+
     out: dict[str, dict[str, Any]] = {}
-    hit, unk = count(lambda r: r["hypotheses"] > 0, in_index)
+    hit, unk = count(lambda r: r["hypotheses"] > 0, hyp_known)
     out["hypotheses"] = _ratio(hit, total, unk)
-    with_hyp = sum(1 for row in rows if in_index(row) and row["hypotheses"] > 0)
+    with_hyp = sum(1 for row in rows if hyp_known(row) and row["hypotheses"] > 0)
     hit, unk = count(lambda r: r["hypotheses_with_observations"] > 0, obs_known)
     out["observations"] = _ratio(hit, total, unk, denominator_with_hypotheses=with_hyp)
     hit, unk = count(lambda r: r["direct"] > 0, in_index)
@@ -209,14 +233,19 @@ def summarize(rows: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
     out["upcoming"] = _ratio(hit, total, unk)
     hit, unk = count(lambda r: r["relations_status"] == "CURATED", rel_known)
     out["relations"] = _ratio(hit, total, unk)
-    hit, unk = count(lambda r: r["hypotheses"] > 0 and r["direct_fresh"] > 0, in_index)
+    hit, unk = count(lambda r: r["hypotheses"] > 0 and r["direct_fresh"] > 0, hyp_known)
     out["hypotheses_and_direct_fresh"] = _ratio(hit, total, unk)
     return out
 
 
 def build_audit(index: dict[str, Any], registry: dict[str, dict[str, Any]], registry_meta: dict[str, Any]) -> dict[str, Any]:
     securities = index.get("securities") if isinstance(index.get("securities"), dict) else {}
-    rows = [security_row(code, registry[code], securities.get(code)) for code in sorted(registry)]
+    hypotheses_status = (index.get("hypotheses_source") or {}).get("status")
+    rows = [
+        security_row(code, registry[code], securities.get(code), hypotheses_status == "OK")
+        for code in sorted(registry)
+    ]
+    index_registry = index.get("discovery_registry") if isinstance(index.get("discovery_registry"), dict) else {}
     coverage = index.get("source_coverage") if isinstance(index.get("source_coverage"), dict) else {}
     return {
         "schema": SCHEMA,
@@ -233,7 +262,13 @@ def build_audit(index: dict[str, Any], registry: dict[str, dict[str, Any]], regi
             key: {"status": value.get("status"), "last_updated": value.get("last_updated")}
             for key, value in sorted(coverage.items()) if isinstance(value, dict)
         },
-        "hypotheses_source": {"status": (index.get("hypotheses_source") or {}).get("status")},
+        "hypotheses_source": {"status": hypotheses_status},
+        # The index's own reading of the registry, to check the denominator matches.
+        "index_discovery_registry": {
+            "status": index_registry.get("status"),
+            "loaded": index_registry.get("loaded"),
+            "excluded": index_registry.get("excluded"),
+        },
         "summary": summarize(rows),
         "securities": rows,
     }
@@ -258,6 +293,10 @@ def render_markdown(audit: dict[str, Any]) -> str:
         "",
         f"分母: 発掘台帳 {den['registry_rows']} 行のうち、索引と同じ条件で読める {den['usable_rows']} 行の一意な銘柄 "
         f"**{den['unique_codes']}**（除外 {json.dumps(den['excluded_rows'], ensure_ascii=False)}、索引に無い銘柄 {den['not_in_index']}）",
+        "",
+        f"索引側の発掘台帳の読み込み: 状態 {_cell(audit['index_discovery_registry']['status'])}、"
+        f"読めた行 {_cell(audit['index_discovery_registry']['loaded'])}、"
+        f"除外 {json.dumps(audit['index_discovery_registry']['excluded'], ensure_ascii=False, sort_keys=True)}",
         "",
         "| 項目 | 分子/分母 | UNKNOWN |",
         "|---|---|---|",
@@ -286,6 +325,8 @@ def render_markdown(audit: dict[str, Any]) -> str:
     ]
     for row in rows:
         missing = _cell(row["missing"]) if row["missing"] is not None else f"UNKNOWN（{row['reason']}）"
+        if row["missing"] is not None and row["unknown"]:
+            missing += f"（UNKNOWN: {_cell(row['unknown'])}）"
         lines.append(
             "| " + " | ".join([
                 row["code"], _cell(row["name"]), _cell(row["research_state"]), _cell(row["hypotheses"]),
