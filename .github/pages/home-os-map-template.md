@@ -21,7 +21,9 @@ permalink: /
     <p>ホームでは独自の売買判定や優先順位のスコアは作りません。既存の閲覧専用の画面へ直接進みます。</p>
     <!-- SIL:TODAY_ENTRIES -->
     <!-- #1816（#1647 S3、⭐️ミナ D2）: 研究速報への導線。件数・最新時刻はホームの生成時に read model が無いため出さない（リンクだけ）。 -->
-    <p class="home-research-feed-entry"><a class="codex-action codex-action--secondary" href="{{ '/research-feed/' | relative_url }}" aria-label="研究速報を開く">研究速報を開く</a> 研究員が見つけたニュース・一次資料の第一報を新しい順に確認します（レビュー前の内容を含みます）。</p>
+    <!-- #1829（⭐️ミナ P3-1・P3-3）: 上の3枚のカードと同じ「説明 → ボタン」の順。表示文字列と同じ aria-label は付けない。 -->
+    <p class="home-research-feed-entry">研究員が見つけたニュース・一次資料の第一報を新しい順に確認します（レビュー前の内容を含みます）。</p>
+    <p><a class="codex-action codex-action--secondary" href="{{ '/research-feed/' | relative_url }}">研究速報を開く</a></p>
   </section>
 
   <section class="home-os-section" aria-labelledby="status-title">
