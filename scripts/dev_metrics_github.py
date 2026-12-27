@@ -441,10 +441,11 @@ def metric_q1(prs: list[PR], cohort_start: datetime, cohort_end: datetime, as_of
         unknown_in_window.update(
             p.number for p in prs if p.block is None and target.merged_at < p.merged_at <= window_end
         )
-    # A fix_of number that is not a merged PR in range (an Issue number
-    # written by mistake, or a PR merged before the cohort) matches no target,
-    # so the fix silently drops out of Q1.  Surface it; the counts above stay
-    # unchanged and no extra GET is made (#1808).
+    # A fix_of number that is not a merged PR in range (most often a PR
+    # merged before the cohort, then a PR not merged, then an Issue number
+    # written by mistake; which one is not determined) matches no target, so
+    # the fix silently drops out of Q1.  Surface it; the counts above stay
+    # unchanged and no extra GET is made (#1808, #1810).
     known_numbers = {pr.number for pr in prs}
     fix_of_unmatched: dict[str, list[int]] = {}
     for f in fixes:
@@ -461,8 +462,8 @@ def metric_q1(prs: list[PR], cohort_start: datetime, cohort_end: datetime, as_of
         "numerator_is_lower_bound": bool(unknown_in_window),
         "fix_of_unmatched": dict(sorted(fix_of_unmatched.items(), key=lambda kv: int(kv[0]))),
         "fix_of_unmatched_note": (
-            "fix_of の番号が集計範囲の merge 済み PR に無い。Issue 番号の書き間違い、"
-            "または cohort より前の PR。回帰の数には入れていない"
+            "fix_of の番号が集計範囲の merge 済み PR に無い。cohort より前に merge された PR、"
+            "未 merge の PR、または Issue 番号のどれか（どれかは判定していない）。回帰の数には入れていない"
         ),
     }
     if not complete:

@@ -217,6 +217,15 @@ class VolumeAndQualityTest(unittest.TestCase):
         for key in ("fixed_by", "numerator_is_lower_bound"):
             self.assertEqual(base["detail"][key], only_issue["detail"][key], key)
 
+    def test_q1_fix_of_unmatched_note_lists_three_causes_in_order(self):
+        # Real data (#443, #1547, ...) were PRs merged before the cohort, so the
+        # note names that first, then an unmerged PR, then an Issue number (#1810).
+        note = self._q1(self._q1_prs([]))["detail"]["fix_of_unmatched_note"]
+        positions = [note.find(w) for w in ("cohort より前", "未 merge", "Issue 番号")]
+        self.assertNotIn(-1, positions, note)
+        self.assertEqual(sorted(positions), positions, note)
+        self.assertIn("回帰の数には入れていない", note)
+
     def test_q1_fix_of_unmatched_ignores_fixes_not_counted_in_q1(self):
         q1 = self._q1(self._q1_prs([1804], fix_cause="review_followup"))
         self.assertEqual({}, q1["detail"]["fix_of_unmatched"])
