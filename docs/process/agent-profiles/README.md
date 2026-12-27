@@ -7,7 +7,7 @@
 | --- | --- | --- | --- | --- |
 | 🎐リン | 開発統括・Single Flow Authority | [rin.md](rin.md) | TEAM_RULES 移管節（#1140） | Claude（対話＋定期実行） |
 | 🌙ルナ | Product Strategy・独立価値評価 | [luna.md](luna.md) | TEAM_RULES 移管節（#1140） | ChatGPT |
-| 🪷リャン | Scientific Research Owner（数理研究責任者） | [liang.md](liang.md) | [#1311](https://github.com/sadouninc/Sado-Investment-Lab/issues/1311#issuecomment-7440115540) | ChatGPT Dot（対話。書き込みの実証状況は個別プロファイル参照） |
+| 🪷リャン | Scientific Research Owner（数理研究責任者） | [liang.md](liang.md) | [#1311](https://github.com/sadouninc/Sado-Investment-Lab/issues/1311#issuecomment-7440115540) | ChatGPT Dot（対話 `LIANG_CHATGPT_DOT`・定期 `LIANG_CHATGPT_SCHEDULED`（毎時、#1311 への新規コメント、2026-12-28 契約・実証待ち）） |
 | 🌸サクラ | Scientific Researcher（独立研究者、🪷リャンと対等） | [sakura.md](sakura.md) | [#1345](https://github.com/sadouninc/Sado-Investment-Lab/issues/1345#issuecomment-7481690770) | Claude（対話。`SAKURA_CLAUDE_INTERACTIVE`、書き込みの実証状況は個別プロファイル参照） |
 | 🔮シオン | Scientific Researcher（独立数理研究者、🪷リャン・🌸サクラと対等） | [shion.md](shion.md) | [#1824](https://github.com/sadouninc/Sado-Investment-Lab/issues/1824) | Perplexity（対話。`SHION_PERPLEXITY_INTERACTIVE`、権限・計算環境は未検証。現在は読み取りと研究のみ） |
 | ⚡️ヒカリ | Scientific Researcher（独立数理研究者、🪷リャン・🌸サクラ・🔮シオンと対等） | [hikari.md](hikari.md) | [#1826](https://github.com/sadouninc/Sado-Investment-Lab/issues/1826) | Genspark（対話。`HIKARI_GENSPARK_INTERACTIVE`、接続・権限・計算環境は未検証。現在は読み取りと研究のみ） |
