@@ -202,3 +202,13 @@ read model の並び（`feed_published_at` の新しい順）のまま出し、�
 workflow への組み込みと公開、実データの収集、掲載元の許可リスト（公開範囲に関わるため🎐リンが #1647 で決め、merge 前に👑Owner へ報告）、ナビへの追加、`collect`（§6）の表示。
 
 #1816 で、workflow への組み込み・実データの収集・許可リスト（§6「公開での取得」）と、ナビへの追加（`navigation-v1.json` の `/research-feed/`、「研究速報」）、ホームの「今日見る」の導線（`home-os-map-template.md` に「研究速報を開く」のリンク1つ。件数・最新時刻はホームの生成時に read model が無いため出さない）を決めた。`collect`（§6）の表示はまだ決めていない。
+
+## 8. 配備までの時間の測り方（`scripts/research_feed_latency.py`、#1842）
+
+#1247 D5 の「投稿 → 配備完了」を、保存した JSON だけから集計する（ネットワークは使わない）。入力は `issues/1815/comments`（ページを連結した配列）と `actions/workflows/publish-site.yml/runs` の `workflow_runs`。採否は §6 の `collect()` の結果をそのまま使う。
+
+- 行: 記録ごとに `accepted`（表の版）・`superseded`（後の版がある採用版）・`rejected`（§6・§5 の除外。理由つき）。どれも行として残す。`deployed_at` は投稿以後に作成された run のうち `success` の最初の run の `updated_at`（`pull_request` の run は本番へ配備しないので数えない）。無ければ `null`（未配備）。
+- 再掲: 本文の先頭6行のうち最初のコードフェンスより前に「再掲」がある、または `recorded_at` が投稿より10分以上前。
+- 要約: `accepted` かつ再掲でない配備済みの行を主な分母に、件数・p50・p95（最近順位法。n<20 は参考）・最大・300秒以内（分子/分母）。再掲・superseded・rejected・未配備は別に数える。発見時刻は未計測、配備完了はブラウザで見えた時刻ではない（CDN の反映を含まない）。
+
+コマンド例: `python3 scripts/research_feed_latency.py --comments c1815.json --runs runs.json --output latency.json --markdown latency.md [--since 2026-12-27T00:00:00+09:00]`
