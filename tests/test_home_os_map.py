@@ -150,3 +150,14 @@ def test_home_remains_read_only_and_does_not_claim_priority_scoring() -> None:
     assert "ホームでは独自の売買判定や優先順位のスコアは作りません" in home
     assert "Home専用のCanonical truthを作らない" in home
     assert "取得できていない状態を「問題なし」「最新」とは扱いません" in home
+
+
+def test_research_feed_entry_is_description_then_button() -> None:
+    # #1829（⭐️ミナ P3-1・P3-3）: 上の3枚のカードと同じ「説明 → ボタン」の順。表示文字列と同じ aria-label は付けない。
+    home = HOME_PATH.read_text(encoding="utf-8")
+    description = home.index("研究員が見つけたニュース・一次資料の第一報を新しい順に確認します")
+    button = home.index(">研究速報を開く</a>")
+    assert description < button
+    assert "</p>" in home[description:button]  # 説明とボタンは別の段落
+    assert "href=\"{{ '/research-feed/' | relative_url }}\"" in home
+    assert 'aria-label="研究速報を開く"' not in home
