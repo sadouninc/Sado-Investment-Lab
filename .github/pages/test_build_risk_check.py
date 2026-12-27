@@ -1940,12 +1940,13 @@ setTimeout(function () {
                 index = self._latest_index(self.NOTE_278A, item)
                 view = self.run_core(index, "9999")
                 self.assertEqual(latest, view["latestDirect"])
-                self.assertEqual(["研究ノート", "種類不明"], [card["kind"] for card in view["direct"]])
+                # #1834 仕様3: 直接の根拠は新しい順（テーマ 11-26 が ノート 08-13 より先）。
+                self.assertEqual(["種類不明", "研究ノート"], [card["kind"] for card in view["direct"]])
                 texts = [node["text"] for node in self.render_texts(index, "9999")]
                 self.assertFalse([t for t in texts if "undefined" in t or "null" in t], texts)
                 self.assertEqual(1, texts.count(latest))
-        # 既知の種類の表示は変えない。
-        self.assertEqual(["研究ノート", "テーマ・ニュース"],
+        # 既知の種類の表示は変えない（#1834 仕様3 で並びは新しい順）。
+        self.assertEqual(["テーマ・ニュース", "研究ノート"],
                          [card["kind"] for card in self.run_core(self._latest_index(self.NOTE_278A, self.THEME_278A),
                                                                  "9999")["direct"]])
         self.assertEqual("種類不明", brc.TEXT["kind_unknown"])
@@ -2465,6 +2466,129 @@ setTimeout(function () {
                 for note in notes:
                     self.assertTrue(note.endswith("。"), note)
                     self.assertNotIn("。。", note)
+
+
+    # ------------------------------------------------------------ #1834 根拠カードの読み違いを減らす（⭐️ミナ P2-1・P3-1〜P3-3）
+
+    def _direct_index(self, *direct: dict) -> dict:
+        index = copy.deepcopy(INDEX)
+        index["securities"]["9999"]["direct"] = [copy.deepcopy(item) for item in direct]
+        return index
+
+    @staticmethod
+    def _dated(summary: str, occurred_at: object) -> dict:
+        return {
+            "kind": "THEME_EVIDENCE", "source": "news_theme", "summary": summary,
+            "source_url": None, "source_urls": [], "source_ref": [],
+            "occurred_at": occurred_at, "fetched_at": None,
+            "freshness": "FRESH", "age_days": 1, "confidence": "UNKNOWN",
+        }
+
+    def test_evidence_date_label_says_this_evidence_date(self):
+        # 仕様1（P2-1）: 「発生日: 」ではなく「この根拠の日付: 」。予定日・取得日時・「日付: 不明」はそのまま。
+        self.assertEqual("この根拠の日付: ", brc.TEXT["evidence_date"])
+        drawn = self.render_texts(INDEX, "9999")
+        dates = [n["text"] for n in drawn if n["cls"] == "risk-check-date"]
+        self.assertIn("この根拠の日付: 2026-12-01", dates)
+        self.assertIn("この根拠の日付: 2026-08-01", dates)
+        self.assertIn("取得日時: 2026-12-07 17:45 JST", dates)
+        self.assertFalse([n["text"] for n in drawn if "発生日" in n["text"]])
+
+    def test_freshness_rule_is_written_once_from_index(self):
+        # 仕様2（P3-1）: 基準は index の freshness_rules から読み、「情報の充足状況」に1回だけ出す。
+        line = "根拠は 30 日、情報源は 7 日を超えると「古い」と表示します。"
+        for code in ("9999", "1234"):  # 根拠データにある銘柄・ない銘柄
+            with self.subTest(code=code):
+                self.assertEqual(line, self.run_core(INDEX, code)["freshnessRule"])
+                drawn = self.render_texts(INDEX, code)
+                texts = [n["text"] for n in drawn]
+                self.assertEqual(1, texts.count(line))
+                # 見出し「情報の充足状況」のすぐ後（情報源の状態の見出しより前）。
+                heading = texts.index("情報の充足状況")
+                self.assertEqual(line, texts[heading + 1])
+                self.assertLess(texts.index(line), texts.index(brc.TEXT["source_status_title"]))
+        # データの値をそのまま使う（推測の既定値を書かない）。
+        other = copy.deepcopy(INDEX)
+        other["freshness_rules"] = {"item_stale_after_days": 45, "source_stale_after_days": 3}
+        self.assertEqual("根拠は 45 日、情報源は 3 日を超えると「古い」と表示します。",
+                         self.run_core(other, "9999")["freshnessRule"])
+
+    def test_freshness_rule_is_hidden_without_numeric_rules(self):
+        # 仕様2: freshness_rules が無い・数値でないときは行を出さない。
+        cases = {
+            "無い": None,
+            "object でない": "30/7",
+            "item が無い": {"source_stale_after_days": 7},
+            "source が無い": {"item_stale_after_days": 30},
+            "文字列": {"item_stale_after_days": "30", "source_stale_after_days": 7},
+            "null": {"item_stale_after_days": 30, "source_stale_after_days": None},
+            "真偽値": {"item_stale_after_days": True, "source_stale_after_days": 7},
+            "負の数": {"item_stale_after_days": -1, "source_stale_after_days": 7},
+        }
+        for label, rules in cases.items():
+            for code in ("9999", "1234"):
+                with self.subTest(label, code=code):
+                    index = copy.deepcopy(INDEX)
+                    if rules is None:
+                        del index["freshness_rules"]
+                    else:
+                        index["freshness_rules"] = rules
+                    self.assertIsNone(self.run_core(index, code)["freshnessRule"])
+                    texts = [n["text"] for n in self.render_texts(index, code)]
+                    self.assertFalse([t for t in texts if "を超えると「古い」" in t], texts)
+
+    def test_direct_evidence_is_newest_first_and_stable(self):
+        # 仕様3（P3-2）: occurred_at の新しい順。読めない項目は最後（その中は元の順）。同じ日付は元の順。
+        index = self._direct_index(
+            self._dated("A 08-01", "2026-08-01"),
+            self._dated("B 不明", None),
+            self._dated("C 12-01 先", "2026-12-01"),
+            self._dated("D 存在しない日付", "2026-02-30"),
+            self._dated("E 12-01 後", "2026-12-01"),
+            self._dated("F 11-05 UTC（JST 11-06）", "2026-11-05T20:00:00Z"),
+            self._dated("G 文字列でない", 20261201),
+        )
+        view = self.run_core(index, "9999")
+        self.assertEqual(
+            ["C 12-01 先", "E 12-01 後", "F 11-05 UTC（JST 11-06）", "A 08-01", "B 不明", "D 存在しない日付", "G 文字列でない"],
+            [card["summary"] for card in view["direct"]])
+        # 30秒欄の「いちばん新しい直接の根拠」の選び方は変えず、一覧の先頭と一致する。
+        self.assertIn("2026-12-01", view["latestDirect"])
+        drawn = [n["text"] for n in self.render_texts(index, "9999") if n["cls"] == "risk-check-summary"]
+        self.assertEqual("C 12-01 先", drawn[0])
+        # 元の並びが新しい順でなくても、先頭と latestDirect は同じ項目。
+        for order in ((0, 1), (1, 0)):
+            items = [self._dated("古い", "2026-01-02"), self._dated("新しい", "2026-12-20")]
+            v = self.run_core(self._direct_index(*[items[i] for i in order]), "9999")
+            self.assertEqual("新しい", v["direct"][0]["summary"])
+            self.assertIn("2026-12-20", v["latestDirect"])
+        # 間接の根拠・次に決まることの並びは変えない。
+        self.assertEqual([i["summary"] for i in INDEX["securities"]["9999"]["indirect"]],
+                         [i["summary"] for i in self.run_core(INDEX, "9999")["indirect"]])
+
+    def test_source_url_text_is_host_and_href_is_unchanged(self):
+        # 仕様4（P3-3）: 表示文だけホスト名（先頭の www. を除く）、.pdf には「（PDF）」。href は元の URL。
+        urls = [
+            "https://www.tepco.co.jp/press/release/2026/pdf/251201j0101.pdf",
+            "https://example.com/news/1?x=1",
+            "http://WWW.Example.org/Doc.PDF?download=1#p2",
+            "https://ir.example.jp/pdf-list/",
+            "https://[::1",
+        ]
+        item = dict(self._dated("出典の表示", "2026-12-01"), source_urls=urls,
+                    source_ref=["https://www.jpx.co.jp/files/a.pdf", "03_Companies/X/9999_note.md", "社内メモ（URL でない）"])
+        index = self._direct_index(item)
+        links = self.run_core(index, "9999")["direct"][0]["links"]
+        self.assertEqual(urls + ["https://www.jpx.co.jp/files/a.pdf", brc.REPO_BLOB_BASE + "03_Companies/X/9999_note.md", None],
+                         [link["href"] for link in links])
+        self.assertEqual(["tepco.co.jp（PDF）", "example.com", "example.org（PDF）", "ir.example.jp", "https://[::1",
+                          "jpx.co.jp（PDF）", "03_Companies/X/9999_note.md", "社内メモ（URL でない）"],
+                         [link["text"] for link in links])
+        # 画面のリンクも同じ（href は元の URL、文字はホスト名）。
+        anchors = [(n["href"], n["text"]) for n in self.render_texts(index, "9999") if n["tag"] == "a"]
+        self.assertIn((urls[0], "tepco.co.jp（PDF）"), anchors)
+        self.assertIn((urls[1], "example.com"), anchors)
+        self.assertNotIn(urls[0], [text for _, text in anchors])
 
 
 class PrivacyContractTest(unittest.TestCase):
