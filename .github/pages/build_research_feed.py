@@ -9,11 +9,15 @@
 
 守ること:
 
-* **この slice では公開しない。** workflow には組み込まない（呼び出し元が無い）。実データの収集・
-  掲載元の許可リストは後続 slice。
+* 公開は #1816（#1647 S3）: ``publish-site.yml`` の build が #1815 のコメントを取得し
+  （``scripts/research_feed_fetch.py``）、その read model を ``--feed`` でこのスクリプトに渡す。
+  read model はコミットしない（公開の成果物だけに入る）。
+* カードの時刻は3つを分けて出す（#1816 仕様 6）: 原発表（``event_as_of``）、発見・記録（``recorded_at``）、
+  速報に登録（``feed_published_at``）。以前の発見の再掲を新着に見せない。
 * ファイルが**無い**ときは「掲載元がまだ決まっていないため、速報はありません」の空の状態。
   **読めない・壊れている・schema が違う**ときは「速報を読み込めませんでした（理由）。速報が無いという
   意味ではありません」だけを出し、中身は一切出さない（``build_yume.py`` の unavailable と同じ考え方）。
+  読めていないときは「速報はレビュー前の内容を含みます」の枠も出さない（#1816、⭐️ミナ P3）。
 * 並びは read model のまま（``feed_published_at`` の新しい順）。並べ替えない。
 * 画面に出す文字列はすべて ``esc()``（HTML と Liquid の両方で文字のまま）。リンクは ``https://`` で
   始まり危ない文字を含まないものだけ ``href`` にする。それ以外（``http://``・``javascript:`` など）は
@@ -81,7 +85,7 @@ TEXT = {
     "empty_title": "0件",
     "empty_body": "表示できる速報はありません。",
     "items_title": "新着（{count}件）",
-    "items_order": "フィードに載った時刻の新しい順です。",
+    "items_order": "速報に登録した時刻の新しい順です。",
     "warnings_title": "注意",
     "history_title": "前の版（{count}件）",
     "counts": "入力 {input}件・表示 {items}件・除外 {rejected}件・重複 {duplicates}件（除外した記録の中身は表示しません）",
@@ -288,8 +292,10 @@ def item_card(item: dict[str, Any]) -> str:
         _fact("銘柄", tickers),
         _fact("テーマ", esc(item["theme"])),
         _fact("担当", esc(item["author"])),
-        _fact("内容の時点", f'{_nowrap(format_time(item["event_as_of"]))}（{esc(age_text)}）'),
-        _fact("掲載", _nowrap(format_time(item["feed_published_at"]))),
+        # #1816 仕様 6（⭐️ミナ D1）: 時刻は3つを分ける。再掲は「発見・記録」が元の記録の時刻になる。
+        _fact("原発表", f'{_nowrap(format_time(item["event_as_of"]))}（{esc(age_text)}）'),
+        _fact("発見・記録", _nowrap(format_time(item["recorded_at"]))),
+        _fact("速報に登録", _nowrap(format_time(item["feed_published_at"]))),
     ]
     impact = item["hypothesis_impact"]
     facts.append(_fact("投資仮説への影響", esc(impact) if impact is not None else esc(TEXT["none"])))
@@ -349,10 +355,8 @@ def missing_html() -> str:
 
 
 def unavailable_html(reason: str) -> str:
-    return "\n".join([
-        _alert("unavailable", TEXT["unavailable_title"], esc(TEXT["unavailable_body"].format(reason=reason))),
-        caution_html(),
-    ])
+    # #1816（⭐️ミナ P3）: 中身を出さないので「レビュー前の内容を含みます」の枠は出さない。
+    return _alert("unavailable", TEXT["unavailable_title"], esc(TEXT["unavailable_body"].format(reason=reason)))
 
 
 STYLE = """
@@ -362,7 +366,7 @@ STYLE = """
 .rf-item { overflow-wrap: anywhere; }
 .rf-item[data-importance="high"] { border-left: .3rem solid var(--codex-state-critical); }
 .rf-meta { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .6rem; margin: 0; }
-.rf-summary { margin: var(--codex-space-2) 0; font-weight: 700; color: var(--codex-text-primary); }
+.rf-summary { margin: var(--codex-space-2) 0; color: var(--codex-text-primary); }
 .rf-supersedes { margin: var(--codex-space-2) 0; font-weight: 700; }
 .rf-facts { list-style: none; padding: 0; margin: var(--codex-space-2) 0 0 0; display: grid; gap: .25rem; }
 .rf-fact-label { color: var(--codex-text-muted); }

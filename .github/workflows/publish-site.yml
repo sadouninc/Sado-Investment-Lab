@@ -71,6 +71,10 @@ on:
     # 23:40 UTC Sunday-Thursday = 08:40 JST Monday-Friday.
     - cron: "40 23 * * 0-4"
   workflow_dispatch:
+  # #1816: 研究速報（#1815 の research-feed-v1）を投稿から数分で公開する。対象の絞り込みは
+  # build job の if: と concurrency で行う。コメント本文は run: に展開しない（スクリプト注入の防止）。
+  issue_comment:
+    types: [created]
 
 permissions:
   contents: read
@@ -79,8 +83,15 @@ permissions:
 
 # Keep only the newest run for the same publication lane. Pull-request validation
 # is isolated from main publication so a slow PR cannot block the production site.
+# #1816: issue_comment は Issue・PR のどのコメントでも起動する。対象外のコメントの run が本番の
+# 公開（同じ main の group）を取り消さないよう、対象外は run ごとの group に分ける。
 concurrency:
-  group: pages-${{ github.event.pull_request.number || github.ref }}
+  group: >-
+    pages-${{ github.event.pull_request.number ||
+    (github.event_name == 'issue_comment' &&
+    !(github.event.issue.number == 1815 && contains(github.event.comment.body, 'research-feed-v1') && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)) &&
+    format('ignored-comment-{0}', github.run_id)) ||
+    github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -91,14 +102,25 @@ jobs:
     # in the morning. Market Phase failure / any cancelled or skipped run still
     # does not build. When nothing was committed, this publishes the same main
     # as the 08:40 JST schedule build.
+    # #1816: issue_comment は #1815 の research-feed-v1 を含む、repo の OWNER・MEMBER・COLLABORATOR の
+    # コメントだけ build する（外部のコメントでは起動しない。❤️レイ P1-1）。
     if: >-
-      github.event_name != 'workflow_run' ||
+      (github.event_name != 'workflow_run' ||
       github.event.workflow_run.conclusion == 'success' ||
       (github.event_name == 'workflow_run' &&
       github.event.workflow_run.name == 'AI Morning Analyst' &&
-      github.event.workflow_run.conclusion == 'failure')
+      github.event.workflow_run.conclusion == 'failure')) &&
+      (github.event_name != 'issue_comment' ||
+      (github.event.issue.number == 1815 && contains(github.event.comment.body, 'research-feed-v1') && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)))
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # #1816: build job だけ #1815 のコメントを読む issues: read を足す（読み取りだけ）。ほかは
+    # workflow 全体の permissions と同じ（job に書くと全体の値を置き換えるため、全部書く）。
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+      issues: read
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -155,6 +177,17 @@ jobs:
       - name: Publish AI Morning Reports
         run: python3 .github/pages/build_ai_morning_reports.py
 
+      # #1816: #1815 のコメントを全ページ取得して /research-feed/ を作る。read model は一時
+      # ファイルだけ（コミットしない）。取得・抽出の失敗は build を落とさず「読み込めません」にする。
+      - name: Publish research feed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          python3 scripts/research_feed_fetch.py
+          --allow data/config/research-feed-allow.json
+          --output "${RUNNER_TEMP}/research-feed/read-model.json"
+          --site-dir site-src/research-feed
+
       - name: Verify generated routes
         shell: bash
         run: |
@@ -180,6 +213,8 @@ jobs:
           test -f site-src/risk-preflight/index.md
           test -f site-src/risk-check/index.md
           test -f site-src/yume/index.md
+          test -f site-src/research-feed/index.md
+          grep -q "permalink: /research-feed/" site-src/research-feed/index.md
           test -f site-src/trade-journal/index.md
           test -f site-src/trade-analysis/index.md
           test -f site-src/trade-journal/2026/08/2026-08-03/index.md
@@ -256,6 +291,7 @@ jobs:
           grep -q "前回から何が変わった？" _site/decision-cockpit/daihen/index.html
           grep -q "シナリオ: Base維持" _site/decision-cockpit/daihen/index.html
           test -f _site/risk-preflight/index.html
+          test -f _site/research-feed/index.html
           grep -q "売買前のポートフォリオ確認" _site/risk-preflight/index.html
           test -f _site/research/investor-dna/index.html
           grep -q "Investor DNA Engine" _site/research/investor-dna/index.html

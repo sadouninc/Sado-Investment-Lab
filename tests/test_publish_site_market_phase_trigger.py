@@ -12,10 +12,15 @@ cancelled・skipped では従来どおり走らないことも固定する。
 #1582: build `if` に書かれた workflow 名の文字列が、実際の workflow ファイルの
 `name:` と一致することを固定する。改名されたら `if` 側も黙って外れずテストで落ちる。
 
+#1816: `issue_comment` は #1815 の `research-feed-v1` を含む、OWNER・MEMBER・COLLABORATOR の
+コメントだけ build する。評価器は `github.event.issue.number`・`contains(...)`（文字列と
+`fromJSON` の配列）・`fromJSON(...)`・`!` を GitHub Actions と同じ意味で扱う。
+
 担当: 🪐ソラ
 """
 from __future__ import annotations
 
+import json
 import re
 import unittest
 from pathlib import Path
@@ -39,8 +44,11 @@ def _triggers(workflow: dict) -> dict:
 
 
 _CONTEXT_PATHS = (
+    "github.event.comment.author_association",
     "github.event.workflow_run.conclusion",
     "github.event.workflow_run.name",
+    "github.event.comment.body",
+    "github.event.issue.number",
     "github.event_name",
 )
 
@@ -62,23 +70,66 @@ def _workflow_file_names() -> set[str]:
     return names
 
 
-def _evaluate(condition: str, event_name: str, run_name: str = "", conclusion: str = "") -> bool:
-    """Evaluate the build `if` for one event (only ==, !=, &&, ||, parentheses)."""
+def _as_text(value: object) -> str:
+    # GitHub Actions treats a missing context value (null) as '' in contains().
+    return "" if value is None else str(value)
+
+
+def _contains(search: object, item: object) -> bool:
+    """GitHub Actions `contains`: case-insensitive; array search compares items."""
+    if isinstance(search, list):
+        return any(_as_text(entry).lower() == _as_text(item).lower() for entry in search)
+    return _as_text(item).lower() in _as_text(search).lower()
+
+
+def _from_json(text: str) -> object:
+    return json.loads(text)
+
+
+def _evaluate(
+    condition: str,
+    event_name: str,
+    run_name: str = "",
+    conclusion: str = "",
+    issue_number: int | None = None,
+    comment_body: str | None = None,
+    author_association: str | None = None,
+) -> bool:
+    """Evaluate the build `if` for one event.
+
+    Supported: ==, !=, &&, ||, !, parentheses, string and integer literals,
+    contains(...) and fromJSON(...). Anything else fails the test.
+    """
     values = {
         "github.event_name": event_name,
         "github.event.workflow_run.name": run_name,
         "github.event.workflow_run.conclusion": conclusion,
+        "github.event.issue.number": issue_number,
+        "github.event.comment.body": comment_body,
+        "github.event.comment.author_association": author_association,
     }
+    names: dict[str, object] = {"_contains": _contains, "_from_json": _from_json}
     expression = condition
-    for path in _CONTEXT_PATHS:
-        expression = expression.replace(path, repr(values[path]))
+    for index, path in enumerate(_CONTEXT_PATHS):
+        # Context values go in as variables, so a comment body is never parsed.
+        names[f"_v{index}"] = values[path]
+        expression = expression.replace(path, f"_v{index}")
+    expression = re.sub(r"\bcontains\(", "_contains(", expression)
+    expression = re.sub(r"\bfromJSON\(", "_from_json(", expression)
     expression = expression.replace("&&", " and ").replace("||", " or ")
-    # Anything left besides string literals, comparisons, and/or and parentheses
-    # means the condition grew a construct this test does not understand.
-    leftover = re.sub(r"'[^']*'|==|!=|\band\b|\bor\b|[()\s]", "", expression)
+    expression = re.sub(r"!(?!=)", " not ", expression)
+    # Anything left besides literals, comparisons, and/or/not, the supported
+    # functions, context variables, commas and parentheses means the condition
+    # grew a construct this test does not understand.
+    leftover = re.sub(
+        r"'[^']*'|==|!=|\band\b|\bor\b|\bnot\b|\b_contains\b|\b_from_json\b"
+        r"|\b_v\d+\b|\b\d+\b|[(),\s]",
+        "",
+        expression,
+    )
     if leftover:
         raise AssertionError(f"unsupported construct in build if: {leftover!r}")
-    return bool(eval(expression, {"__builtins__": {}}, {}))  # sanitised above
+    return bool(eval(expression, {"__builtins__": {}}, names))  # sanitised above
 
 
 class PublishSiteMarketPhaseTriggerTest(unittest.TestCase):
@@ -132,6 +183,7 @@ class PublishSiteMarketPhaseTriggerTest(unittest.TestCase):
         condition = self.publish["jobs"]["build"]["if"]
         ai = "AI Morning Analyst"
         mp = "Update Sado Market Phase Analyzer"
+        feed_body = "<!-- research-feed-v1 -->\n```yaml\nschema: research-feed-v1\n```"
         cases = [
             (("push",), True),
             (("pull_request",), True),
@@ -146,6 +198,15 @@ class PublishSiteMarketPhaseTriggerTest(unittest.TestCase):
             (("workflow_run", mp, "failure"), False),
             (("workflow_run", mp, "cancelled"), False),
             (("workflow_run", mp, "skipped"), False),
+            # #1816: issue_comment only for #1815 research-feed-v1 by a trusted writer.
+            (("issue_comment", "", "", 1815, feed_body, "OWNER"), True),
+            (("issue_comment", "", "", 1815, feed_body, "MEMBER"), True),
+            (("issue_comment", "", "", 1815, feed_body, "COLLABORATOR"), True),
+            (("issue_comment", "", "", 1816, feed_body, "OWNER"), False),
+            (("issue_comment", "", "", 1815, "ordinary comment", "OWNER"), False),
+            (("issue_comment", "", "", 1815, feed_body, "NONE"), False),
+            (("issue_comment", "", "", 1815, feed_body, "CONTRIBUTOR"), False),
+            (("issue_comment", "", "", 1815, feed_body, None), False),
         ]
         for args, expected in cases:
             with self.subTest(event=args):
