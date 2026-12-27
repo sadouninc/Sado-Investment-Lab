@@ -18,6 +18,9 @@ publish-site の build job から1回だけ呼ぶ。手順は次の3つで、既
 * 取得は許可リストの Issue だけ。書き込みはしない。コメント本文をシェルに渡さない。
 * ページが途中で切れたまま「全件」として扱わない（上限 ``MAX_PAGES`` を超えたら失敗にする）。
 * 画面には生成時刻（この実行の時刻）を出す。失敗のときも出す。
+* **書き手を確かめる**（❤️レイ P1-1）。``From:`` の名乗りは認証ではないため、``author_association`` が
+  ``TRUSTED_ASSOCIATIONS``（repo の OWNER・MEMBER・COLLABORATOR）のコメントだけを抽出に渡す。外部の
+  アカウントのコメントは名乗りが一致しても載せない（件数だけ ``untrusted_skipped`` に数える）。
 
 速報は担当の第一報で、レビュー前の内容を含む。投資判断・売買推奨ではない。
 """
@@ -46,6 +49,9 @@ BUILDER = ROOT / ".github" / "pages" / "build_research_feed.py"
 SITE_DIR = ROOT / "site-src" / "research-feed"
 
 PER_PAGE = 100
+# 抽出に渡してよい書き手（GitHub の author_association）。外部の書き手のなりすまし掲載を防ぐ（❤️レイ P1-1）。
+# workflow の build if: / concurrency の条件と同じ集合にする（tests/test_research_feed_publish.py で固定）。
+TRUSTED_ASSOCIATIONS = ("OWNER", "MEMBER", "COLLABORATOR")
 MAX_PAGES = 50  # 1 Issue あたり 5,000 件まで。超えたら切れたまま出さずに失敗にする
 TIMEOUT_SECONDS = 20
 
@@ -113,6 +119,11 @@ def fetch_issue_comments(
     raise FetchError(f"#{issue} のコメントが {MAX_PAGES} ページを超えた（途中で切れたまま出さない）")
 
 
+def is_trusted(comment: Any) -> bool:
+    """書き手が repo の OWNER・MEMBER・COLLABORATOR のコメントか。形が違うものも信頼しない。"""
+    return isinstance(comment, dict) and comment.get("author_association") in TRUSTED_ASSOCIATIONS
+
+
 def run(
     *,
     allow_file: Path,
@@ -142,7 +153,9 @@ def run(
         for issue in sorted(issues):
             comments.extend(fetch_issue_comments(issue, repo=repo or "", token=token or "",
                                                  api_url=api_url, fetcher=fetcher))
-        feed = rfc.collect(comments, allow, now)
+        trusted = [c for c in comments if is_trusted(c)]
+        untrusted_skipped = len(comments) - len(trusted)
+        feed = rfc.collect(trusted, allow, now)
     except (FetchError, rfc.AllowListError) as exc:
         reason = str(exc)
         site_dir.mkdir(parents=True, exist_ok=True)
@@ -157,6 +170,7 @@ def run(
     return {
         "state": "published",
         "comments": len(comments),
+        "untrusted_skipped": untrusted_skipped,
         "items": len(feed["items"]),
         "rejected": feed["counts"]["rejected"],
         "blocks_rejected": len(feed["collect"]["blocks_rejected"]),

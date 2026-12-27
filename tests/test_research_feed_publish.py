@@ -27,7 +27,8 @@ ALLOW = ROOT / "data" / "config" / "research-feed-allow.json"
 NAV = ROOT / ".github" / "pages" / "navigation-v1.json"
 NOW = datetime.fromisoformat("2026-12-27T16:00:00+09:00")
 REPO = "sadouninc/Sado-Investment-Lab"
-TARGET_IF = "github.event.issue.number == 1815 && contains(github.event.comment.body, 'research-feed-v1')"
+TARGET_IF = ("github.event.issue.number == 1815 && contains(github.event.comment.body, 'research-feed-v1') && "
+             "contains(fromJSON('[\"OWNER\",\"MEMBER\",\"COLLABORATOR\"]'), github.event.comment.author_association)")
 
 
 def record(**over):
@@ -58,6 +59,7 @@ def comment(cid: int, body: str, issue: int = 1815, created: str = "2026-12-27T0
         "created_at": created,
         "updated_at": created,
         "body": body,
+        "author_association": "OWNER",
     }
 
 
@@ -132,6 +134,42 @@ class AllowListTest(unittest.TestCase):
         self.assertEqual("unavailable", result["state"])
         self.assertIsNone(model)
         self.assertIn("速報を読み込めませんでした", page)
+
+
+class TrustedAuthorTest(unittest.TestCase):
+    """❤️レイ P1-1: 名乗り（From:）は認証ではない。外部の書き手のコメントは名乗りが一致しても載せない。"""
+
+    def test_untrusted_author_is_not_published_even_with_matching_marker(self) -> None:
+        trusted = feed_comment(21, research_id="R-MEMBER")
+        outsiders = []
+        for i, association in enumerate(["NONE", "CONTRIBUTOR", "FIRST_TIME_CONTRIBUTOR", "FIRST_TIMER", None]):
+            c = feed_comment(30 + i, research_id=f"R-OUT-{i}")
+            if association is None:
+                c.pop("author_association")
+            else:
+                c["author_association"] = association
+            outsiders.append(c)
+        result, page, model = run_with(FakeFetcher({1: [trusted, *outsiders]}))
+        self.assertEqual("published", result["state"])
+        self.assertEqual(5, result["untrusted_skipped"])
+        self.assertEqual(["R-MEMBER"], [item["research_id"] for item in model["items"]])
+        self.assertNotIn("R-OUT-", page)
+
+    def test_member_and_collaborator_are_trusted(self) -> None:
+        rows = []
+        for i, association in enumerate(fetch.TRUSTED_ASSOCIATIONS):
+            c = feed_comment(40 + i, research_id=f"R-T-{association}")
+            c["author_association"] = association
+            rows.append(c)
+        _, _, model = run_with(FakeFetcher({1: rows}))
+        self.assertEqual(len(fetch.TRUSTED_ASSOCIATIONS), len(model["items"]))
+
+    def test_workflow_uses_the_same_trusted_set(self) -> None:
+        self.assertEqual(("OWNER", "MEMBER", "COLLABORATOR"), fetch.TRUSTED_ASSOCIATIONS)
+        text = PUBLISH.read_text(encoding="utf-8")
+        expected = "contains(fromJSON('" + json.dumps(list(fetch.TRUSTED_ASSOCIATIONS), separators=(",", ":")) + \
+            "'), github.event.comment.author_association)"
+        self.assertEqual(2, text.count(expected), "build if: と concurrency の両方に同じ条件")
 
 
 class FetchTest(unittest.TestCase):

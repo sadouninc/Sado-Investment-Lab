@@ -89,7 +89,7 @@ concurrency:
   group: >-
     pages-${{ github.event.pull_request.number ||
     (github.event_name == 'issue_comment' &&
-    !(github.event.issue.number == 1815 && contains(github.event.comment.body, 'research-feed-v1')) &&
+    !(github.event.issue.number == 1815 && contains(github.event.comment.body, 'research-feed-v1') && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)) &&
     format('ignored-comment-{0}', github.run_id)) ||
     github.ref }}
   cancel-in-progress: true
@@ -102,7 +102,8 @@ jobs:
     # in the morning. Market Phase failure / any cancelled or skipped run still
     # does not build. When nothing was committed, this publishes the same main
     # as the 08:40 JST schedule build.
-    # #1816: issue_comment は #1815 の research-feed-v1 を含むコメントだけ build する。
+    # #1816: issue_comment は #1815 の research-feed-v1 を含む、repo の OWNER・MEMBER・COLLABORATOR の
+    # コメントだけ build する（外部のコメントでは起動しない。❤️レイ P1-1）。
     if: >-
       (github.event_name != 'workflow_run' ||
       github.event.workflow_run.conclusion == 'success' ||
@@ -110,7 +111,7 @@ jobs:
       github.event.workflow_run.name == 'AI Morning Analyst' &&
       github.event.workflow_run.conclusion == 'failure')) &&
       (github.event_name != 'issue_comment' ||
-      (github.event.issue.number == 1815 && contains(github.event.comment.body, 'research-feed-v1')))
+      (github.event.issue.number == 1815 && contains(github.event.comment.body, 'research-feed-v1') && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)))
     runs-on: ubuntu-latest
     timeout-minutes: 20
     # #1816: build job だけ #1815 のコメントを読む issues: read を足す（読み取りだけ）。ほかは
