@@ -493,10 +493,10 @@
       "discovery_records": [
         {
           "name": "デジタルアーツ",
-          "research_state": "RESEARCH_ONLY",
+          "research_state": "HYPOTHESIS",
           "discovered_at": "2026-12-17",
           "origin_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1618#issuecomment-7824679050",
-          "note": "#1618（国産サイバー防衛AI）の比較対象。照合リストに一次資料の整理あり（不正アクセスの詳細は二次のみ）。仮説ファイルは未作成。"
+          "note": "#1618（国産サイバー防衛AI）の比較対象。照合リストに一次資料の整理あり（不正アクセスの詳細は二次のみ）。仮説 hyp-2326-public-sector-contracts として仮説台帳に収録済み。"
         }
       ]
     },
@@ -1562,10 +1562,10 @@
       "discovery_records": [
         {
           "name": "FFRIセキュリティ",
-          "research_state": "RESEARCH_ONLY",
+          "research_state": "HYPOTHESIS",
           "discovered_at": "2026-12-17",
           "origin_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1618#issuecomment-7824679050",
-          "note": "#1618（国産サイバー防衛AI）の比較対象。照合リストに一次資料の整理あり。仮説ファイルは未作成。"
+          "note": "#1618（国産サイバー防衛AI）の比較対象。照合リストに一次資料の整理あり。仮説 hyp-3692-national-security-services として仮説台帳に収録済み。"
         }
       ]
     },
@@ -1994,10 +1994,10 @@
       "discovery_records": [
         {
           "name": "網屋",
-          "research_state": "RESEARCH_ONLY",
+          "research_state": "HYPOTHESIS",
           "discovered_at": "2026-12-17",
           "origin_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1618#issuecomment-7824679050",
-          "note": "#1618（国産サイバー防衛AI）の比較対象。照合リストに一次資料の整理あり（業績予想の修正などは二次のみ）。仮説ファイルは未作成。"
+          "note": "#1618（国産サイバー防衛AI）の比較対象。照合リストに一次資料の整理あり（業績予想の修正などは二次のみ）。仮説 hyp-4258-scs-supply-chain-demand として仮説台帳に収録済み。"
         }
       ]
     },
@@ -3325,10 +3325,10 @@
       "discovery_records": [
         {
           "name": "ACSL",
-          "research_state": "RESEARCH_ONLY",
+          "research_state": "HYPOTHESIS",
           "discovered_at": "2026-08-11",
           "origin_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/321",
-          "note": "#321 の個社研究（政府資金・防衛調達が売上・粗利・財務へ変わる転換点）。仮説ファイルは未作成。"
+          "note": "#321 の個社研究（政府資金・防衛調達が売上・粗利・財務へ変わる転換点）。仮説 hyp-6232-defense-small-drone-orders として仮説台帳に収録済み。"
         }
       ]
     },
@@ -4164,10 +4164,10 @@
       "discovery_records": [
         {
           "name": "富士電機",
-          "research_state": "RESEARCH_ONLY",
+          "research_state": "HYPOTHESIS",
           "discovered_at": "2026-08-11",
           "origin_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/350#issuecomment-5248660611",
-          "note": "#350 の初期候補（Tier A、DC 向けの変電・UPS・非常用発電）。仮説ファイルは未作成。"
+          "note": "#350 の初期候補（Tier A、DC 向けの変電・UPS・非常用発電）。仮説 hyp-6504-dc-power-equipment として仮説台帳に収録済み。"
         }
       ]
     },
