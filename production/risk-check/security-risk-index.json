@@ -81,7 +81,7 @@
   "discovery_registry": {
     "status": "OK",
     "path": "data/research/discovery-registry.json",
-    "updated_at": "2026-12-24",
+    "updated_at": "2026-12-27",
     "loaded": 45,
     "excluded": {
       "missing_origin_ref": 0,
@@ -457,7 +457,7 @@
           "research_state": "RESEARCH_ONLY",
           "discovered_at": "2026-12-17",
           "origin_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1618#issuecomment-7824679050",
-          "note": "#1618（国産サイバー防衛AI）の比較対象。照合リスト（7824679050）に一次資料の整理あり（不正アクセスの詳細は二次のみ）。仮説ファイルは未作成。"
+          "note": "#1618（国産サイバー防衛AI）の比較対象。照合リストに一次資料の整理あり（不正アクセスの詳細は二次のみ）。仮説ファイルは未作成。"
         }
       ]
     },
@@ -1484,7 +1484,7 @@
           "research_state": "RESEARCH_ONLY",
           "discovered_at": "2026-12-17",
           "origin_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1618#issuecomment-7824679050",
-          "note": "#1618（国産サイバー防衛AI）の比較対象。照合リスト（7824679050）に一次資料の整理あり。仮説ファイルは未作成。"
+          "note": "#1618（国産サイバー防衛AI）の比較対象。照合リストに一次資料の整理あり。仮説ファイルは未作成。"
         }
       ]
     },
@@ -1876,7 +1876,7 @@
           "research_state": "RESEARCH_ONLY",
           "discovered_at": "2026-12-17",
           "origin_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1618#issuecomment-7824679050",
-          "note": "#1618（国産サイバー防衛AI）の比較対象。照合リスト（7824679050）に一次資料の整理あり（業績予想の修正などは二次のみ）。仮説ファイルは未作成。"
+          "note": "#1618（国産サイバー防衛AI）の比較対象。照合リストに一次資料の整理あり（業績予想の修正などは二次のみ）。仮説ファイルは未作成。"
         }
       ]
     },
@@ -2000,7 +2000,7 @@
           "research_state": "RESEARCH_ONLY",
           "discovered_at": "2026-12-17",
           "origin_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1618#issuecomment-7824679050",
-          "note": "#1618（国産サイバー防衛AI）の比較対象。照合リスト（7824679050）に一次資料の整理あり（情報漏えいの第二報は二次のみ）。仮説ファイルは未作成。"
+          "note": "#1618（国産サイバー防衛AI）の比較対象。照合リストに一次資料の整理あり（情報漏えいの第二報は二次のみ）。仮説ファイルは未作成。"
         }
       ]
     },
@@ -5041,7 +5041,7 @@
           "research_state": "RESEARCH_ONLY",
           "discovered_at": "2026-11-22",
           "origin_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/861#issuecomment-7079510259",
-          "note": "#861 の日本上場の検証候補（地域別受注・数量の計測対象。Rapidus の検査・テスト需要の背景は #861 7071567900）。仮説ファイルは未作成。"
+          "note": "#861 の日本上場の検証候補（地域別受注・数量の計測対象。Rapidus の検査・テスト需要の背景は #861）。仮説ファイルは未作成。"
         }
       ]
     },
@@ -6028,7 +6028,7 @@
           "research_state": "RESEARCH_ONLY",
           "discovered_at": "2026-11-22",
           "origin_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/861#issuecomment-7079510259",
-          "note": "#861 の日本上場の検証候補（地域別受注・数量の計測対象。Rapidus の装置需要の背景は #861 7071567900）。仮説ファイルは未作成。"
+          "note": "#861 の日本上場の検証候補（地域別受注・数量の計測対象。Rapidus の装置需要の背景は #861）。仮説ファイルは未作成。"
         }
       ]
     },
@@ -6276,7 +6276,7 @@
           "research_state": "RESEARCH_ONLY",
           "discovered_at": "2026-11-22",
           "origin_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/861#issuecomment-7080101060",
-          "note": "#861 の介護フィジカル AI（SOMPO HD との提携）の受益候補。光部品の検証候補（#861 7074254770）でもある。仮説ファイルは未作成。"
+          "note": "#861 の介護フィジカル AI（SOMPO HD との提携）の受益候補。光部品の検証候補（#861）でもある。仮説ファイルは未作成。"
         }
       ]
     },
