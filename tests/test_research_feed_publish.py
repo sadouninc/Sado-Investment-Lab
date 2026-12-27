@@ -363,5 +363,36 @@ class NavigationTest(unittest.TestCase):
         self.assertEqual("home", navigation.resolve_route(nav, "/research-feed/")["primary_journey_stage"])
 
 
+class HomeEntryTest(unittest.TestCase):
+    """#1816 仕様 5（⭐️ミナ D2）: ホームの最初の画面（今日見る）に /research-feed/ への導線が1つある。"""
+
+    LINK = "href=\"{{ '/research-feed/' | relative_url }}\""
+
+    def _today_section(self, path: Path) -> str:
+        text = path.read_text(encoding="utf-8")
+        start = text.index('aria-labelledby="today-title"')
+        end = text.index("</section>", start)
+        return text[start:end]
+
+    def test_template_and_generated_home_link_once_in_today(self) -> None:
+        for name in ("home-os-map-template.md", "home.md"):
+            with self.subTest(file=name):
+                path = ROOT / ".github" / "pages" / name
+                self.assertEqual(1, path.read_text(encoding="utf-8").count(self.LINK))
+                today = self._today_section(path)
+                self.assertIn(self.LINK, today)
+                self.assertIn("研究速報を開く", today)
+                self.assertIn("レビュー前の内容を含みます", today)
+
+    def test_home_is_the_render_of_the_template(self) -> None:
+        spec = importlib.util.spec_from_file_location("home_os_map_for_feed", ROOT / ".github" / "pages" / "home_os_map.py")
+        home_os_map = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(home_os_map)
+        template = (ROOT / ".github" / "pages" / "home-os-map-template.md").read_text(encoding="utf-8")
+        payload = json.loads((ROOT / ".github" / "pages" / "os-map-v1.json").read_text(encoding="utf-8"))
+        home = (ROOT / ".github" / "pages" / "home.md").read_text(encoding="utf-8")
+        self.assertEqual(home_os_map.render_home(template, payload), home)
+
+
 if __name__ == "__main__":
     unittest.main()
