@@ -441,12 +441,29 @@ def metric_q1(prs: list[PR], cohort_start: datetime, cohort_end: datetime, as_of
         unknown_in_window.update(
             p.number for p in prs if p.block is None and target.merged_at < p.merged_at <= window_end
         )
+    # A fix_of number that is not a merged PR in range (an Issue number
+    # written by mistake, or a PR merged before the cohort) matches no target,
+    # so the fix silently drops out of Q1.  Surface it; the counts above stay
+    # unchanged and no extra GET is made (#1808).
+    known_numbers = {pr.number for pr in prs}
+    fix_of_unmatched: dict[str, list[int]] = {}
+    for f in fixes:
+        if f.merged_at < cohort_start:
+            continue
+        missing = sorted({n for n in f.block["fix_of"] if n not in known_numbers})
+        if missing:
+            fix_of_unmatched[str(f.number)] = missing
     detail = {
         "cohort": f"merged {iso_jst(cohort_start)} .. {iso_jst(cohort_end)}",
         "pending": pending,
         "fixed_by": fixed_by,
         "unknown_block_prs_in_observation": sorted(unknown_in_window),
         "numerator_is_lower_bound": bool(unknown_in_window),
+        "fix_of_unmatched": dict(sorted(fix_of_unmatched.items(), key=lambda kv: int(kv[0]))),
+        "fix_of_unmatched_note": (
+            "fix_of の番号が集計範囲の merge 済み PR に無い。Issue 番号の書き間違い、"
+            "または cohort より前の PR。回帰の数には入れていない"
+        ),
     }
     if not complete:
         status = PENDING if pending else NOT_APPLICABLE

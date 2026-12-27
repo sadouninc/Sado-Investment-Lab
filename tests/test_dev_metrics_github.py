@@ -180,6 +180,48 @@ class VolumeAndQualityTest(unittest.TestCase):
         self.assertEqual([90, 91], q1["detail"]["pending"])
         self.assertNotIn("value", q1)
 
+    def test_q1_fix_of_matching_cohort_pr_has_no_unmatched(self):
+        # #103 is a regression fix with fix_of: #90, a merged PR in range (#1808).
+        q1 = run()[0]["metrics"]["Q1"]
+        self.assertEqual({"90": [103]}, q1["detail"]["fixed_by"])
+        self.assertEqual({}, q1["detail"]["fix_of_unmatched"])
+        self.assertIn("fix_of_unmatched_note", q1["detail"])
+
+    def _q1_prs(self, fix_of, fix_cause="regression"):
+        def pr(number, merged, block):
+            ts = dm.parse_ts(merged)
+            return dm.PR(number, f"pr {number}", "", f"https://example/{number}", ts, ts, None, block)
+
+        feat = {"type": "feat", "fix_of": []}
+        return [
+            pr(10, "2026-11-25T03:00:00Z", feat),
+            pr(11, "2026-11-25T04:00:00Z", feat),
+            pr(20, "2026-11-27T03:00:00Z", {"type": "fix", "fix_cause": fix_cause, "fix_of": fix_of}),
+        ]
+
+    def _q1(self, prs):
+        start = dm.parse_ts("2026-11-24T15:00:00Z")
+        return dm.metric_q1(prs, start, dm.parse_ts("2026-11-25T15:00:00Z"), dm.parse_ts("2026-12-03T15:00:00Z"))
+
+    def test_q1_fix_of_issue_number_is_reported_without_changing_value(self):
+        # fix_of: #1804 style mistake — an Issue number, not a merged PR (#1808).
+        base = self._q1(self._q1_prs([]))
+        q1 = self._q1(self._q1_prs([1804, 10, 9]))
+        self.assertEqual({"20": [9, 1804]}, q1["detail"]["fix_of_unmatched"])
+        self.assertEqual((1, 2), (q1["numerator"], q1["denominator"]))
+        self.assertEqual({"10": [20]}, q1["detail"]["fixed_by"])
+        only_issue = self._q1(self._q1_prs([1804]))
+        self.assertEqual({"20": [1804]}, only_issue["detail"]["fix_of_unmatched"])
+        for key in ("status", "value", "numerator", "denominator", "breakdown"):
+            self.assertEqual(base[key], only_issue[key], key)
+        for key in ("fixed_by", "numerator_is_lower_bound"):
+            self.assertEqual(base["detail"][key], only_issue["detail"][key], key)
+
+    def test_q1_fix_of_unmatched_ignores_fixes_not_counted_in_q1(self):
+        q1 = self._q1(self._q1_prs([1804], fix_cause="review_followup"))
+        self.assertEqual({}, q1["detail"]["fix_of_unmatched"])
+        self.assertEqual(0, q1["numerator"])
+
     def test_q2_formal_and_verdict_with_review_dedup(self):
         q2 = run()[0]["metrics"]["Q2"]
         self.assertEqual("MEASURED", q2["status"])

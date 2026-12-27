@@ -63,6 +63,7 @@ fix_cause: regression | defect | hardening | review_followup | unknown   # type 
 - `handoff` は必須（2026-12-02 追加、#1207）。F1（リードタイム）はこの値を最優先で使う。handoff なしで着手した PR（Owner の直接指示など）は `handoff: none（理由）` と書く。12/2 の実測で merge 26本中17本が依頼元を特定できず F1 から漏れたための追加。
 - `type` の定義: feat = 新しい振る舞い、fix = 既存の振る舞いの修正、test = テストのみ、data = データファイルの供給・更新、docs = 文書、design = 試作・デザイン、process = ルール・運用、mixed = 複数にまたがる。
 - `fix_cause` のうち Q1（回帰修正率）に数えるのは `regression` と `defect` だけ。
+- `fix_of` は直した元の **PR 番号**。Issue 番号を書くと Q1 では一致せず、日報の Q1 detail の `fix_of_unmatched` に出る（#1808）。
 - **実証された到達**は実装者が書かない。検証者が Issue / PR に次の1行を残す。
   `DOD_VERIFIED: L5 feature=#795 I2 evidence=<URL か run・SHA> by=⭐️ミナ`
   L5 を公開ページで直接確かめられない場合は `L5-R`（再現）と書き、L5 とは区別する。
