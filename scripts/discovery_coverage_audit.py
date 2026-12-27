@@ -28,6 +28,7 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from scripts.risk_check.build_security_risk_index import (  # noqa: E402
+    DISCOVERY_EMITTED_KEYS,
     DISCOVERY_REGISTRY_PATH,
     _parse_day,
     _validate_discovery,
@@ -66,6 +67,21 @@ NOTES = (
 
 # ---------------------------------------------------------------- registry
 
+def _emitted_row(raw: dict[str, Any]) -> dict[str, Any]:
+    """The row the index itself would write for a valid registry row (#1846).
+
+    Built as the index's loader builds it: only ``DISCOVERY_EMITTED_KEYS``,
+    ``name`` / ``origin_url`` stripped, an empty note as ``None``. A key the
+    index does not emit (``discovered_by``) is therefore not checked here.
+    """
+    row = {out: raw.get(key) for key, out in DISCOVERY_EMITTED_KEYS.items()}
+    for key in ("name", "origin_url"):
+        row[key] = row[key].strip()
+    note = row["note"].strip() if isinstance(row["note"], str) else ""
+    row["note"] = note or None
+    return row
+
+
 def load_registry(path: Path) -> tuple[dict[str, dict[str, Any]], dict[str, Any]]:
     """Registry rows usable as the denominator, per code, and the exclusion counts.
 
@@ -85,8 +101,8 @@ def load_registry(path: Path) -> tuple[dict[str, dict[str, Any]], dict[str, Any]
     for raw in rows:
         reason = _validate_discovery(raw)
         if not reason:
-            try:  # the index also drops a row it cannot write as UTF-8
-                json.dumps(raw, ensure_ascii=False).encode("utf-8")
+            try:  # the index also drops a row whose emitted keys it cannot write as UTF-8
+                json.dumps(_emitted_row(raw), ensure_ascii=False).encode("utf-8")
             except UnicodeEncodeError:
                 reason = "invalid"
         if reason:
