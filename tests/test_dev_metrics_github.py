@@ -1285,3 +1285,86 @@ class R1FullWidthRefsAndEvidenceTest(unittest.TestCase):
             [{"level": "L5", "evidence": "run 51899909758", "matched_via": "refs #1788"}], row["verified"]
         )
         self.assertEqual({"refs": [1788], "dod_verified": "L5"}, row["per_pr"]["11"])
+
+
+class HandoffIssueCommentTest(unittest.TestCase):
+    """#1856: ``handoff: issue#99 7733916632`` is read as that comment."""
+
+    CREATED = datetime.fromisoformat("2026-12-20T00:00:00+00:00")
+
+    def pr(self, handoff):
+        return dm.PR(
+            number=1719,
+            title="fix(#1): x",
+            body="",
+            url="https://github.com/example/lab/pull/1719",
+            created_at=self.CREATED,
+            merged_at=datetime.fromisoformat("2026-12-27T00:00:00+00:00"),
+            head_ref="b",
+            block={"type": "fix", "handoff": handoff},
+        )
+
+    def reader(self, issue_url):
+        comment = {"id": 7733916632, "created_at": "2026-12-15T11:52:42Z", "body": "handoff"}
+        if issue_url is not None:
+            comment["issue_url"] = issue_url
+        issue = {"number": 99, "created_at": "2026-08-08T03:35:24Z", "body": "board"}
+        responses = {
+            f"{REPO_PATH}/issues/comments/7733916632": {"json": comment},
+            f"{REPO_PATH}/issues/99": {"json": issue},
+        }
+        return dm.Reader(FakeTransport(responses), "example/lab")
+
+    def test_issue_number_then_comment_id_is_the_comment(self):
+        # AC1 (spec 1): separators and spacing variants.
+        for value in (
+            "issue#99 7733916632",
+            "Issue #99 7733916632",
+            "issue # 99   7733916632",
+            "issue#99/7733916632",
+            "issue#99: 7733916632",
+            "issue#99 の 7733916632",
+            "issue#99の7733916632",
+            "issue#99 7733916632（#99 のコメント）",
+        ):
+            self.assertEqual(("comment", "7733916632"), dm.parse_handoff_field(value), value)
+            self.assertEqual(99, dm.handoff_field_comment_issue(value), value)
+
+    def test_other_forms_are_unchanged(self):
+        # AC3 (spec 3, 4).
+        self.assertEqual(("issue", 1234), dm.parse_handoff_field("issue#1234"))
+        self.assertEqual(("issue", 1234), dm.parse_handoff_field("issue#1234 の本文"))
+        self.assertEqual(("issue", 1234), dm.parse_handoff_field("issue#1234 12345"))  # under 6 digits
+        self.assertEqual(("comment", "7338781026"), dm.parse_handoff_field("7338781026"))
+        self.assertEqual(("comment", "7338781026"), dm.parse_handoff_field("comment 7338781026"))
+        self.assertEqual(("none", "理由"), dm.parse_handoff_field("none（理由）"))
+        for value in ("issue#1234", "issue#1234 の本文", "7338781026", "comment 7338781026", "none（理由）", None):
+            self.assertIsNone(dm.handoff_field_comment_issue(value), value)
+
+    def test_comment_on_the_named_issue_is_used(self):
+        reader = self.reader("https://api.github.com/repos/example/lab/issues/99")
+        found, state, detail = dm._declared_handoff(reader, self.pr("issue#99 7733916632"))
+        self.assertEqual(dm.HANDOFF_FIELD_OK, state)
+        self.assertIsNone(detail)
+        self.assertEqual("handoff field: comment 7733916632", found[1])
+        self.assertEqual(datetime.fromisoformat("2026-12-15T11:52:42+00:00"), found[0])
+
+    def test_comment_on_another_issue_is_invalid(self):
+        # AC2 (spec 2): a comment of another Issue is not used.
+        for issue_url in ("https://api.github.com/repos/example/lab/issues/990", None):
+            reader = self.reader(issue_url)
+            found, state, detail = dm._declared_handoff(reader, self.pr("issue#99 7733916632"))
+            self.assertIsNone(found)
+            self.assertEqual((dm.HANDOFF_FIELD_INVALID, "issue_mismatch"), (state, detail), issue_url)
+
+    def test_plain_comment_id_is_not_checked_against_an_issue(self):
+        reader = self.reader("https://api.github.com/repos/example/lab/issues/990")
+        found, state, _ = dm._declared_handoff(reader, self.pr("7733916632"))
+        self.assertEqual(dm.HANDOFF_FIELD_OK, state)
+        self.assertEqual("handoff field: comment 7733916632", found[1])
+
+    def test_bare_issue_is_still_the_body(self):
+        reader = self.reader("https://api.github.com/repos/example/lab/issues/99")
+        found, state, _ = dm._declared_handoff(reader, self.pr("issue#99"))
+        self.assertEqual(dm.HANDOFF_FIELD_OK, state)
+        self.assertEqual("handoff field: issue #99 body", found[1])
