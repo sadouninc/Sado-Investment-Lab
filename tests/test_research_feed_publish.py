@@ -6,7 +6,9 @@
 """
 from __future__ import annotations
 
+import contextlib
 import importlib.util
+import io
 import json
 import re
 import tempfile
@@ -14,6 +16,7 @@ import unittest
 import urllib.error
 from datetime import datetime
 from pathlib import Path
+from unittest import mock
 from urllib.parse import parse_qs, urlparse
 
 import yaml
@@ -392,6 +395,112 @@ class HomeEntryTest(unittest.TestCase):
         payload = json.loads((ROOT / ".github" / "pages" / "os-map-v1.json").read_text(encoding="utf-8"))
         home = (ROOT / ".github" / "pages" / "home.md").read_text(encoding="utf-8")
         self.assertEqual(home_os_map.render_home(template, payload), home)
+
+
+class RejectionVisibilityTest(unittest.TestCase):
+    """#1853: 除外した記録の research_id・版・理由を、実行画面（注釈・ジョブの要約）に出す。中身は出さない。"""
+
+    SUMMARY_MARK = "目印SUMMARY-1853"
+    HYPOTHESIS_MARK = "目印HYPOTHESIS-1853"
+    URL_MARK = "https://example.com/mark-1853"
+
+    def _bad_json_comment(self, cid: int) -> dict:
+        body = ("From: ❤️レイ [REI_CLAUDE_SCHEDULED]\n種別: 研究速報\n\n```research-feed-v1\n"
+                "{\"research_id\": \"R-BROKEN\", 目印SUMMARY-1853\n```\n")
+        return comment(cid, body)
+
+    def _late_record(self, cid: int, **over) -> dict:
+        # 投稿は 16:00 JST（created 07:00Z）。recorded_at がそれより後 → feed_published_at が前になり除外。
+        values = {"research_id": "R-LATE", "revision": 5, "recorded_at": "2026-12-27T17:00:00+09:00",
+                  "summary": f"二次（合成）。{self.SUMMARY_MARK}", "hypothesis_impact": self.HYPOTHESIS_MARK,
+                  "formal_links": [self.URL_MARK]}
+        values.update(over)
+        return feed_comment(cid, **values)
+
+    def _run(self, pages: dict, *, summary: bool = True):
+        stderr = io.StringIO()
+        with tempfile.TemporaryDirectory() as tmp:
+            env = {"GITHUB_STEP_SUMMARY": str(Path(tmp) / "summary.md")} if summary else {}
+            with mock.patch.dict(fetch.os.environ, env, clear=False), contextlib.redirect_stderr(stderr):
+                if not summary:
+                    fetch.os.environ.pop("GITHUB_STEP_SUMMARY", None)
+                result, _page, model = run_with(FakeFetcher(pages))
+            path = Path(tmp) / "summary.md"
+            text = path.read_text(encoding="utf-8") if path.exists() else None
+        lines = [line for line in stderr.getvalue().splitlines() if line.startswith("::warning::研究速報を除外:")]
+        return result, model, stderr.getvalue(), lines, text
+
+    def test_two_rejections_are_annotated_and_summarized(self) -> None:
+        pages = {1: [feed_comment(1, research_id="R-OK"), self._late_record(2), self._bad_json_comment(3)]}
+        result, _model, err, lines, summary = self._run(pages)
+        self.assertEqual("published", result["state"])
+        self.assertEqual((1, 1), (result["rejected"], result["blocks_rejected"]))
+        self.assertEqual(2, len(lines), err)
+        self.assertIn("::warning::研究速報を除外: R-LATE 版5: ", lines[0])
+        self.assertIn("feed_published_at が recorded_at より前になっている", lines[0])
+        self.assertIn("::warning::研究速報を除外: 不明 版不明: JSON として読めない", lines[1])
+        self.assertIsNotNone(summary)
+        self.assertIn("### 研究速報の除外（2件）", summary)
+        rows = [line for line in summary.splitlines() if line.startswith("| ") and "---" not in line]
+        self.assertEqual(["| research_id | 版 | 理由 |"], rows[:1])
+        self.assertEqual(2, len(rows) - 1)
+        self.assertTrue(rows[1].startswith("| R-LATE | 5 | "))
+        self.assertEqual("| 不明 | 不明 | JSON として読めない |", rows[2])
+
+    def test_no_rejection_means_no_annotation_and_summary_says_none(self) -> None:
+        _, _, _, lines, summary = self._run({1: [feed_comment(1, research_id="R-OK")]})
+        self.assertEqual([], lines)
+        self.assertIn("### 研究速報の除外（0件）", summary)
+        self.assertIn("除外なし", summary)
+
+    def test_without_step_summary_only_annotations(self) -> None:
+        _, _, _, lines, summary = self._run({1: [self._late_record(2)]}, summary=False)
+        self.assertEqual(1, len(lines))
+        self.assertIsNone(summary)
+
+    def test_injection_is_kept_on_one_line_without_double_colon(self) -> None:
+        evil = "R-EVIL\n::error::x::y\r\n::add-mask::z"
+        _, _, err, lines, summary = self._run({1: [self._late_record(2, research_id=evil)]})
+        self.assertEqual(1, len(lines), err)
+        payload = lines[0][len("::warning::"):]
+        self.assertNotIn("::", payload)
+        self.assertFalse(any(line.startswith(("::error", "::add-mask")) for line in err.splitlines()))
+        self.assertNotIn("::", summary)
+
+    def test_record_contents_are_not_shown(self) -> None:
+        # formal_links の不正な URL は理由の末尾に repr で入るが、値は出さない
+        bad_link = self._late_record(2, research_id="R-LINK", recorded_at="2026-12-27T09:00:00+09:00")
+        pages = {1: [self._late_record(1), bad_link, self._bad_json_comment(3)]}
+        _, _model, err, lines, summary = self._run(pages)
+        self.assertEqual(3, len(lines), err)
+        self.assertIn("R-LINK", err)
+        for mark in (self.SUMMARY_MARK, self.HYPOTHESIS_MARK, self.URL_MARK, "example.com"):
+            self.assertNotIn(mark, err)
+            self.assertNotIn(mark, summary)
+
+    def test_unknown_shapes_become_unknown(self) -> None:
+        rows = fetch.rejection_rows({"rejected": [{"research_id": 7, "revision": True, "reasons": "x"}, "bad"],
+                                     "collect": {"blocks_rejected": [{"reason": None}]}})
+        self.assertEqual([("不明", "不明", "x"), ("不明", "不明", "不明"), ("不明", "不明", "不明")], rows)
+        self.assertEqual([], fetch.rejection_rows(None))
+
+    def test_summary_write_failure_keeps_going(self) -> None:
+        stderr = io.StringIO()
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.dict(fetch.os.environ, {"GITHUB_STEP_SUMMARY": tmp}), contextlib.redirect_stderr(stderr):
+            fetch.report_rejections([("R-1", "1", "理由")])
+        self.assertIn("::warning::研究速報を除外: R-1 版1: 理由", stderr.getvalue())
+        self.assertIn("::warning::研究速報の除外をジョブの要約に書けない", stderr.getvalue())
+
+    def test_unavailable_output_is_unchanged(self) -> None:
+        stderr = io.StringIO()
+        with tempfile.TemporaryDirectory() as tmp:
+            with mock.patch.dict(fetch.os.environ, {"GITHUB_STEP_SUMMARY": str(Path(tmp) / "s.md")}), \
+                    contextlib.redirect_stderr(stderr):
+                result, _, _ = run_with(FakeFetcher({1: []}, status=403))
+            self.assertFalse((Path(tmp) / "s.md").exists())
+        self.assertEqual("unavailable", result["state"])
+        self.assertNotIn("研究速報を除外", stderr.getvalue())
 
 
 if __name__ == "__main__":
