@@ -212,3 +212,33 @@ workflow への組み込みと公開、実データの収集、掲載元の許�
 - 要約: `accepted` かつ再掲でない配備済みの行を主な分母に、件数・p50・p95（最近順位法。n<20 は参考）・最大・300秒以内（分子/分母）。再掲・superseded・rejected・未配備は別に数える。発見時刻は未計測、配備完了はブラウザで見えた時刻ではない（CDN の反映を含まない）。
 
 コマンド例: `python3 scripts/research_feed_latency.py --comments c1815.json --runs runs.json --output latency.json --markdown latency.md [--since 2026-12-27T00:00:00+09:00]`
+
+## 9. 購入前リスクチェックへの表示（#1860、#1647 S4）
+
+`/risk-check/` で銘柄を入れたときに、その銘柄の研究速報を「レビュー前の情報」として同じ画面に出す。速報は**根拠として数えない**。
+
+### index への埋め込み（`scripts/risk_check/build_security_risk_index.py`）
+
+- 任意の引数 `--research-feed <read-model.json>`（§5 の read model）。publish-site では「Publish research feed」の step を「Generate security risk index」より前に置き、同じ一時ファイル（`${RUNNER_TEMP}/research-feed/read-model.json`）を渡す。read model はコミットしない。
+- 各銘柄の `research_feed`: `items` のうち `tickers` にその銘柄コードを含むものを、read model の並び（`feed_published_at` の新しい順）のまま最大5件。各件は `research_id`・`revision`・`status`・`importance`・`summary`・`event_as_of`・`recorded_at`・`feed_published_at`・`source_url`・`hypothesis_impact`・`open_questions` を**そのまま写す**（作り直さない・要約しない）。同じ銘柄コードが `tickers` に2回あっても1件。
+- トップレベルの `research_feed_source`: `{"status", "generated_at", "reason"}`。
+
+| 入力 | `status` | 各銘柄の `research_feed` |
+|---|---|---|
+| 引数なし | `NOT_PROVIDED` | `null` |
+| ファイルが無い・JSON でない・`schema` が `research-feed-read-model-v1` でない・`items` が配列でない・項目の形が違う（1件でも） | `UNAVAILABLE`（`reason` に理由。パスは出さない。build は落とさない） | `null` |
+| 読めた | `OK`（`generated_at` は read model の値） | 配列（0件は `[]`） |
+
+読めなかったことを「速報 0件」と見せないため、`OK` 以外は `[]` ではなく `null` にする。
+
+- 変えないもの: `direct`・`indirect`・`upcoming`・`coverage`・`research_scope`・`hypotheses`・要約の件数・鮮度の判定・銘柄の集合（速報だけに出てくる銘柄は index に足さない）。
+- テスト: `tests/test_security_risk_index.py`（合成の read model のみ）。
+
+### 画面（`.github/pages/build_risk_check.py`）
+
+- 「次に決まること」の後・「織り込み」の前に「研究速報（レビュー前）（N件）」の欄を1つ。`NOT_PROVIDED`（または index に `research_feed_source` が無い）なら欄を出さない。
+- 読めたとき: 欄の先頭に「研究員の速報で、正式なレビュー前の情報です。根拠の件数には含めていません。」を1回。0件なら「この銘柄の研究速報はありません（リスクがないという意味ではありません）。」。
+- `UNAVAILABLE`（または状態と銘柄の項目が食い違う）: 「研究速報を読み込めませんでした。」と理由だけ（上の注意の文は出さない）。
+- 1件: 状態（§7 と同じ言葉と `data-state`。表に無い値は「不明（…）」）、要約（文字として。太字にしない）、原発表の日付（`event_as_of` を JST の日付に）、速報に登録（`feed_published_at`、JST）、元の記録へのリンク（`https://` だけ。それ以外は「リンクなし」）。欄の末尾に `/research-feed/` へのリンク（`../research-feed/`）を1つ。
+- ページの通信は今までどおり `security-risk-index.json` の `fetch` 1つだけ。
+- テスト: `.github/pages/test_build_risk_check.py`（合成データのみ）。

@@ -159,8 +159,20 @@ jobs:
       - name: Publish risk preflight confirmation
         run: python3 .github/pages/build_risk_preflight.py
 
+      # #1816: #1815 のコメントを全ページ取得して /research-feed/ を作る。read model は一時
+      # ファイルだけ（コミットしない）。取得・抽出の失敗は build を落とさず「読み込めません」にする。
+      # #1860: 購入前リスクチェックが同じ read model を読むため、security risk index の生成より前に置く。
+      - name: Publish research feed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          python3 scripts/research_feed_fetch.py
+          --allow data/config/research-feed-allow.json
+          --output "${RUNNER_TEMP}/research-feed/read-model.json"
+          --site-dir site-src/research-feed
+
       - name: Generate security risk index
-        run: python3 -m scripts.risk_check.build_security_risk_index --output data/generated/public/security-risk-index.json
+        run: python3 -m scripts.risk_check.build_security_risk_index --output data/generated/public/security-risk-index.json --research-feed "${RUNNER_TEMP}/research-feed/read-model.json"
 
       - name: Publish risk check
         run: python3 .github/pages/build_risk_check.py
@@ -176,17 +188,6 @@ jobs:
 
       - name: Publish AI Morning Reports
         run: python3 .github/pages/build_ai_morning_reports.py
-
-      # #1816: #1815 のコメントを全ページ取得して /research-feed/ を作る。read model は一時
-      # ファイルだけ（コミットしない）。取得・抽出の失敗は build を落とさず「読み込めません」にする。
-      - name: Publish research feed
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: >-
-          python3 scripts/research_feed_fetch.py
-          --allow data/config/research-feed-allow.json
-          --output "${RUNNER_TEMP}/research-feed/read-model.json"
-          --site-dir site-src/research-feed
 
       - name: Verify generated routes
         shell: bash
