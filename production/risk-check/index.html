@@ -547,7 +547,21 @@ function riskCheckCore(config) {
 
   // #1834 P3-3: 出典 URL の表示文だけをホスト名（先頭の www. を除く）にし、パスが .pdf で終わるときは「（PDF）」を付ける。
   // href は元の URL のまま（呼び出し側）。ホスト名が取れない壊れた URL は今どおり URL をそのまま出す。
-  function urlText(url) {
+  // #1836 仕様2: 元の URL 文字列のホスト部分（scheme:// の後から最初の / ? # まで。user@ とポートは除く）。
+  // ASCII 以外の文字を含むときだけ返す（日本語ドメインを punycode の xn-- でなく読める形で出す）。それ以外は null。
+  function rawUnicodeHost(url) {
+    var m = /^[A-Za-z][A-Za-z0-9+.\-]*:\/\/([^\/?#]*)/.exec(url);
+    if (!m) { return null; }
+    var host = m[1];
+    var at = host.lastIndexOf('@');
+    if (at !== -1) { host = host.slice(at + 1); }
+    host = host.replace(/:[0-9]*$/, '');
+    if (!host || !/[^\x00-\x7F]/.test(host)) { return null; }
+    return host;
+  }
+
+  // 出典 URL の表示に使う部分（ホスト名と PDF かどうか）。ホスト名が取れない壊れた URL は null。
+  function urlParts(url) {
     var host = null;
     var pathname = '';
     try {
@@ -557,10 +571,19 @@ function riskCheckCore(config) {
     } catch (e) {
       host = null;
     }
-    if (!host) { return url; }
-    host = host.replace(/^www\./i, '');
-    if (!host) { return url; }
-    return host + (/\.pdf$/i.test(pathname) ? '（PDF）' : '');
+    if (!host) { return null; }
+    host = (rawUnicodeHost(url) || host).replace(/^www\./i, '');
+    if (!host) { return null; }
+    return { host: host, pdf: /\.pdf$/i.test(pathname) };
+  }
+
+  function urlText(url, number) {
+    var parts = urlParts(url);
+    if (!parts) { return url; }
+    var suffix = [];
+    if (parts.pdf) { suffix.push('PDF'); }
+    if (number) { suffix.push(String(number)); }
+    return parts.host + (suffix.length ? '（' + suffix.join('・') + '）' : '');
   }
 
   // #1834 P3-1: 「根拠は N 日、情報源は M 日を超えると「古い」」の1行。基準が無い・数値でないときは null（推測の値を書かない）。
@@ -587,21 +610,38 @@ function riskCheckCore(config) {
       .map(function (entry) { return entry.item; });
   }
 
+  // #1836 仕様1: 1枚のカードの中で、ホスト名から作った同じ表示文が2つ以上あれば、そのすべてに出てくる順で
+  // 通し番号を付ける（prtimes.jp（1）・mod.go.jp（PDF・2））。番号はカードごとに 1 から。リポジトリ内のパス・
+  // URL でない参照・URL をそのまま出す壊れた URL には付けない。
   function linkList(item) {
     var links = [];
+    function pushUrl(url) {
+      var numberable = !!urlParts(url);
+      links.push({ href: url, text: urlText(url), numberable: numberable });
+    }
     (item.source_urls || []).forEach(function (url) {
-      if (typeof url === 'string' && /^https?:\/\//.test(url)) { links.push({ href: url, text: urlText(url) }); }
+      if (typeof url === 'string' && /^https?:\/\//.test(url)) { pushUrl(url); }
     });
     (item.source_ref || []).forEach(function (ref) {
       if (typeof ref !== 'string' || !ref) { return; }
-      if (/^https?:\/\//.test(ref)) { links.push({ href: ref, text: urlText(ref) }); return; }
+      if (/^https?:\/\//.test(ref)) { pushUrl(ref); return; }
       if (/^[A-Za-z0-9_][A-Za-z0-9_\-./ ]*$/.test(ref) && ref.indexOf('..') === -1) {
         links.push({ href: config.repoBlobBase + ref.split('/').map(encodeURIComponent).join('/'), text: ref });
       } else {
         links.push({ href: null, text: ref });
       }
     });
-    return links;
+    var total = {};
+    links.forEach(function (link) {
+      if (link.numberable) { total[link.text] = (total[link.text] || 0) + 1; }
+    });
+    var seen = {};
+    return links.map(function (link) {
+      if (!link.numberable) { return { href: link.href, text: link.text }; }
+      if (total[link.text] < 2) { return { href: link.href, text: link.text }; }
+      seen[link.text] = (seen[link.text] || 0) + 1;
+      return { href: link.href, text: urlText(link.href, seen[link.text]) };
+    });
   }
 
   function viaText(via) {
