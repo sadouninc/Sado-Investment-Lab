@@ -92,6 +92,11 @@ _HANDOFF_FIELD_ISSUE_RE = re.compile(r"^issue\s*#\s*(\d+)(?![0-9A-Za-z_])", re.I
 _HANDOFF_FIELD_ISSUE_COMMENT_RE = re.compile(
     r"^issue\s*#\s*(\d+)(?:\s+|\s*(?:[/:：]|の)\s*)(\d{6,})(?![0-9A-Za-z_])", re.IGNORECASE
 )
+# ``#1395 comment 7531474875`` / ``Issue #1563 comment 7705033867``: an Issue
+# number, the word ``comment`` and a comment ID (#1858).  Also the comment.
+_HANDOFF_FIELD_ISSUE_COMMENT_WORD_RE = re.compile(
+    r"^(?:issue\s*)?#\s*(\d+)\s*comment\s*(\d{6,})(?![0-9A-Za-z_])", re.IGNORECASE
+)
 _HANDOFF_FIELD_NONE_RE = re.compile(r"^none(?![A-Za-z0-9_])(.*)$", re.IGNORECASE | re.DOTALL)
 # Handoff status lines: plain, bulleted or bold; READY_AFTER_PREFLIGHT is a
 # conditional handoff (READY after a fresh preflight + ACK) and is reported
@@ -378,6 +383,15 @@ def parse_block(body: Any) -> dict[str, Any] | None:
     }
 
 
+def _match_issue_comment(text: str) -> re.Match[str] | None:
+    """``issue#N <ID>`` (#1856) or ``[issue] #N comment <ID>`` (#1858).
+
+    Group 1 is the Issue number, group 2 the comment ID.
+    """
+
+    return _HANDOFF_FIELD_ISSUE_COMMENT_RE.match(text) or _HANDOFF_FIELD_ISSUE_COMMENT_WORD_RE.match(text)
+
+
 def parse_handoff_field(value: Any) -> tuple[str, Any]:
     """Interpret the block ``handoff:`` value.
 
@@ -391,7 +405,7 @@ def parse_handoff_field(value: Any) -> tuple[str, Any]:
     match = _HANDOFF_FIELD_COMMENT_RE.match(text)
     if match:
         return "comment", match.group(1)
-    match = _HANDOFF_FIELD_ISSUE_COMMENT_RE.match(text)
+    match = _match_issue_comment(text)
     if match:
         return "comment", match.group(2)
     match = _HANDOFF_FIELD_ISSUE_RE.match(text)
@@ -406,7 +420,8 @@ def parse_handoff_field(value: Any) -> tuple[str, Any]:
 
 
 def handoff_field_comment_issue(value: Any) -> int | None:
-    """Issue number written before the comment ID (``issue#99 7733916632`` → 99).
+    """Issue number written before the comment ID (``issue#99 7733916632`` → 99,
+    ``#1395 comment 7531474875`` → 1395).
 
     ``None`` for every other form.  Used to check that the comment belongs to
     that Issue (#1856); ``parse_handoff_field`` keeps its two-value shape.
@@ -414,7 +429,7 @@ def handoff_field_comment_issue(value: Any) -> int | None:
 
     if not isinstance(value, str):
         return None
-    match = _HANDOFF_FIELD_ISSUE_COMMENT_RE.match(value.strip())
+    match = _match_issue_comment(value.strip())
     return int(match.group(1)) if match else None
 
 
