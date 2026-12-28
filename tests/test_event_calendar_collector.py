@@ -144,7 +144,8 @@ class EventCalendarCollectorTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             specs = []
             for category in ("earnings", "economic", "policy", "market_calendar", "company"):
-                path = self.source(tmp, f"{category}.json", {"coverage_confirmed": True, "events": []})
+                extra = {"period_end": "2026-12-31"} if category == "market_calendar" else {}  # #1882
+                path = self.source(tmp, f"{category}.json", {"coverage_confirmed": True, "events": [], **extra})
                 specs.append(SourceSpec(category, path, category))
             result = collect(specs, as_of="2026-08-08")
             self.assertTrue(result["empty_confirmed"])
@@ -270,16 +271,24 @@ class PeriodEndCollectorTest(unittest.TestCase):
         self.assertIsNone(result["period_end_by_category"]["policy"])
 
     def test_period_end_never_changes_coverage_or_empty_confirmed(self):
+        """Outside market_calendar, a passed period_end never changes coverage (#1644).
+
+        market_calendar alone uses period_end as the end of its covered period
+        (#1882); it is given a period_end that has not passed so the other four
+        categories are the ones under test here.
+        """
         with tempfile.TemporaryDirectory() as tmp:
             specs = []
             for category in EVENT_KEYS:
+                period_end = "2027-03-31" if category == "market_calendar" else "2026-01-01"
                 path = Path(tmp) / f"{category}.json"
-                path.write_text(json.dumps({"as_of": self.AS_OF, "coverage_confirmed": True, "period_end": "2026-01-01", "events": []}), encoding="utf-8")
+                path.write_text(json.dumps({"as_of": self.AS_OF, "coverage_confirmed": True, "period_end": period_end, "events": []}), encoding="utf-8")
                 specs.append(SourceSpec(category, path, category))
             ended = collect(specs, as_of=self.AS_OF)
         self.assertTrue(all(ended["coverage"].values()))
         self.assertTrue(ended["empty_confirmed"])
-        self.assertEqual(len(EVENT_KEYS), len(ended["period_end_warnings"]))
+        ended_categories = {w["category"] for w in ended["period_end_warnings"] if w["kind"] == PERIOD_ENDED}
+        self.assertEqual(set(EVENT_KEYS) - {"market_calendar"}, ended_categories)
 
     def test_inputs_without_period_end_keep_every_existing_key_unchanged(self):
         """Regression guard: pre-#1644 inputs produce the same existing keys/values."""
@@ -321,6 +330,100 @@ class PeriodEndCollectorTest(unittest.TestCase):
         self.assertEqual(expected_existing, existing)
         self.assertEqual({key: None for key in EVENT_KEYS}, result["period_end_by_category"])
         self.assertEqual([], result["period_end_warnings"])
+
+
+
+class MarketCalendarPeriodCoverageTest(unittest.TestCase):
+    """#1882 (#1247 D6 option C): market_calendar confirms as_of..period_end."""
+
+    TODAY = "2026-12-29"
+
+    def run_source(self, category: str = "market_calendar", **overrides) -> dict:
+        payload = {"as_of": "2026-12-26", "coverage_confirmed": True, "period_end": "2027-12-31", "events": [
+            {"title": "年末年始休業日", "date": "2026-12-31"},
+        ]}
+        payload.update(overrides)
+        payload = {key: value for key, value in payload.items() if value is not _DROP}
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / f"{category}.json"
+            path.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+            return collect([SourceSpec(category, path, "official")], as_of=self.TODAY)
+
+    def assert_complete(self, result: dict, category: str = "market_calendar") -> None:
+        self.assertTrue(result["coverage"][category])
+        self.assertTrue(result["collector_diagnostics"][0]["coverage_confirmed"])
+        self.assertIsNone(result["collector_diagnostics"][0]["error"])
+
+    def assert_not_complete(self, result: dict, category: str = "market_calendar") -> None:
+        self.assertFalse(result["coverage"][category])
+        self.assertFalse(result["collector_diagnostics"][0]["coverage_confirmed"])
+        self.assertNotIn("empty_confirmed", result)
+
+    # 1
+    def test_older_as_of_within_period_is_complete(self):
+        self.assert_complete(self.run_source())
+
+    def test_period_boundaries_are_inclusive(self):
+        self.assert_complete(self.run_source(as_of=self.TODAY))
+        self.assert_complete(self.run_source(period_end=self.TODAY))
+
+    # 2
+    def test_requested_date_after_period_end_is_not_complete(self):
+        result = self.run_source(period_end="2026-12-28")
+        self.assert_not_complete(result)
+        self.assertIn("as_of", result["collector_diagnostics"][0]["error"])
+        self.assertIn(PERIOD_ENDED, [w["kind"] for w in result["period_end_warnings"]])
+
+    # 3
+    def test_missing_or_malformed_period_end_is_not_complete(self):
+        for period_end in (_DROP, None, "2027-12", "2027-1-31", "20271231", 20271231, ""):
+            with self.subTest(period_end=period_end):
+                self.assert_not_complete(self.run_source(period_end=period_end))
+        # Same-day as_of without a usable period_end is not complete either.
+        self.assert_not_complete(self.run_source(as_of=self.TODAY, period_end=_DROP))
+
+    def test_missing_or_malformed_as_of_is_not_complete(self):
+        for source_as_of in (_DROP, None, "2026-12", "2026/12/26", 20261226):
+            with self.subTest(as_of=source_as_of):
+                result = self.run_source(as_of=source_as_of)
+                self.assert_not_complete(result)
+                self.assertIn("as_of", result["collector_diagnostics"][0]["error"])
+
+    # 4
+    def test_future_as_of_is_not_complete(self):
+        result = self.run_source(as_of="2026-12-30")
+        self.assert_not_complete(result)
+        self.assertIn("as_of", result["collector_diagnostics"][0]["error"])
+
+    # 5
+    def test_unconfirmed_coverage_is_not_complete(self):
+        for confirmed in (False, _DROP, "true", 1):
+            with self.subTest(coverage_confirmed=confirmed):
+                result = self.run_source(coverage_confirmed=confirmed)
+                self.assert_not_complete(result)
+                # Unchanged from before #1882: the stale-date error still shows.
+                self.assertEqual(
+                    "source as_of does not match requested calendar date",
+                    result["collector_diagnostics"][0]["error"],
+                )
+
+    # 6
+    def test_malformed_event_is_not_complete(self):
+        result = self.run_source(events=[{"title": "年末年始休業日", "date": "2026-12-31"}, {"title": "日付なし"}])
+        self.assert_not_complete(result)
+        self.assertIn("malformed", result["collector_diagnostics"][0]["error"])
+
+    # other categories keep the same-day rule
+    def test_other_categories_still_require_the_same_day(self):
+        for category in ("earnings", "economic", "policy", "company"):
+            with self.subTest(category=category):
+                result = self.run_source(category)
+                self.assert_not_complete(result, category)
+                self.assertIn("as_of", result["collector_diagnostics"][0]["error"])
+                self.assert_complete(self.run_source(category, as_of=self.TODAY, period_end="2026-01-01"), category)
+
+
+_DROP = object()  # sentinel: remove the key from the source payload
 
 
 if __name__ == "__main__":
