@@ -925,7 +925,7 @@ setTimeout(function () {{
   nodes['risk-check-form'].on.submit({{ preventDefault: function () {{}} }});
   const out = [];
   (function walk(n) {{ out.push({{ tag: n.tag, cls: n.attrs['class'] || '', state: n.attrs['data-state'] || '', text: n.textContent,
-    href: n.attrs['href'] || '' }}); n.kids.forEach(walk); }})(
+    href: n.attrs['href'] || '', aria: n.attrs['aria-label'] || '' }}); n.kids.forEach(walk); }})(
     nodes['risk-check-result']);
   process.stdout.write(JSON.stringify(out));
 }}, 0);
@@ -3486,15 +3486,105 @@ class ResearchFeedViewTest(unittest.TestCase):
         self.assertEqual("unavailable", view["status"])
         texts = self._texts(self._section(index))
         self.assertIn("研究速報（レビュー前）", texts)
-        self.assertIn("研究速報を読み込めませんでした。", texts)
-        self.assertIn("理由: 研究速報の read model: ファイルがない", texts)
-        self.assertFalse(any("ありません" in t for t in texts), texts)
+        self.assertIn("研究速報を読み込めませんでした（研究速報のデータが作られていません）。速報が無いという意味ではありません。", texts)
+        self.assertFalse(any("この銘柄の研究速報はありません" in t for t in texts), texts)
         self.assertFalse(any("0件" in t for t in texts), texts)
         # 状態は OK なのに銘柄の項目が配列でない（食い違い）も「読み込めません」。
         broken = _with_rf("OK")
         broken["securities"]["9999"]["research_feed"] = None
         self.assertEqual("unavailable", self.run_core(broken, "9999")["researchFeed"]["status"])
         self.assertEqual("unavailable", self.run_core(_with_rf("MYSTERY"), "9999")["researchFeed"]["status"])
+
+    def test_unavailable_reason_is_in_the_users_words(self):
+        """#1862 AC1: 内部の言葉（read model・契約）を出さず、理由の種類ごとの文と「速報が無いという意味ではありません。」。"""
+        tail = "。速報が無いという意味ではありません。"
+        cases = [
+            ("研究速報の read model: ファイルがない", "研究速報のデータが作られていません"),
+            ("研究速報の read model: 読み込めない（JSONDecodeError）", "研究速報のデータの形式を確認できません"),
+            ("研究速報の read model の形式が契約と違う", "研究速報のデータの形式を確認できません"),
+            ("研究速報の read model の項目の形式が契約と違う", "研究速報のデータの形式を確認できません"),
+            ("研究速報の read model: 読み込めない（OSError）", "理由を確認できません"),
+            ("まだ知らない理由", "理由を確認できません"),
+            (None, "理由を確認できません"),
+        ]
+        for reason, words in cases:
+            with self.subTest(reason=reason):
+                section = self._section(_with_rf("UNAVAILABLE", reason=reason))
+                texts = self._texts(section)
+                self.assertIn(f"研究速報を読み込めませんでした（{words}）{tail}", texts)
+                whole = "".join(n["text"] for n in section)
+                for word in ("read model", "契約"):
+                    self.assertNotIn(word, whole)
+                if reason:
+                    self.assertNotIn(reason, whole)
+        # 知らない状態の値も同じ（理由なし → 確認できません）。
+        texts = self._texts(self._section(_with_rf("MYSTERY")))
+        self.assertIn(f"研究速報を読み込めませんでした（理由を確認できません）{tail}", texts)
+
+    def test_reason_map_covers_what_the_index_builder_writes(self):
+        """#1862: 画面の対応表の鍵が、index の生成側が実際に書く理由の文字列と一致する（合成ファイルのみ）。"""
+        sys.path.insert(0, str(ROOT))
+        try:
+            from scripts.risk_check import build_security_risk_index as bsri
+        finally:
+            sys.path.remove(str(ROOT))
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            cases = {
+                "missing": (base / "none.json", None),
+                "broken": (base / "broken.json", "{not json"),
+                "schema": (base / "schema.json", json.dumps({"schema": "other", "items": []})),
+                "item": (base / "item.json", json.dumps({"schema": bsri.RESEARCH_FEED_SCHEMA, "items": [1]})),
+            }
+            reasons = {}
+            for name, (path, body) in cases.items():
+                if body is not None:
+                    path.write_text(body, encoding="utf-8")
+                _, source = bsri._load_research_feed(path)
+                self.assertEqual("UNAVAILABLE", source["status"], name)
+                reasons[name] = source["reason"]
+        self.assertEqual("missing", brc.RESEARCH_FEED_REASONS[reasons["missing"]])
+        for name in ("broken", "schema", "item"):
+            self.assertEqual("format", brc.RESEARCH_FEED_REASONS[reasons[name]], name)
+
+    def test_unavailable_body_matches_the_research_feed_page(self):
+        """#1862 仕様1: /research-feed/ の読めないときの文と同じ形（「（理由）。速報が無いという意味ではありません。」）。"""
+        spec_rf = importlib.util.spec_from_file_location("build_research_feed", HERE / "build_research_feed.py")
+        brf = importlib.util.module_from_spec(spec_rf)
+        spec_rf.loader.exec_module(brf)
+        self.assertEqual("研究" + brf.TEXT["unavailable_body"], brc.TEXT["rf_unavailable"])
+
+    def test_source_links_have_distinct_labels(self):
+        """#1862 AC2: 「研究員の記録を開く」ごとに、状態と原発表日を足した aria-label。見た目の文字は同じ。"""
+        items = [
+            _rf_item("rf-a", status="flash", event_as_of="2026-12-25T09:00:00+09:00"),
+            _rf_item("rf-b", status="flash", event_as_of="2026-12-20T09:00:00+09:00"),
+            _rf_item("rf-c", status="verified", event_as_of="2026-12-25T09:00:00+09:00"),
+            _rf_item("rf-d", status="corrected", event_as_of=None),
+        ]
+        section = self._section(_with_rf("OK", items))
+        links = [n for n in section if n["tag"] == "a" and n["href"].startswith("https://")]
+        self.assertEqual(["研究員の記録を開く"] * 4, [n["text"] for n in links])
+        labels = [n["aria"] for n in links]
+        self.assertEqual([
+            "研究員の記録を開く（速報・2026-12-25）",
+            "研究員の記録を開く（速報・2026-12-20）",
+            "研究員の記録を開く（検証済み・2026-12-25）",
+            "研究員の記録を開く（訂正）",
+        ], labels)
+        self.assertEqual(len(labels), len(set(labels)))
+
+    def test_feed_link_looks_like_the_card_links(self):
+        """#1862 AC3: 一覧へのリンクはカード内のリンク（.codex-evidence a）と同じ規則。新しい色を足さない。"""
+        section = self._section(_with_rf("OK", [_rf_item("rf-a")]))
+        feed = [i for i, n in enumerate(section) if n["tag"] == "a" and n["href"] == "../research-feed/"]
+        self.assertEqual(1, len(feed))
+        self.assertIn("risk-check-feed-link", section[feed[0] - 1]["cls"].split())
+        css = (HERE / "design-system.css").read_text(encoding="utf-8")
+        card_rule = re.search(r"\n\.codex-evidence a \{([^}]*)\}", css).group(1).strip()
+        feed_rule = re.search(r"\n\.risk-check-feed-link a \{([^}]*)\}", brc.STYLE).group(1).strip()
+        self.assertEqual(card_rule, feed_rule)
+        self.assertIn("var(--codex-accent-primary)", feed_rule)
 
     def test_zero_items_says_none_not_no_risk(self):
         texts = self._texts(self._section(_with_rf("OK", [])))
