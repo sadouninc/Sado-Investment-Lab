@@ -925,7 +925,8 @@ setTimeout(function () {{
   nodes['risk-check-form'].on.submit({{ preventDefault: function () {{}} }});
   const out = [];
   (function walk(n) {{ out.push({{ tag: n.tag, cls: n.attrs['class'] || '', state: n.attrs['data-state'] || '', text: n.textContent,
-    href: n.attrs['href'] || '', aria: n.attrs['aria-label'] || '' }}); n.kids.forEach(walk); }})(
+    href: n.attrs['href'] || '', aria: n.attrs['aria-label'] || '',
+    open: Object.prototype.hasOwnProperty.call(n.attrs, 'open') }}); n.kids.forEach(walk); }})(
     nodes['risk-check-result']);
   process.stdout.write(JSON.stringify(out));
 }}, 0);
@@ -3613,6 +3614,103 @@ class ResearchFeedViewTest(unittest.TestCase):
         self.assertEqual(["https://example.com/feed/rf-b", "https://example.com/feed/rf-a", "../research-feed/"], hrefs)
         self.assertIn("元の記録: リンクなし", texts)
         self.assertIn("研究速報の一覧を開く", texts)
+
+    # #1865（#1861 Design Gate P3-4）: 長い要約は冒頭だけを見せ、続きを閉じた開閉に入れる。
+    def _cards(self, section: list[dict]) -> list[list[dict]]:
+        """欄の中の各カード（li.codex-evidence）の部分木を、先行順のまま返す。"""
+        starts = [i for i, n in enumerate(section) if n["tag"] == "li" and n["cls"] == "codex-evidence"]
+        ends = starts[1:] + [next(i for i, n in enumerate(section) if "risk-check-feed-link" in n["cls"])]
+        return [section[s:e] for s, e in zip(starts, ends)]
+
+    def _long(self, *, with_period: bool) -> str:
+        if with_period:
+            # 先頭120文字の中に「。」が2つ（最後は 100 文字目）。続きにも「。」がある。
+            first = "あ" * 59 + "。"           # 60 文字
+            second = "い" * 39 + "。"          # 40 文字（ここまで 100 文字）
+            return first + second + "う" * 30 + "。" + "え" * 20
+        return "か" * 150
+
+    def test_summary_limit_is_a_setting(self):
+        """#1865 仕様1: しきい値と開閉の文言は定数（設定）に置く。"""
+        self.assertEqual(120, brc.RESEARCH_FEED_SUMMARY_LIMIT)
+        self.assertEqual("要約の続きを読む", brc.TEXT["rf_summary_more"])
+        config = json.loads(brc._config_json().replace("<\\/", "</"))
+        self.assertEqual(120, config["researchFeedSummaryLimit"])
+
+    def test_short_summary_shows_whole_without_disclosure(self):
+        """#1865 AC1: 120文字以下は開閉なしで全文（ちょうど120文字も含む）。"""
+        exact = "さ" * 119 + "。"
+        self.assertEqual(120, len(exact))
+        items = [_rf_item("rf-a"), _rf_item("rf-b", summary=exact), _rf_item("rf-c", summary="し" * 120)]
+        section = self._section(_with_rf("OK", items))
+        self.assertFalse(any(n["tag"] in ("details", "summary") for n in section))
+        summaries = [n["text"] for n in section if n["cls"] == "risk-check-note"]
+        self.assertEqual(["rf-a の合成要約", exact, "し" * 120], summaries)
+        for item in self.run_core(_with_rf("OK", items), "9999")["researchFeed"]["items"]:
+            self.assertIsNone(item["summaryRest"])
+            self.assertEqual(item["summary"], item["summaryHead"])
+
+    def test_long_summary_with_period_folds_after_last_period(self):
+        """#1865 AC2: 「。」を含む長い要約は、先頭120文字の最後の「。」まで見せ、続きを閉じた開閉に入れる。"""
+        text = self._long(with_period=True)
+        self.assertGreater(len(text), 120)
+        section = self._section(_with_rf("OK", [_rf_item("rf-a", summary=text)]))
+        card = self._cards(section)[0]
+        notes = [n for n in card if n["cls"] == "risk-check-note"]
+        head, rest = notes[0]["text"], notes[1]["text"]
+        self.assertEqual(text[:100], head)
+        self.assertTrue(head.endswith("。"))
+        self.assertFalse(head.endswith("…"))
+        self.assertEqual(text, head + rest)
+        details = [n for n in card if n["tag"] == "details"]
+        self.assertEqual(1, len(details))
+        self.assertFalse(details[0]["open"])
+        self.assertEqual(["codex-disclosure", "risk-check-coverage-details"], details[0]["cls"].split())
+        self.assertEqual(["要約の続きを読む"], [n["text"] for n in card if n["tag"] == "summary"])
+        # 続きは開閉の本文（codex-disclosure__body）の中、冒頭は開閉の外。
+        d = card.index(details[0])
+        self.assertLess(card.index(notes[0]), d)
+        self.assertEqual("codex-disclosure__body", card[card.index(notes[1]) - 1]["cls"])
+        self.assertGreater(card.index(notes[1]), d)
+        # 日付・リンクは開閉の後（開閉の中に入れない）。
+        self.assertIn(rest, details[0]["text"])
+        self.assertNotIn("原発表", details[0]["text"])
+        self.assertNotIn("研究員の記録を開く", details[0]["text"])
+
+    def test_long_summary_without_period_cuts_at_limit_with_ellipsis(self):
+        """#1865 AC2: 「。」が無い長い要約は120文字で切り「…」を付ける。冒頭（「…」を除く）＋続き＝元の要約。"""
+        text = self._long(with_period=False)
+        view = self.run_core(_with_rf("OK", [_rf_item("rf-a", summary=text)]), "9999")["researchFeed"]
+        item = view["items"][0]
+        self.assertEqual(text[:120] + "…", item["summaryHead"])
+        self.assertEqual(text[120:], item["summaryRest"])
+        self.assertEqual(text, item["summaryHead"][:-1] + item["summaryRest"])
+        self.assertEqual(text, item["summary"])
+        section = self._section(_with_rf("OK", [_rf_item("rf-a", summary=text)]))
+        details = [n for n in section if n["tag"] == "details"]
+        self.assertEqual(1, len(details))
+        self.assertFalse(details[0]["open"])
+
+    def test_long_summary_period_only_after_limit_cuts_at_limit(self):
+        """#1865: 「。」が先頭120文字の外にだけある場合も120文字で切る。サロゲートペアの文字を割らない。"""
+        text = "😀" * 125 + "。" + "末尾"
+        item = self.run_core(_with_rf("OK", [_rf_item("rf-a", summary=text)]), "9999")["researchFeed"]["items"][0]
+        self.assertEqual("😀" * 120 + "…", item["summaryHead"])
+        self.assertEqual("😀" * 5 + "。末尾", item["summaryRest"])
+
+    def test_fold_keeps_other_cards_and_counts(self):
+        """#1865 仕様3: 長い要約があっても、件数・根拠の数・他のカードは変わらない。"""
+        items = [_rf_item("rf-a", summary=self._long(with_period=True)), _rf_item("rf-b")]
+        index = _with_rf("OK", items)
+        view = self.run_core(index, "9999")
+        self.assertEqual("研究速報（レビュー前）（2件）", view["researchFeed"]["title"])
+        base = self.run_core(_with_rf("NOT_PROVIDED"), "9999")
+        view.pop("researchFeed"), base.pop("researchFeed")
+        self.assertEqual(base, view)
+        cards = self._cards(self._section(index))
+        self.assertEqual(2, len(cards))
+        self.assertEqual(1, sum(1 for n in cards[0] if n["tag"] == "details"))
+        self.assertEqual(0, sum(1 for n in cards[1] if n["tag"] == "details"))
 
     def test_summary_is_text_not_html(self):
         payload = "<script>alert(1)</script><b>x</b>"
