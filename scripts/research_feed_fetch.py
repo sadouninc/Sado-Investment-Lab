@@ -132,8 +132,9 @@ def is_trusted(comment: Any) -> bool:
 # 出すのは research_id・版・理由（抽出器の定型文）・件数だけ。要約・仮説・URL など記録の中身は出さない。
 UNKNOWN_LABEL = "不明"
 MAX_ANNOTATION_VALUE = 200  # 1つの値の上限（注釈の行を読める長さに保つ）
-# 理由の定型文の末尾に入る値の repr（例 「…にする: 'https://…'」）。記録の中身なので出さない。
-_REPR_TAIL = re.compile(r":\s*(['\"]).*$", re.DOTALL)
+# 理由の定型文の末尾に入る値の repr（例 「…にする: 'https://…'」「…: ['https://…']」「…: {'u': …}」）。
+# 値が文字列・リスト・辞書・タプルのどれでも、記録の中身なので出さない（❤️レイ review P3-1）。
+_REPR_TAIL = re.compile(r":\s*[\[{('\"].*$", re.DOTALL)
 
 
 def _clean(value: str) -> str:

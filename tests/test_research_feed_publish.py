@@ -478,6 +478,20 @@ class RejectionVisibilityTest(unittest.TestCase):
             self.assertNotIn(mark, err)
             self.assertNotIn(mark, summary)
 
+    def test_list_dict_tuple_repr_values_are_hidden(self) -> None:
+        # ❤️レイ review P3-1: 値がリスト・辞書・タプルの repr でも、理由の末尾の値は出さない
+        reasons = [f"formal_links は …にする: {[self.URL_MARK]!r}",
+                   f"formal_links は …にする: {({'u': self.URL_MARK})!r}",
+                   f"tickers は4桁の英数字（大文字）のコードにする: {(self.URL_MARK,)!r}",
+                   "必須項目が無い: summary, recorded_at"]
+        rows = fetch.rejection_rows({"rejected": [{"research_id": "R-REPR", "revision": 1, "reasons": reasons}]})
+        self.assertEqual(1, len(rows))
+        reason = rows[0][2]
+        self.assertNotIn(self.URL_MARK, reason)
+        self.assertNotIn("example.com", reason)
+        self.assertEqual(3, reason.count("（値は省略）"), reason)
+        self.assertIn("必須項目が無い: summary, recorded_at", reason)
+
     def test_unknown_shapes_become_unknown(self) -> None:
         rows = fetch.rejection_rows({"rejected": [{"research_id": 7, "revision": True, "reasons": "x"}, "bad"],
                                      "collect": {"blocks_rejected": [{"reason": None}]}})
