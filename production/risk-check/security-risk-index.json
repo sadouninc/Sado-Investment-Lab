@@ -90,7 +90,7 @@
   },
   "research_feed_source": {
     "status": "OK",
-    "generated_at": "2026-12-28T10:58:13+00:00",
+    "generated_at": "2026-12-28T11:24:34+00:00",
     "reason": null
   },
   "securities": {
@@ -1871,6 +1871,23 @@
         }
       ],
       "research_feed": [
+        {
+          "research_id": "kaede-20261228-01",
+          "revision": 1,
+          "status": "flash",
+          "importance": "normal",
+          "summary": "一次。2026-12-25 の閣議で「日本成長戦略実行計画」が決定（大臣談話で確認、時刻は不明のため日付のみ）。12/24 公表の案では、次世代型太陽電池に令和9年度の政府支出見込み 849億円・5年間の官民投資 2.1兆円、データセンターは2031年度までに追加10GW超・2035年度までに20GW超、電力インフラは2031年度15GW程度・2035年度30GW程度を確保。閣議決定版の本文は未読。",
+          "event_as_of": "2026-12-25T00:00:00+09:00",
+          "recorded_at": "2026-12-28T20:22:17+09:00",
+          "feed_published_at": "2026-12-28T11:22:39Z",
+          "source_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1815#issuecomment-8148597468",
+          "hypothesis_impact": "ペロブスカイト（4204）とDC・電力機器（6504）のテーマの政策的な裏付けが閣議決定の段階まで進んだ。案に企業名はなく、両社への配分・受注・売上への寄与は未確認。news-theme.json の理由文に追記（Draft PR #1864、点数は変更なし）。",
+          "open_questions": [
+            "閣議決定版と案の数値の差",
+            "変圧器・送配電機器への個別の支援の有無",
+            "積水ソーラーフィルムの量産（2027年度）への支援額"
+          ]
+        },
         {
           "research_id": "asahi-20261226-4204-q3-date",
           "revision": 1,
@@ -4308,6 +4325,23 @@
         }
       ],
       "research_feed": [
+        {
+          "research_id": "kaede-20261228-01",
+          "revision": 1,
+          "status": "flash",
+          "importance": "normal",
+          "summary": "一次。2026-12-25 の閣議で「日本成長戦略実行計画」が決定（大臣談話で確認、時刻は不明のため日付のみ）。12/24 公表の案では、次世代型太陽電池に令和9年度の政府支出見込み 849億円・5年間の官民投資 2.1兆円、データセンターは2031年度までに追加10GW超・2035年度までに20GW超、電力インフラは2031年度15GW程度・2035年度30GW程度を確保。閣議決定版の本文は未読。",
+          "event_as_of": "2026-12-25T00:00:00+09:00",
+          "recorded_at": "2026-12-28T20:22:17+09:00",
+          "feed_published_at": "2026-12-28T11:22:39Z",
+          "source_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1815#issuecomment-8148597468",
+          "hypothesis_impact": "ペロブスカイト（4204）とDC・電力機器（6504）のテーマの政策的な裏付けが閣議決定の段階まで進んだ。案に企業名はなく、両社への配分・受注・売上への寄与は未確認。news-theme.json の理由文に追記（Draft PR #1864、点数は変更なし）。",
+          "open_questions": [
+            "閣議決定版と案の数値の差",
+            "変圧器・送配電機器への個別の支援の有無",
+            "積水ソーラーフィルムの量産（2027年度）への支援額"
+          ]
+        },
         {
           "research_id": "kaede-20261224-power-gx",
           "revision": 1,
