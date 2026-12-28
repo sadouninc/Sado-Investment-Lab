@@ -632,8 +632,10 @@ class FencedBlockParsingTest(unittest.TestCase):
         self.assertIsNone(dm.parse_block("```dev-metrics-v1\ntype: feat\n"))
 
     def test_html_comment_inside_text_fence_counts_once(self):
+        # #1851 spec 2 / AC3: an HTML comment block inside a fence is an
+        # example, so it is no longer counted at all (was: counted once).
         body = "例:\n```text\n" + self.html() + "\n```\n"
-        self.assertEqual(dm.parse_block(self.html()), dm.parse_block(body))
+        self.assertIsNone(dm.parse_block(body))
 
     def test_other_info_string_fence_is_not_read(self):
         self.assertIsNone(dm.parse_block("```yaml\ntype: feat\ndod_target: L4\n```"))
