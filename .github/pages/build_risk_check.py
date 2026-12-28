@@ -316,6 +316,15 @@ RESEARCH_FEED_STATUSES = {
 }
 # /risk-check/ から研究速報の一覧へ（同じサイトの相対パス。外部へは出ない）。
 RESEARCH_FEED_PAGE = "../research-feed/"
+# #1862: index の research_feed_source.reason（内部の記録。scripts/risk_check/build_security_risk_index.py
+# が書く文字列）→ 画面の理由の種類。ここに無い理由（読めない・不明）は「理由を確認できません」。
+# 画面には内部の言葉（read model・契約）を出さない。
+RESEARCH_FEED_REASONS = {
+    "研究速報の read model: ファイルがない": "missing",
+    "研究速報の read model: 読み込めない（JSONDecodeError）": "format",
+    "研究速報の read model の形式が契約と違う": "format",
+    "研究速報の read model の項目の形式が契約と違う": "format",
+}
 
 TEXT = {
     "not_found": "この銘柄の根拠はまだありません（リスクがないという意味ではありません）。",
@@ -464,8 +473,11 @@ TEXT = {
     "rf_caution": "研究員の速報で、正式なレビュー前の情報です。根拠の件数には含めていません。",
     "rf_empty": "この銘柄の研究速報はありません（リスクがないという意味ではありません）。",
     "rf_unavailable_title": "読み込めません",
-    "rf_unavailable": "研究速報を読み込めませんでした。",
-    "rf_unavailable_reason": "理由: {reason}",
+    # #1862: /research-feed/ の読めないときの文（build_research_feed.TEXT["unavailable_body"]）とそろえる。
+    "rf_unavailable": "研究速報を読み込めませんでした（{reason}）。速報が無いという意味ではありません。",
+    "rf_reason_missing": "研究速報のデータが作られていません",
+    "rf_reason_format": "研究速報のデータの形式を確認できません",
+    "rf_reason_unknown": "理由を確認できません",
     "rf_reason_mismatch": "根拠データの研究速報の項目が読み込みの状態と一致しません",
     "rf_status_unknown": "不明（{status}）",
     "rf_event_as_of": "原発表: {date}",
@@ -474,6 +486,9 @@ TEXT = {
     "rf_source": "元の記録: ",
     "rf_source_none": "元の記録: リンクなし",
     "rf_source_link": "研究員の記録を開く",
+    # #1862: 同じ文字のリンクを読み上げで区別する（見た目の文字は変えない）。日付が無いときは状態だけ。
+    "rf_source_link_label": "研究員の記録を開く（{status}・{date}）",
+    "rf_source_link_label_nodate": "研究員の記録を開く（{status}）",
     "rf_feed_link": "研究速報の一覧を開く",
 }
 
@@ -538,6 +553,7 @@ def _config_json() -> str:
         "discoveryResearchStates": DISCOVERY_RESEARCH_STATES,
         "researchFeedStatuses": RESEARCH_FEED_STATUSES,
         "researchFeedPage": RESEARCH_FEED_PAGE,
+        "researchFeedReasons": RESEARCH_FEED_REASONS,
         "text": TEXT,
     }
     # "</" を含めない（<script> を途中で閉じさせない）。
@@ -1451,14 +1467,19 @@ function riskCheckCore(config) {
     var entry = known ? config.researchFeedStatuses[item.status] : null;
     var eventText = formatJst(item.event_as_of);
     var published = formatJst(item.feed_published_at);
+    // 原発表は日付だけ（JST に直した日付。読めなければ元の文字列）。
+    var eventDate = eventText ? (/ JST$/.test(eventText) ? eventText.slice(0, 10) : eventText) : null;
+    var label = entry ? entry.label : fill(t.rf_status_unknown, { status: String(item.status) });
     return {
       state: entry ? entry.state : 'unknown',
-      label: entry ? entry.label : fill(t.rf_status_unknown, { status: String(item.status) }),
+      label: label,
       summary: typeof item.summary === 'string' ? item.summary : '',
-      // 原発表は日付だけ（JST に直した日付。読めなければ元の文字列）。
-      eventAsOf: fill(t.rf_event_as_of, { date: eventText ? (/ JST$/.test(eventText) ? eventText.slice(0, 10) : eventText) : t.rf_unknown_time }),
+      eventAsOf: fill(t.rf_event_as_of, { date: eventDate || t.rf_unknown_time }),
       published: fill(t.rf_published, { time: published || t.rf_unknown_time }),
-      sourceUrl: typeof item.source_url === 'string' && SAFE_HTTPS_RE.test(item.source_url) ? item.source_url : null
+      sourceUrl: typeof item.source_url === 'string' && SAFE_HTTPS_RE.test(item.source_url) ? item.source_url : null,
+      // #1862: 読み上げ用。状態と原発表の日付を足す（日付が無いときは状態だけ）。
+      sourceLabel: eventDate ? fill(t.rf_source_link_label, { status: label, date: eventDate })
+        : fill(t.rf_source_link_label_nodate, { status: label })
     };
   }
 
@@ -1467,11 +1488,15 @@ function riskCheckCore(config) {
     var source = index && index.research_feed_source;
     if (!source || typeof source !== 'object' || source.status === 'NOT_PROVIDED') { return null; }
     var unavailable = function (reason) {
-      return { status: 'unavailable', title: t.rf_title, alertTitle: t.rf_unavailable_title, message: t.rf_unavailable,
-        reason: reason ? fill(t.rf_unavailable_reason, { reason: reason }) : null, items: [] };
+      return { status: 'unavailable', title: t.rf_title, alertTitle: t.rf_unavailable_title,
+        message: fill(t.rf_unavailable, { reason: reason }), items: [] };
     };
     if (source.status !== 'OK') {
-      return unavailable(typeof source.reason === 'string' && source.reason ? source.reason : null);
+      // #1862: 内部の理由はそのまま出さず、利用者向けの文に置き換える。知らない理由・理由なしは「確認できません」。
+      var kind = typeof source.reason === 'string' &&
+        Object.prototype.hasOwnProperty.call(config.researchFeedReasons, source.reason)
+        ? config.researchFeedReasons[source.reason] : null;
+      return unavailable(kind === 'missing' ? t.rf_reason_missing : kind === 'format' ? t.rf_reason_format : t.rf_reason_unknown);
     }
     var rows = sec && sec.research_feed;
     if (!Array.isArray(rows)) { return unavailable(t.rf_reason_mismatch); }
@@ -1733,9 +1758,7 @@ if (typeof document !== 'undefined') {
       var sec = el('section', { 'class': 'risk-check-section risk-check-research-feed' });
       sec.appendChild(el('h3', null, view.title));
       if (view.status === 'unavailable') {
-        var box = alertBox('unavailable', view.alertTitle, view.message);
-        if (view.reason) { box.appendChild(el('p', { 'class': 'risk-check-note' }, view.reason)); }
-        sec.appendChild(box);
+        sec.appendChild(alertBox('unavailable', view.alertTitle, view.message));
         return sec;
       }
       sec.appendChild(el('p', { 'class': 'codex-card-question' }, view.caution));
@@ -1756,7 +1779,8 @@ if (typeof document !== 'undefined') {
           card.appendChild(meta);
           if (item.sourceUrl) {
             var src = el('p', { 'class': 'codex-evidence__meta' }, config.text.rf_source);
-            src.appendChild(link(item.sourceUrl, config.text.rf_source_link));
+            var a = src.appendChild(link(item.sourceUrl, config.text.rf_source_link));
+            a.setAttribute('aria-label', item.sourceLabel);
             card.appendChild(src);
           } else {
             card.appendChild(el('p', { 'class': 'codex-evidence__meta' }, config.text.rf_source_none));
@@ -1765,7 +1789,8 @@ if (typeof document !== 'undefined') {
         });
         sec.appendChild(list);
       }
-      var feed = el('p', { 'class': 'codex-evidence__meta' });
+      // #1862: 一覧へのリンクもカード内のリンクと同じ見た目（.codex-evidence a と同じ規則、既存トークン）。
+      var feed = el('p', { 'class': 'codex-evidence__meta risk-check-feed-link' });
       feed.appendChild(el('a', { href: view.feedPage }, view.feedLink));
       sec.appendChild(feed);
       return sec;
@@ -2169,6 +2194,8 @@ STYLE = """
 #risk-check-result:focus { outline: 3px solid var(--codex-accent-brass); outline-offset: 3px; }
 .risk-check-coverage-details { margin: var(--codex-space-2) 0 0 0; }
 .risk-check-section h4 { margin: var(--codex-space-3) 0 var(--codex-space-1) 0; }
+.risk-check-feed-link a { font-weight: 700; color: var(--codex-accent-primary); }
+.risk-check-feed-link a:focus-visible { outline: 3px solid var(--codex-accent-brass); outline-offset: 3px; }
 """
 
 
