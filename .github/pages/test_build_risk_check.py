@@ -3425,5 +3425,149 @@ class BuildTest(unittest.TestCase):
         self.assertLess(generate, publish)
 
 
+# ---------------------------------------------------------------- #1860（#1647 S4）研究速報（合成データのみ）
+
+def _rf_item(rid: str, **overrides) -> dict:
+    item = {
+        "research_id": rid, "revision": 1, "status": "flash", "importance": "normal", "summary": f"{rid} の合成要約",
+        "event_as_of": "2026-12-01T09:00:00+09:00", "recorded_at": "2026-12-02T09:00:00+09:00",
+        "feed_published_at": "2026-12-02T01:30:00Z", "source_url": f"https://example.com/feed/{rid}",
+        "hypothesis_impact": None, "open_questions": [],
+    }
+    item.update(overrides)
+    return item
+
+
+def _with_rf(status: str | None, items=None, *, code: str = "9999", reason: str | None = None) -> dict:
+    index = copy.deepcopy(INDEX)
+    if status is not None:
+        index["research_feed_source"] = {"status": status, "generated_at": None, "reason": reason}
+    for sec_code, sec in index["securities"].items():
+        sec["research_feed"] = (list(items or []) if sec_code == code else []) if status == "OK" else None
+    return index
+
+
+@unittest.skipUnless(NODE, "node is required to execute the page logic")
+class ResearchFeedViewTest(unittest.TestCase):
+    run_core = CoreLogicTest.run_core
+    render_texts = CoreLogicTest.render_texts
+
+    def _section(self, index: dict, code: str = "9999") -> list[dict]:
+        nodes = self.render_texts(index, code)
+        starts = [i for i, n in enumerate(nodes) if "risk-check-research-feed" in n["cls"]]
+        if not starts:
+            return []
+        self.assertEqual(1, len(starts))
+        section = nodes[starts[0]]
+        rest = nodes[starts[0]:]
+        # 区切り: 次の section（織り込み）の手前まで。
+        end = next((i for i, n in enumerate(rest[1:], 1) if n["tag"] == "section"), len(rest))
+        self.assertTrue(section["text"])
+        return rest[:end]
+
+    def _texts(self, nodes: list[dict]) -> list[str]:
+        return [n["text"] for n in nodes if n["tag"] in ("h3", "p", "strong", "span", "a")]
+
+    def test_statuses_match_the_research_feed_page(self):
+        spec_rf = importlib.util.spec_from_file_location("build_research_feed", HERE / "build_research_feed.py")
+        brf = importlib.util.module_from_spec(spec_rf)
+        spec_rf.loader.exec_module(brf)
+        self.assertEqual(brf.STATUSES, brc.RESEARCH_FEED_STATUSES)
+
+    def test_not_provided_shows_no_section(self):
+        for status in ("NOT_PROVIDED", None):  # None: 古い index（research_feed_source が無い）
+            index = _with_rf(status)
+            self.assertIsNone(self.run_core(index, "9999")["researchFeed"])
+            self.assertEqual([], self._section(index))
+
+    def test_unavailable_is_not_zero(self):
+        index = _with_rf("UNAVAILABLE", reason="研究速報の read model: ファイルがない")
+        view = self.run_core(index, "9999")["researchFeed"]
+        self.assertEqual("unavailable", view["status"])
+        texts = self._texts(self._section(index))
+        self.assertIn("研究速報（レビュー前）", texts)
+        self.assertIn("研究速報を読み込めませんでした。", texts)
+        self.assertIn("理由: 研究速報の read model: ファイルがない", texts)
+        self.assertFalse(any("ありません" in t for t in texts), texts)
+        self.assertFalse(any("0件" in t for t in texts), texts)
+        # 状態は OK なのに銘柄の項目が配列でない（食い違い）も「読み込めません」。
+        broken = _with_rf("OK")
+        broken["securities"]["9999"]["research_feed"] = None
+        self.assertEqual("unavailable", self.run_core(broken, "9999")["researchFeed"]["status"])
+        self.assertEqual("unavailable", self.run_core(_with_rf("MYSTERY"), "9999")["researchFeed"]["status"])
+
+    def test_zero_items_says_none_not_no_risk(self):
+        texts = self._texts(self._section(_with_rf("OK", [])))
+        self.assertIn("研究速報（レビュー前）（0件）", texts)
+        self.assertIn("研究員の速報で、正式なレビュー前の情報です。根拠の件数には含めていません。", texts)
+        self.assertIn("この銘柄の研究速報はありません（リスクがないという意味ではありません）。", texts)
+
+    def test_items_show_state_dates_summary_and_links(self):
+        items = [
+            _rf_item("rf-b", status="retracted", revision=2),
+            _rf_item("rf-a", status="corrected"),
+            _rf_item("rf-c", status="mystery", source_url="javascript:alert(1)"),
+        ]
+        section = self._section(_with_rf("OK", items))
+        texts = self._texts(section)
+        self.assertIn("研究速報（レビュー前）（3件）", texts)
+        self.assertEqual(1, texts.count("研究員の速報で、正式なレビュー前の情報です。根拠の件数には含めていません。"))
+        chips = [(n["state"], n["text"]) for n in section if "codex-status-chip" in n["cls"]]
+        self.assertEqual([("unavailable", "棄却"), ("challenging", "訂正"), ("unknown", "不明（mystery）")], chips)
+        self.assertIn("原発表: 2026-12-01", texts)
+        self.assertIn("速報に登録: 2026-12-02 10:30 JST", texts)
+        # 並びは index のまま。要約は太字（risk-check-summary）にしない。
+        summaries = [n["text"] for n in section if n["cls"] == "risk-check-note"]
+        self.assertEqual(["rf-b の合成要約", "rf-a の合成要約", "rf-c の合成要約"], summaries)
+        hrefs = [n["href"] for n in section if n["tag"] == "a"]
+        self.assertEqual(["https://example.com/feed/rf-b", "https://example.com/feed/rf-a", "../research-feed/"], hrefs)
+        self.assertIn("元の記録: リンクなし", texts)
+        self.assertIn("研究速報の一覧を開く", texts)
+
+    def test_summary_is_text_not_html(self):
+        payload = "<script>alert(1)</script><b>x</b>"
+        section = self._section(_with_rf("OK", [_rf_item("rf-x", summary=payload)]))
+        self.assertIn(payload, [n["text"] for n in section if n["cls"] == "risk-check-note"])
+        self.assertFalse(any(n["tag"] in ("script", "b") for n in section))
+
+    def test_section_comes_after_upcoming_and_counts_stay(self):
+        with_feed = _with_rf("OK", [_rf_item("rf-a")])
+        nodes = self.render_texts(with_feed, "9999")
+        h3 = [n["text"] for n in nodes if n["tag"] == "h3"]
+        upcoming = next(i for i, t in enumerate(h3) if t.startswith("次に決まること"))
+        self.assertTrue(h3[upcoming + 1].startswith("研究速報（レビュー前）"), h3)
+        self.assertEqual("織り込み", h3[upcoming + 2])
+        # 速報は根拠に数えない: 速報の欄を除けば、速報なしと同じ表示。
+        # 先頭（結果欄そのもの）は全体の文字を持つので除き、速報の欄の部分木（先行順で連続）を抜いて比べる。
+        without = self.render_texts(_with_rf("NOT_PROVIDED"), "9999")
+        start = next(i for i, n in enumerate(nodes) if "risk-check-research-feed" in n["cls"])
+        end = start + len(self._section(with_feed))
+        self.assertEqual([n["text"] for n in without[1:]], [n["text"] for n in nodes[1:start] + nodes[end:]])
+        view = self.run_core(with_feed, "9999")
+        base = self.run_core(_with_rf("NOT_PROVIDED"), "9999")
+        view.pop("researchFeed"), base.pop("researchFeed")
+        self.assertEqual(base, view)
+
+    def test_security_not_in_index_shows_no_section(self):
+        self.assertEqual("not_found", self.run_core(_with_rf("OK", [_rf_item("rf-a")]), "1234")["status"])
+        self.assertEqual([], self._section(_with_rf("OK", [_rf_item("rf-a")]), "1234"))
+
+
+class ResearchFeedWorkflowTest(unittest.TestCase):
+    """#1860 仕様5: 研究速報の step を index の生成より前に置き、同じ read model を渡す（step の順番と引数1つだけ）。"""
+
+    def test_research_feed_is_published_before_the_index_and_passed_to_it(self):
+        workflow = (ROOT / ".github" / "workflows" / "publish-site.yml").read_text(encoding="utf-8")
+        read_model = '"${RUNNER_TEMP}/research-feed/read-model.json"'
+        fetch = workflow.index("python3 scripts/research_feed_fetch.py")
+        generate = workflow.index("python3 -m scripts.risk_check.build_security_risk_index")
+        self.assertLess(fetch, generate)
+        self.assertIn("--output " + read_model, workflow[fetch:generate])
+        line = workflow[generate:workflow.index("\n", generate)]
+        self.assertTrue(line.endswith("--research-feed " + read_model), line)
+        self.assertEqual(1, workflow.count("--research-feed "))
+        self.assertEqual(1, workflow.count("- name: Publish research feed"))
+
+
 if __name__ == "__main__":
     unittest.main()

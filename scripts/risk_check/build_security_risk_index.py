@@ -76,9 +76,21 @@ buy/sell wording or composite scores. Fail-closed rules:
 * unknown values stay ``UNKNOWN`` / ``null`` and are never filled with a
   neutral value.
 
+* ``research_feed`` - #1860 (#1647 S4): with ``--research-feed`` (the
+  research-feed read model, docs/platform/research-feed-v1.md §5), up to
+  ``RESEARCH_FEED_MAX_PER_SECURITY`` items whose ``tickers`` name the security,
+  in the read model's order (``feed_published_at`` newest first), the values
+  copied as they are. These are researchers' flashes BEFORE review: they are
+  never evidence and never change ``direct`` / ``indirect`` / ``upcoming`` /
+  ``coverage`` / ``research_scope`` / ``hypotheses`` nor add a security.
+  Top-level ``research_feed_source`` is ``OK`` / ``UNAVAILABLE`` (with a
+  reason; the build does not fail) / ``NOT_PROVIDED``; ``research_feed`` is
+  ``null`` unless it is ``OK``, so that "could not read" is never "0 flashes".
+
 CLI::
 
     python3 -m scripts.risk_check.build_security_risk_index --output PATH [--as-of YYYY-MM-DD]
+        [--research-feed READ_MODEL_JSON]
 """
 from __future__ import annotations
 
@@ -155,6 +167,15 @@ DIRECTIONS = {"TO_AFFECTS_FROM", "FROM_AFFECTS_TO", "BOTH"}
 # without a TSE code (overseas / unlisted, e.g. NVIDIA), MACRO a macro factor.
 TARGET_TYPES = {"SECURITY", "COMPANY", "PERSON", "POLICY", "THEME", "MACRO"}
 CONFIDENCES = {"CONFIRMED", "SUPPORTING", "UNVERIFIED"}
+
+# #1860 (#1647 S4): research flashes (research-feed read model, docs/platform/research-feed-v1.md §5).
+RESEARCH_FEED_SCHEMA = "research-feed-read-model-v1"
+RESEARCH_FEED_MAX_PER_SECURITY = 5
+RESEARCH_FEED_EMITTED_KEYS = (
+    "research_id", "revision", "status", "importance", "summary", "event_as_of",
+    "recorded_at", "feed_published_at", "source_url", "hypothesis_impact", "open_questions",
+)
+RESEARCH_FEED_REQUIRED_STR = ("research_id", "status", "summary", "feed_published_at")
 
 NOTICE = (
     "購入前リスクチェック用の根拠一覧（read model）。売買推奨・判定ラベル・点数ではない。"
@@ -909,7 +930,50 @@ def _sort_key(row: dict[str, Any]) -> tuple:
     )
 
 
-def build_index(root: Path, as_of: date) -> dict[str, Any]:
+# ---------------------------------------------------------------- research feed
+
+def _research_feed_failure(reason: str) -> tuple[dict[str, list[dict[str, Any]]], dict[str, Any]]:
+    return {}, {"status": "UNAVAILABLE", "generated_at": None, "reason": reason}
+
+
+def _load_research_feed(path: Path | None) -> tuple[dict[str, list[dict[str, Any]]], dict[str, Any]]:
+    """#1860 (#1647 S4): the research flashes per security code, and the state of the read model.
+
+    ``None`` means the option was not given (``NOT_PROVIDED``). A missing,
+    unparsable or off-contract read model is ``UNAVAILABLE`` with a reason and
+    adds nothing; the build never fails on it. The read model's order
+    (``feed_published_at`` newest first) is kept and the values are copied as
+    they are (never rebuilt or summarised).
+    """
+    if path is None:
+        return {}, {"status": "NOT_PROVIDED", "generated_at": None, "reason": None}
+    data, error = _read_json(path)
+    if error:
+        # The path itself is not emitted (it is a runner temp path).
+        return _research_feed_failure(f"研究速報の read model: {error}")
+    if not isinstance(data, dict) or data.get("schema") != RESEARCH_FEED_SCHEMA \
+            or not isinstance(data.get("items"), list):
+        return _research_feed_failure("研究速報の read model の形式が契約と違う")
+    generated = data.get("generated_at")
+    if generated is not None and not isinstance(generated, str):
+        return _research_feed_failure("研究速報の read model の形式が契約と違う")
+    by_code: dict[str, list[dict[str, Any]]] = {}
+    for item in data["items"]:
+        # One off-contract item makes the whole read model untrustworthy: it is
+        # not skipped silently (a skipped flash would look like "no flash").
+        if not isinstance(item, dict) or not isinstance(item.get("tickers"), list) \
+                or not all(isinstance(t, str) for t in item["tickers"]) \
+                or any(not isinstance(item.get(key), str) for key in RESEARCH_FEED_REQUIRED_STR):
+            return _research_feed_failure("研究速報の read model の項目の形式が契約と違う")
+        row = {key: deepcopy(item.get(key)) for key in RESEARCH_FEED_EMITTED_KEYS}
+        for code in dict.fromkeys(item["tickers"]):  # a duplicated ticker counts once
+            rows = by_code.setdefault(code, [])
+            if len(rows) < RESEARCH_FEED_MAX_PER_SECURITY:
+                rows.append(deepcopy(row))
+    return by_code, {"status": "OK", "generated_at": generated, "reason": None}
+
+
+def build_index(root: Path, as_of: date, research_feed: Path | None = None) -> dict[str, Any]:
     col = _Collector(as_of)
     _load_candidates(root, col, NEWS_THEME, "THEME_EVIDENCE")
     _load_candidates(root, col, EARNINGS_CHANGE, "EARNINGS_CHANGE")
@@ -919,6 +983,8 @@ def build_index(root: Path, as_of: date) -> dict[str, Any]:
     relations, relation_summary = _load_relations(root, col)
     hypotheses, hypotheses_source = _load_hypotheses(root, as_of)
     discoveries, discovery_source = _load_discoveries(root)
+    # #1860: read last and kept apart; it never adds a security nor changes any other field.
+    flashes, research_feed_source = _load_research_feed(research_feed)
 
     indirect: dict[str, list[dict[str, Any]]] = {}
     via_upcoming: dict[str, list[dict[str, Any]]] = {}
@@ -994,6 +1060,10 @@ def build_index(root: Path, as_of: date) -> dict[str, Any]:
             },
             "hypotheses": hypotheses.get(code, []),
             "discovery_records": deepcopy(discoveries.get(code, [])),
+            # #1860: null unless the read model was read (never "0 flashes" for "could not read").
+            "research_feed": (
+                deepcopy(flashes.get(code, [])) if research_feed_source["status"] == "OK" else None
+            ),
         }
 
     return {
@@ -1010,6 +1080,7 @@ def build_index(root: Path, as_of: date) -> dict[str, Any]:
         "dropped_without_evidence": dict(sorted(col.dropped.items())),
         "hypotheses_source": hypotheses_source,
         "discovery_registry": discovery_source,
+        "research_feed_source": research_feed_source,
         "securities": securities,
     }
 
@@ -1019,9 +1090,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--as-of", help="YYYY-MM-DD (default: today in JST)")
     parser.add_argument("--root", type=Path, default=Path("."), help="repository root (default: .)")
+    parser.add_argument(
+        "--research-feed", type=Path,
+        help="#1860: research-feed read model (research-feed-read-model-v1). Optional; unreadable is UNAVAILABLE",
+    )
     args = parser.parse_args(argv)
     as_of = date.fromisoformat(args.as_of) if args.as_of else datetime.now(JST).date()
-    index = build_index(args.root, as_of)
+    index = build_index(args.root, as_of, args.research_feed)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(index, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"Security risk index: {len(index['securities'])} securities -> {args.output}")

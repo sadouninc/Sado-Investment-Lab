@@ -304,6 +304,19 @@ DISCOVERY_RESEARCH_STATES = {
     "WATCH": {"label": "監視の対象として記録（WATCH）", "state": "unknown"},
 }
 
+# #1860（#1647 S4）: 研究速報の状態 → 表示名と data-state。研究速報の画面（build_research_feed.STATUSES）と
+# 同じ言葉・同じトークン（.github/pages/test_build_risk_check.py で一致を固定）。ここに無い値は「不明（値）」。
+RESEARCH_FEED_STATUSES = {
+    "flash": {"label": "速報", "state": "unknown"},
+    "investigating": {"label": "調査中", "state": "unknown"},
+    "review_waiting": {"label": "レビュー待ち", "state": "unknown"},
+    "verified": {"label": "検証済み", "state": "normal"},
+    "corrected": {"label": "訂正", "state": "challenging"},
+    "retracted": {"label": "棄却", "state": "unavailable"},
+}
+# /risk-check/ から研究速報の一覧へ（同じサイトの相対パス。外部へは出ない）。
+RESEARCH_FEED_PAGE = "../research-feed/"
+
 TEXT = {
     "not_found": "この銘柄の根拠はまだありません（リスクがないという意味ではありません）。",
     "invalid_code": "銘柄コードは4桁（例: 6622、285A）で入力してください。",
@@ -445,6 +458,23 @@ TEXT = {
     "known_discovered_title": "発掘研究のみ・根拠未収録（{count}件）",
     # #1724（⭐️ミナ D-P3-2）: 見出しの末尾のこの部分は折り返さない（320px で「根拠未収 / 録」と語の途中で折れないように）。
     "known_discovered_nowrap": "根拠未収録（{count}件）",
+    # #1860（#1647 S4）: 研究速報（レビュー前）。根拠の件数には数えない。最終文言は⭐️ミナの Design Gate で決める。
+    "rf_title": "研究速報（レビュー前）",
+    "rf_title_count": "研究速報（レビュー前）（{count}件）",
+    "rf_caution": "研究員の速報で、正式なレビュー前の情報です。根拠の件数には含めていません。",
+    "rf_empty": "この銘柄の研究速報はありません（リスクがないという意味ではありません）。",
+    "rf_unavailable_title": "読み込めません",
+    "rf_unavailable": "研究速報を読み込めませんでした。",
+    "rf_unavailable_reason": "理由: {reason}",
+    "rf_reason_mismatch": "根拠データの研究速報の項目が読み込みの状態と一致しません",
+    "rf_status_unknown": "不明（{status}）",
+    "rf_event_as_of": "原発表: {date}",
+    "rf_published": "速報に登録: {time}",
+    "rf_unknown_time": "不明",
+    "rf_source": "元の記録: ",
+    "rf_source_none": "元の記録: リンクなし",
+    "rf_source_link": "研究員の記録を開く",
+    "rf_feed_link": "研究速報の一覧を開く",
 }
 
 
@@ -506,6 +536,8 @@ def _config_json() -> str:
         "relationConfidenceStates": RELATION_CONFIDENCE_STATES,
         "relationsShown": RELATIONS_SHOWN,
         "discoveryResearchStates": DISCOVERY_RESEARCH_STATES,
+        "researchFeedStatuses": RESEARCH_FEED_STATUSES,
+        "researchFeedPage": RESEARCH_FEED_PAGE,
         "text": TEXT,
     }
     # "</" を含めない（<script> を途中で閉じさせない）。
@@ -1409,6 +1441,46 @@ function riskCheckCore(config) {
       message: null, items: rows.map(discoveryItem) };
   }
 
+  // #1860（#1647 S4）: 研究速報（レビュー前）。根拠の件数・鮮度には入れない。
+  // NOT_PROVIDED・状態の項目なし（古い index）→ null（欄を出さない）。UNAVAILABLE・食い違い → 読み込めません。
+  // OK で 0件 → 「ありません」。読めなかったことを 0件に見せない。
+  var SAFE_HTTPS_RE = /^https:\/\/[^\s"'<>`\\\u0000-\u001f\u007f]+$/;
+  function researchFeedItem(item) {
+    var t = config.text;
+    var known = Object.prototype.hasOwnProperty.call(config.researchFeedStatuses, item.status);
+    var entry = known ? config.researchFeedStatuses[item.status] : null;
+    var eventText = formatJst(item.event_as_of);
+    var published = formatJst(item.feed_published_at);
+    return {
+      state: entry ? entry.state : 'unknown',
+      label: entry ? entry.label : fill(t.rf_status_unknown, { status: String(item.status) }),
+      summary: typeof item.summary === 'string' ? item.summary : '',
+      // 原発表は日付だけ（JST に直した日付。読めなければ元の文字列）。
+      eventAsOf: fill(t.rf_event_as_of, { date: eventText ? (/ JST$/.test(eventText) ? eventText.slice(0, 10) : eventText) : t.rf_unknown_time }),
+      published: fill(t.rf_published, { time: published || t.rf_unknown_time }),
+      sourceUrl: typeof item.source_url === 'string' && SAFE_HTTPS_RE.test(item.source_url) ? item.source_url : null
+    };
+  }
+
+  function researchFeedView(index, sec) {
+    var t = config.text;
+    var source = index && index.research_feed_source;
+    if (!source || typeof source !== 'object' || source.status === 'NOT_PROVIDED') { return null; }
+    var unavailable = function (reason) {
+      return { status: 'unavailable', title: t.rf_title, alertTitle: t.rf_unavailable_title, message: t.rf_unavailable,
+        reason: reason ? fill(t.rf_unavailable_reason, { reason: reason }) : null, items: [] };
+    };
+    if (source.status !== 'OK') {
+      return unavailable(typeof source.reason === 'string' && source.reason ? source.reason : null);
+    }
+    var rows = sec && sec.research_feed;
+    if (!Array.isArray(rows)) { return unavailable(t.rf_reason_mismatch); }
+    var items = objectItems(rows).map(researchFeedItem);
+    return { status: items.length ? 'listed' : 'empty',
+      title: fill(t.rf_title_count, { count: items.length }), caution: t.rf_caution,
+      message: items.length ? null : t.rf_empty, items: items, feedPage: config.researchFeedPage, feedLink: t.rf_feed_link };
+  }
+
   function view(index, raw) {
     var code = normalizeCode(raw);
     if (!CODE_RE.test(code)) {
@@ -1472,6 +1544,7 @@ function riskCheckCore(config) {
       emptyDirect: onlyDiscovered ? config.text.no_direct_discovered : config.text.no_direct,
       emptyIndirect: emptyIndirectText(scope, relations),
       emptyUpcoming: config.text.no_upcoming,
+      researchFeed: researchFeedView(index, sec),
       pricedIn: config.text.priced_in
     };
   }
@@ -1652,6 +1725,49 @@ if (typeof document !== 'undefined') {
       var list = el('ul', { 'class': 'risk-check-list' });
       items.forEach(function (item) { list.appendChild(itemNode(item)); });
       sec.appendChild(list);
+      return sec;
+    }
+
+    // #1860（#1647 S4）: 研究速報（レビュー前）。要約は文字として出す（textContent）。太字にしない。
+    function researchFeedNode(view) {
+      var sec = el('section', { 'class': 'risk-check-section risk-check-research-feed' });
+      sec.appendChild(el('h3', null, view.title));
+      if (view.status === 'unavailable') {
+        var box = alertBox('unavailable', view.alertTitle, view.message);
+        if (view.reason) { box.appendChild(el('p', { 'class': 'risk-check-note' }, view.reason)); }
+        sec.appendChild(box);
+        return sec;
+      }
+      sec.appendChild(el('p', { 'class': 'codex-card-question' }, view.caution));
+      if (!view.items.length) {
+        sec.appendChild(alertBox('unknown', '0件', view.message));
+      } else {
+        var list = el('ul', { 'class': 'risk-check-list' });
+        view.items.forEach(function (item) {
+          var card = el('li', { 'class': 'codex-evidence' });
+          var head = el('p', { 'class': 'codex-evidence__meta' });
+          head.appendChild(chip(item.state, item.label));
+          card.appendChild(head);
+          card.appendChild(el('p', { 'class': 'risk-check-note' }, item.summary));
+          var meta = el('p', { 'class': 'codex-evidence__meta' });
+          meta.appendChild(el('span', { 'class': 'risk-check-date' }, item.eventAsOf));
+          meta.appendChild(document.createTextNode(' · '));
+          meta.appendChild(el('span', { 'class': 'risk-check-date' }, item.published));
+          card.appendChild(meta);
+          if (item.sourceUrl) {
+            var src = el('p', { 'class': 'codex-evidence__meta' }, config.text.rf_source);
+            src.appendChild(link(item.sourceUrl, config.text.rf_source_link));
+            card.appendChild(src);
+          } else {
+            card.appendChild(el('p', { 'class': 'codex-evidence__meta' }, config.text.rf_source_none));
+          }
+          list.appendChild(card);
+        });
+        sec.appendChild(list);
+      }
+      var feed = el('p', { 'class': 'codex-evidence__meta' });
+      feed.appendChild(el('a', { href: view.feedPage }, view.feedLink));
+      sec.appendChild(feed);
       return sec;
     }
 
@@ -1938,6 +2054,7 @@ if (typeof document !== 'undefined') {
       result.appendChild(hypothesesNode(v.hypotheses));
       if (v.discovery) { result.appendChild(discoveryNode(v.discovery)); }
       result.appendChild(section('次に決まること', v.upcoming, v.emptyUpcoming, null, v.emptyUpcomingSources));
+      if (v.researchFeed) { result.appendChild(researchFeedNode(v.researchFeed)); }
       var priced = el('section', { 'class': 'risk-check-section' });
       priced.appendChild(el('h3', null, '織り込み'));
       priced.appendChild(alertBox('unknown', '未評価', v.pricedIn));
