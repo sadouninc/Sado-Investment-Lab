@@ -3773,16 +3773,39 @@ class FeedOnlySecurityTest(unittest.TestCase):
         self.assertEqual("銘柄コード 7777（名前は未登録）", view["feedOnlyHeading"])
         nodes = self.render_texts(_feed_only_index(), "7777")
         self.assertIn("銘柄コード 7777（名前は未登録）", [n["text"] for n in nodes if n["tag"] == "h2"])
-        alerts = [i for i, n in enumerate(nodes) if n["cls"] == "codex-alert"]
-        # 結果の最初の注意の枠が、その1行（本文なし）。そのすぐ後に既存の研究速報の欄が1つだけ続く。
-        first = nodes[alerts[0]]
-        self.assertEqual(("stale", "研究速報が 2件あります。ほかの情報源の材料はまだ集めていません ↓"),
-                         (first["state"], first["text"]))
+        line = "研究速報が 2件あります。ほかの情報源の材料はまだ集めていません ↓"
+        # ⭐️ミナ Design Gate 6537987602: 見出しのカードの中、見出し・基準日の直下（「別の銘柄を調べる」の上）に
+        # 太字の普通の段落として置く。根拠の内訳の段落は出さず、注意の枠にもしない。
+        card = next(i for i, n in enumerate(nodes) if n["cls"] == "codex-summary-card")
+        tags = [(n["tag"], n["text"]) for n in nodes[card + 1:card + 6]]
+        self.assertEqual("h2", tags[0][0])
+        self.assertTrue(tags[1][1].startswith("根拠データの基準日: "))
+        self.assertEqual([("p", line), ("strong", line)], tags[2:4])
+        self.assertEqual(("p", "別の銘柄を調べる"), tags[4])
+        prefix = brc.TEXT["summary_breakdown"].split("{items}")[0]
+        self.assertFalse(any(n["text"].startswith(prefix) for n in nodes), "根拠の内訳の段落は出さない")
+        self.assertFalse(any(n["cls"] == "codex-alert" and n["text"] == line for n in nodes))
+        self.assertEqual(1, sum(1 for n in nodes if n["tag"] == "strong" and n["text"] == line))
+        # カードのすぐ後の最初の section が、既存の研究速報の欄（1つだけ）。
         sections = [i for i, n in enumerate(nodes) if n["tag"] == "section"]
         feed = [i for i in sections if "risk-check-research-feed" in nodes[i]["cls"]]
         self.assertEqual(1, len(feed))
-        self.assertEqual(feed[0], next(i for i in sections if i > alerts[0]))
+        self.assertEqual(feed[0], sections[0])
         self.assertTrue(nodes[feed[0]]["text"].startswith("研究速報（レビュー前）（2件）"))
+
+    def test_normal_security_keeps_the_breakdown_and_has_no_feed_only_line(self):
+        # 根拠の内訳が出る形の銘柄（direct_by_source あり）で、feed_only の印だけを変えて比べる。
+        prefix = brc.TEXT["summary_breakdown"].split("{items}")[0]
+        for mark, shown in ((False, True), (True, False)):
+            index = _feed_only_index(feed_only=mark)
+            index["securities"]["7777"]["research_scope"]["direct_by_source"] = {
+                "news_theme": {"count": 0, "source_status": "OK"}}
+            texts = [n["text"] for n in self.render_texts(index, "7777") if n["tag"] == "p"]
+            with self.subTest(feed_only=mark):
+                self.assertEqual(shown, any(t.startswith(prefix) for t in texts))
+                self.assertEqual(not shown, any("ほかの情報源の材料はまだ集めていません" in t for t in texts))
+        nodes = self.render_texts(_feed_only_index(), "9999")
+        self.assertFalse(any("ほかの情報源の材料はまだ集めていません" in n["text"] for n in nodes))
 
     def test_a_name_is_kept_when_the_index_has_one(self):
         view = self.run_core(_feed_only_index(name="合成名"), "7777")

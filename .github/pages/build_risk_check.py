@@ -134,8 +134,9 @@ S1 の read model（``scripts/risk_check/build_security_risk_index.py`` が作�
 
 #1877（#1647 S4 続き）研究速報だけがある銘柄（``research_scope.feed_only``）:
 
-* 検索で選べる。結果の先頭（見出しのすぐ下）に「研究速報が N件あります。ほかの情報源の材料はまだ集めていません ↓」を
-  1行で出し、その下に既存の「研究速報（レビュー前）」欄を続ける（#1867: 否定形の注釈を重ねない）。
+* 検索で選べる。見出しのカードの「根拠の内訳」の段落の代わりに、見出し・基準日の直下へ
+  「研究速報が N件あります。ほかの情報源の材料はまだ集めていません ↓」を1行（太字の普通の段落）で出し、
+  カードのすぐ下に既存の「研究速報（レビュー前）」欄を続ける（#1867: 否定形の注釈を重ねない。⭐️ミナ 6537987602）。
 * 名前が ``null`` の銘柄は見出しを「銘柄コード 4063（名前は未登録）」にする（推測で埋めない）。
 * 「調べられる銘柄」では「根拠あり」に混ぜず、「研究速報のみ・根拠未収録（N件）」の閉じた入れ子に分ける。
 * 速報は根拠ではないので、件数の要約・内訳・情報源の状態は変えない。``feed_only`` の無い古い index では何もしない。
@@ -2111,7 +2112,13 @@ if (typeof document !== 'undefined') {
       head.appendChild(el('h2', null, v.feedOnlyHeading || (v.code + ' ' + (v.name || '（銘柄名は根拠データにありません）'))));
       head.appendChild(el('p', { 'class': 'codex-card-question' }, '根拠データの基準日: ' + (v.asOf || '不明')));
       if (v.relationSummary) { head.appendChild(el('p', { 'class': 'codex-card-question' }, v.relationSummary)); }
-      if (v.directBreakdownParts) {
+      // #1877（⭐️ミナ Design Gate 6537987602）: 研究速報だけがある銘柄は、根拠の内訳の段落の代わりに
+      // 見出し・基準日の直下（「別の銘柄を調べる」の上）へ状態の1行を普通の段落（太字）で置く。
+      if (v.feedOnlyNotice) {
+        var feedLine = el('p', null);
+        feedLine.appendChild(el('strong', null, v.feedOnlyNotice));
+        head.appendChild(feedLine);
+      } else if (v.directBreakdownParts) {
         var breakdownNode = el('p', { 'class': 'codex-card-question' });
         v.directBreakdownParts.forEach(function (part) {
           breakdownNode.appendChild(part.unit ? el('span', { 'class': 'risk-check-date' }, part.text)
@@ -2138,11 +2145,8 @@ if (typeof document !== 'undefined') {
         showResult();
         return;
       }
-      // #1877: 研究速報だけがある銘柄は、先頭で状態を1行で言い切り、そのすぐ下に研究速報の欄を出す。
-      if (v.feedOnlyNotice) {
-        result.appendChild(alertBox('stale', v.feedOnlyNotice, null));
-        if (v.researchFeed) { result.appendChild(researchFeedNode(v.researchFeed)); }
-      }
+      // #1877: 研究速報だけがある銘柄は、見出しのカードの1行のすぐ下に研究速報の欄を出す。
+      if (v.feedOnlyNotice && v.researchFeed) { result.appendChild(researchFeedNode(v.researchFeed)); }
       // #1395 S-DR: 台帳にだけある銘柄は、0 件の欄より先に「未収録」と言う（「根拠0件」の枠と見た目を分ける）。
       if (v.discoveryNotice) {
         // #1793: 発掘の理由は見出しの直後に1行（文として出す。色だけに頼らない）。理由が無ければ従来と同じ枠。
