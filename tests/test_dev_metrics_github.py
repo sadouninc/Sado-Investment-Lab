@@ -632,8 +632,10 @@ class FencedBlockParsingTest(unittest.TestCase):
         self.assertIsNone(dm.parse_block("```dev-metrics-v1\ntype: feat\n"))
 
     def test_html_comment_inside_text_fence_counts_once(self):
+        # #1851 spec 2 / AC3: an HTML comment block inside a fence is an
+        # example, so it is no longer counted at all (was: counted once).
         body = "例:\n```text\n" + self.html() + "\n```\n"
-        self.assertEqual(dm.parse_block(self.html()), dm.parse_block(body))
+        self.assertIsNone(dm.parse_block(body))
 
     def test_other_info_string_fence_is_not_read(self):
         self.assertIsNone(dm.parse_block("```yaml\ntype: feat\ndod_target: L4\n```"))
@@ -701,6 +703,63 @@ class CommonMarkFenceTest(unittest.TestCase):
         self.assertEqual(expected, dm.parse_block(body))
         # A 4-space indented "fence" does not hide a following real block.
         self.assertEqual(expected, dm.parse_block("    ~~~text\n\n" + self.fence()))
+
+
+class HtmlCommentInsideFenceTest(unittest.TestCase):
+    """#1851: an HTML comment block inside a code fence is an example."""
+
+    FIELDS = FencedBlockParsingTest.FIELDS
+    html = FencedBlockParsingTest.html
+    EXAMPLE = "<!-- dev-metrics-v1\ntype: feat | fix | test\ndod_target: L4\n-->"
+
+    def test_example_in_backtick_fence_and_real_block_outside(self):
+        # AC1. Before #1851 the example was counted too, so this was None.
+        expected = dm.parse_block(self.html())
+        self.assertIsNotNone(expected)
+        body = "書き方:\n```text\n" + self.EXAMPLE + "\n```\n\n" + self.html()
+        self.assertEqual(expected, dm.parse_block(body))
+        # The real block may also come before the example.
+        body = self.html() + "\n\n```text\n" + self.EXAMPLE + "\n```\n"
+        self.assertEqual(expected, dm.parse_block(body))
+        # A fence with no info string, a longer fence and CRLF behave the same.
+        self.assertEqual(expected, dm.parse_block("```\n" + self.EXAMPLE + "\n```\n" + self.html()))
+        self.assertEqual(expected, dm.parse_block("````md\n" + self.EXAMPLE + "\n```\n````\n" + self.html()))
+        crlf = ("```text\n" + self.EXAMPLE + "\n```\n" + self.html()).replace("\n", "\r\n")
+        self.assertEqual(dm.parse_block(self.html().replace("\n", "\r\n")), dm.parse_block(crlf))
+
+    def test_example_in_tilde_fence_and_real_block_outside(self):
+        # AC2.
+        expected = dm.parse_block(self.html())
+        body = "~~~text\n" + self.EXAMPLE + "\n~~~\n" + self.html()
+        self.assertEqual(expected, dm.parse_block(body))
+        # Indented (0-3 spaces) tilde fence.
+        body = "   ~~~\n" + self.EXAMPLE + "\n   ~~~\n" + self.html()
+        self.assertEqual(expected, dm.parse_block(body))
+
+    def test_example_only_is_none(self):
+        # AC3.
+        self.assertIsNone(dm.parse_block("```text\n" + self.html() + "\n```"))
+        self.assertIsNone(dm.parse_block("~~~\n" + self.html() + "\n~~~"))
+        # The example inside a ```dev-metrics-v1 fence is not counted either
+        # (spec 3): the fence itself is the one block.
+        fenced = "```dev-metrics-v1\n" + self.FIELDS + "<!-- dev-metrics-v1 -->\n```"
+        block = dm.parse_block(fenced)
+        self.assertIsNotNone(block)
+        self.assertEqual("fix", block["type"])
+
+    def test_unclosed_fence_hides_the_rest(self):
+        # AC4 / spec 4: an unclosed fence runs to the end of the body.
+        self.assertIsNone(dm.parse_block("```text\n例\n\n" + self.html()))
+        self.assertIsNone(dm.parse_block("~~~\n例\n" + self.html()))
+        # A real block before the unclosed fence is still counted.
+        expected = dm.parse_block(self.html())
+        self.assertEqual(expected, dm.parse_block(self.html() + "\n```text\n" + self.EXAMPLE))
+
+    def test_four_space_indent_is_not_a_fence(self):
+        # AC4: 4-space indented ```text is indented code, not a fence.
+        expected = dm.parse_block(self.html())
+        self.assertEqual(expected, dm.parse_block("    ```text\n\n" + self.html()))
+        self.assertEqual(expected, dm.parse_block("    ```text\n" + self.html() + "\n    ```"))
 
 
 HANDOFF_FIXTURE = Path(__file__).parent / "fixtures" / "dev_metrics" / "scenario_handoff_field.json"
