@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "as_of": "2026-12-28",
+  "as_of": "2026-12-29",
   "notice": "購入前リスクチェック用の根拠一覧（read model）。売買推奨・判定ラベル・点数ではない。項目がないこと、情報源が MISSING / STALE であることは「リスクなし」を意味しない。関係は1段だけたどる。",
   "freshness_rules": {
     "item_stale_after_days": 30,
@@ -52,7 +52,7 @@
     "news_theme": {
       "status": "OK",
       "path": "data/candidates/news-theme.json",
-      "last_updated": "2026-12-27"
+      "last_updated": "2026-12-28"
     },
     "relations": {
       "status": "STALE",
@@ -90,7 +90,7 @@
   },
   "research_feed_source": {
     "status": "OK",
-    "generated_at": "2026-12-28T14:56:01+00:00",
+    "generated_at": "2026-12-28T15:59:36+00:00",
     "reason": null
   },
   "securities": {
@@ -147,7 +147,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -272,7 +272,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -397,7 +397,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -561,7 +561,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -649,7 +649,7 @@
           "occurred_at": "2026-08-13",
           "fetched_at": null,
           "freshness": "STALE",
-          "age_days": 137,
+          "age_days": 138,
           "confidence": "UNKNOWN"
         },
         {
@@ -670,7 +670,7 @@
           "occurred_at": "2026-11-26",
           "fetched_at": "2026-12-10T11:20:00Z",
           "freshness": "STALE",
-          "age_days": 32,
+          "age_days": 33,
           "confidence": "UNKNOWN"
         }
       ],
@@ -723,7 +723,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -815,7 +815,7 @@
           "occurred_at": "2026-08-12T12:24:28+00:00",
           "fetched_at": null,
           "freshness": "STALE",
-          "age_days": 138,
+          "age_days": 139,
           "confidence": "UNKNOWN",
           "signal_id": "signal:hormuz-supply-chain-cost-transmission:2026-08-12:1727cb0d6c1c",
           "via": {
@@ -832,7 +832,7 @@
             "observed_at": "2024-02-06",
             "fetched_at": "2026-12-09T11:40:00+09:00",
             "freshness": "STALE",
-            "age_days": 1056,
+            "age_days": 1057,
             "confidence": "SUPPORTING",
             "added_by": "❤️レイ [REI_CLAUDE_SCHEDULED] #1400"
           },
@@ -858,7 +858,7 @@
           "observed_at": "2026-12-03",
           "fetched_at": "2026-12-09T11:40:00+09:00",
           "freshness": "FRESH",
-          "age_days": 25,
+          "age_days": 26,
           "confidence": "UNVERIFIED",
           "added_by": "❤️レイ [REI_CLAUDE_SCHEDULED] #1400",
           "linked_items": 0
@@ -877,7 +877,7 @@
           "observed_at": "2026-11-26",
           "fetched_at": "2026-12-09T11:40:00+09:00",
           "freshness": "STALE",
-          "age_days": 32,
+          "age_days": 33,
           "confidence": "CONFIRMED",
           "added_by": "❤️レイ [REI_CLAUDE_SCHEDULED] #1400",
           "linked_items": 0
@@ -896,7 +896,7 @@
           "observed_at": "2026-11-25",
           "fetched_at": "2026-12-09T11:40:00+09:00",
           "freshness": "STALE",
-          "age_days": 33,
+          "age_days": 34,
           "confidence": "UNVERIFIED",
           "added_by": "❤️レイ [REI_CLAUDE_SCHEDULED] #1400",
           "linked_items": 0
@@ -915,7 +915,7 @@
           "observed_at": "2024-02-06",
           "fetched_at": "2026-12-09T11:40:00+09:00",
           "freshness": "STALE",
-          "age_days": 1056,
+          "age_days": 1057,
           "confidence": "SUPPORTING",
           "added_by": "❤️レイ [REI_CLAUDE_SCHEDULED] #1400",
           "linked_items": 1
@@ -967,7 +967,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -1084,7 +1084,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -1209,7 +1209,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -1300,7 +1300,7 @@
           "occurred_at": "2026-08-12T12:24:28+00:00",
           "fetched_at": null,
           "freshness": "STALE",
-          "age_days": 138,
+          "age_days": 139,
           "confidence": "UNKNOWN",
           "signal_id": "signal:hormuz-supply-chain-cost-transmission:2026-08-12:1727cb0d6c1c"
         }
@@ -1354,7 +1354,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -1471,7 +1471,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -1655,7 +1655,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -1741,13 +1741,15 @@
             "https://www.tepco.co.jp/press/release/2026/pdf4/261201j0101.pdf",
             "https://www.cas.go.jp/jp/seisaku/gx_jikkou_kaigi/senmonka_wg/dai14/shiryo5.pdf",
             "https://www.nedo.go.jp/content/800067944.pdf",
-            "https://www.nedo.go.jp/content/800068153.pdf"
+            "https://www.nedo.go.jp/content/800068153.pdf",
+            "https://www5.cao.go.jp/keizai-shimon/kaigi/minutes/2026/1224shiryo_02.pdf",
+            "https://www5.cao.go.jp/keizai1/danwa/261225_yosandanwa.pdf"
           ],
           "source_ref": [],
           "occurred_at": "2026-12-01",
           "fetched_at": "2026-12-07T11:20:00Z",
           "freshness": "FRESH",
-          "age_days": 27,
+          "age_days": 28,
           "confidence": "UNKNOWN"
         }
       ],
@@ -1800,7 +1802,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -1976,7 +1978,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -2141,7 +2143,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -2266,7 +2268,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -2391,7 +2393,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -2516,7 +2518,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -2641,7 +2643,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -2766,7 +2768,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -2891,7 +2893,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -3016,7 +3018,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -3141,7 +3143,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -3229,7 +3231,7 @@
           "occurred_at": "2026-08-13",
           "fetched_at": null,
           "freshness": "STALE",
-          "age_days": 137,
+          "age_days": 138,
           "confidence": "UNKNOWN"
         },
         {
@@ -3244,7 +3246,7 @@
           "occurred_at": "2026-11-13",
           "fetched_at": "2026-12-01T14:30:00Z",
           "freshness": "STALE",
-          "age_days": 45,
+          "age_days": 46,
           "confidence": "UNKNOWN"
         },
         {
@@ -3263,7 +3265,7 @@
           "occurred_at": "2026-11-13",
           "fetched_at": "2026-12-11T11:18:00Z",
           "freshness": "STALE",
-          "age_days": 45,
+          "age_days": 46,
           "confidence": "UNKNOWN"
         }
       ],
@@ -3316,7 +3318,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -3482,7 +3484,7 @@
           "occurred_at": null,
           "fetched_at": "2026-12-10T13:43:00Z",
           "freshness": "FRESH",
-          "age_days": 18,
+          "age_days": 19,
           "confidence": "UNKNOWN",
           "event_date": "2027-02-12",
           "event_status": "CONFIRMED"
@@ -3535,7 +3537,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -3677,7 +3679,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -3765,7 +3767,7 @@
           "occurred_at": "2026-11-13",
           "fetched_at": "2026-12-01T14:00:00Z",
           "freshness": "STALE",
-          "age_days": 45,
+          "age_days": 46,
           "confidence": "UNKNOWN"
         }
       ],
@@ -3818,7 +3820,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -3943,7 +3945,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -4068,7 +4070,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -4150,13 +4152,15 @@
           "summary": "AI・データセンター・電力インフラの設備投資を受ける電力機器メーカー。2026-07-30 開示の2027年3月期 第1四半期決算短信で、電力・製造業・データセンター等の設備投資が堅調と記載し、海外データセンター需要に対応した生産体制強化と、国内工場での変圧器・開閉装置、電機盤・電源盤の生産能力増強に取り組んだと記載。source_url の PDF は期中レビュー完了に伴う 2026-08-07 付の掲載版で、2026-07-30 に開示した四半期連結財務諸表から変更なしと記載（disclosed_at は当初開示日の 2026-07-30）。",
           "source_url": "https://www2.jpx.co.jp/disc/65040/140120260731505085.pdf",
           "source_urls": [
-            "https://www2.jpx.co.jp/disc/65040/140120260731505085.pdf"
+            "https://www2.jpx.co.jp/disc/65040/140120260731505085.pdf",
+            "https://www5.cao.go.jp/keizai-shimon/kaigi/minutes/2026/1224shiryo_02.pdf",
+            "https://www5.cao.go.jp/keizai1/danwa/261225_yosandanwa.pdf"
           ],
           "source_ref": [],
           "occurred_at": "2026-07-30",
           "fetched_at": "2026-12-07T11:20:00Z",
           "freshness": "STALE",
-          "age_days": 151,
+          "age_days": 152,
           "confidence": "UNKNOWN"
         }
       ],
@@ -4209,7 +4213,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -4377,7 +4381,7 @@
           "occurred_at": "2026-11-05",
           "fetched_at": "2026-12-01T14:20:00Z",
           "freshness": "STALE",
-          "age_days": 53,
+          "age_days": 54,
           "confidence": "UNKNOWN"
         }
       ],
@@ -4430,7 +4434,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -4606,7 +4610,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -4731,7 +4735,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -4856,7 +4860,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -5022,7 +5026,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -5147,7 +5151,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -5272,7 +5276,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -5397,7 +5401,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -5522,7 +5526,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -5647,7 +5651,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -5772,7 +5776,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -5897,7 +5901,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -5985,7 +5989,7 @@
           "occurred_at": "2026-11-06",
           "fetched_at": "2026-12-01T14:00:00Z",
           "freshness": "STALE",
-          "age_days": 52,
+          "age_days": 53,
           "confidence": "UNKNOWN"
         },
         {
@@ -6003,7 +6007,7 @@
           "occurred_at": "2026-11-06",
           "fetched_at": "2026-12-10T11:20:00Z",
           "freshness": "STALE",
-          "age_days": 52,
+          "age_days": 53,
           "confidence": "UNKNOWN"
         }
       ],
@@ -6056,7 +6060,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -6256,7 +6260,7 @@
           "occurred_at": "2026-11-11",
           "fetched_at": "2026-12-01T14:00:00Z",
           "freshness": "STALE",
-          "age_days": 47,
+          "age_days": 48,
           "confidence": "UNKNOWN"
         }
       ],
@@ -6309,7 +6313,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -6426,7 +6430,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -6568,7 +6572,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -6693,7 +6697,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -6818,7 +6822,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -6943,7 +6947,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
