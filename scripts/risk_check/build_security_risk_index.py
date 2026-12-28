@@ -82,10 +82,21 @@ buy/sell wording or composite scores. Fail-closed rules:
   in the read model's order (``feed_published_at`` newest first), the values
   copied as they are. These are researchers' flashes BEFORE review: they are
   never evidence and never change ``direct`` / ``indirect`` / ``upcoming`` /
-  ``coverage`` / ``research_scope`` / ``hypotheses`` nor add a security.
+  ``coverage`` / ``research_scope`` / ``hypotheses`` of a security.
   Top-level ``research_feed_source`` is ``OK`` / ``UNAVAILABLE`` (with a
   reason; the build does not fail) / ``NOT_PROVIDED``; ``research_feed`` is
   ``null`` unless it is ``OK``, so that "could not read" is never "0 flashes".
+* ``research_scope.feed_only`` - #1877 (#1647 S4): when the read model is
+  ``OK``, a flash's ticker that matches ``SECURITY_CODE_RE`` is added to the
+  index so that it can be looked up, even when no other source names it.
+  Such a security has ``feed_only: true`` (every other security ``false``),
+  empty ``direct`` / ``indirect`` / ``upcoming`` / ``relations`` /
+  ``hypotheses`` / ``discovery_records``, ``name: null`` (the read model has no
+  name; it is never guessed) and the usual ``coverage``. The flashes are still
+  not evidence, and the values of every security that was already in the
+  index stay exactly the same. Tickers that are not security codes are not
+  added; ``research_feed_source.skipped_tickers`` counts them (distinct).
+  ``NOT_PROVIDED`` / ``UNAVAILABLE`` add nothing.
 
 CLI::
 
@@ -958,6 +969,7 @@ def _load_research_feed(path: Path | None) -> tuple[dict[str, list[dict[str, Any
     if generated is not None and not isinstance(generated, str):
         return _research_feed_failure("研究速報の read model の形式が契約と違う")
     by_code: dict[str, list[dict[str, Any]]] = {}
+    skipped: set[str] = set()
     for item in data["items"]:
         # One off-contract item makes the whole read model untrustworthy: it is
         # not skipped silently (a skipped flash would look like "no flash").
@@ -967,10 +979,14 @@ def _load_research_feed(path: Path | None) -> tuple[dict[str, list[dict[str, Any
             return _research_feed_failure("研究速報の read model の項目の形式が契約と違う")
         row = {key: deepcopy(item.get(key)) for key in RESEARCH_FEED_EMITTED_KEYS}
         for code in dict.fromkeys(item["tickers"]):  # a duplicated ticker counts once
+            if not SECURITY_CODE_RE.match(code):
+                # #1877: not a security code (e.g. an overseas ticker): never added, only counted.
+                skipped.add(code)
+                continue
             rows = by_code.setdefault(code, [])
             if len(rows) < RESEARCH_FEED_MAX_PER_SECURITY:
                 rows.append(deepcopy(row))
-    return by_code, {"status": "OK", "generated_at": generated, "reason": None}
+    return by_code, {"status": "OK", "generated_at": generated, "reason": None, "skipped_tickers": len(skipped)}
 
 
 def build_index(root: Path, as_of: date, research_feed: Path | None = None) -> dict[str, Any]:
@@ -983,7 +999,8 @@ def build_index(root: Path, as_of: date, research_feed: Path | None = None) -> d
     relations, relation_summary = _load_relations(root, col)
     hypotheses, hypotheses_source = _load_hypotheses(root, as_of)
     discoveries, discovery_source = _load_discoveries(root)
-    # #1860: read last and kept apart; it never adds a security nor changes any other field.
+    # #1860: read last and kept apart; it never changes any other field. #1877: it may only add
+    # securities that no other source names (``research_scope.feed_only``).
     flashes, research_feed_source = _load_research_feed(research_feed)
 
     indirect: dict[str, list[dict[str, Any]]] = {}
@@ -1032,6 +1049,10 @@ def build_index(root: Path, as_of: date, research_feed: Path | None = None) -> d
         codes.add(code)
         for row in rows:
             col.name(code, row["name"])
+    # #1877: securities named only by a research flash are added last (only when the read model
+    # was read), so that they can be looked up; nothing else about them is filled in.
+    feed_only = set(flashes) - codes if research_feed_source["status"] == "OK" else set()
+    codes |= feed_only
 
     coverage = {key: col.coverage[key] for key in sorted(col.coverage)}
     securities: dict[str, Any] = {}
@@ -1057,6 +1078,8 @@ def build_index(root: Path, as_of: date, research_feed: Path | None = None) -> d
                 "discovery_status": _discovery_scope(
                     code, discovery_source, discoveries.get(code, []), code in discovered_only
                 ),
+                # #1877: true only for a security that is in the index because of a research flash alone.
+                "feed_only": code in feed_only,
             },
             "hypotheses": hypotheses.get(code, []),
             "discovery_records": deepcopy(discoveries.get(code, [])),
