@@ -18,6 +18,9 @@ publish-site の build job から1回だけ呼ぶ。手順は次の3つで、既
 * 取得は許可リストの Issue だけ。書き込みはしない。コメント本文をシェルに渡さない。
 * ページが途中で切れたまま「全件」として扱わない（上限 ``MAX_PAGES`` を超えたら失敗にする）。
 * 画面には生成時刻（この実行の時刻）を出す。失敗のときも出す。
+* **除外した記録を実行画面に出す**（#1853）。除外ごとに ``research_id``・版・理由を注釈（``::warning::``）と
+  ジョブの要約（``GITHUB_STEP_SUMMARY`` があるときだけ）に出す。記録の中身（要約・仮説・URL）は出さず、
+  公開画面・read model・抽出の規則は変えない。
 * **書き手を確かめる**（❤️レイ P1-1）。``From:`` の名乗りは認証ではないため、``author_association`` が
   ``TRUSTED_ASSOCIATIONS``（repo の OWNER・MEMBER・COLLABORATOR）のコメントだけを抽出に渡す。外部の
   アカウントのコメントは名乗りが一致しても載せない（件数だけ ``untrusted_skipped`` に数える）。
@@ -31,6 +34,7 @@ import argparse
 import importlib.util
 import json
 import os
+import re
 import sys
 import urllib.error
 import urllib.request
@@ -124,6 +128,92 @@ def is_trusted(comment: Any) -> bool:
     return isinstance(comment, dict) and comment.get("author_association") in TRUSTED_ASSOCIATIONS
 
 
+# --- #1853: 除外した記録を実行画面（注釈・ジョブの要約）に出す ------------------------------
+# 出すのは research_id・版・理由（抽出器の定型文）・件数だけ。要約・仮説・URL など記録の中身は出さない。
+UNKNOWN_LABEL = "不明"
+MAX_ANNOTATION_VALUE = 200  # 1つの値の上限（注釈の行を読める長さに保つ）
+# 理由の定型文の末尾に入る値の repr（例 「…にする: 'https://…'」「…: ['https://…']」「…: {'u': …}」）。
+# 値が文字列・リスト・辞書・タプルのどれでも、記録の中身なので出さない（❤️レイ review P3-1）。
+_REPR_TAIL = re.compile(r":\s*[\[{('\"].*$", re.DOTALL)
+
+
+def _clean(value: str) -> str:
+    """注釈・要約の1行に入れてよい形にする（改行と ``::`` を空白にして、ワークフロー命令の注入を防ぐ）。"""
+    text = re.sub(r"[\r\n\u2028\u2029]+", " ", value)
+    while "::" in text:
+        text = text.replace("::", " ")
+    text = text.strip()
+    if len(text) > MAX_ANNOTATION_VALUE:
+        text = text[:MAX_ANNOTATION_VALUE] + "…"
+    return text or UNKNOWN_LABEL
+
+
+def _id_label(value: Any) -> str:
+    """research_id は文字列だけ。無い・文字列でないものは「不明」。"""
+    return _clean(value) if isinstance(value, str) else UNKNOWN_LABEL
+
+
+def _revision_label(value: Any) -> str:
+    """版は read model では整数（読めなければ null）。整数か文字列だけ出し、ほかは「不明」。"""
+    if isinstance(value, int) and not isinstance(value, bool):
+        return str(value)
+    return _clean(value) if isinstance(value, str) else UNKNOWN_LABEL
+
+
+def _reason_text(raw: Any) -> str:
+    reason = _REPR_TAIL.sub("（値は省略）", raw) if isinstance(raw, str) else ""
+    return _clean(reason) if reason.strip() else UNKNOWN_LABEL
+
+
+def rejection_rows(feed: Any) -> list[tuple[str, str, str]]:
+    """read model の ``rejected`` と ``collect.blocks_rejected`` を (research_id, 版, 理由) の並びにする。"""
+    rows: list[tuple[str, str, str]] = []
+    sources: list[Any] = []
+    if isinstance(feed, dict):
+        rejected = feed.get("rejected")
+        collect = feed.get("collect")
+        blocks = collect.get("blocks_rejected") if isinstance(collect, dict) else None
+        for group in (rejected, blocks):
+            if isinstance(group, list):
+                sources.extend(group)
+    for entry in sources:
+        if not isinstance(entry, dict):
+            rows.append((UNKNOWN_LABEL, UNKNOWN_LABEL, UNKNOWN_LABEL))
+            continue
+        raw = entry.get("reasons")
+        if raw is None:
+            raw = [entry.get("reason")]
+        if not isinstance(raw, list):
+            raw = [raw]
+        reasons = [_reason_text(r) for r in raw] or [UNKNOWN_LABEL]
+        rows.append((_id_label(entry.get("research_id")), _revision_label(entry.get("revision")), "／".join(reasons)))
+    return rows
+
+
+def _cell(text: str) -> str:
+    return text.replace("\\", "\\\\").replace("|", "\\|")
+
+
+def report_rejections(rows: list[tuple[str, str, str]]) -> None:
+    """1件につき1行の注釈を stderr に出し、``GITHUB_STEP_SUMMARY`` があれば要約に追記する。"""
+    for rid, rev, reasons in rows:
+        print(f"::warning::研究速報を除外: {rid} 版{rev}: {reasons}", file=sys.stderr)
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if not summary:
+        return
+    lines = [f"### 研究速報の除外（{len(rows)}件）", ""]
+    if rows:
+        lines += ["| research_id | 版 | 理由 |", "| --- | --- | --- |"]
+        lines += [f"| {_cell(rid)} | {_cell(rev)} | {_cell(reasons)} |" for rid, rev, reasons in rows]
+    else:
+        lines.append("除外なし")
+    try:
+        with open(summary, "a", encoding="utf-8") as handle:
+            handle.write("\n".join(lines) + "\n\n")
+    except OSError as exc:
+        print(f"::warning::研究速報の除外をジョブの要約に書けない（{type(exc).__name__}）", file=sys.stderr)
+
+
 def run(
     *,
     allow_file: Path,
@@ -167,6 +257,7 @@ def run(
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(feed, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     page = brf.build(output, site_dir)
+    report_rejections(rejection_rows(feed))
     return {
         "state": "published",
         "comments": len(comments),
