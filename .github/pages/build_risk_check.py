@@ -316,6 +316,9 @@ RESEARCH_FEED_STATUSES = {
 }
 # /risk-check/ から研究速報の一覧へ（同じサイトの相対パス。外部へは出ない）。
 RESEARCH_FEED_PAGE = "../research-feed/"
+# #1865（#1861 Design Gate P3-4）: 要約がこの文字数を超えたら、冒頭だけを見せて続きを閉じた開閉に入れる。
+# 文字数は Unicode のコードポイントで数える。⭐️ミナの Design Gate で変えてよい。
+RESEARCH_FEED_SUMMARY_LIMIT = 120
 # #1862: index の research_feed_source.reason（内部の記録。scripts/risk_check/build_security_risk_index.py
 # が書く文字列）→ 画面の理由の種類。ここに無い理由（読めない・不明）は「理由を確認できません」。
 # 画面には内部の言葉（read model・契約）を出さない。
@@ -490,6 +493,9 @@ TEXT = {
     "rf_source_link_label": "研究員の記録を開く（{status}・{date}）",
     "rf_source_link_label_nodate": "研究員の記録を開く（{status}）",
     "rf_feed_link": "研究速報の一覧を開く",
+    # #1865: 長い要約の続きを入れる開閉の見出し。
+    "rf_summary_more": "要約の続きを読む",
+    "rf_summary_ellipsis": "…",
 }
 
 
@@ -554,6 +560,7 @@ def _config_json() -> str:
         "researchFeedStatuses": RESEARCH_FEED_STATUSES,
         "researchFeedPage": RESEARCH_FEED_PAGE,
         "researchFeedReasons": RESEARCH_FEED_REASONS,
+        "researchFeedSummaryLimit": RESEARCH_FEED_SUMMARY_LIMIT,
         "text": TEXT,
     }
     # "</" を含めない（<script> を途中で閉じさせない）。
@@ -1461,6 +1468,19 @@ function riskCheckCore(config) {
   // NOT_PROVIDED・状態の項目なし（古い index）→ null（欄を出さない）。UNAVAILABLE・食い違い → 読み込めません。
   // OK で 0件 → 「ありません」。読めなかったことを 0件に見せない。
   var SAFE_HTTPS_RE = /^https:\/\/[^\s"'<>`\\\u0000-\u001f\u007f]+$/;
+  // #1865: 長い要約を冒頭と続きに分ける。limit 以下なら rest は null（開閉なし）。
+  // 先頭 limit 文字に「。」があれば最後の「。」まで、無ければ limit 文字で切って冒頭に「…」を付ける。
+  // 冒頭（「…」を除く）＋続き＝元の要約（文字の重複・欠落なし）。文字はコードポイントで数える。
+  function splitSummary(text, limit) {
+    var chars = Array.from(String(text == null ? '' : text));
+    if (!(limit > 0) || chars.length <= limit) { return { head: chars.join(''), rest: null, cut: false }; }
+    var cut = chars.slice(0, limit).lastIndexOf('。');
+    if (cut >= 0) {
+      return { head: chars.slice(0, cut + 1).join(''), rest: chars.slice(cut + 1).join(''), cut: false };
+    }
+    return { head: chars.slice(0, limit).join('') + config.text.rf_summary_ellipsis,
+      rest: chars.slice(limit).join(''), cut: true };
+  }
   function researchFeedItem(item) {
     var t = config.text;
     var known = Object.prototype.hasOwnProperty.call(config.researchFeedStatuses, item.status);
@@ -1470,10 +1490,14 @@ function riskCheckCore(config) {
     // 原発表は日付だけ（JST に直した日付。読めなければ元の文字列）。
     var eventDate = eventText ? (/ JST$/.test(eventText) ? eventText.slice(0, 10) : eventText) : null;
     var label = entry ? entry.label : fill(t.rf_status_unknown, { status: String(item.status) });
+    var summary = typeof item.summary === 'string' ? item.summary : '';
+    var parts = splitSummary(summary, config.researchFeedSummaryLimit);
     return {
       state: entry ? entry.state : 'unknown',
       label: label,
-      summary: typeof item.summary === 'string' ? item.summary : '',
+      summary: summary,
+      summaryHead: parts.head,
+      summaryRest: parts.rest,
       eventAsOf: fill(t.rf_event_as_of, { date: eventDate || t.rf_unknown_time }),
       published: fill(t.rf_published, { time: published || t.rf_unknown_time }),
       sourceUrl: typeof item.source_url === 'string' && SAFE_HTTPS_RE.test(item.source_url) ? item.source_url : null,
@@ -1771,7 +1795,16 @@ if (typeof document !== 'undefined') {
           var head = el('p', { 'class': 'codex-evidence__meta' });
           head.appendChild(chip(item.state, item.label));
           card.appendChild(head);
-          card.appendChild(el('p', { 'class': 'risk-check-note' }, item.summary));
+          // #1865: 長い要約は冒頭だけを見せ、続きを閉じた開閉（既存の codex-disclosure）に入れる。
+          card.appendChild(el('p', { 'class': 'risk-check-note' }, item.summaryHead));
+          if (item.summaryRest != null) {
+            var more = el('details', { 'class': 'codex-disclosure risk-check-coverage-details' });
+            more.appendChild(el('summary', null, config.text.rf_summary_more));
+            var moreBody = el('div', { 'class': 'codex-disclosure__body' });
+            moreBody.appendChild(el('p', { 'class': 'risk-check-note' }, item.summaryRest));
+            more.appendChild(moreBody);
+            card.appendChild(more);
+          }
           var meta = el('p', { 'class': 'codex-evidence__meta' });
           meta.appendChild(el('span', { 'class': 'risk-check-date' }, item.eventAsOf));
           meta.appendChild(document.createTextNode(' · '));
