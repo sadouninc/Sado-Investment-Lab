@@ -75,6 +75,11 @@ CI_FAILURE_CONCLUSIONS = frozenset({"failure", "timed_out", "startup_failure"})
 DOD_RANK = {"L1": 1.0, "L2": 2.0, "L3": 3.0, "L4": 4.0, "L5-R": 4.5, "L5": 5.0, "L6": 6.0}
 
 _BLOCK_RE = re.compile(r"<!--\s*dev-metrics-v1\b(.*?)-->", re.S)
+# Code-fence form of the block (#1839): ```dev-metrics-v1 ... ```
+# CommonMark fences (#1849): 0-3 spaces of indent, then 3+ backticks or 3+
+# tildes.  A backtick fence's info string may not contain a backtick.
+_FENCE_OPEN_RE = re.compile(r"^ {0,3}(?:(`{3,})([^`]*)|(~{3,})(.*))$")
+_FENCE_CLOSE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})[ \t]*$")
 _ISSUE_REF_RE = re.compile(r"#(\d+)")
 _TITLE_ISSUE_RE = re.compile(r"\(#(\d+)\)")
 _HANDOFF_ID_RE = re.compile(r"handoff\s*(?:comment\s*)?(\d{9,})", re.I)
@@ -260,12 +265,83 @@ def unknown(reason: str, **fields: Any) -> dict[str, Any]:
     return metric(UNKNOWN, reason=reason, **fields)
 
 
+def _fenced_blocks(body: str) -> tuple[list[str] | None, list[tuple[int, int]]]:
+    """Scan top-level code fences once: ``dev-metrics-v1`` contents and fence spans.
+
+    #1839: some PR bodies write the block as a ```` ```dev-metrics-v1 ```` code
+    fence instead of the HTML comment.  #1849: fences follow CommonMark.  A
+    fence opens at a line with 0-3 spaces of indent and then three or more
+    backticks or three or more tildes (``~~~``), and closes at a line of only
+    the same character, at least as many as the opening (0-3 spaces of indent
+    and trailing spaces allowed).  A ``~~~`` fence is not closed by a backtick
+    line, nor the reverse.  A line indented by four or more spaces is not a
+    fence (indented code).  Fences with another info string
+    (```` ```text ````, ``~~~yaml``) are skipped whole, so a
+    ```` ```dev-metrics-v1 ```` inside them is an example, not a block.
+
+    Returns ``(blocks, spans)``.  ``blocks`` holds the contents of the
+    ``dev-metrics-v1`` fences, or is ``None`` when such a fence is unclosed
+    (ambiguous).  ``spans`` holds ``(start, end)`` character offsets of every
+    fence, from the start of its opening line to the end of its closing line
+    (#1851).  An unclosed fence runs to the end of the body, as in CommonMark.
+    ``parse_block`` uses the spans to skip HTML comment blocks written inside
+    a fence as examples.
+    """
+
+    blocks: list[str] = []
+    spans: list[tuple[int, int]] = []
+    open_fence = ""  # the opening run of backticks or tildes, "" when outside
+    is_metrics = False
+    content: list[str] = []
+    fence_start = 0
+    offset = 0
+    for raw in body.splitlines(keepends=True):
+        line_start, offset = offset, offset + len(raw)
+        line = raw.splitlines()[0]  # without the line ending
+        if open_fence:
+            closing = _FENCE_CLOSE_RE.match(line)
+            if (
+                closing
+                and closing.group(1)[0] == open_fence[0]
+                and len(closing.group(1)) >= len(open_fence)
+            ):
+                if is_metrics:
+                    blocks.append("\n".join(content))
+                spans.append((fence_start, offset))
+                open_fence, is_metrics, content = "", False, []
+            elif is_metrics:
+                content.append(line)
+            continue
+        opening = _FENCE_OPEN_RE.match(line)
+        if opening:
+            open_fence = opening.group(1) or opening.group(3)
+            info = opening.group(2) if opening.group(1) else opening.group(4)
+            is_metrics = info.strip() == "dev-metrics-v1"
+            fence_start = line_start
+    if open_fence:
+        spans.append((fence_start, len(body)))
+        if is_metrics:
+            return None, spans
+    return blocks, spans
+
+
 def parse_block(body: Any) -> dict[str, Any] | None:
     """Parse the PR body ``dev-metrics-v1`` block.  Missing/ambiguous -> None."""
 
     if not isinstance(body, str):
         return None
-    blocks = _BLOCK_RE.findall(body)
+    fenced, spans = _fenced_blocks(body)
+    if fenced is None:  # unclosed ```dev-metrics-v1 fence -> ambiguous
+        return None
+    # #1851: an HTML comment block whose ``<!--`` is inside a code fence is an
+    # example shown as text, not a block.
+    html_blocks = [
+        m.group(1)
+        for m in _BLOCK_RE.finditer(body)
+        if not any(start <= m.start() < end for start, end in spans)
+    ]
+    # "Exactly one block" counts both forms together (#1839 spec 2).
+    blocks = html_blocks + fenced
     if len(blocks) != 1:
         return None
     fields: dict[str, str] = {}

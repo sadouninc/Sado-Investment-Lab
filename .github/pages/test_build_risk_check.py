@@ -1940,12 +1940,13 @@ setTimeout(function () {
                 index = self._latest_index(self.NOTE_278A, item)
                 view = self.run_core(index, "9999")
                 self.assertEqual(latest, view["latestDirect"])
-                self.assertEqual(["研究ノート", "種類不明"], [card["kind"] for card in view["direct"]])
+                # #1834 仕様3: 直接の根拠は新しい順（テーマ 11-26 が ノート 08-13 より先）。
+                self.assertEqual(["種類不明", "研究ノート"], [card["kind"] for card in view["direct"]])
                 texts = [node["text"] for node in self.render_texts(index, "9999")]
                 self.assertFalse([t for t in texts if "undefined" in t or "null" in t], texts)
                 self.assertEqual(1, texts.count(latest))
-        # 既知の種類の表示は変えない。
-        self.assertEqual(["研究ノート", "テーマ・ニュース"],
+        # 既知の種類の表示は変えない（#1834 仕様3 で並びは新しい順）。
+        self.assertEqual(["テーマ・ニュース", "研究ノート"],
                          [card["kind"] for card in self.run_core(self._latest_index(self.NOTE_278A, self.THEME_278A),
                                                                  "9999")["direct"]])
         self.assertEqual("種類不明", brc.TEXT["kind_unknown"])
@@ -2318,16 +2319,18 @@ setTimeout(function () {
         self.assertIn(self.EARNINGS_LABEL + "の情報源", notes[0])
         self.assertIn("古い（STALE）", notes[0])
         self.assertIn("最終更新 2026-12-11", notes[0])
+        # #1828: 枠の中では未確認の注意を短くし、末尾を「。」にする。
         self.assertEqual(
             "決算の予定（🌅アサヒ）の情報源: 古い（STALE）・最終更新 2026-12-11。"
-            "この銘柄はまだ日程を確認できていません（予定がないという意味ではありません）",
+            "この銘柄の日程は未確認です。",
             notes[0])
 
     def test_zero_upcoming_unconfirmed_security_gets_the_existing_note(self):
-        # ② 0件 + 情報源は OK でも、この銘柄は未確認 → 既存の未確認の注意（unconfirmedNote）。
+        # ② 0件 + 情報源は OK でも、この銘柄は未確認 → 未確認の注意。
+        # #1828: 枠の1行目と同じ注意（かっこ書き）はくり返さず、末尾を「。」にする。
         for security_confirmed, expected in (
-            (False, "この銘柄はまだ日程を確認できていません（予定がないという意味ではありません）"),
-            (None, "一部の銘柄は日程を確認できていません（この銘柄に予定がないという意味ではありません）"),
+            (False, "この銘柄の日程は未確認です。"),
+            (None, "一部の銘柄は日程を確認できていません。"),
         ):
             with self.subTest(security_confirmed=security_confirmed):
                 row = {"status": "OK", "path": "x", "last_updated": "2026-12-26", "coverage_confirmed": False}
@@ -2377,7 +2380,7 @@ setTimeout(function () {
         index = self._zero_upcoming(None, {
             "events:earnings": {"status": "MISSING", "path": "x", "last_updated": None, "note": "ファイルがない"}})
         notes = self.run_core(index, "285A")["emptyUpcomingSources"]
-        self.assertEqual(["決算の予定（🌅アサヒ）の情報源: 見られなかった（MISSING）・更新日不明"], notes)
+        self.assertEqual(["決算の予定（🌅アサヒ）の情報源: 見られなかった（MISSING）・更新日不明。"], notes)
 
     def test_zero_upcoming_note_is_drawn_inside_the_same_card(self):
         index = self._zero_upcoming({
@@ -2393,6 +2396,283 @@ setTimeout(function () {
         self.assertEqual("p", note["tag"])
         # 予定の文が先、情報源の行が後。
         self.assertLess(box["text"].index(brc.TEXT["no_upcoming"]), box["text"].index("の情報源:"))
+
+    # --- #1828（#1822 後続）: 決算の情報源の欠け・注意文の重複・句点 ---
+
+    NOT_MEANING = "予定がないという意味ではありません"
+
+    def test_1828_missing_earnings_row_is_shown_as_unknown(self):
+        # ① 銘柄の coverage に events:* があるのに events:earnings だけ無い → 決算の行を「状態不明」で出す。
+        index = self._zero_upcoming({
+            "events:economic": self._na(),
+            "events:policy": {"status": "STALE", "path": "x", "last_updated": "2026-12-10"},
+        })
+        notes = self.run_core(index, "285A")["emptyUpcomingSources"]
+        self.assertEqual(
+            ["決算の予定（🌅アサヒ）の情報源: 状態不明（UNKNOWN）・更新日不明。",
+             "政策の予定（🍁カエデ）の情報源: 古い（STALE）・最終更新 2026-12-10。"],
+            notes)
+        # 決算の行があれば、追加の「状態不明」行は出さない（今のまま）。
+        index = self._zero_upcoming({
+            "events:earnings": {"status": "OK", "path": "x", "last_updated": "2026-12-26", "coverage_confirmed": True},
+            "events:economic": self._na(),
+        })
+        self.assertEqual([], self.run_core(index, "285A")["emptyUpcomingSources"])
+        # 全体の source_coverage へ切り替える条件（銘柄に events:* が1つも無い）は変えない。
+        index = self._zero_upcoming(None, {
+            "events:policy": {"status": "MISSING", "path": "x", "last_updated": None}})
+        self.assertEqual(["政策の予定（🍁カエデ）の情報源: 見られなかった（MISSING）・更新日不明。"],
+                         self.run_core(index, "285A")["emptyUpcomingSources"])
+
+    def test_1828_not_meaning_appears_once_in_the_zero_box(self):
+        # ② 0件の枠の中で「予定がないという意味ではありません」は1行目の1回だけ。
+        for security_confirmed in (False, None, True):
+            with self.subTest(security_confirmed=security_confirmed):
+                row = {"status": "STALE", "path": "x", "last_updated": "2026-12-11", "coverage_confirmed": False}
+                if security_confirmed is not None:
+                    row["security_confirmed"] = security_confirmed
+                index = self._zero_upcoming({"events:earnings": row})
+                drawn = self.render_texts(index, "285A")
+                heading = next(i for i, n in enumerate(drawn)
+                               if n["tag"] == "h3" and n["text"].startswith("次に決まること"))
+                box = drawn[heading + 1]
+                self.assertEqual(1, box["text"].count(self.NOT_MEANING), box["text"])
+        notes = self.run_core(self._zero_upcoming({"events:earnings": {
+            "status": "STALE", "path": "x", "last_updated": "2026-12-11",
+            "coverage_confirmed": False, "security_confirmed": False}}), "285A")["emptyUpcomingSources"]
+        self.assertEqual(["決算の予定（🌅アサヒ）の情報源: 古い（STALE）・最終更新 2026-12-11。"
+                          + brc.TEXT["upcoming_source_security_unconfirmed"]], notes)
+        # ほかの場所（情報源の明細）の文は変えない。
+        self.assertEqual("この銘柄はまだ日程を確認できていません（予定がないという意味ではありません）",
+                         brc.TEXT["coverage_security_unconfirmed"])
+
+    def test_1828_every_source_line_ends_with_kuten(self):
+        # ③ 情報源の行の末尾は「。」（1行目とそろえる）。
+        cases = (
+            {"events:earnings": {"status": "STALE", "path": "x", "last_updated": "2026-12-11",
+                                 "coverage_confirmed": False, "security_confirmed": False}},
+            {"events:earnings": {"status": "OK", "path": "x", "last_updated": "2026-12-26",
+                                 "coverage_confirmed": False}},
+            {"events:earnings": {"status": "OK", "path": "x", "last_updated": "2026-12-26",
+                                 "coverage_confirmed": False, "security_confirmed": True}},
+            {"events:earnings": {"status": "MISSING", "path": "x", "last_updated": None}},
+            {"events:earnings": {"status": "WEIRD"}},
+            None,
+        )
+        for events in cases:
+            with self.subTest(events=events):
+                notes = self.run_core(self._zero_upcoming(events), "285A")["emptyUpcomingSources"]
+                self.assertTrue(notes)
+                for note in notes:
+                    self.assertTrue(note.endswith("。"), note)
+                    self.assertNotIn("。。", note)
+
+
+    # ------------------------------------------------------------ #1834 根拠カードの読み違いを減らす（⭐️ミナ P2-1・P3-1〜P3-3）
+
+    def _direct_index(self, *direct: dict) -> dict:
+        index = copy.deepcopy(INDEX)
+        index["securities"]["9999"]["direct"] = [copy.deepcopy(item) for item in direct]
+        return index
+
+    @staticmethod
+    def _dated(summary: str, occurred_at: object) -> dict:
+        return {
+            "kind": "THEME_EVIDENCE", "source": "news_theme", "summary": summary,
+            "source_url": None, "source_urls": [], "source_ref": [],
+            "occurred_at": occurred_at, "fetched_at": None,
+            "freshness": "FRESH", "age_days": 1, "confidence": "UNKNOWN",
+        }
+
+    def test_evidence_date_label_says_this_evidence_date(self):
+        # 仕様1（P2-1）: 「発生日: 」ではなく「この根拠の日付: 」。予定日・取得日時・「日付: 不明」はそのまま。
+        self.assertEqual("この根拠の日付: ", brc.TEXT["evidence_date"])
+        drawn = self.render_texts(INDEX, "9999")
+        dates = [n["text"] for n in drawn if n["cls"] == "risk-check-date"]
+        self.assertIn("この根拠の日付: 2026-12-01", dates)
+        self.assertIn("この根拠の日付: 2026-08-01", dates)
+        self.assertIn("取得日時: 2026-12-07 17:45 JST", dates)
+        self.assertFalse([n["text"] for n in drawn if "発生日" in n["text"]])
+
+    def test_freshness_rule_is_written_once_from_index(self):
+        # 仕様2（P3-1）: 基準は index の freshness_rules から読み、「情報の充足状況」に1回だけ出す。
+        line = "根拠は 30 日、情報源は 7 日を超えると「古い」と表示します。"
+        for code in ("9999", "1234"):  # 根拠データにある銘柄・ない銘柄
+            with self.subTest(code=code):
+                self.assertEqual(line, self.run_core(INDEX, code)["freshnessRule"])
+                drawn = self.render_texts(INDEX, code)
+                texts = [n["text"] for n in drawn]
+                self.assertEqual(1, texts.count(line))
+                # 見出し「情報の充足状況」のすぐ後（情報源の状態の見出しより前）。
+                heading = texts.index("情報の充足状況")
+                self.assertEqual(line, texts[heading + 1])
+                self.assertLess(texts.index(line), texts.index(brc.TEXT["source_status_title"]))
+        # データの値をそのまま使う（推測の既定値を書かない）。
+        other = copy.deepcopy(INDEX)
+        other["freshness_rules"] = {"item_stale_after_days": 45, "source_stale_after_days": 3}
+        self.assertEqual("根拠は 45 日、情報源は 3 日を超えると「古い」と表示します。",
+                         self.run_core(other, "9999")["freshnessRule"])
+
+    def test_freshness_rule_is_hidden_without_numeric_rules(self):
+        # 仕様2: freshness_rules が無い・数値でないときは行を出さない。
+        cases = {
+            "無い": None,
+            "object でない": "30/7",
+            "item が無い": {"source_stale_after_days": 7},
+            "source が無い": {"item_stale_after_days": 30},
+            "文字列": {"item_stale_after_days": "30", "source_stale_after_days": 7},
+            "null": {"item_stale_after_days": 30, "source_stale_after_days": None},
+            "真偽値": {"item_stale_after_days": True, "source_stale_after_days": 7},
+            "負の数": {"item_stale_after_days": -1, "source_stale_after_days": 7},
+        }
+        for label, rules in cases.items():
+            for code in ("9999", "1234"):
+                with self.subTest(label, code=code):
+                    index = copy.deepcopy(INDEX)
+                    if rules is None:
+                        del index["freshness_rules"]
+                    else:
+                        index["freshness_rules"] = rules
+                    self.assertIsNone(self.run_core(index, code)["freshnessRule"])
+                    texts = [n["text"] for n in self.render_texts(index, code)]
+                    self.assertFalse([t for t in texts if "を超えると「古い」" in t], texts)
+
+    def test_direct_evidence_is_newest_first_and_stable(self):
+        # 仕様3（P3-2）: occurred_at の新しい順。読めない項目は最後（その中は元の順）。同じ日付は元の順。
+        index = self._direct_index(
+            self._dated("A 08-01", "2026-08-01"),
+            self._dated("B 不明", None),
+            self._dated("C 12-01 先", "2026-12-01"),
+            self._dated("D 存在しない日付", "2026-02-30"),
+            self._dated("E 12-01 後", "2026-12-01"),
+            self._dated("F 11-05 UTC（JST 11-06）", "2026-11-05T20:00:00Z"),
+            self._dated("G 文字列でない", 20261201),
+        )
+        view = self.run_core(index, "9999")
+        self.assertEqual(
+            ["C 12-01 先", "E 12-01 後", "F 11-05 UTC（JST 11-06）", "A 08-01", "B 不明", "D 存在しない日付", "G 文字列でない"],
+            [card["summary"] for card in view["direct"]])
+        # 30秒欄の「いちばん新しい直接の根拠」の選び方は変えず、一覧の先頭と一致する。
+        self.assertIn("2026-12-01", view["latestDirect"])
+        drawn = [n["text"] for n in self.render_texts(index, "9999") if n["cls"] == "risk-check-summary"]
+        self.assertEqual("C 12-01 先", drawn[0])
+        # 元の並びが新しい順でなくても、先頭と latestDirect は同じ項目。
+        for order in ((0, 1), (1, 0)):
+            items = [self._dated("古い", "2026-01-02"), self._dated("新しい", "2026-12-20")]
+            v = self.run_core(self._direct_index(*[items[i] for i in order]), "9999")
+            self.assertEqual("新しい", v["direct"][0]["summary"])
+            self.assertIn("2026-12-20", v["latestDirect"])
+        # 間接の根拠・次に決まることの並びは変えない。
+        self.assertEqual([i["summary"] for i in INDEX["securities"]["9999"]["indirect"]],
+                         [i["summary"] for i in self.run_core(INDEX, "9999")["indirect"]])
+
+    def test_source_url_text_is_host_and_href_is_unchanged(self):
+        # 仕様4（P3-3）: 表示文だけホスト名（先頭の www. を除く）、.pdf には「（PDF）」。href は元の URL。
+        urls = [
+            "https://www.tepco.co.jp/press/release/2026/pdf/251201j0101.pdf",
+            "https://example.com/news/1?x=1",
+            "http://WWW.Example.org/Doc.PDF?download=1#p2",
+            "https://ir.example.jp/pdf-list/",
+            "https://[::1",
+        ]
+        item = dict(self._dated("出典の表示", "2026-12-01"), source_urls=urls,
+                    source_ref=["https://www.jpx.co.jp/files/a.pdf", "03_Companies/X/9999_note.md", "社内メモ（URL でない）"])
+        index = self._direct_index(item)
+        links = self.run_core(index, "9999")["direct"][0]["links"]
+        self.assertEqual(urls + ["https://www.jpx.co.jp/files/a.pdf", brc.REPO_BLOB_BASE + "03_Companies/X/9999_note.md", None],
+                         [link["href"] for link in links])
+        self.assertEqual(["tepco.co.jp（PDF）", "example.com", "example.org（PDF）", "ir.example.jp", "https://[::1",
+                          "jpx.co.jp（PDF）", "03_Companies/X/9999_note.md", "社内メモ（URL でない）"],
+                         [link["text"] for link in links])
+        # 画面のリンクも同じ（href は元の URL、文字はホスト名）。
+        anchors = [(n["href"], n["text"]) for n in self.render_texts(index, "9999") if n["tag"] == "a"]
+        self.assertIn((urls[0], "tepco.co.jp（PDF）"), anchors)
+        self.assertIn((urls[1], "example.com"), anchors)
+        self.assertNotIn(urls[0], [text for _, text in anchors])
+
+    def _links(self, index):
+        return [[(link["href"], link["text"]) for link in card["links"]]
+                for card in self.run_core(index, "9999")["direct"]]
+
+    def test_duplicate_source_text_gets_sequence_numbers_per_card(self):
+        # #1836 仕様1: 同じ表示文が2つ以上なら、そのすべてに出てくる順で通し番号。1つだけなら付けない。
+        # PDF は「（PDF・n）」。リポジトリ参照・URL でない参照・壊れた URL には付けない。カードごとに 1 から。
+        first = dict(self._dated("カード1", "2026-12-02"), source_urls=[
+            "https://prtimes.jp/main/html/rd/p/000000001.html",
+            "https://www.mod.go.jp/j/press/a.pdf",
+            "https://prtimes.jp/main/html/rd/p/000000002.html",
+            "https://mod.go.jp/j/press/b.pdf",
+            "https://example.com/only-once",
+            "https://[::1",
+            "https://[::1",
+        ], source_ref=[
+            "https://www.mod.go.jp/j/press/c.PDF?x=1",
+            "https://mod.go.jp/j/press/index.html",
+            "03_Companies/X/9999_note.md",
+            "03_Companies/X/9999_note.md",
+            "社内メモ（URL でない）",
+            "社内メモ（URL でない）",
+        ])
+        second = dict(self._dated("カード2", "2026-12-01"), source_urls=[
+            "https://prtimes.jp/main/html/rd/p/000000003.html",
+            "https://prtimes.jp/main/html/rd/p/000000004.html",
+        ], source_ref=["https://www.mod.go.jp/j/press/d.pdf"])
+        cards = self._links(self._direct_index(first, second))
+        note = brc.REPO_BLOB_BASE + "03_Companies/X/9999_note.md"
+        self.assertEqual([
+            ("https://prtimes.jp/main/html/rd/p/000000001.html", "prtimes.jp（1）"),
+            ("https://www.mod.go.jp/j/press/a.pdf", "mod.go.jp（PDF・1）"),
+            ("https://prtimes.jp/main/html/rd/p/000000002.html", "prtimes.jp（2）"),
+            ("https://mod.go.jp/j/press/b.pdf", "mod.go.jp（PDF・2）"),
+            ("https://example.com/only-once", "example.com"),
+            ("https://[::1", "https://[::1"),
+            ("https://[::1", "https://[::1"),
+            ("https://www.mod.go.jp/j/press/c.PDF?x=1", "mod.go.jp（PDF・3）"),
+            ("https://mod.go.jp/j/press/index.html", "mod.go.jp"),
+            (note, "03_Companies/X/9999_note.md"),
+            (note, "03_Companies/X/9999_note.md"),
+            (None, "社内メモ（URL でない）"),
+            (None, "社内メモ（URL でない）"),
+        ], cards[0])
+        # 2枚目は 1 から数え直す。PDF が1つだけなら番号なし。
+        self.assertEqual([
+            ("https://prtimes.jp/main/html/rd/p/000000003.html", "prtimes.jp（1）"),
+            ("https://prtimes.jp/main/html/rd/p/000000004.html", "prtimes.jp（2）"),
+            ("https://www.mod.go.jp/j/press/d.pdf", "mod.go.jp（PDF）"),
+        ], cards[1])
+        # 画面のリンクも同じ（href は元の URL のまま）。
+        anchors = [(n["href"], n["text"]) for n in self.render_texts(self._direct_index(first, second), "9999")
+                   if n["tag"] == "a"]
+        self.assertIn(("https://prtimes.jp/main/html/rd/p/000000002.html", "prtimes.jp（2）"), anchors)
+        self.assertIn(("https://www.mod.go.jp/j/press/c.PDF?x=1", "mod.go.jp（PDF・3）"), anchors)
+        self.assertIn(("https://prtimes.jp/main/html/rd/p/000000003.html", "prtimes.jp（1）"), anchors)
+
+    def test_no_numbers_when_every_source_text_is_unique(self):
+        # #1836 仕様1: 重複がなければ #1834 の表示のまま。
+        item = dict(self._dated("重複なし", "2026-12-01"), source_urls=[
+            "https://prtimes.jp/a", "https://mod.go.jp/a.pdf", "https://mod.go.jp/a.html"],
+            source_ref=["03_Companies/X/9999_note.md"])
+        self.assertEqual(["prtimes.jp", "mod.go.jp（PDF）", "mod.go.jp", "03_Companies/X/9999_note.md"],
+                         [text for _, text in self._links(self._direct_index(item))[0]])
+
+    def test_japanese_domain_is_shown_readably(self):
+        # #1836 仕様2: ASCII 以外を含むホストは punycode（xn--）でなく元の文字列のホスト部分を出す。
+        # user@ とポートは除く。www. は除き、（PDF）の付け方は同じ。ASCII のホスト・壊れた URL は今どおり。
+        urls = [
+            "https://例え.jp/news/1",
+            "https://www.日本語.jp/files/a.pdf?dl=1",
+            "http://user:pw@例え.テスト:8080/path#x",
+            "https://xn--r8jz45g.jp/ascii-punycode",
+            "https://WWW.Example.co.jp/b.PDF",
+            "https://[::1",
+            "https://例え.jp/news/2",
+        ]
+        item = dict(self._dated("日本語ドメイン", "2026-12-01"), source_urls=urls)
+        links = self._links(self._direct_index(item))[0]
+        self.assertEqual(urls, [href for href, _ in links])  # href は変えない
+        self.assertEqual(["例え.jp（1）", "日本語.jp（PDF）", "例え.テスト", "xn--r8jz45g.jp", "example.co.jp（PDF）",
+                          "https://[::1", "例え.jp（2）"], [text for _, text in links])
+        self.assertFalse([text for _, text in links if text.startswith("xn--") and "例え" in text])
 
 
 class PrivacyContractTest(unittest.TestCase):
