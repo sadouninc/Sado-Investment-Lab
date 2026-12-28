@@ -645,6 +645,64 @@ class FencedBlockParsingTest(unittest.TestCase):
         self.assertIsNone(dm.parse_block(body))
 
 
+class CommonMarkFenceTest(unittest.TestCase):
+    """#1849: fences follow CommonMark (tildes, 0-3 spaces of indent)."""
+
+    FIELDS = FencedBlockParsingTest.FIELDS
+    html = FencedBlockParsingTest.html
+    fence = FencedBlockParsingTest.fence
+
+    def test_metrics_fence_inside_tilde_fence_is_example(self):
+        # AC1 / #1841 P3-1. Before #1849 only backtick fences were seen, so
+        # this body returned the dict (the inner ```dev-metrics-v1 was read).
+        body = "例:\n~~~text\n" + self.fence() + "\n~~~\n"
+        self.assertIsNone(dm.parse_block(body))
+        self.assertIsNone(dm.parse_block("~~~\n" + self.fence() + "\n~~~"))
+
+    def test_indented_fence_is_read(self):
+        # AC2 / #1841 P3-2: 1-3 spaces before the fence are allowed.
+        expected = dm.parse_block(self.html())
+        for indent in (" ", "  ", "   "):
+            body = f"{indent}```dev-metrics-v1\n{self.FIELDS}{indent}```"
+            self.assertEqual(expected, dm.parse_block(body), repr(indent))
+        # The closing line may be indented differently from the opening.
+        self.assertEqual(expected, dm.parse_block(f"  ```dev-metrics-v1\n{self.FIELDS}```"))
+
+    def test_tilde_metrics_fence_equals_backtick(self):
+        # AC3.
+        expected = dm.parse_block(self.fence())
+        self.assertIsNotNone(expected)
+        self.assertEqual(expected, dm.parse_block(self.fence(ticks="~~~")))
+        self.assertEqual(expected, dm.parse_block(self.fence(ticks="~~~~", info=" dev-metrics-v1 ")))
+        # A tilde fence's info string may contain backticks (it is still not ours).
+        self.assertIsNone(dm.parse_block("~~~`dev-metrics-v1`\ntype: feat\n~~~"))
+
+    def test_closing_needs_the_same_character(self):
+        # AC4: ``` does not close ~~~, and ~~~ does not close ```.
+        inner_backticks = "~~~text\n```\n" + self.fence() + "\n~~~"
+        # The first ``` line is fence content, so the metrics fence stays an example.
+        self.assertIsNone(dm.parse_block(inner_backticks))
+        unclosed_tilde = "~~~dev-metrics-v1\n" + self.FIELDS + "```\n"
+        self.assertIsNone(dm.parse_block(unclosed_tilde))  # unclosed -> ambiguous
+        expected = dm.parse_block(self.html())
+        tilde_then_close = "~~~dev-metrics-v1\n" + self.FIELDS + "```\n~~~"
+        block = dm.parse_block(tilde_then_close)
+        self.assertEqual(expected, block)  # the ``` line has no colon, so fields are equal
+        self.assertIsNone(dm.parse_block("```dev-metrics-v1\n" + self.FIELDS + "~~~\n"))
+        # A shorter tilde line does not close a longer tilde fence.
+        self.assertEqual(expected, dm.parse_block("~~~~dev-metrics-v1\n" + self.FIELDS + "~~~\n~~~~"))
+
+    def test_four_space_indent_is_not_a_fence(self):
+        # AC4 / spec 5: indented code.
+        self.assertIsNone(dm.parse_block(f"    ```dev-metrics-v1\n{self.FIELDS}    ```"))
+        # A 4-space indented line does not close an open fence either.
+        expected = dm.parse_block(self.html())
+        body = "```dev-metrics-v1\n" + self.FIELDS + "    ```\n```"
+        self.assertEqual(expected, dm.parse_block(body))
+        # A 4-space indented "fence" does not hide a following real block.
+        self.assertEqual(expected, dm.parse_block("    ~~~text\n\n" + self.fence()))
+
+
 HANDOFF_FIXTURE = Path(__file__).parent / "fixtures" / "dev_metrics" / "scenario_handoff_field.json"
 
 
