@@ -90,7 +90,7 @@
   },
   "research_feed_source": {
     "status": "OK",
-    "generated_at": "2026-12-29T06:56:26+00:00",
+    "generated_at": "2026-12-29T07:39:56+00:00",
     "reason": null,
     "skipped_tickers": 0
   },
@@ -4682,18 +4682,19 @@
       "research_feed": [
         {
           "research_id": "rei-20261226-us-ecma-s6088",
-          "revision": 7,
+          "revision": 8,
           "status": "investigating",
           "importance": "normal",
-          "summary": "一次（米国 GPO govinfo の法案の状態 XML）。元の記録 https://github.com/sadouninc/Sado-Investment-Lab/issues/1277#issuecomment-8136845626 。上院 12/20 全会一致、下院 12/21 に 331-0（Roll 382）で可決し、12/21 に大統領へ提出（Presented to President）。日曜を除く10日の期限は 1/1 で、第119議会は 1/3 まで続くため、拒否がなければ署名なしで成立する見込み（日数は❤️レイの計算）。成立（Public Law 番号）の記録はまだない。日本の会社名・対象品目の記載は確認していない。",
-          "event_as_of": "2026-12-23T09:06:01Z",
-          "recorded_at": "2026-12-28T12:33:34+09:00",
-          "feed_published_at": "2026-12-28T03:35:35Z",
-          "source_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1815#issuecomment-8138059627",
-          "hypothesis_impact": "仮説は作っていない（分析候補のまま。成立の一次と条文が条件）。pocket veto の可能性は提出日の一次確認で低くなった。8035・6525 への影響の大きさは BIS の対象装置の特定と同盟国の認定が先で UNKNOWN。",
+          "summary": "二次。トランプ大統領は 12/27、輸出規制法案 S. 6088 に署名しないが拒否もせず、法案は 1/1 に署名なしで成立すると AP が報じた。前の版（govinfo の一次で 12/21 に大統領へ提出、日曜を除く10日の期限 1/1）と一致する。AP は Washington Times 掲載の配信文で読んだ（発言の時刻は不明で、event_as_of は 12/27 の 00:00 米東部と置いた）。成立（Public Law 番号）の一次はまだない。元の記録は #1277 8178286269。",
+          "event_as_of": "2026-12-27T00:00:00-05:00",
+          "recorded_at": "2026-12-29T16:38:12+09:00",
+          "feed_published_at": "2026-12-29T07:38:28Z",
+          "source_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1815#issuecomment-8178304614",
+          "hypothesis_impact": "仮説は作っていない（分析候補のまま）。拒否の可能性は大統領本人の発言の報道で低くなったが、成立は 1/2 以後の一次で確かめる。同盟国に製造装置の規制を揃えさせる条項（Sec. 3）があり、二次（Legis1）は日本・オランダを名指しと伝えるが条文は未読。8035・6525 への影響の大きさは BIS の対象装置の特定と同盟国の認定が先で UNKNOWN。",
           "open_questions": [
-            "1/2 以後に Became Public Law と Public Law 番号が BILLSTATUS に出るか",
-            "可決版の同盟国の製造装置の条項の中身"
+            "1/2 以後に congress.gov / govinfo に Became Public Law と Public Law 番号が出るか",
+            "条文で日本・オランダが名指しされているか（二次のみ）",
+            "大統領府の声明の一次"
           ]
         }
       ]
@@ -6877,18 +6878,19 @@
       "research_feed": [
         {
           "research_id": "rei-20261226-us-ecma-s6088",
-          "revision": 7,
+          "revision": 8,
           "status": "investigating",
           "importance": "normal",
-          "summary": "一次（米国 GPO govinfo の法案の状態 XML）。元の記録 https://github.com/sadouninc/Sado-Investment-Lab/issues/1277#issuecomment-8136845626 。上院 12/20 全会一致、下院 12/21 に 331-0（Roll 382）で可決し、12/21 に大統領へ提出（Presented to President）。日曜を除く10日の期限は 1/1 で、第119議会は 1/3 まで続くため、拒否がなければ署名なしで成立する見込み（日数は❤️レイの計算）。成立（Public Law 番号）の記録はまだない。日本の会社名・対象品目の記載は確認していない。",
-          "event_as_of": "2026-12-23T09:06:01Z",
-          "recorded_at": "2026-12-28T12:33:34+09:00",
-          "feed_published_at": "2026-12-28T03:35:35Z",
-          "source_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1815#issuecomment-8138059627",
-          "hypothesis_impact": "仮説は作っていない（分析候補のまま。成立の一次と条文が条件）。pocket veto の可能性は提出日の一次確認で低くなった。8035・6525 への影響の大きさは BIS の対象装置の特定と同盟国の認定が先で UNKNOWN。",
+          "summary": "二次。トランプ大統領は 12/27、輸出規制法案 S. 6088 に署名しないが拒否もせず、法案は 1/1 に署名なしで成立すると AP が報じた。前の版（govinfo の一次で 12/21 に大統領へ提出、日曜を除く10日の期限 1/1）と一致する。AP は Washington Times 掲載の配信文で読んだ（発言の時刻は不明で、event_as_of は 12/27 の 00:00 米東部と置いた）。成立（Public Law 番号）の一次はまだない。元の記録は #1277 8178286269。",
+          "event_as_of": "2026-12-27T00:00:00-05:00",
+          "recorded_at": "2026-12-29T16:38:12+09:00",
+          "feed_published_at": "2026-12-29T07:38:28Z",
+          "source_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1815#issuecomment-8178304614",
+          "hypothesis_impact": "仮説は作っていない（分析候補のまま）。拒否の可能性は大統領本人の発言の報道で低くなったが、成立は 1/2 以後の一次で確かめる。同盟国に製造装置の規制を揃えさせる条項（Sec. 3）があり、二次（Legis1）は日本・オランダを名指しと伝えるが条文は未読。8035・6525 への影響の大きさは BIS の対象装置の特定と同盟国の認定が先で UNKNOWN。",
           "open_questions": [
-            "1/2 以後に Became Public Law と Public Law 番号が BILLSTATUS に出るか",
-            "可決版の同盟国の製造装置の条項の中身"
+            "1/2 以後に congress.gov / govinfo に Became Public Law と Public Law 番号が出るか",
+            "条文で日本・オランダが名指しされているか（二次のみ）",
+            "大統領府の声明の一次"
           ]
         }
       ]
