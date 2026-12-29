@@ -382,6 +382,23 @@ class MarketCalendarPeriodCoverageTest(unittest.TestCase):
         # Same-day as_of without a usable period_end is not complete either.
         self.assert_not_complete(self.run_source(as_of=self.TODAY, period_end=_DROP))
 
+    def test_confirmed_without_valid_period_end_says_why(self):
+        """#1884 (Rei PR #1883 P3-1): the error names the missing/invalid period_end."""
+        reason = "market_calendar coverage needs a valid period_end"
+        for source_as_of in ("2026-12-26", self.TODAY):
+            for period_end in (_DROP, None, "2027-12", 20271231):
+                with self.subTest(as_of=source_as_of, period_end=period_end):
+                    error = self.run_source(as_of=source_as_of, period_end=period_end)["collector_diagnostics"][0]["error"]
+                    self.assertIsNotNone(error)
+                    self.assertIn(reason, error)
+        # Not added when coverage is not confirmed, nor when period_end is valid.
+        unconfirmed = self.run_source(coverage_confirmed=False, period_end=_DROP)["collector_diagnostics"][0]["error"] or ""
+        self.assertNotIn(reason, unconfirmed)
+        self.assertIsNone(self.run_source()["collector_diagnostics"][0]["error"])
+        # Other categories never get this reason.
+        other = self.run_source(category="economic", period_end=_DROP)["collector_diagnostics"][0]["error"] or ""
+        self.assertNotIn(reason, other)
+
     def test_missing_or_malformed_as_of_is_not_complete(self):
         for source_as_of in (_DROP, None, "2026-12", "2026/12/26", 20261226):
             with self.subTest(as_of=source_as_of):
