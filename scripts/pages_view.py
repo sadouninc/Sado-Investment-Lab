@@ -55,6 +55,11 @@ def page_url(port: int, base: str, route: str) -> str:
     return root_url(port, base) + (f"{r}/" if r else "")
 
 
+def route_name(route: str) -> str:
+    """route から出力ファイル名（拡張子なし）を作る。/ と空は home、/a/b/ は a_b。名前の作り方はここだけで決める。"""
+    return route.strip("/").replace("/", "_") or "home"
+
+
 def serve_url(port: int, namespace: str) -> str:
     """配信だけのときに案内する URL。取り出した先の道（base_for）に合わせる。"""
     return root_url(port, base_for(namespace))
@@ -114,7 +119,7 @@ def screenshots(port: int, routes: list[str], outdir: Path, width: int, full: bo
         for r in routes:
             url = page_url(port, base, r)
             pg.goto(url, wait_until="load", timeout=30000)
-            name = (r.strip("/").replace("/", "_") or "home")
+            name = route_name(r)
             out = outdir / f"{name}.png"
             pg.screenshot(path=str(out), full_page=full)
             print(f"screenshot: {out}")
@@ -142,7 +147,7 @@ def main(argv: list[str] | None = None) -> int:
     if a.text is not None:
         out.mkdir(parents=True, exist_ok=True)
         for r in a.text or ["/"]:
-            name = (r.strip("/").replace("/", "_") or "home")
+            name = route_name(r)
             (out / f"{name}.txt").write_text(page_text(root, r), encoding="utf-8")
             print(f"text: {out / (name + '.txt')}")
 
