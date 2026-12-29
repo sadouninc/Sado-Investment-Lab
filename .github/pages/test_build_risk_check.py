@@ -3741,6 +3741,145 @@ class ResearchFeedViewTest(unittest.TestCase):
         self.assertEqual([], self._section(_with_rf("OK", [_rf_item("rf-a")]), "1234"))
 
 
+# ---------------------------------------------------------------- #1877 研究速報だけがある銘柄（合成データのみ）
+
+def _feed_only_index(items=None, *, name=None, feed_only=True, status: str = "OK") -> dict:
+    """研究速報だけがある 7777 を足した合成 index（9999 には速報なし）。"""
+    index = _with_rf(status, [], code="9999")
+    index["securities"]["7777"] = {
+        "security_code": "7777", "name": name, "direct": [], "indirect": [], "upcoming": [], "relations": [],
+        "coverage": copy.deepcopy(INDEX["securities"]["285A"]["coverage"]),
+        "research_scope": {"relations": {"status": "NOT_CURATED", "count": 0, "source_status": "OK"},
+                           "direct_by_source": {}, "feed_only": feed_only},
+        "hypotheses": [], "discovery_records": [],
+        "research_feed": (list(items if items is not None else [_rf_item("rf-a"), _rf_item("rf-b")])
+                          if status == "OK" else None),
+    }
+    return index
+
+
+@unittest.skipUnless(NODE, "node is required to execute the page logic")
+class FeedOnlySecurityTest(unittest.TestCase):
+    """#1877: 研究速報だけがある銘柄も検索で選べ、先頭の1行で状態を言い切る（速報は根拠に数えない）。"""
+
+    run_core = CoreLogicTest.run_core
+    run_js = CoreLogicTest.run_js
+    render_texts = CoreLogicTest.render_texts
+
+    def test_first_line_and_heading_for_a_feed_only_security(self):
+        view = self.run_core(_feed_only_index(), "7777")
+        self.assertEqual("found", view["status"])
+        self.assertEqual("研究速報が 2件あります。ほかの情報源の材料はまだ集めていません ↓", view["feedOnlyNotice"])
+        self.assertEqual("銘柄コード 7777（名前は未登録）", view["feedOnlyHeading"])
+        nodes = self.render_texts(_feed_only_index(), "7777")
+        self.assertIn("銘柄コード 7777（名前は未登録）", [n["text"] for n in nodes if n["tag"] == "h2"])
+        line = "研究速報が 2件あります。ほかの情報源の材料はまだ集めていません ↓"
+        # ⭐️ミナ Design Gate 6537987602: 見出しのカードの中、見出し・基準日の直下（「別の銘柄を調べる」の上）に
+        # 太字の普通の段落として置く。根拠の内訳の段落は出さず、注意の枠にもしない。
+        card = next(i for i, n in enumerate(nodes) if n["cls"] == "codex-summary-card")
+        tags = [(n["tag"], n["text"]) for n in nodes[card + 1:card + 6]]
+        self.assertEqual("h2", tags[0][0])
+        self.assertTrue(tags[1][1].startswith("根拠データの基準日: "))
+        self.assertEqual([("p", line), ("strong", line)], tags[2:4])
+        self.assertEqual(("p", "別の銘柄を調べる"), tags[4])
+        prefix = brc.TEXT["summary_breakdown"].split("{items}")[0]
+        self.assertFalse(any(n["text"].startswith(prefix) for n in nodes), "根拠の内訳の段落は出さない")
+        self.assertFalse(any(n["cls"] == "codex-alert" and n["text"] == line for n in nodes))
+        self.assertEqual(1, sum(1 for n in nodes if n["tag"] == "strong" and n["text"] == line))
+        # カードのすぐ後の最初の section が、既存の研究速報の欄（1つだけ）。
+        sections = [i for i, n in enumerate(nodes) if n["tag"] == "section"]
+        feed = [i for i in sections if "risk-check-research-feed" in nodes[i]["cls"]]
+        self.assertEqual(1, len(feed))
+        self.assertEqual(feed[0], sections[0])
+        self.assertTrue(nodes[feed[0]]["text"].startswith("研究速報（レビュー前）（2件）"))
+
+    def test_normal_security_keeps_the_breakdown_and_has_no_feed_only_line(self):
+        # 根拠の内訳が出る形の銘柄（direct_by_source あり）で、feed_only の印だけを変えて比べる。
+        prefix = brc.TEXT["summary_breakdown"].split("{items}")[0]
+        for mark, shown in ((False, True), (True, False)):
+            index = _feed_only_index(feed_only=mark)
+            index["securities"]["7777"]["research_scope"]["direct_by_source"] = {
+                "news_theme": {"count": 0, "source_status": "OK"}}
+            texts = [n["text"] for n in self.render_texts(index, "7777") if n["tag"] == "p"]
+            with self.subTest(feed_only=mark):
+                self.assertEqual(shown, any(t.startswith(prefix) for t in texts))
+                self.assertEqual(not shown, any("ほかの情報源の材料はまだ集めていません" in t for t in texts))
+        nodes = self.render_texts(_feed_only_index(), "9999")
+        self.assertFalse(any("ほかの情報源の材料はまだ集めていません" in n["text"] for n in nodes))
+
+    def test_a_name_is_kept_when_the_index_has_one(self):
+        view = self.run_core(_feed_only_index(name="合成名"), "7777")
+        self.assertIsNone(view["feedOnlyHeading"])
+        self.assertEqual("合成名", view["name"])
+        self.assertIsNotNone(view["feedOnlyNotice"])
+
+    def test_summary_with_script_is_text(self):
+        item = _rf_item("rf-x", summary="<script>alert(1)</script> の合成要約")
+        nodes = self.render_texts(_feed_only_index([item]), "7777")
+        self.assertIn("<script>alert(1)</script> の合成要約", [n["text"] for n in nodes if n["tag"] == "p"])
+
+    def test_not_feed_only_when_the_mark_or_the_state_says_otherwise(self):
+        cases = {
+            "mark false": _feed_only_index(feed_only=False),
+            "no flash": _feed_only_index([]),
+            "not readable": _feed_only_index(status="UNAVAILABLE"),
+        }
+        old = _feed_only_index()
+        del old["securities"]["7777"]["research_scope"]["feed_only"]  # 古い index
+        cases["old index"] = old
+        evidence = _feed_only_index()
+        evidence["securities"]["7777"]["direct"] = copy.deepcopy(INDEX["securities"]["9999"]["direct"])
+        cases["has evidence"] = evidence
+        for label, index in cases.items():
+            with self.subTest(label):
+                view = self.run_core(index, "7777")
+                self.assertIsNone(view["feedOnlyNotice"])
+                self.assertIsNone(view["feedOnlyHeading"])
+        # 速報のある普通の銘柄（feed_only=false）は今までどおり、研究速報の欄は織り込みの手前。
+        normal = self.run_core(_with_rf("OK", [_rf_item("rf-a")]), "9999")
+        self.assertIsNone(normal["feedOnlyNotice"])
+
+    def test_page_is_unchanged_for_securities_that_are_not_feed_only(self):
+        index = _with_rf("OK", [_rf_item("rf-a")])
+        with_feed_only = _feed_only_index()
+        with_feed_only["securities"]["9999"]["research_feed"] = [_rf_item("rf-a")]
+        for code in ("9999", "285A"):
+            with self.subTest(code):
+                self.assertEqual(self.render_texts(index, code), self.render_texts(with_feed_only, code))
+
+    def test_known_list_keeps_feed_only_out_of_evidence(self):
+        groups = self.run_js("core.knownGroups(" + json.dumps(_feed_only_index(), ensure_ascii=False) + ")")
+        self.assertEqual(["285A", "9999"], [row["code"] for row in groups["evidence"]])
+        self.assertEqual(["7777"], [row["code"] for row in groups["feed"]])
+        self.assertEqual("研究速報のみ・根拠未収録（1件）", groups["feedTitle"])
+        self.assertEqual("根拠未収録（1件）", groups["feedTitleTail"])
+        none = self.run_js("core.knownGroups(" + json.dumps(_with_rf("OK"), ensure_ascii=False) + ")")
+        self.assertEqual(([], None), (none["feed"], none["feedTitle"]))
+        page = brc.page_content("2026-12-09")
+        self.assertIn('id="risk-check-known-feed-group"', page)
+        self.assertIn("config.text.known_feed_only", brc.SCRIPT)
+
+    def test_index_builder_output_is_read_as_feed_only(self):
+        """index の生成側（scripts/risk_check/build_security_risk_index.py）の実際の出力を画面が読む（合成ファイルのみ）。"""
+        sys.path.insert(0, str(ROOT))
+        try:
+            from scripts.risk_check import build_security_risk_index as bsri
+        finally:
+            sys.path.remove(str(ROOT))
+        with tempfile.TemporaryDirectory() as tmp:
+            model = Path(tmp) / "read-model.json"
+            model.write_text(json.dumps({
+                "schema": "research-feed-read-model-v1", "generated_at": "2026-12-09T10:00:00+09:00",
+                "items": [{**_rf_item("rf-a"), "tickers": ["7777", "NVDA"], "theme": "t", "author": "a"}],
+            }, ensure_ascii=False), encoding="utf-8")
+            index = bsri.build_index(Path(tmp), bsri.date(2026, 12, 9), model)
+        self.assertTrue(index["securities"]["7777"]["research_scope"]["feed_only"])
+        self.assertEqual(1, index["research_feed_source"]["skipped_tickers"])
+        view = self.run_core(index, "7777")
+        self.assertEqual("研究速報が 1件あります。ほかの情報源の材料はまだ集めていません ↓", view["feedOnlyNotice"])
+        self.assertEqual("銘柄コード 7777（名前は未登録）", view["feedOnlyHeading"])
+
+
 class ResearchFeedWorkflowTest(unittest.TestCase):
     """#1860 仕様5: 研究速報の step を index の生成より前に置き、同じ read model を渡す（step の順番と引数1つだけ）。"""
 

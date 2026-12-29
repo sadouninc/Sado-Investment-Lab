@@ -131,6 +131,15 @@ S1 の read model（``scripts/risk_check/build_security_risk_index.py`` が作�
 * 台帳を読めない（``discovery_registry.status`` が ``OK`` でない）ときは「確認できません」と理由を出し、
   発掘の記録が無いこととは混ぜない。``discovery_registry`` の無い古い index では何も足さない。
 * 台帳は根拠ではないので、件数の要約・内訳・情報源の状態は変えない。
+
+#1877（#1647 S4 続き）研究速報だけがある銘柄（``research_scope.feed_only``）:
+
+* 検索で選べる。見出しのカードの「根拠の内訳」の段落の代わりに、見出し・基準日の直下へ
+  「研究速報が N件あります。ほかの情報源の材料はまだ集めていません ↓」を1行（太字の普通の段落）で出し、
+  カードのすぐ下に既存の「研究速報（レビュー前）」欄を続ける（#1867: 否定形の注釈を重ねない。⭐️ミナ 6537987602）。
+* 名前が ``null`` の銘柄は見出しを「銘柄コード 4063（名前は未登録）」にする（推測で埋めない）。
+* 「調べられる銘柄」では「根拠あり」に混ぜず、「研究速報のみ・根拠未収録（N件）」の閉じた入れ子に分ける。
+* 速報は根拠ではないので、件数の要約・内訳・情報源の状態は変えない。``feed_only`` の無い古い index では何もしない。
 """
 
 from __future__ import annotations
@@ -470,6 +479,11 @@ TEXT = {
     "known_discovered_title": "発掘研究のみ・根拠未収録（{count}件）",
     # #1724（⭐️ミナ D-P3-2）: 見出しの末尾のこの部分は折り返さない（320px で「根拠未収 / 録」と語の途中で折れないように）。
     "known_discovered_nowrap": "根拠未収録（{count}件）",
+    # #1877: 研究速報だけがある銘柄。結果の先頭の1行・見出し・一覧。最終文言は⭐️ミナの Design Gate で決める。
+    "rf_only_title": "研究速報が {count}件あります。ほかの情報源の材料はまだ集めていません ↓",
+    "rf_only_heading": "銘柄コード {code}（名前は未登録）",
+    "known_feed_only": "（研究速報のみ）",
+    "known_feed_title": "研究速報のみ・根拠未収録（{count}件）",
     # #1860（#1647 S4）: 研究速報（レビュー前）。根拠の件数には数えない。最終文言は⭐️ミナの Design Gate で決める。
     "rf_title": "研究速報（レビュー前）",
     "rf_title_count": "研究速報（レビュー前）（{count}件）",
@@ -1402,6 +1416,17 @@ function riskCheckCore(config) {
       !objectItems(sec.upcoming).length && !objectItems(sec.hypotheses).length;
   }
 
+  // #1877: 研究速報だけがある銘柄か。index の印（feed_only）に加えて、速報が読めて1件以上あり、
+  // 根拠・仮説・発掘の記録の各欄が本当に空のときだけ真にする（古い index・食い違いでは偽＝今までどおり）。
+  function feedOnly(index, sec) {
+    var source = index && index.research_feed_source;
+    var scope = sec && sec.research_scope;
+    if (!source || source.status !== 'OK' || !scope || scope.feed_only !== true) { return false; }
+    return objectItems(sec.research_feed).length > 0 && !objectItems(sec.direct).length &&
+      !objectItems(sec.indirect).length && !objectItems(sec.upcoming).length &&
+      !objectItems(sec.hypotheses).length && !objectItems(sec.discovery_records).length;
+  }
+
   // #1793: 30秒欄の「発掘研究あり・購入前の根拠は未収録」に足す1行。台帳の先頭の行の note を要約せずに出す。
   // note が無い・空・文字列でないときは null（行を出さない。「理由なし」等の文も出さない）。
   function discoveryReason(sec) {
@@ -1561,8 +1586,12 @@ function riskCheckCore(config) {
     var newest = latestDirect(sec);
     var toView = function (item) { return itemView(item, securities); };
     var onlyDiscovered = discoveredOnly(index, sec);
+    var onlyFeed = feedOnly(index, sec);
     return {
       status: 'found',
+      // #1877: 研究速報だけがある銘柄。先頭の1行と、名前が無いときの見出し（名前があれば null＝今までどおり）。
+      feedOnlyNotice: onlyFeed ? fill(config.text.rf_only_title, { count: objectItems(sec.research_feed).length }) : null,
+      feedOnlyHeading: onlyFeed && !sec.name ? fill(config.text.rf_only_heading, { code: code }) : null,
       discoveryNotice: onlyDiscovered ? { title: config.text.disc_only_title, message: config.text.disc_only } : null,
       discoveryReason: onlyDiscovered ? discoveryReason(sec) : null,
       discovery: discoveryView(index, sec),
@@ -1602,7 +1631,8 @@ function riskCheckCore(config) {
     var securities = (index && index.securities) || {};
     return Object.keys(securities).sort().map(function (code) {
       var sec = securities[code] || {};
-      return { code: code, name: sec.name || null, discoveredOnly: discoveredOnly(index, sec) };
+      return { code: code, name: sec.name || null, discoveredOnly: discoveredOnly(index, sec),
+        feedOnly: feedOnly(index, sec) };
     });
   }
 
@@ -1611,17 +1641,25 @@ function riskCheckCore(config) {
   // #1724: discoveredTitleTail は見出しの末尾の折り返さない部分（見出しがその文字で終わるときだけ）。
   function knownGroups(index) {
     var rows = knownSecurities(index);
-    var evidence = rows.filter(function (row) { return !row.discoveredOnly; });
+    var evidence = rows.filter(function (row) { return !row.discoveredOnly && !row.feedOnly; });
     var discovered = rows.filter(function (row) { return row.discoveredOnly; });
+    // #1877: 研究速報だけがある銘柄は「根拠あり」に混ぜず、別の閉じた入れ子にする。
+    var feed = rows.filter(function (row) { return row.feedOnly && !row.discoveredOnly; });
     var discoveredTitle = discovered.length ? fill(config.text.known_discovered_title, { count: discovered.length }) : null;
     var tail = discoveredTitle ? fill(config.text.known_discovered_nowrap, { count: discovered.length }) : null;
+    var feedTitle = feed.length ? fill(config.text.known_feed_title, { count: feed.length }) : null;
+    var feedTail = feedTitle ? fill(config.text.known_discovered_nowrap, { count: feed.length }) : null;
     return {
       evidence: evidence,
       discovered: discovered,
+      feed: feed,
       evidenceTitle: evidence.length ? fill(config.text.known_evidence_title, { count: evidence.length }) : null,
       discoveredTitle: discoveredTitle,
       discoveredTitleTail: tail && tail.length < discoveredTitle.length &&
-        discoveredTitle.slice(-tail.length) === tail ? tail : null
+        discoveredTitle.slice(-tail.length) === tail ? tail : null,
+      feedTitle: feedTitle,
+      feedTitleTail: feedTail && feedTail.length < feedTitle.length &&
+        feedTitle.slice(-feedTail.length) === feedTail ? feedTail : null
     };
   }
 
@@ -1645,6 +1683,9 @@ if (typeof document !== 'undefined') {
     var knownDiscoveredGroup = document.getElementById('risk-check-known-discovered-group');
     var knownDiscoveredTitle = document.getElementById('risk-check-known-discovered-title');
     var knownDiscovered = document.getElementById('risk-check-known-discovered');
+    var knownFeedGroup = document.getElementById('risk-check-known-feed-group');
+    var knownFeedTitle = document.getElementById('risk-check-known-feed-title');
+    var knownFeed = document.getElementById('risk-check-known-feed');
     var index = null;
     var loadError = false;
     // #1559: 読み込み完了前に「根拠を表示」が押されたか（完了時にその時点の入力欄の値で出す）。
@@ -2068,10 +2109,16 @@ if (typeof document !== 'undefined') {
         return;
       }
       var head = el('div', { 'class': 'codex-summary-card' });
-      head.appendChild(el('h2', null, v.code + ' ' + (v.name || '（銘柄名は根拠データにありません）')));
+      head.appendChild(el('h2', null, v.feedOnlyHeading || (v.code + ' ' + (v.name || '（銘柄名は根拠データにありません）'))));
       head.appendChild(el('p', { 'class': 'codex-card-question' }, '根拠データの基準日: ' + (v.asOf || '不明')));
       if (v.relationSummary) { head.appendChild(el('p', { 'class': 'codex-card-question' }, v.relationSummary)); }
-      if (v.directBreakdownParts) {
+      // #1877（⭐️ミナ Design Gate 6537987602）: 研究速報だけがある銘柄は、根拠の内訳の段落の代わりに
+      // 見出し・基準日の直下（「別の銘柄を調べる」の上）へ状態の1行を普通の段落（太字）で置く。
+      if (v.feedOnlyNotice) {
+        var feedLine = el('p', null);
+        feedLine.appendChild(el('strong', null, v.feedOnlyNotice));
+        head.appendChild(feedLine);
+      } else if (v.directBreakdownParts) {
         var breakdownNode = el('p', { 'class': 'codex-card-question' });
         v.directBreakdownParts.forEach(function (part) {
           breakdownNode.appendChild(part.unit ? el('span', { 'class': 'risk-check-date' }, part.text)
@@ -2098,6 +2145,8 @@ if (typeof document !== 'undefined') {
         showResult();
         return;
       }
+      // #1877: 研究速報だけがある銘柄は、見出しのカードの1行のすぐ下に研究速報の欄を出す。
+      if (v.feedOnlyNotice && v.researchFeed) { result.appendChild(researchFeedNode(v.researchFeed)); }
       // #1395 S-DR: 台帳にだけある銘柄は、0 件の欄より先に「未収録」と言う（「根拠0件」の枠と見た目を分ける）。
       if (v.discoveryNotice) {
         // #1793: 発掘の理由は見出しの直後に1行（文として出す。色だけに頼らない）。理由が無ければ従来と同じ枠。
@@ -2112,7 +2161,7 @@ if (typeof document !== 'undefined') {
       result.appendChild(hypothesesNode(v.hypotheses));
       if (v.discovery) { result.appendChild(discoveryNode(v.discovery)); }
       result.appendChild(section('次に決まること', v.upcoming, v.emptyUpcoming, null, v.emptyUpcomingSources));
-      if (v.researchFeed) { result.appendChild(researchFeedNode(v.researchFeed)); }
+      if (v.researchFeed && !v.feedOnlyNotice) { result.appendChild(researchFeedNode(v.researchFeed)); }
       var priced = el('section', { 'class': 'risk-check-section' });
       priced.appendChild(el('h3', null, '織り込み'));
       priced.appendChild(alertBox('unknown', '未評価', v.pricedIn));
@@ -2124,7 +2173,7 @@ if (typeof document !== 'undefined') {
       container.textContent = '';
       rows.forEach(function (row) {
         var b = el('button', { type: 'button', 'class': 'codex-action codex-action--secondary' }, row.code + (row.name ? ' ' + row.name : '') +
-          (row.discoveredOnly ? config.text.known_discovered_only : ''));
+          (row.discoveredOnly ? config.text.known_discovered_only : row.feedOnly ? config.text.known_feed_only : ''));
         b.addEventListener('click', function () { input.value = row.code; requestRender(row.code); });
         container.appendChild(b);
       });
@@ -2157,6 +2206,14 @@ if (typeof document !== 'undefined') {
       if (tail) { knownDiscoveredTitle.appendChild(el('span', { 'class': 'risk-check-nowrap' }, tail)); }
       knownDiscoveredGroup.hidden = !groups.discoveredTitle;
       labelGroup(knownDiscovered, 'risk-check-known-discovered-title', !!groups.discoveredTitle);
+      // #1877: 研究速報のみの入れ子（発掘研究のみと同じ作り）。
+      knownButtons(knownFeed, groups.feed);
+      var feedTitle = groups.feedTitle || '';
+      var feedTail = groups.feedTitleTail;
+      knownFeedTitle.textContent = feedTail ? feedTitle.slice(0, feedTitle.length - feedTail.length) : feedTitle;
+      if (feedTail) { knownFeedTitle.appendChild(el('span', { 'class': 'risk-check-nowrap' }, feedTail)); }
+      knownFeedGroup.hidden = !groups.feedTitle;
+      labelGroup(knownFeed, 'risk-check-known-feed-title', !!groups.feedTitle);
     }
 
     form.addEventListener('submit', function (event) {
@@ -2219,7 +2276,7 @@ STYLE = """
 .risk-check-observations > li { min-width: 0; padding-left: var(--codex-space-2); border-left: 2px solid var(--codex-border-emphasis); }
 .risk-check-note { margin: .15rem 0 0 0; color: var(--codex-text-primary); white-space: pre-line; overflow-wrap: anywhere; }
 #risk-check .codex-evidence__meta { margin: .15rem 0; overflow-wrap: anywhere; }
-#risk-check-known .codex-action, #risk-check-known-discovered .codex-action { min-height: 2.4rem; font-size: .85rem; }
+#risk-check-known .codex-action, #risk-check-known-discovered .codex-action, #risk-check-known-feed .codex-action { min-height: 2.4rem; font-size: .85rem; }
 .risk-check-known-discovered { margin: var(--codex-space-3) 0 0 0; }
 .risk-check-again-row { margin: 0; }
 .risk-check-again { display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0 var(--codex-space-1); margin-left: calc(-1 * var(--codex-space-1)); }
@@ -2273,6 +2330,10 @@ permalink: /risk-check/
     <details id="risk-check-known-discovered-group" class="codex-disclosure risk-check-known-discovered" hidden>
       <summary id="risk-check-known-discovered-title"></summary>
       <div class="codex-disclosure__body"><div id="risk-check-known-discovered" class="codex-action-row"></div></div>
+    </details>
+    <details id="risk-check-known-feed-group" class="codex-disclosure risk-check-known-discovered" hidden>
+      <summary id="risk-check-known-feed-title"></summary>
+      <div class="codex-disclosure__body"><div id="risk-check-known-feed" class="codex-action-row"></div></div>
     </details>
   </div>
 </details>
