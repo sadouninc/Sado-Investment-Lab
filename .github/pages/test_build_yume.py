@@ -8,7 +8,9 @@
 
 from __future__ import annotations
 
+import contextlib
 import copy
+import io
 import importlib
 import importlib.util
 import json
@@ -62,14 +64,37 @@ SUMMARY = {
 }
 
 
-def build_page(summary) -> str:
+WARNING_PREFIX = "::warning::/yume/"
+
+
+def build_page_with_warnings(summary) -> tuple[str, list[str]]:
+    """build を呼び、ページと、stdout・stderr に出た ``::warning::`` の行を返す。
+
+    #1886: テスト中の ``::warning::`` は GitHub Actions が本番 Publish の注釈として拾うので、
+    出力を捕まえてテストの外へ出さない（捕まえた行は呼び出し側で数を確かめる）。
+    """
+    out, err = io.StringIO(), io.StringIO()
     with tempfile.TemporaryDirectory() as tmp:
         src = Path(tmp) / "summary.json"
         if summary is not None:
             src.write_text(summary if isinstance(summary, str) else json.dumps(summary, ensure_ascii=False),
                            encoding="utf-8")
-        page = by.build(src, Path(tmp) / "site" / "yume")
-        return page.read_text(encoding="utf-8")
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            page = by.build(src, Path(tmp) / "site" / "yume")
+        text = page.read_text(encoding="utf-8")
+    lines = (out.getvalue() + err.getvalue()).splitlines()
+    return text, [line for line in lines if "::warning::" in line]
+
+
+def build_page(summary, *, expect_warning: bool = False) -> str:
+    """ページを返す。警告の数も確かめる（「読み込めません」なら1回、それ以外は0回）。"""
+    page, warnings = build_page_with_warnings(summary)
+    if expect_warning:
+        if len(warnings) != 1 or not warnings[0].startswith(WARNING_PREFIX):
+            raise AssertionError(f"「読み込めません」の警告がちょうど1回出ていない: {warnings!r}")
+    elif warnings:
+        raise AssertionError(f"正常な入力で警告が出た: {warnings!r}")
+    return page
 
 
 def visible_text(page: str) -> str:
@@ -123,7 +148,7 @@ class BuildYumeTest(unittest.TestCase):
             for key in path[:-1]:
                 node = node[key]
             node[path[-1]] = value
-            page = build_page(summary)
+            page = build_page(summary, expect_warning=True)
             self.assertIn(by.TEXT["unavailable_title"], page, path)
             self.assertNotIn(str(value), page, path)
             self.assertNotIn("285A", page, path)
@@ -156,15 +181,28 @@ class BuildYumeTest(unittest.TestCase):
             opened.append(str(self))
             return real_read_text(self, *args, **kwargs)
 
-        with mock.patch.object(Path, "read_text", spy), tempfile.TemporaryDirectory() as tmp:
+        err = io.StringIO()
+        with mock.patch.object(Path, "read_text", spy), tempfile.TemporaryDirectory() as tmp, \
+                contextlib.redirect_stderr(err):
             src = Path(tmp) / "summary.json"
             src.write_text(json.dumps(SUMMARY), encoding="utf-8")
             page = by.build(src, Path(tmp) / "site")
         self.assertEqual(sorted(set(opened)), sorted({str(src), str(page)}))
+        self.assertNotIn("::warning::", err.getvalue())
+
+    def test_warning_only_when_unavailable(self) -> None:
+        """#1886: 正常な入力では警告を出さず、「読み込めません」のときだけ1回出す（本番の注釈が消える退行を検出）。"""
+        page, warnings = build_page_with_warnings(SUMMARY)
+        self.assertNotIn(by.TEXT["unavailable_title"], page)
+        self.assertEqual([], warnings)
+        page, warnings = build_page_with_warnings("{not json")
+        self.assertIn(by.TEXT["unavailable_title"], page)
+        self.assertEqual(1, len(warnings), warnings)
+        self.assertTrue(warnings[0].startswith(WARNING_PREFIX + " は「読み込めません」で公開します: "), warnings)
 
     def test_missing_or_broken_summary_is_unavailable(self) -> None:
         for raw in (None, "{not json", json.dumps({"schema": "other"}), json.dumps([])):
-            page = build_page(raw)
+            page = build_page(raw, expect_warning=True)
             self.assertIn(by.TEXT["unavailable_title"], page, raw)
             self.assertIn("注文が無いという意味ではありません", page)
             self.assertIn("permalink: /yume/", page)
@@ -185,7 +223,7 @@ class BuildYumeTest(unittest.TestCase):
             for key in case[:-2]:
                 node = node[key]
             node[case[-2]] = case[-1]
-            page = build_page(summary)
+            page = build_page(summary, expect_warning=True)
             self.assertIn(by.TEXT["unavailable_title"], page, case)
 
     def test_count_mismatch_is_flagged(self) -> None:
