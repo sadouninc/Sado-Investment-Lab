@@ -90,7 +90,7 @@
   },
   "research_feed_source": {
     "status": "OK",
-    "generated_at": "2026-12-29T02:56:43+00:00",
+    "generated_at": "2026-12-29T04:59:50+00:00",
     "reason": null,
     "skipped_tickers": 0
   },
@@ -498,6 +498,12 @@
             "next_check_date": null,
             "incomplete_fields": [],
             "observations": []
+          },
+          "owner_summary": {
+            "conclusion": "学校向けの大型契約（GIGA第2期）の売上が分けて入るため、今期の公共向け売上は伸びている。",
+            "tailwind": "GIGA以外の公共の契約は約2倍、自治体向けのm-FILTERは倍増と会社は説明。",
+            "caution": "契約高は、会社見込みで前期より約2割少ない。GIGAの山が過ぎた後が本番。",
+            "next_check": "次の決算（第3四半期）で、GIGA以外の公共の契約高と前受金が増え続けているか。"
           }
         }
       ],
@@ -1581,7 +1587,8 @@
             "next_check_date": null,
             "incomplete_fields": [],
             "observations": []
-          }
+          },
+          "owner_summary": null
         }
       ],
       "discovery_records": [
@@ -2224,6 +2231,12 @@
             "next_check_date": null,
             "incomplete_fields": [],
             "observations": []
+          },
+          "owner_summary": {
+            "conclusion": "取引先に対策を求める国の新制度が、中小企業のセキュリティ契約を増やすかを見る仮説。",
+            "tailwind": "業績は好調で、売上は前年の2割超の伸び。制度の申請受付は2027年1〜3月頃の予定。",
+            "caution": "国は特定の製品の導入は必須ではないと明記。需要が他社や人手の対応に流れうる。",
+            "next_check": "2月中旬見込みの通期決算で、来期予想の理由に制度や取引先の要求が書かれるか。"
           }
         }
       ],
@@ -3575,7 +3588,8 @@
             "next_check_date": null,
             "incomplete_fields": [],
             "observations": []
-          }
+          },
+          "owner_summary": null
         }
       ],
       "discovery_records": [
@@ -4480,6 +4494,12 @@
             "next_check_date": null,
             "incomplete_fields": [],
             "observations": []
+          },
+          "owner_summary": {
+            "conclusion": "AIデータセンター向けの受変電・電源設備の需要で、エネルギー部門の予想が上方修正された。",
+            "tailwind": "会社は7月にデータセンター関連の売上目標1,000億円を示した。政府も早期の電力接続を進める方針（報道）。",
+            "caution": "データセンター案件の価格競争と、2028年3月期の生産能力不足の可能性に会社が触れている。",
+            "next_check": "1月下旬見込みの第3四半期決算で、電源設備の受注とデータセンター関連の説明が続くか。"
           }
         }
       ],
@@ -4825,6 +4845,12 @@
               "discovery.why_now"
             ],
             "observations": []
+          },
+          "owner_summary": {
+            "conclusion": "AIデータセンター向けと電力インフラ・蓄電池、工場自動化の回復が、時期をずらして利益を押し上げる見方。",
+            "tailwind": "AI・データセンター向けの材料加工と、電力インフラ・蓄電池の受注という複数の柱を想定。",
+            "caution": "電力インフラの受注が売上・利益になるまで時間がかかりうる。AI投資が鈍れば柱の1つが揺らぐ。",
+            "next_check": "次の決算で、部門別の受注と、電力インフラの受注残が売上に変わり始めたか。"
           }
         }
       ],
@@ -5262,6 +5288,12 @@
             "next_check_date": null,
             "incomplete_fields": [],
             "observations": []
+          },
+          "owner_summary": {
+            "conclusion": "独自AI基盤（PHOTON）は顧客との実証が始まった段階。採用・売上はまだ見えていない。",
+            "tailwind": "会社は既存モデルの処理量が約10倍になると発表。自社CPUでの運用も検証する計画。",
+            "caution": "約10倍は会社の条件つきの測定で、第三者の確認はない。AIの売上も開示されていない。",
+            "next_check": "次の第3四半期決算で、PHOTONやAIサービスの採用・受注に触れるか。"
           }
         }
       ],
@@ -6470,7 +6502,8 @@
             "next_check_date": null,
             "incomplete_fields": [],
             "observations": []
-          }
+          },
+          "owner_summary": null
         },
         {
           "hypothesis_id": "hyp-7011-power-infra-gas-turbine",
@@ -6507,6 +6540,12 @@
             "next_check_date": null,
             "incomplete_fields": [],
             "observations": []
+          },
+          "owner_summary": {
+            "conclusion": "AIデータセンターなどで電力需要が増え、ガス火力のガスタービン受注が増える見方。",
+            "tailwind": "国はガスタービンの供給能力倍増を掲げる。今年度の受注見通しは3兆円と報道。",
+            "caution": "受注の中心は北米向けと報道されており、日本の政策による上乗せの大きさは分からない。",
+            "next_check": "通期決算で、ガスタービンの受注高が見通しの3兆円に届いたかと、日本・北米の内訳。"
           }
         }
       ],
