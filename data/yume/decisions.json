@@ -367,6 +367,64 @@
       "status_reasons": [],
       "type": "CORRECTION",
       "updated_at": "2026-12-19T12:44:44Z"
+    },
+    {
+      "body_sha256": "1a0e51e2dcda16a31323f5f4dfb09b742a1ae06970df98ae0cea8863b5fe40ac",
+      "comment_id": 8079349769,
+      "decision": {
+        "alternatives": [
+          "全株売却して現金で待つ案は、取得契約の回答から既存仮説を崩す材料が確認されず見送り。",
+          "追加買いは収益寄与の裏付けが不足するため見送り。"
+        ],
+        "counter_evidence": [
+          "会社の連結業績への影響見通しは軽微"
+        ],
+        "decision_id": "YD-20261226-01",
+        "expectation": {
+          "gain": "UNKNOWN",
+          "horizon": "次回の関連一次開示まで再評価を継続",
+          "loss": "UNKNOWN"
+        },
+        "hypothesis": "SSD生産体制の拡充は中期の供給力に寄与し得る。商用出荷や利益寄与は未確認。",
+        "information": [
+          {
+            "as_of": "2026-12-23",
+            "fetched_at": "2026-12-26T08:45:39+09:00",
+            "source": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1204#issuecomment-7985924014"
+          },
+          {
+            "as_of": "2026-12-25",
+            "fetched_at": "2026-12-26T08:45:39+09:00",
+            "source": "https://github.com/sadouninc/Sado-Investment-Lab/blob/main/data/yume/summary.json"
+          }
+        ],
+        "invalidation": [
+          "取得の延期・撤回、またはSSD事業の需要・収益性の悪化を会社開示で確認したら保有判断を再評価。"
+        ],
+        "lab_inputs": [
+          "YR-20261220-01",
+          "https://github.com/sadouninc/Sado-Investment-Lab/issues/1204#issuecomment-7985924014"
+        ],
+        "market_context": "12/25までの正式台帳を確認。週末のため次回立会まで観測を継続。",
+        "missing_info": [
+          "YR-20261220-01：臨時決算の一次資料、取得後の業績寄与"
+        ],
+        "reasons": {
+          "selection": "既存285Aのみ保有継続。",
+          "size": "既存100株を維持し、追加資金を投入しない。",
+          "timing": "YR-20261220-01の回答を保有判断に使用。SSD生産事業の取得契約は確認できたが、会社説明の連結業績影響は軽微で、短期利益の上振れ根拠には採用しない。"
+        },
+        "schema": "yume-decision-v1",
+        "type": "HOLD",
+        "uncertainty": "臨時決算の一次資料と取得後の収益寄与が未確認。"
+      },
+      "decision_id": "YD-20261226-01",
+      "html_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1531#issuecomment-8079349769",
+      "recorded_at": "2026-12-25T23:45:57Z",
+      "status": "OK",
+      "status_reasons": [],
+      "type": "HOLD",
+      "updated_at": "2026-12-25T23:45:57Z"
     }
   ],
   "rejected": [

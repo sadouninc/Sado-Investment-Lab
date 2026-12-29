@@ -24,6 +24,10 @@ permalink: /
 <article class="codex-summary-card home-priority-first" data-availability="available"><span class="codex-status-chip" data-state="normal">利用可能</span><h3>ダイヘン 投資判断コックピット</h3><p>前回からの変化と投資仮説をDecision Cockpitで確認します。</p><a class="codex-action codex-action--primary" aria-label="ダイヘン 投資判断コックピットを開く" href="{{ '/decision-cockpit/daihen/' | relative_url }}">開く</a></article>
 <article class="codex-summary-card home-priority-first" data-availability="available"><span class="codex-status-chip" data-state="normal">利用可能</span><h3>売買前の影響を確認する</h3><p>ポートフォリオへの影響を売買前確認で点検します。</p><a class="codex-action codex-action--primary" aria-label="売買前の影響を確認するを開く" href="{{ '/risk-preflight/' | relative_url }}">開く</a></article>
 </div>
+    <!-- #1816（#1647 S3、⭐️ミナ D2）: 研究速報への導線。件数・最新時刻はホームの生成時に read model が無いため出さない（リンクだけ）。 -->
+    <!-- #1829（⭐️ミナ P3-1・P3-3）: 上の3枚のカードと同じ「説明 → ボタン」の順。表示文字列と同じ aria-label は付けない。 -->
+    <p class="home-research-feed-entry">研究員が見つけたニュース・一次資料の第一報を新しい順に確認します（レビュー前の内容を含みます）。</p>
+    <p><a class="codex-action codex-action--secondary" href="{{ '/research-feed/' | relative_url }}">研究速報を開く</a></p>
   </section>
 
   <section class="home-os-section" aria-labelledby="status-title">

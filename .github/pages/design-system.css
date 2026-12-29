@@ -188,7 +188,7 @@
 .codex-action:focus-visible,
 .codex-evidence a:focus-visible,
 .codex-disclosure summary:focus-visible {
-  outline: 3px solid color-mix(in srgb, var(--codex-accent-brass) 55%, transparent);
+  outline: 3px solid var(--codex-accent-brass);
   outline-offset: 3px;
 }
 
@@ -293,7 +293,7 @@
   font-weight: 600;
 }
 .codex-nav-item:focus-visible {
-  outline: 3px solid color-mix(in srgb, var(--codex-accent-brass) 55%, transparent);
+  outline: 3px solid var(--codex-accent-brass);
   outline-offset: 2px;
 }
 .codex-nav-item__icon { width: 1.55rem; font-size: .72rem; flex: 0 0 auto; }
@@ -353,7 +353,7 @@
   font-weight: 700;
 }
 .codex-global-breadcrumb a:focus-visible {
-  outline: 3px solid color-mix(in srgb, var(--codex-accent-brass) 55%, transparent);
+  outline: 3px solid var(--codex-accent-brass);
   outline-offset: 2px;
 }
 

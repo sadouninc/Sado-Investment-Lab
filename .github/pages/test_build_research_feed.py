@@ -359,5 +359,51 @@ class DesignGateFollowupTest(unittest.TestCase):
         self.assertIn("「版 N（状態）を置き換えた版です」", section)
 
 
+class PublishFollowupTest(unittest.TestCase):
+    """#1816（#1647 S3）: 公開に合わせた画面の変更（仕様 6、⭐️ミナ D1・P2-1・P3）。"""
+
+    def test_card_shows_three_times_separately(self):
+        body = body_of(build_page(feed_of([entry(
+            event_as_of="2026-12-16T09:00:00+09:00",
+            recorded_at="2026-12-17T10:30:00+09:00",
+            feed_published_at="2026-12-18T09:05:00+09:00",
+        )])))
+        self.assertIn('<span class="rf-fact-label">原発表</span> <span class="rf-nowrap">2026-12-16 09:00 JST</span>', body)
+        self.assertIn('<span class="rf-fact-label">発見・記録</span> <span class="rf-nowrap">2026-12-17 10:30 JST</span>', body)
+        self.assertIn('<span class="rf-fact-label">速報に登録</span> <span class="rf-nowrap">2026-12-18 09:05 JST</span>', body)
+        self.assertLess(body.index(">原発表<"), body.index(">発見・記録<"))
+        self.assertLess(body.index(">発見・記録<"), body.index(">速報に登録<"))
+        for old_label in (">内容の時点<", ">掲載<"):
+            self.assertNotIn(old_label, body)
+
+    def test_repost_keeps_original_recorded_at_visible(self):
+        # 再掲: 元の記録は 12/26、速報への登録は 12/28。登録の時刻だけが見えて新着に見えないこと。
+        body = body_of(build_page(feed_of([entry(
+            recorded_at="2026-12-26T21:00:00+09:00",
+            feed_published_at="2026-12-28T08:00:00+09:00",
+        )])))
+        self.assertIn("2026-12-26 21:00 JST", body)
+        self.assertIn("2026-12-28 08:00 JST", body)
+
+    def test_summary_is_not_bold(self):
+        rule = next(line for line in brf.STYLE.splitlines() if line.startswith(".rf-summary"))
+        self.assertNotIn("font-weight", rule)
+
+    def test_unavailable_has_no_review_caution(self):
+        body = body_of(build_page('{"schema": "research-feed-read-model-v1", "items": ['))
+        self.assertIn("速報を読み込めませんでした", body)
+        self.assertNotIn(brf.TEXT["caution_title"], body)
+
+    def test_missing_and_items_still_show_caution(self):
+        self.assertIn(brf.TEXT["caution_title"], body_of(build_page(None)))
+        self.assertIn(brf.TEXT["caution_title"], body_of(build_page(feed_of([entry()]))))
+
+    def test_docs_section_7_names_the_three_times(self):
+        doc = (ROOT / "docs" / "platform" / "research-feed-v1.md").read_text(encoding="utf-8")
+        section = doc.split("## 7.", 1)[1]
+        for label in ("原発表（`event_as_of`", "発見・記録（`recorded_at`", "速報に登録（`feed_published_at`"):
+            self.assertIn(label, section)
+
+
 if __name__ == "__main__":
     unittest.main()

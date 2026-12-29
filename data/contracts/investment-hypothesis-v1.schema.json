@@ -82,6 +82,50 @@
           "note": {"type": "string", "minLength": 1}
         }
       }
+    },
+    "owner_summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "conclusion",
+        "caution",
+        "next_check"
+      ],
+      "properties": {
+        "conclusion": {
+          "type": "string",
+          "pattern": "^\\s*\\S(?:.{0,58}\\S)?\\s*$",
+          "not": {
+            "pattern": "[\\n\\r\\u000b\\u000c\\u001c\\u001d\\u001e\\u0085\\u2028\\u2029]"
+          },
+          "description": "One-line conclusion for 👑Owner. One line, 1-60 code points after trimming surrounding whitespace."
+        },
+        "caution": {
+          "type": "string",
+          "pattern": "^\\s*\\S(?:.{0,58}\\S)?\\s*$",
+          "not": {
+            "pattern": "[\\n\\r\\u000b\\u000c\\u001c\\u001d\\u001e\\u0085\\u2028\\u2029]"
+          },
+          "description": "Caution / weak point. One line, 1-60 code points after trimming surrounding whitespace."
+        },
+        "next_check": {
+          "type": "string",
+          "pattern": "^\\s*\\S(?:.{0,58}\\S)?\\s*$",
+          "not": {
+            "pattern": "[\\n\\r\\u000b\\u000c\\u001c\\u001d\\u001e\\u0085\\u2028\\u2029]"
+          },
+          "description": "What to check next (when and what). One line, 1-60 code points after trimming surrounding whitespace."
+        },
+        "tailwind": {
+          "type": "string",
+          "pattern": "^\\s*\\S(?:.{0,58}\\S)?\\s*$",
+          "not": {
+            "pattern": "[\\n\\r\\u000b\\u000c\\u001c\\u001d\\u001e\\u0085\\u2028\\u2029]"
+          },
+          "description": "Optional tailwind. One line, 1-60 code points after trimming surrounding whitespace."
+        }
+      },
+      "description": "Optional short summary for 👑Owner written by Research (#1875, #1867 D13). Not an investment recommendation. Display is a separate slice."
     }
   }
 }

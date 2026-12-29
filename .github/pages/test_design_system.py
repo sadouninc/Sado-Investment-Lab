@@ -271,6 +271,34 @@ class DesignSystemContractTests(unittest.TestCase):
                     contrast_ratio(brass, _resolve(tokens[surface], tokens)), WCAG_AA_NORMAL_TEXT
                 )
 
+    def test_shared_focus_outline_is_opaque_and_meets_3_to_1(self):
+        """#1868: the shared focus ring was brass at 55% (2.15-2.91); WCAG 1.4.11 needs >= 3:1 on every surface."""
+        rules = _css_rules(self.css)
+        expected = {
+            ".codex-action:focus-visible",
+            ".codex-evidence a:focus-visible",
+            ".codex-disclosure summary:focus-visible",
+            ".codex-nav-item:focus-visible",
+            ".codex-global-breadcrumb a:focus-visible",
+        }
+        outlines = {}
+        for selector_list, declarations in rules:
+            for selector in selector_list.split(","):
+                if selector.strip() in expected and "outline" in declarations:
+                    outlines[selector.strip()] = declarations["outline"]
+        self.assertEqual(expected, set(outlines))
+        for selector, outline in outlines.items():
+            match = re.fullmatch(r"3px solid (var\(--codex-[\w-]+\))", outline)
+            self.assertIsNotNone(match, f"{selector}: focus outline must be an opaque token, got {outline!r}")
+            for theme in ("light", "dark"):
+                tokens = _tokens(rules, theme)
+                ring = _resolve(match.group(1), tokens)
+                for surface in ("--codex-surface-canvas", "--codex-surface-panel", "--codex-surface-raised"):
+                    with self.subTest(selector=selector, theme=theme, surface=surface):
+                        self.assertGreaterEqual(
+                            contrast_ratio(ring, _resolve(tokens[surface], tokens)), 3.0
+                        )
+
     def test_contrast_helper_matches_known_wcag_values(self):
         self.assertAlmostEqual(contrast_ratio("#ffffff", "#000000"), 21.0, places=2)
         self.assertAlmostEqual(contrast_ratio("#ffffff", "#78a08a"), 2.92, places=2)

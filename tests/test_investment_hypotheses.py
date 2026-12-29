@@ -467,3 +467,82 @@ def test_cli_status_json(capsys):
     assert out["securities"]["6622"][0]["hypothesis_id"] == SAMPLE_ID
     assert main(["--status-json", "--as-of", "2026-12-09"]) == 1
     assert "as_of" in capsys.readouterr().err
+
+
+# --- #1875 (#1867 D13): owner_summary (optional, short summary for Owner) --------
+
+OWNER_SUMMARY = {"conclusion": "受注の伸びが続けば利益は上振れしやすい", "caution": "大口1社の発注に偏っている",
+                 "next_check": "2月の決算で受注残を見る"}
+
+
+def test_owner_summary_schema_and_loader_accept_the_same_fields():
+    """AC3: the schema JSON and validate_hypothesis() accept the same top-level and owner_summary fields."""
+    schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
+    assert tuple(schema["required"]) == investment_hypotheses.REQUIRED
+    assert set(schema["properties"]) == set(investment_hypotheses.REQUIRED) | set(investment_hypotheses.OPTIONAL)
+    block = schema["properties"]["owner_summary"]
+    assert block["additionalProperties"] is False
+    assert tuple(block["required"]) == investment_hypotheses.OWNER_SUMMARY_REQUIRED
+    assert set(block["properties"]) == (set(investment_hypotheses.OWNER_SUMMARY_REQUIRED)
+                                        | set(investment_hypotheses.OWNER_SUMMARY_OPTIONAL))
+    assert "owner_summary" not in schema["required"]
+
+
+def test_repo_hypotheses_without_owner_summary_still_pass():
+    """AC1: existing files (with or without owner_summary) stay valid."""
+    hypotheses = load_hypotheses()
+    assert hypotheses
+    for hypothesis in hypotheses.values():
+        validate_hypothesis(hypothesis)
+        schema_validator().validate(hypothesis)
+
+
+@pytest.mark.parametrize("summary", [
+    dict(OWNER_SUMMARY),
+    {**OWNER_SUMMARY, "tailwind": "防衛予算の増額"},
+    {**OWNER_SUMMARY, "conclusion": "あ" * 60},
+    {**OWNER_SUMMARY, "conclusion": "  " + "あ" * 60 + " "},  # surrounding spaces are not counted
+    {**OWNER_SUMMARY, "caution": "😀" * 60},  # code points, not UTF-16 units or bytes
+    {**OWNER_SUMMARY, "next_check": "x"},
+])
+def test_owner_summary_valid_shapes_are_accepted_by_schema_and_loader(summary):
+    hyp = sample()
+    hyp["owner_summary"] = summary
+    assert validate_hypothesis(hyp) is hyp
+    schema_validator().validate(hyp)
+
+
+@pytest.mark.parametrize("summary,message", [
+    ("結論だけ", "must be an object"),
+    ({k: v for k, v in OWNER_SUMMARY.items() if k != "conclusion"}, "missing required fields: conclusion"),
+    ({k: v for k, v in OWNER_SUMMARY.items() if k != "caution"}, "missing required fields: caution"),
+    ({k: v for k, v in OWNER_SUMMARY.items() if k != "next_check"}, "missing required fields: next_check"),
+    ({**OWNER_SUMMARY, "conclusion": "あ" * 61}, "1-60 characters"),
+    ({**OWNER_SUMMARY, "tailwind": "あ" * 61}, "owner_summary.tailwind"),
+    ({**OWNER_SUMMARY, "caution": "一行目\n二行目"}, "single line"),
+    ({**OWNER_SUMMARY, "caution": "一行目\r\n二行目"}, "single line"),
+    ({**OWNER_SUMMARY, "caution": "末尾に改行\n"}, "single line"),
+    ({**OWNER_SUMMARY, "caution": "一行目\u2028二行目"}, "single line"),
+    ({**OWNER_SUMMARY, "recommendation": "BUY"}, "unsupported fields: recommendation"),
+    ({**OWNER_SUMMARY, "next_check": 20270210}, "must be a string"),
+    ({**OWNER_SUMMARY, "next_check": None}, "must be a string"),
+    ({**OWNER_SUMMARY, "tailwind": ["防衛"]}, "must be a string"),
+    ({**OWNER_SUMMARY, "conclusion": ""}, "1-60 characters"),
+    ({**OWNER_SUMMARY, "conclusion": "   "}, "1-60 characters"),
+    ({**OWNER_SUMMARY, "tailwind": "\u3000"}, "1-60 characters"),
+])
+def test_owner_summary_invalid_shapes_are_rejected_by_schema_and_loader(summary, message):
+    """AC2: every rejected shape raises HypothesisValidationError with a readable reason; the schema agrees."""
+    hyp = sample()
+    hyp["owner_summary"] = summary
+    with pytest.raises(HypothesisValidationError, match=message):
+        validate_hypothesis(hyp)
+    with pytest.raises(jsonschema.ValidationError):
+        schema_validator().validate(hyp)
+
+
+def test_owner_summary_does_not_change_status_row_keys():
+    hyp = sample()
+    hyp["owner_summary"] = dict(OWNER_SUMMARY)
+    status = build_hypothesis_status(empty_ledger(), {SAMPLE_ID: hyp}, as_of=AS_OF)
+    assert tuple(status["securities"]["6622"][0]) == STATUS_ROW_KEYS

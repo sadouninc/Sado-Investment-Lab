@@ -1327,3 +1327,206 @@ def test_contract_rejects_rows_the_read_model_excludes() -> None:
         {**good, "score": 1},
     ):
         assert not validator.is_valid({**base, "discoveries": [bad]}), bad
+
+
+# ---------------------------------------------------------------- #1860 research feed (synthetic only)
+
+def _flash(rid: str, tickers: list[str], published: str, **overrides) -> dict:
+    """One read-model item (docs/platform/research-feed-v1.md §5), synthetic."""
+    item = {
+        "research_id": rid, "revision": 1, "tickers": tickers, "theme": "合成テーマ", "author": "合成担当",
+        "source_url": f"https://example.com/feed/{rid}", "event_as_of": "2026-12-01T09:00:00+09:00",
+        "recorded_at": "2026-12-02T09:00:00+09:00", "feed_published_at": published, "status": "flash",
+        "importance": "normal", "summary": f"{rid} の要約", "hypothesis_impact": None, "open_questions": [],
+        "formal_links": [], "age_days": 7, "history": [], "supersedes": None, "warnings": [],
+    }
+    item.update(overrides)
+    return item
+
+
+def _read_model(items: list[dict], **overrides) -> dict:
+    model = {"schema": "research-feed-read-model-v1", "entry_schema": "research-feed-v1", "doc": "x",
+             "generated_at": "2026-12-09T10:00:00+09:00",
+             "counts": {"input": len(items), "items": len(items), "rejected": 0, "duplicates": 0},
+             "items": items, "rejected": []}
+    model.update(overrides)
+    return model
+
+
+def _write_model(tmp_path: Path, data, name: str = "read-model.json") -> Path:
+    path = tmp_path / name
+    path.write_text(data if isinstance(data, str) else json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    return path
+
+
+FEED_ITEMS = [  # already newest first, as the read model is
+    _flash("rf-7", ["1001"], "2026-12-08T12:00:00Z", status="retracted", revision=3),
+    _flash("rf-6", ["1001", "1003"], "2026-12-08T11:00:00Z", status="corrected", revision=2,
+           hypothesis_impact="影響の合成", open_questions=["未確認の合成"]),
+    _flash("rf-5", ["1001"], "2026-12-08T10:00:00Z"),
+    _flash("rf-4", ["1001", "1001"], "2026-12-08T09:00:00Z"),
+    _flash("rf-3", ["1001"], "2026-12-08T08:00:00Z", importance="high"),
+    _flash("rf-2", ["1001"], "2026-12-08T07:00:00Z"),  # 6th for 1001 -> cut
+    _flash("rf-1", ["9998"], "2026-12-08T06:00:00Z"),  # names no indexed security
+    _flash("rf-0", [], "2026-12-08T05:00:00Z"),
+]
+
+
+def test_research_feed_copies_matching_items_newest_first_up_to_five(tmp_path: Path) -> None:
+    result = risk.build_index(FIXTURE, AS_OF, _write_model(tmp_path, _read_model(FEED_ITEMS)))
+    assert result["research_feed_source"] == {
+        "status": "OK", "generated_at": "2026-12-09T10:00:00+09:00", "reason": None, "skipped_tickers": 0}
+    rows = result["securities"]["1001"]["research_feed"]
+    # Read model order kept, the duplicated ticker counted once, at most 5.
+    assert [r["research_id"] for r in rows] == ["rf-7", "rf-6", "rf-5", "rf-4", "rf-3"]
+    assert len(rows) == risk.RESEARCH_FEED_MAX_PER_SECURITY == 5
+    # Exactly the contract's keys, values copied as they are.
+    source = FEED_ITEMS[1]
+    assert set(rows[1]) == set(risk.RESEARCH_FEED_EMITTED_KEYS)
+    assert rows[1] == {key: source[key] for key in risk.RESEARCH_FEED_EMITTED_KEYS}
+    assert (rows[0]["status"], rows[0]["revision"], rows[1]["status"]) == ("retracted", 3, "corrected")
+    assert rows[4]["importance"] == "high"
+    # Several securities: the same item is listed under each.
+    assert [r["research_id"] for r in result["securities"]["1003"]["research_feed"]] == ["rf-6"]
+    # A security without a flash: an empty list (the read model was read).
+    assert result["securities"]["1002"]["research_feed"] == []
+    # #1877 (changed from #1860): a security named only by a flash is added so that it can be
+    # looked up, marked feed_only; it is still not evidence (see the feed_only tests below).
+    assert result["securities"]["9998"]["research_scope"]["feed_only"] is True
+    assert [r["research_id"] for r in result["securities"]["9998"]["research_feed"]] == ["rf-1"]
+
+
+def test_research_feed_rows_are_copies(tmp_path: Path) -> None:
+    result = risk.build_index(FIXTURE, AS_OF, _write_model(tmp_path, _read_model(FEED_ITEMS)))
+    a = result["securities"]["1001"]["research_feed"][1]
+    b = result["securities"]["1003"]["research_feed"][0]
+    a["open_questions"].append("x")
+    assert b["open_questions"] == ["未確認の合成"]
+
+
+def test_research_feed_not_provided(index: dict) -> None:
+    assert index["research_feed_source"] == {"status": "NOT_PROVIDED", "generated_at": None, "reason": None}
+    assert all(row["research_feed"] is None for row in index["securities"].values())
+
+
+@pytest.mark.parametrize("data, reason", [
+    (None, "研究速報の read model: ファイルがない"),
+    ("{not json", "研究速報の read model: 読み込めない（JSONDecodeError）"),
+    (_read_model([], schema="research-feed-v1"), "研究速報の read model の形式が契約と違う"),
+    ([], "研究速報の read model の形式が契約と違う"),
+    ({**_read_model([]), "items": {"a": 1}}, "研究速報の read model の形式が契約と違う"),
+    (_read_model([], generated_at=123), "研究速報の read model の形式が契約と違う"),
+    (_read_model([_flash("rf-a", "1001", "2026-12-08T00:00:00Z")]), "研究速報の read model の項目の形式が契約と違う"),
+    (_read_model([_flash("rf-a", ["1001"], None)]), "研究速報の read model の項目の形式が契約と違う"),
+    (_read_model([_flash("rf-a", ["1001"], "2026-12-08T00:00:00Z"), "x"]), "研究速報の read model の項目の形式が契約と違う"),
+])
+def test_research_feed_unavailable_never_reads_as_zero(tmp_path: Path, data, reason: str) -> None:
+    path = tmp_path / "missing.json" if data is None else _write_model(tmp_path, data)
+    result = risk.build_index(FIXTURE, AS_OF, path)
+    assert result["research_feed_source"] == {"status": "UNAVAILABLE", "generated_at": None, "reason": reason}
+    assert str(tmp_path) not in json.dumps(result, ensure_ascii=False)
+    # null, not [] (never "0 flashes" for "could not read").
+    assert all(row["research_feed"] is None for row in result["securities"].values())
+
+
+def _without_research_feed(index: dict) -> dict:
+    copy = json.loads(json.dumps(index))
+    copy.pop("research_feed_source")
+    for row in copy["securities"].values():
+        row.pop("research_feed")
+    return copy
+
+
+def _without_feed_only(index: dict) -> dict:
+    copy = json.loads(json.dumps(index))
+    copy["securities"] = {code: row for code, row in copy["securities"].items()
+                          if not row["research_scope"]["feed_only"]}
+    return copy
+
+
+def test_research_feed_changes_nothing_else(tmp_path: Path, index: dict) -> None:
+    # Flashes are not evidence: direct / indirect / upcoming / coverage / research_scope / hypotheses
+    # and every count stay the same with and without the read model. #1877: the only other change
+    # is the feed-only securities that are added (and nothing else is).
+    with_feed = risk.build_index(FIXTURE, AS_OF, _write_model(tmp_path, _read_model(FEED_ITEMS)))
+    assert with_feed["securities"]["1001"]["research_feed"]
+    assert set(with_feed["securities"]) - set(index["securities"]) == {"9998"}
+    assert _without_research_feed(_without_feed_only(with_feed)) == _without_research_feed(index)
+
+
+def test_cli_research_feed_option(tmp_path: Path) -> None:
+    out = tmp_path / "index.json"
+    model = _write_model(tmp_path, _read_model(FEED_ITEMS))
+    assert risk.main(["--output", str(out), "--as-of", AS_OF.isoformat(), "--root", str(FIXTURE),
+                      "--research-feed", str(model)]) == 0
+    result = json.loads(out.read_text(encoding="utf-8"))
+    assert result["research_feed_source"]["status"] == "OK"
+    assert len(result["securities"]["1001"]["research_feed"]) == 5
+    # A missing file does not fail the build.
+    assert risk.main(["--output", str(out), "--as-of", AS_OF.isoformat(), "--root", str(FIXTURE),
+                      "--research-feed", str(tmp_path / "none.json")]) == 0
+    assert json.loads(out.read_text(encoding="utf-8"))["research_feed_source"]["status"] == "UNAVAILABLE"
+
+
+# ---------------------------------------------------------------- #1877 feed-only securities (synthetic only)
+
+FEED_ONLY_ITEMS = [  # newest first
+    _flash("rf-c", ["7777", "NVDA", "1001"], "2026-12-08T12:00:00Z"),
+    _flash("rf-b", ["7777", "NVDA", "4063.T"], "2026-12-08T11:00:00Z"),
+    _flash("rf-a", ["8888", "8888", "285a"], "2026-12-08T10:00:00Z"),
+]
+
+
+def _feed_only_index(tmp_path: Path, items=FEED_ONLY_ITEMS) -> dict:
+    return risk.build_index(FIXTURE, AS_OF, _write_model(tmp_path, _read_model(items)))
+
+
+def test_feed_only_security_is_added_and_marked(tmp_path: Path, index: dict) -> None:
+    result = _feed_only_index(tmp_path)
+    assert set(result["securities"]) - set(index["securities"]) == {"7777", "8888"}
+    for code, ids in (("7777", ["rf-c", "rf-b"]), ("8888", ["rf-a"])):
+        row = result["securities"][code]
+        assert row["research_scope"]["feed_only"] is True
+        assert [r["research_id"] for r in row["research_feed"]] == ids
+        # Nothing else is filled in: no name is guessed, no evidence is made from a flash.
+        assert row["name"] is None
+        for key in ("direct", "indirect", "upcoming", "relations", "hypotheses", "discovery_records"):
+            assert row[key] == [], key
+        # coverage keeps the state of every source, as for any other security.
+        assert set(row["coverage"]) == set(result["source_coverage"])
+
+
+def test_feed_only_is_false_for_a_security_named_by_another_source(tmp_path: Path, index: dict) -> None:
+    result = _feed_only_index(tmp_path)
+    assert result["securities"]["1001"]["research_feed"]  # 1001 has a flash and other records
+    assert result["securities"]["1001"]["research_scope"]["feed_only"] is False
+    assert all(row["research_scope"]["feed_only"] is False
+               for code, row in result["securities"].items() if code not in {"7777", "8888"})
+    # Without a read model too, every security says false (none was added by a flash).
+    assert all(row["research_scope"]["feed_only"] is False for row in index["securities"].values())
+
+
+def test_feed_only_ticker_that_is_not_a_security_code_is_skipped_and_counted(tmp_path: Path) -> None:
+    result = _feed_only_index(tmp_path)
+    for ticker in ("NVDA", "4063.T", "285a"):
+        assert ticker not in result["securities"]
+    # Distinct: NVDA is named twice and counted once.
+    assert result["research_feed_source"]["skipped_tickers"] == 3
+    assert risk.build_index(FIXTURE, AS_OF, _write_model(tmp_path, _read_model([])))[
+        "research_feed_source"]["skipped_tickers"] == 0
+
+
+def test_feed_only_adds_nothing_when_not_provided_or_unavailable(tmp_path: Path, index: dict) -> None:
+    for result in (index, risk.build_index(FIXTURE, AS_OF, tmp_path / "none.json"),
+                   risk.build_index(FIXTURE, AS_OF, _write_model(tmp_path, "{not json"))):
+        assert "7777" not in result["securities"]
+        assert set(result["securities"]) == set(index["securities"])
+        assert "skipped_tickers" not in result["research_feed_source"]
+
+
+def test_feed_only_keeps_every_existing_security_exactly_the_same(tmp_path: Path, index: dict) -> None:
+    # AC2: with and without the read model, the securities that were already there are identical
+    # (apart from the research_feed copy itself), and so are the counts and the freshness.
+    result = _feed_only_index(tmp_path)
+    assert _without_research_feed(_without_feed_only(result)) == _without_research_feed(index)
+    assert len(_without_feed_only(result)["securities"]) == len(index["securities"])

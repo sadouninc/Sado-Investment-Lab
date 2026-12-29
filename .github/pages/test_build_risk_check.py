@@ -925,7 +925,8 @@ setTimeout(function () {{
   nodes['risk-check-form'].on.submit({{ preventDefault: function () {{}} }});
   const out = [];
   (function walk(n) {{ out.push({{ tag: n.tag, cls: n.attrs['class'] || '', state: n.attrs['data-state'] || '', text: n.textContent,
-    href: n.attrs['href'] || '' }}); n.kids.forEach(walk); }})(
+    href: n.attrs['href'] || '', aria: n.attrs['aria-label'] || '',
+    open: Object.prototype.hasOwnProperty.call(n.attrs, 'open') }}); n.kids.forEach(walk); }})(
     nodes['risk-check-result']);
   process.stdout.write(JSON.stringify(out));
 }}, 0);
@@ -1940,12 +1941,13 @@ setTimeout(function () {
                 index = self._latest_index(self.NOTE_278A, item)
                 view = self.run_core(index, "9999")
                 self.assertEqual(latest, view["latestDirect"])
-                self.assertEqual(["研究ノート", "種類不明"], [card["kind"] for card in view["direct"]])
+                # #1834 仕様3: 直接の根拠は新しい順（テーマ 11-26 が ノート 08-13 より先）。
+                self.assertEqual(["種類不明", "研究ノート"], [card["kind"] for card in view["direct"]])
                 texts = [node["text"] for node in self.render_texts(index, "9999")]
                 self.assertFalse([t for t in texts if "undefined" in t or "null" in t], texts)
                 self.assertEqual(1, texts.count(latest))
-        # 既知の種類の表示は変えない。
-        self.assertEqual(["研究ノート", "テーマ・ニュース"],
+        # 既知の種類の表示は変えない（#1834 仕様3 で並びは新しい順）。
+        self.assertEqual(["テーマ・ニュース", "研究ノート"],
                          [card["kind"] for card in self.run_core(self._latest_index(self.NOTE_278A, self.THEME_278A),
                                                                  "9999")["direct"]])
         self.assertEqual("種類不明", brc.TEXT["kind_unknown"])
@@ -2281,6 +2283,397 @@ setTimeout(function () {
                          if n["cls"] == "risk-check-date"]
                 self.assertIn(text, texts)
         self.assertIn(".risk-check-date { white-space: nowrap; }", brc.STYLE)
+
+    # --- #1822（⭐️ミナ P2-2）: 「次に決まること」0件のとき、同じカードに日程の情報源の状態を出す ---
+
+    EARNINGS_LABEL = "決算の予定（🌅アサヒ）"
+
+    def _zero_upcoming(self, events: dict | None, source_events: dict | None = None, upcoming: list | None = None) -> dict:
+        index = copy.deepcopy(INDEX)
+        sec = index["securities"]["285A"]
+        sec["upcoming"] = upcoming or []
+        if events is not None:
+            sec["coverage"].update(events)
+        if source_events is not None:
+            index["source_coverage"].update(source_events)
+        return index
+
+    @staticmethod
+    def _na(**over) -> dict:
+        row = {"status": "NOT_APPLICABLE", "path": "x", "last_updated": "2026-12-01",
+               "note": "銘柄に結び付くイベントを持たない情報源", "coverage_confirmed": False}
+        row.update(over)
+        return row
+
+    def test_zero_upcoming_stale_earnings_source_is_named_with_state_and_date(self):
+        # ① 0件 + events:earnings STALE → 情報源名・「古い」・更新日（4204 の実データと同じ形）。
+        index = self._zero_upcoming({
+            "events:earnings": {"status": "STALE", "path": "data/events/sources/earnings.json",
+                                "last_updated": "2026-12-11", "note": "最終更新が 7 日より前",
+                                "coverage_confirmed": False, "security_confirmed": False},
+            "events:economic": self._na(),
+            "events:market_calendar": self._na(last_updated="2026-12-26"),
+            "events:policy": self._na(),
+        })
+        notes = self.run_core(index, "285A")["emptyUpcomingSources"]
+        self.assertEqual(1, len(notes), notes)  # NOT_APPLICABLE の3つは 0 件の理由ではないので出さない
+        self.assertIn(self.EARNINGS_LABEL + "の情報源", notes[0])
+        self.assertIn("古い（STALE）", notes[0])
+        self.assertIn("最終更新 2026-12-11", notes[0])
+        # #1828: 枠の中では未確認の注意を短くし、末尾を「。」にする。
+        self.assertEqual(
+            "決算の予定（🌅アサヒ）の情報源: 古い（STALE）・最終更新 2026-12-11。"
+            "この銘柄の日程は未確認です。",
+            notes[0])
+
+    def test_zero_upcoming_unconfirmed_security_gets_the_existing_note(self):
+        # ② 0件 + 情報源は OK でも、この銘柄は未確認 → 未確認の注意。
+        # #1828: 枠の1行目と同じ注意（かっこ書き）はくり返さず、末尾を「。」にする。
+        for security_confirmed, expected in (
+            (False, "この銘柄の日程は未確認です。"),
+            (None, "一部の銘柄は日程を確認できていません。"),
+        ):
+            with self.subTest(security_confirmed=security_confirmed):
+                row = {"status": "OK", "path": "x", "last_updated": "2026-12-26", "coverage_confirmed": False}
+                if security_confirmed is not None:
+                    row["security_confirmed"] = security_confirmed
+                notes = self.run_core(self._zero_upcoming({"events:earnings": row}), "285A")["emptyUpcomingSources"]
+                self.assertEqual(1, len(notes), notes)
+                self.assertIn("確認できた", notes[0])
+                self.assertIn("最終更新 2026-12-26", notes[0])
+                self.assertTrue(notes[0].endswith("。" + expected), notes[0])
+
+    def test_zero_upcoming_all_ok_and_confirmed_adds_nothing(self):
+        # ③ 0件 + すべて OK・確認済み（NOT_APPLICABLE を含む）→ 追加の行なし。
+        index = self._zero_upcoming({
+            "events:earnings": {"status": "OK", "path": "x", "last_updated": "2026-12-26", "coverage_confirmed": True},
+            "events:policy": self._na(),
+        })
+        view = self.run_core(index, "285A")
+        self.assertEqual([], view["emptyUpcomingSources"])
+        self.assertEqual(brc.TEXT["no_upcoming"], view["emptyUpcoming"])
+
+    def test_one_or_more_upcoming_adds_nothing(self):
+        # ④ 1件以上 → 追加の行なし（情報源が STALE でも）。9999 は予定1件。
+        index = copy.deepcopy(INDEX)
+        index["securities"]["9999"]["coverage"]["events:earnings"] = {
+            "status": "STALE", "path": "x", "last_updated": "2026-12-01", "coverage_confirmed": False}
+        self.assertEqual([], self.run_core(index, "9999")["emptyUpcomingSources"])
+        drawn = self.render_texts(index, "9999")
+        self.assertFalse([n for n in drawn if "の情報源:" in n["text"] and n["cls"] == "risk-check-note"])
+
+    def test_zero_upcoming_unreadable_state_is_unknown(self):
+        # ⑤ 状態が読めない・行が無い → 推測せず「状態不明」。
+        for row, expected in (({"status": "WEIRD"}, "状態不明（WEIRD）"), ({}, "状態不明（UNKNOWN）"),
+                              (None, "状態不明（UNKNOWN）"), ("broken", "状態不明（UNKNOWN）")):
+            with self.subTest(row=row):
+                notes = self.run_core(self._zero_upcoming({"events:earnings": row}), "285A")["emptyUpcomingSources"]
+                self.assertEqual(1, len(notes), notes)
+                self.assertIn(self.EARNINGS_LABEL + "の情報源: " + expected, notes[0])
+                self.assertIn("更新日不明", notes[0])
+        # 銘柄にも全体にも events:* の行が無い（285A の既定）。
+        notes = self.run_core(INDEX, "285A")["emptyUpcomingSources"]
+        self.assertEqual([brc.TEXT["upcoming_source_none"]], notes)
+        self.assertIn("状態不明", notes[0])
+
+    def test_zero_upcoming_falls_back_to_source_coverage(self):
+        # 銘柄の coverage に events:* が無ければ、全体の source_coverage を使う。
+        index = self._zero_upcoming(None, {
+            "events:earnings": {"status": "MISSING", "path": "x", "last_updated": None, "note": "ファイルがない"}})
+        notes = self.run_core(index, "285A")["emptyUpcomingSources"]
+        self.assertEqual(["決算の予定（🌅アサヒ）の情報源: 見られなかった（MISSING）・更新日不明。"], notes)
+
+    def test_zero_upcoming_note_is_drawn_inside_the_same_card(self):
+        index = self._zero_upcoming({
+            "events:earnings": {"status": "STALE", "path": "x", "last_updated": "2026-12-11",
+                                "coverage_confirmed": False, "security_confirmed": False}})
+        drawn = self.render_texts(index, "285A")
+        heading = next(i for i, n in enumerate(drawn) if n["tag"] == "h3" and n["text"].startswith("次に決まること"))
+        box = drawn[heading + 1]
+        self.assertEqual(("div", "codex-alert", "unknown"), (box["tag"], box["cls"], box["state"]))
+        self.assertIn(brc.TEXT["no_upcoming"], box["text"])
+        self.assertIn("決算の予定（🌅アサヒ）の情報源: 古い（STALE）・最終更新 2026-12-11", box["text"])
+        note = next(n for n in drawn[heading + 1:] if n["cls"] == "risk-check-note" and "の情報源:" in n["text"])
+        self.assertEqual("p", note["tag"])
+        # 予定の文が先、情報源の行が後。
+        self.assertLess(box["text"].index(brc.TEXT["no_upcoming"]), box["text"].index("の情報源:"))
+
+    # --- #1828（#1822 後続）: 決算の情報源の欠け・注意文の重複・句点 ---
+
+    NOT_MEANING = "予定がないという意味ではありません"
+
+    def test_1828_missing_earnings_row_is_shown_as_unknown(self):
+        # ① 銘柄の coverage に events:* があるのに events:earnings だけ無い → 決算の行を「状態不明」で出す。
+        index = self._zero_upcoming({
+            "events:economic": self._na(),
+            "events:policy": {"status": "STALE", "path": "x", "last_updated": "2026-12-10"},
+        })
+        notes = self.run_core(index, "285A")["emptyUpcomingSources"]
+        self.assertEqual(
+            ["決算の予定（🌅アサヒ）の情報源: 状態不明（UNKNOWN）・更新日不明。",
+             "政策の予定（🍁カエデ）の情報源: 古い（STALE）・最終更新 2026-12-10。"],
+            notes)
+        # 決算の行があれば、追加の「状態不明」行は出さない（今のまま）。
+        index = self._zero_upcoming({
+            "events:earnings": {"status": "OK", "path": "x", "last_updated": "2026-12-26", "coverage_confirmed": True},
+            "events:economic": self._na(),
+        })
+        self.assertEqual([], self.run_core(index, "285A")["emptyUpcomingSources"])
+        # 全体の source_coverage へ切り替える条件（銘柄に events:* が1つも無い）は変えない。
+        index = self._zero_upcoming(None, {
+            "events:policy": {"status": "MISSING", "path": "x", "last_updated": None}})
+        self.assertEqual(["政策の予定（🍁カエデ）の情報源: 見られなかった（MISSING）・更新日不明。"],
+                         self.run_core(index, "285A")["emptyUpcomingSources"])
+
+    def test_1828_not_meaning_appears_once_in_the_zero_box(self):
+        # ② 0件の枠の中で「予定がないという意味ではありません」は1行目の1回だけ。
+        for security_confirmed in (False, None, True):
+            with self.subTest(security_confirmed=security_confirmed):
+                row = {"status": "STALE", "path": "x", "last_updated": "2026-12-11", "coverage_confirmed": False}
+                if security_confirmed is not None:
+                    row["security_confirmed"] = security_confirmed
+                index = self._zero_upcoming({"events:earnings": row})
+                drawn = self.render_texts(index, "285A")
+                heading = next(i for i, n in enumerate(drawn)
+                               if n["tag"] == "h3" and n["text"].startswith("次に決まること"))
+                box = drawn[heading + 1]
+                self.assertEqual(1, box["text"].count(self.NOT_MEANING), box["text"])
+        notes = self.run_core(self._zero_upcoming({"events:earnings": {
+            "status": "STALE", "path": "x", "last_updated": "2026-12-11",
+            "coverage_confirmed": False, "security_confirmed": False}}), "285A")["emptyUpcomingSources"]
+        self.assertEqual(["決算の予定（🌅アサヒ）の情報源: 古い（STALE）・最終更新 2026-12-11。"
+                          + brc.TEXT["upcoming_source_security_unconfirmed"]], notes)
+        # ほかの場所（情報源の明細）の文は変えない。
+        self.assertEqual("この銘柄はまだ日程を確認できていません（予定がないという意味ではありません）",
+                         brc.TEXT["coverage_security_unconfirmed"])
+
+    def test_1828_every_source_line_ends_with_kuten(self):
+        # ③ 情報源の行の末尾は「。」（1行目とそろえる）。
+        cases = (
+            {"events:earnings": {"status": "STALE", "path": "x", "last_updated": "2026-12-11",
+                                 "coverage_confirmed": False, "security_confirmed": False}},
+            {"events:earnings": {"status": "OK", "path": "x", "last_updated": "2026-12-26",
+                                 "coverage_confirmed": False}},
+            {"events:earnings": {"status": "OK", "path": "x", "last_updated": "2026-12-26",
+                                 "coverage_confirmed": False, "security_confirmed": True}},
+            {"events:earnings": {"status": "MISSING", "path": "x", "last_updated": None}},
+            {"events:earnings": {"status": "WEIRD"}},
+            None,
+        )
+        for events in cases:
+            with self.subTest(events=events):
+                notes = self.run_core(self._zero_upcoming(events), "285A")["emptyUpcomingSources"]
+                self.assertTrue(notes)
+                for note in notes:
+                    self.assertTrue(note.endswith("。"), note)
+                    self.assertNotIn("。。", note)
+
+
+    # ------------------------------------------------------------ #1834 根拠カードの読み違いを減らす（⭐️ミナ P2-1・P3-1〜P3-3）
+
+    def _direct_index(self, *direct: dict) -> dict:
+        index = copy.deepcopy(INDEX)
+        index["securities"]["9999"]["direct"] = [copy.deepcopy(item) for item in direct]
+        return index
+
+    @staticmethod
+    def _dated(summary: str, occurred_at: object) -> dict:
+        return {
+            "kind": "THEME_EVIDENCE", "source": "news_theme", "summary": summary,
+            "source_url": None, "source_urls": [], "source_ref": [],
+            "occurred_at": occurred_at, "fetched_at": None,
+            "freshness": "FRESH", "age_days": 1, "confidence": "UNKNOWN",
+        }
+
+    def test_evidence_date_label_says_this_evidence_date(self):
+        # 仕様1（P2-1）: 「発生日: 」ではなく「この根拠の日付: 」。予定日・取得日時・「日付: 不明」はそのまま。
+        self.assertEqual("この根拠の日付: ", brc.TEXT["evidence_date"])
+        drawn = self.render_texts(INDEX, "9999")
+        dates = [n["text"] for n in drawn if n["cls"] == "risk-check-date"]
+        self.assertIn("この根拠の日付: 2026-12-01", dates)
+        self.assertIn("この根拠の日付: 2026-08-01", dates)
+        self.assertIn("取得日時: 2026-12-07 17:45 JST", dates)
+        self.assertFalse([n["text"] for n in drawn if "発生日" in n["text"]])
+
+    def test_freshness_rule_is_written_once_from_index(self):
+        # 仕様2（P3-1）: 基準は index の freshness_rules から読み、「情報の充足状況」に1回だけ出す。
+        line = "根拠は 30 日、情報源は 7 日を超えると「古い」と表示します。"
+        for code in ("9999", "1234"):  # 根拠データにある銘柄・ない銘柄
+            with self.subTest(code=code):
+                self.assertEqual(line, self.run_core(INDEX, code)["freshnessRule"])
+                drawn = self.render_texts(INDEX, code)
+                texts = [n["text"] for n in drawn]
+                self.assertEqual(1, texts.count(line))
+                # 見出し「情報の充足状況」のすぐ後（情報源の状態の見出しより前）。
+                heading = texts.index("情報の充足状況")
+                self.assertEqual(line, texts[heading + 1])
+                self.assertLess(texts.index(line), texts.index(brc.TEXT["source_status_title"]))
+        # データの値をそのまま使う（推測の既定値を書かない）。
+        other = copy.deepcopy(INDEX)
+        other["freshness_rules"] = {"item_stale_after_days": 45, "source_stale_after_days": 3}
+        self.assertEqual("根拠は 45 日、情報源は 3 日を超えると「古い」と表示します。",
+                         self.run_core(other, "9999")["freshnessRule"])
+
+    def test_freshness_rule_is_hidden_without_numeric_rules(self):
+        # 仕様2: freshness_rules が無い・数値でないときは行を出さない。
+        cases = {
+            "無い": None,
+            "object でない": "30/7",
+            "item が無い": {"source_stale_after_days": 7},
+            "source が無い": {"item_stale_after_days": 30},
+            "文字列": {"item_stale_after_days": "30", "source_stale_after_days": 7},
+            "null": {"item_stale_after_days": 30, "source_stale_after_days": None},
+            "真偽値": {"item_stale_after_days": True, "source_stale_after_days": 7},
+            "負の数": {"item_stale_after_days": -1, "source_stale_after_days": 7},
+        }
+        for label, rules in cases.items():
+            for code in ("9999", "1234"):
+                with self.subTest(label, code=code):
+                    index = copy.deepcopy(INDEX)
+                    if rules is None:
+                        del index["freshness_rules"]
+                    else:
+                        index["freshness_rules"] = rules
+                    self.assertIsNone(self.run_core(index, code)["freshnessRule"])
+                    texts = [n["text"] for n in self.render_texts(index, code)]
+                    self.assertFalse([t for t in texts if "を超えると「古い」" in t], texts)
+
+    def test_direct_evidence_is_newest_first_and_stable(self):
+        # 仕様3（P3-2）: occurred_at の新しい順。読めない項目は最後（その中は元の順）。同じ日付は元の順。
+        index = self._direct_index(
+            self._dated("A 08-01", "2026-08-01"),
+            self._dated("B 不明", None),
+            self._dated("C 12-01 先", "2026-12-01"),
+            self._dated("D 存在しない日付", "2026-02-30"),
+            self._dated("E 12-01 後", "2026-12-01"),
+            self._dated("F 11-05 UTC（JST 11-06）", "2026-11-05T20:00:00Z"),
+            self._dated("G 文字列でない", 20261201),
+        )
+        view = self.run_core(index, "9999")
+        self.assertEqual(
+            ["C 12-01 先", "E 12-01 後", "F 11-05 UTC（JST 11-06）", "A 08-01", "B 不明", "D 存在しない日付", "G 文字列でない"],
+            [card["summary"] for card in view["direct"]])
+        # 30秒欄の「いちばん新しい直接の根拠」の選び方は変えず、一覧の先頭と一致する。
+        self.assertIn("2026-12-01", view["latestDirect"])
+        drawn = [n["text"] for n in self.render_texts(index, "9999") if n["cls"] == "risk-check-summary"]
+        self.assertEqual("C 12-01 先", drawn[0])
+        # 元の並びが新しい順でなくても、先頭と latestDirect は同じ項目。
+        for order in ((0, 1), (1, 0)):
+            items = [self._dated("古い", "2026-01-02"), self._dated("新しい", "2026-12-20")]
+            v = self.run_core(self._direct_index(*[items[i] for i in order]), "9999")
+            self.assertEqual("新しい", v["direct"][0]["summary"])
+            self.assertIn("2026-12-20", v["latestDirect"])
+        # 間接の根拠・次に決まることの並びは変えない。
+        self.assertEqual([i["summary"] for i in INDEX["securities"]["9999"]["indirect"]],
+                         [i["summary"] for i in self.run_core(INDEX, "9999")["indirect"]])
+
+    def test_source_url_text_is_host_and_href_is_unchanged(self):
+        # 仕様4（P3-3）: 表示文だけホスト名（先頭の www. を除く）、.pdf には「（PDF）」。href は元の URL。
+        urls = [
+            "https://www.tepco.co.jp/press/release/2026/pdf/251201j0101.pdf",
+            "https://example.com/news/1?x=1",
+            "http://WWW.Example.org/Doc.PDF?download=1#p2",
+            "https://ir.example.jp/pdf-list/",
+            "https://[::1",
+        ]
+        item = dict(self._dated("出典の表示", "2026-12-01"), source_urls=urls,
+                    source_ref=["https://www.jpx.co.jp/files/a.pdf", "03_Companies/X/9999_note.md", "社内メモ（URL でない）"])
+        index = self._direct_index(item)
+        links = self.run_core(index, "9999")["direct"][0]["links"]
+        self.assertEqual(urls + ["https://www.jpx.co.jp/files/a.pdf", brc.REPO_BLOB_BASE + "03_Companies/X/9999_note.md", None],
+                         [link["href"] for link in links])
+        self.assertEqual(["tepco.co.jp（PDF）", "example.com", "example.org（PDF）", "ir.example.jp", "https://[::1",
+                          "jpx.co.jp（PDF）", "03_Companies/X/9999_note.md", "社内メモ（URL でない）"],
+                         [link["text"] for link in links])
+        # 画面のリンクも同じ（href は元の URL、文字はホスト名）。
+        anchors = [(n["href"], n["text"]) for n in self.render_texts(index, "9999") if n["tag"] == "a"]
+        self.assertIn((urls[0], "tepco.co.jp（PDF）"), anchors)
+        self.assertIn((urls[1], "example.com"), anchors)
+        self.assertNotIn(urls[0], [text for _, text in anchors])
+
+    def _links(self, index):
+        return [[(link["href"], link["text"]) for link in card["links"]]
+                for card in self.run_core(index, "9999")["direct"]]
+
+    def test_duplicate_source_text_gets_sequence_numbers_per_card(self):
+        # #1836 仕様1: 同じ表示文が2つ以上なら、そのすべてに出てくる順で通し番号。1つだけなら付けない。
+        # PDF は「（PDF・n）」。リポジトリ参照・URL でない参照・壊れた URL には付けない。カードごとに 1 から。
+        first = dict(self._dated("カード1", "2026-12-02"), source_urls=[
+            "https://prtimes.jp/main/html/rd/p/000000001.html",
+            "https://www.mod.go.jp/j/press/a.pdf",
+            "https://prtimes.jp/main/html/rd/p/000000002.html",
+            "https://mod.go.jp/j/press/b.pdf",
+            "https://example.com/only-once",
+            "https://[::1",
+            "https://[::1",
+        ], source_ref=[
+            "https://www.mod.go.jp/j/press/c.PDF?x=1",
+            "https://mod.go.jp/j/press/index.html",
+            "03_Companies/X/9999_note.md",
+            "03_Companies/X/9999_note.md",
+            "社内メモ（URL でない）",
+            "社内メモ（URL でない）",
+        ])
+        second = dict(self._dated("カード2", "2026-12-01"), source_urls=[
+            "https://prtimes.jp/main/html/rd/p/000000003.html",
+            "https://prtimes.jp/main/html/rd/p/000000004.html",
+        ], source_ref=["https://www.mod.go.jp/j/press/d.pdf"])
+        cards = self._links(self._direct_index(first, second))
+        note = brc.REPO_BLOB_BASE + "03_Companies/X/9999_note.md"
+        self.assertEqual([
+            ("https://prtimes.jp/main/html/rd/p/000000001.html", "prtimes.jp（1）"),
+            ("https://www.mod.go.jp/j/press/a.pdf", "mod.go.jp（PDF・1）"),
+            ("https://prtimes.jp/main/html/rd/p/000000002.html", "prtimes.jp（2）"),
+            ("https://mod.go.jp/j/press/b.pdf", "mod.go.jp（PDF・2）"),
+            ("https://example.com/only-once", "example.com"),
+            ("https://[::1", "https://[::1"),
+            ("https://[::1", "https://[::1"),
+            ("https://www.mod.go.jp/j/press/c.PDF?x=1", "mod.go.jp（PDF・3）"),
+            ("https://mod.go.jp/j/press/index.html", "mod.go.jp"),
+            (note, "03_Companies/X/9999_note.md"),
+            (note, "03_Companies/X/9999_note.md"),
+            (None, "社内メモ（URL でない）"),
+            (None, "社内メモ（URL でない）"),
+        ], cards[0])
+        # 2枚目は 1 から数え直す。PDF が1つだけなら番号なし。
+        self.assertEqual([
+            ("https://prtimes.jp/main/html/rd/p/000000003.html", "prtimes.jp（1）"),
+            ("https://prtimes.jp/main/html/rd/p/000000004.html", "prtimes.jp（2）"),
+            ("https://www.mod.go.jp/j/press/d.pdf", "mod.go.jp（PDF）"),
+        ], cards[1])
+        # 画面のリンクも同じ（href は元の URL のまま）。
+        anchors = [(n["href"], n["text"]) for n in self.render_texts(self._direct_index(first, second), "9999")
+                   if n["tag"] == "a"]
+        self.assertIn(("https://prtimes.jp/main/html/rd/p/000000002.html", "prtimes.jp（2）"), anchors)
+        self.assertIn(("https://www.mod.go.jp/j/press/c.PDF?x=1", "mod.go.jp（PDF・3）"), anchors)
+        self.assertIn(("https://prtimes.jp/main/html/rd/p/000000003.html", "prtimes.jp（1）"), anchors)
+
+    def test_no_numbers_when_every_source_text_is_unique(self):
+        # #1836 仕様1: 重複がなければ #1834 の表示のまま。
+        item = dict(self._dated("重複なし", "2026-12-01"), source_urls=[
+            "https://prtimes.jp/a", "https://mod.go.jp/a.pdf", "https://mod.go.jp/a.html"],
+            source_ref=["03_Companies/X/9999_note.md"])
+        self.assertEqual(["prtimes.jp", "mod.go.jp（PDF）", "mod.go.jp", "03_Companies/X/9999_note.md"],
+                         [text for _, text in self._links(self._direct_index(item))[0]])
+
+    def test_japanese_domain_is_shown_readably(self):
+        # #1836 仕様2: ASCII 以外を含むホストは punycode（xn--）でなく元の文字列のホスト部分を出す。
+        # user@ とポートは除く。www. は除き、（PDF）の付け方は同じ。ASCII のホスト・壊れた URL は今どおり。
+        urls = [
+            "https://例え.jp/news/1",
+            "https://www.日本語.jp/files/a.pdf?dl=1",
+            "http://user:pw@例え.テスト:8080/path#x",
+            "https://xn--r8jz45g.jp/ascii-punycode",
+            "https://WWW.Example.co.jp/b.PDF",
+            "https://[::1",
+            "https://例え.jp/news/2",
+        ]
+        item = dict(self._dated("日本語ドメイン", "2026-12-01"), source_urls=urls)
+        links = self._links(self._direct_index(item))[0]
+        self.assertEqual(urls, [href for href, _ in links])  # href は変えない
+        self.assertEqual(["例え.jp（1）", "日本語.jp（PDF）", "例え.テスト", "xn--r8jz45g.jp", "example.co.jp（PDF）",
+                          "https://[::1", "例え.jp（2）"], [text for _, text in links])
+        self.assertFalse([text for _, text in links if text.startswith("xn--") and "例え" in text])
 
 
 class PrivacyContractTest(unittest.TestCase):
@@ -3031,6 +3424,476 @@ class BuildTest(unittest.TestCase):
         publish = workflow.index("python3 .github/pages/build_risk_check.py")
         self.assertLess(workflow.index("python3 .github/pages/build_site.py"), generate)
         self.assertLess(generate, publish)
+
+
+# ---------------------------------------------------------------- #1860（#1647 S4）研究速報（合成データのみ）
+
+def _rf_item(rid: str, **overrides) -> dict:
+    item = {
+        "research_id": rid, "revision": 1, "status": "flash", "importance": "normal", "summary": f"{rid} の合成要約",
+        "event_as_of": "2026-12-01T09:00:00+09:00", "recorded_at": "2026-12-02T09:00:00+09:00",
+        "feed_published_at": "2026-12-02T01:30:00Z", "source_url": f"https://example.com/feed/{rid}",
+        "hypothesis_impact": None, "open_questions": [],
+    }
+    item.update(overrides)
+    return item
+
+
+def _with_rf(status: str | None, items=None, *, code: str = "9999", reason: str | None = None) -> dict:
+    index = copy.deepcopy(INDEX)
+    if status is not None:
+        index["research_feed_source"] = {"status": status, "generated_at": None, "reason": reason}
+    for sec_code, sec in index["securities"].items():
+        sec["research_feed"] = (list(items or []) if sec_code == code else []) if status == "OK" else None
+    return index
+
+
+@unittest.skipUnless(NODE, "node is required to execute the page logic")
+class ResearchFeedViewTest(unittest.TestCase):
+    run_core = CoreLogicTest.run_core
+    render_texts = CoreLogicTest.render_texts
+
+    def _section(self, index: dict, code: str = "9999") -> list[dict]:
+        nodes = self.render_texts(index, code)
+        starts = [i for i, n in enumerate(nodes) if "risk-check-research-feed" in n["cls"]]
+        if not starts:
+            return []
+        self.assertEqual(1, len(starts))
+        section = nodes[starts[0]]
+        rest = nodes[starts[0]:]
+        # 区切り: 次の section（織り込み）の手前まで。
+        end = next((i for i, n in enumerate(rest[1:], 1) if n["tag"] == "section"), len(rest))
+        self.assertTrue(section["text"])
+        return rest[:end]
+
+    def _texts(self, nodes: list[dict]) -> list[str]:
+        return [n["text"] for n in nodes if n["tag"] in ("h3", "p", "strong", "span", "a")]
+
+    def test_statuses_match_the_research_feed_page(self):
+        spec_rf = importlib.util.spec_from_file_location("build_research_feed", HERE / "build_research_feed.py")
+        brf = importlib.util.module_from_spec(spec_rf)
+        spec_rf.loader.exec_module(brf)
+        self.assertEqual(brf.STATUSES, brc.RESEARCH_FEED_STATUSES)
+
+    def test_not_provided_shows_no_section(self):
+        for status in ("NOT_PROVIDED", None):  # None: 古い index（research_feed_source が無い）
+            index = _with_rf(status)
+            self.assertIsNone(self.run_core(index, "9999")["researchFeed"])
+            self.assertEqual([], self._section(index))
+
+    def test_unavailable_is_not_zero(self):
+        index = _with_rf("UNAVAILABLE", reason="研究速報の read model: ファイルがない")
+        view = self.run_core(index, "9999")["researchFeed"]
+        self.assertEqual("unavailable", view["status"])
+        texts = self._texts(self._section(index))
+        self.assertIn("研究速報（レビュー前）", texts)
+        self.assertIn("研究速報を読み込めませんでした（研究速報のデータが作られていません）。速報が無いという意味ではありません。", texts)
+        self.assertFalse(any("この銘柄の研究速報はありません" in t for t in texts), texts)
+        self.assertFalse(any("0件" in t for t in texts), texts)
+        # 状態は OK なのに銘柄の項目が配列でない（食い違い）も「読み込めません」。
+        broken = _with_rf("OK")
+        broken["securities"]["9999"]["research_feed"] = None
+        self.assertEqual("unavailable", self.run_core(broken, "9999")["researchFeed"]["status"])
+        self.assertEqual("unavailable", self.run_core(_with_rf("MYSTERY"), "9999")["researchFeed"]["status"])
+
+    def test_unavailable_reason_is_in_the_users_words(self):
+        """#1862 AC1: 内部の言葉（read model・契約）を出さず、理由の種類ごとの文と「速報が無いという意味ではありません。」。"""
+        tail = "。速報が無いという意味ではありません。"
+        cases = [
+            ("研究速報の read model: ファイルがない", "研究速報のデータが作られていません"),
+            ("研究速報の read model: 読み込めない（JSONDecodeError）", "研究速報のデータの形式を確認できません"),
+            ("研究速報の read model の形式が契約と違う", "研究速報のデータの形式を確認できません"),
+            ("研究速報の read model の項目の形式が契約と違う", "研究速報のデータの形式を確認できません"),
+            ("研究速報の read model: 読み込めない（OSError）", "理由を確認できません"),
+            ("まだ知らない理由", "理由を確認できません"),
+            (None, "理由を確認できません"),
+        ]
+        for reason, words in cases:
+            with self.subTest(reason=reason):
+                section = self._section(_with_rf("UNAVAILABLE", reason=reason))
+                texts = self._texts(section)
+                self.assertIn(f"研究速報を読み込めませんでした（{words}）{tail}", texts)
+                whole = "".join(n["text"] for n in section)
+                for word in ("read model", "契約"):
+                    self.assertNotIn(word, whole)
+                if reason:
+                    self.assertNotIn(reason, whole)
+        # 知らない状態の値も同じ（理由なし → 確認できません）。
+        texts = self._texts(self._section(_with_rf("MYSTERY")))
+        self.assertIn(f"研究速報を読み込めませんでした（理由を確認できません）{tail}", texts)
+
+    def test_reason_map_covers_what_the_index_builder_writes(self):
+        """#1862: 画面の対応表の鍵が、index の生成側が実際に書く理由の文字列と一致する（合成ファイルのみ）。"""
+        sys.path.insert(0, str(ROOT))
+        try:
+            from scripts.risk_check import build_security_risk_index as bsri
+        finally:
+            sys.path.remove(str(ROOT))
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            cases = {
+                "missing": (base / "none.json", None),
+                "broken": (base / "broken.json", "{not json"),
+                "schema": (base / "schema.json", json.dumps({"schema": "other", "items": []})),
+                "item": (base / "item.json", json.dumps({"schema": bsri.RESEARCH_FEED_SCHEMA, "items": [1]})),
+            }
+            reasons = {}
+            for name, (path, body) in cases.items():
+                if body is not None:
+                    path.write_text(body, encoding="utf-8")
+                _, source = bsri._load_research_feed(path)
+                self.assertEqual("UNAVAILABLE", source["status"], name)
+                reasons[name] = source["reason"]
+        self.assertEqual("missing", brc.RESEARCH_FEED_REASONS[reasons["missing"]])
+        for name in ("broken", "schema", "item"):
+            self.assertEqual("format", brc.RESEARCH_FEED_REASONS[reasons[name]], name)
+
+    def test_unavailable_body_matches_the_research_feed_page(self):
+        """#1862 仕様1: /research-feed/ の読めないときの文と同じ形（「（理由）。速報が無いという意味ではありません。」）。"""
+        spec_rf = importlib.util.spec_from_file_location("build_research_feed", HERE / "build_research_feed.py")
+        brf = importlib.util.module_from_spec(spec_rf)
+        spec_rf.loader.exec_module(brf)
+        self.assertEqual("研究" + brf.TEXT["unavailable_body"], brc.TEXT["rf_unavailable"])
+
+    def test_source_links_have_distinct_labels(self):
+        """#1862 AC2: 「研究員の記録を開く」ごとに、状態と原発表日を足した aria-label。見た目の文字は同じ。"""
+        items = [
+            _rf_item("rf-a", status="flash", event_as_of="2026-12-25T09:00:00+09:00"),
+            _rf_item("rf-b", status="flash", event_as_of="2026-12-20T09:00:00+09:00"),
+            _rf_item("rf-c", status="verified", event_as_of="2026-12-25T09:00:00+09:00"),
+            _rf_item("rf-d", status="corrected", event_as_of=None),
+        ]
+        section = self._section(_with_rf("OK", items))
+        links = [n for n in section if n["tag"] == "a" and n["href"].startswith("https://")]
+        self.assertEqual(["研究員の記録を開く"] * 4, [n["text"] for n in links])
+        labels = [n["aria"] for n in links]
+        self.assertEqual([
+            "研究員の記録を開く（速報・2026-12-25）",
+            "研究員の記録を開く（速報・2026-12-20）",
+            "研究員の記録を開く（検証済み・2026-12-25）",
+            "研究員の記録を開く（訂正）",
+        ], labels)
+        self.assertEqual(len(labels), len(set(labels)))
+
+    def test_feed_link_looks_like_the_card_links(self):
+        """#1862 AC3: 一覧へのリンクはカード内のリンク（.codex-evidence a）と同じ規則。新しい色を足さない。"""
+        section = self._section(_with_rf("OK", [_rf_item("rf-a")]))
+        feed = [i for i, n in enumerate(section) if n["tag"] == "a" and n["href"] == "../research-feed/"]
+        self.assertEqual(1, len(feed))
+        self.assertIn("risk-check-feed-link", section[feed[0] - 1]["cls"].split())
+        css = (HERE / "design-system.css").read_text(encoding="utf-8")
+        card_rule = re.search(r"\n\.codex-evidence a \{([^}]*)\}", css).group(1).strip()
+        feed_rule = re.search(r"\n\.risk-check-feed-link a \{([^}]*)\}", brc.STYLE).group(1).strip()
+        self.assertEqual(card_rule, feed_rule)
+        self.assertIn("var(--codex-accent-primary)", feed_rule)
+
+    def test_zero_items_says_none_not_no_risk(self):
+        texts = self._texts(self._section(_with_rf("OK", [])))
+        self.assertIn("研究速報（レビュー前）（0件）", texts)
+        self.assertIn("研究員の速報で、正式なレビュー前の情報です。根拠の件数には含めていません。", texts)
+        self.assertIn("この銘柄の研究速報はありません（リスクがないという意味ではありません）。", texts)
+
+    def test_items_show_state_dates_summary_and_links(self):
+        items = [
+            _rf_item("rf-b", status="retracted", revision=2),
+            _rf_item("rf-a", status="corrected"),
+            _rf_item("rf-c", status="mystery", source_url="javascript:alert(1)"),
+        ]
+        section = self._section(_with_rf("OK", items))
+        texts = self._texts(section)
+        self.assertIn("研究速報（レビュー前）（3件）", texts)
+        self.assertEqual(1, texts.count("研究員の速報で、正式なレビュー前の情報です。根拠の件数には含めていません。"))
+        chips = [(n["state"], n["text"]) for n in section if "codex-status-chip" in n["cls"]]
+        self.assertEqual([("unavailable", "棄却"), ("challenging", "訂正"), ("unknown", "不明（mystery）")], chips)
+        self.assertIn("原発表: 2026-12-01", texts)
+        self.assertIn("速報に登録: 2026-12-02 10:30 JST", texts)
+        # 並びは index のまま。要約は太字（risk-check-summary）にしない。
+        summaries = [n["text"] for n in section if n["cls"] == "risk-check-note"]
+        self.assertEqual(["rf-b の合成要約", "rf-a の合成要約", "rf-c の合成要約"], summaries)
+        hrefs = [n["href"] for n in section if n["tag"] == "a"]
+        self.assertEqual(["https://example.com/feed/rf-b", "https://example.com/feed/rf-a", "../research-feed/"], hrefs)
+        self.assertIn("元の記録: リンクなし", texts)
+        self.assertIn("研究速報の一覧を開く", texts)
+
+    # #1865（#1861 Design Gate P3-4）: 長い要約は冒頭だけを見せ、続きを閉じた開閉に入れる。
+    def _cards(self, section: list[dict]) -> list[list[dict]]:
+        """欄の中の各カード（li.codex-evidence）の部分木を、先行順のまま返す。"""
+        starts = [i for i, n in enumerate(section) if n["tag"] == "li" and n["cls"] == "codex-evidence"]
+        ends = starts[1:] + [next(i for i, n in enumerate(section) if "risk-check-feed-link" in n["cls"])]
+        return [section[s:e] for s, e in zip(starts, ends)]
+
+    def _long(self, *, with_period: bool) -> str:
+        if with_period:
+            # 先頭120文字の中に「。」が2つ（最後は 100 文字目）。続きにも「。」がある。
+            first = "あ" * 59 + "。"           # 60 文字
+            second = "い" * 39 + "。"          # 40 文字（ここまで 100 文字）
+            return first + second + "う" * 30 + "。" + "え" * 20
+        return "か" * 150
+
+    def test_summary_limit_is_a_setting(self):
+        """#1865 仕様1: しきい値と開閉の文言は定数（設定）に置く。"""
+        self.assertEqual(120, brc.RESEARCH_FEED_SUMMARY_LIMIT)
+        self.assertEqual("要約の続きを読む", brc.TEXT["rf_summary_more"])
+        config = json.loads(brc._config_json().replace("<\\/", "</"))
+        self.assertEqual(120, config["researchFeedSummaryLimit"])
+
+    def test_short_summary_shows_whole_without_disclosure(self):
+        """#1865 AC1: 120文字以下は開閉なしで全文（ちょうど120文字も含む）。"""
+        exact = "さ" * 119 + "。"
+        self.assertEqual(120, len(exact))
+        items = [_rf_item("rf-a"), _rf_item("rf-b", summary=exact), _rf_item("rf-c", summary="し" * 120)]
+        section = self._section(_with_rf("OK", items))
+        self.assertFalse(any(n["tag"] in ("details", "summary") for n in section))
+        summaries = [n["text"] for n in section if n["cls"] == "risk-check-note"]
+        self.assertEqual(["rf-a の合成要約", exact, "し" * 120], summaries)
+        for item in self.run_core(_with_rf("OK", items), "9999")["researchFeed"]["items"]:
+            self.assertIsNone(item["summaryRest"])
+            self.assertEqual(item["summary"], item["summaryHead"])
+
+    def test_long_summary_with_period_folds_after_last_period(self):
+        """#1865 AC2: 「。」を含む長い要約は、先頭120文字の最後の「。」まで見せ、続きを閉じた開閉に入れる。"""
+        text = self._long(with_period=True)
+        self.assertGreater(len(text), 120)
+        section = self._section(_with_rf("OK", [_rf_item("rf-a", summary=text)]))
+        card = self._cards(section)[0]
+        notes = [n for n in card if n["cls"] == "risk-check-note"]
+        head, rest = notes[0]["text"], notes[1]["text"]
+        self.assertEqual(text[:100], head)
+        self.assertTrue(head.endswith("。"))
+        self.assertFalse(head.endswith("…"))
+        self.assertEqual(text, head + rest)
+        details = [n for n in card if n["tag"] == "details"]
+        self.assertEqual(1, len(details))
+        self.assertFalse(details[0]["open"])
+        self.assertEqual(["codex-disclosure", "risk-check-coverage-details"], details[0]["cls"].split())
+        self.assertEqual(["要約の続きを読む"], [n["text"] for n in card if n["tag"] == "summary"])
+        # 続きは開閉の本文（codex-disclosure__body）の中、冒頭は開閉の外。
+        d = card.index(details[0])
+        self.assertLess(card.index(notes[0]), d)
+        self.assertEqual("codex-disclosure__body", card[card.index(notes[1]) - 1]["cls"])
+        self.assertGreater(card.index(notes[1]), d)
+        # 日付・リンクは開閉の後（開閉の中に入れない）。
+        self.assertIn(rest, details[0]["text"])
+        self.assertNotIn("原発表", details[0]["text"])
+        self.assertNotIn("研究員の記録を開く", details[0]["text"])
+
+    def test_long_summary_without_period_cuts_at_limit_with_ellipsis(self):
+        """#1865 AC2: 「。」が無い長い要約は120文字で切り「…」を付ける。冒頭（「…」を除く）＋続き＝元の要約。"""
+        text = self._long(with_period=False)
+        view = self.run_core(_with_rf("OK", [_rf_item("rf-a", summary=text)]), "9999")["researchFeed"]
+        item = view["items"][0]
+        self.assertEqual(text[:120] + "…", item["summaryHead"])
+        self.assertEqual(text[120:], item["summaryRest"])
+        self.assertEqual(text, item["summaryHead"][:-1] + item["summaryRest"])
+        self.assertEqual(text, item["summary"])
+        section = self._section(_with_rf("OK", [_rf_item("rf-a", summary=text)]))
+        details = [n for n in section if n["tag"] == "details"]
+        self.assertEqual(1, len(details))
+        self.assertFalse(details[0]["open"])
+
+    def test_long_summary_period_only_after_limit_cuts_at_limit(self):
+        """#1865: 「。」が先頭120文字の外にだけある場合も120文字で切る。サロゲートペアの文字を割らない。"""
+        text = "😀" * 125 + "。" + "末尾"
+        item = self.run_core(_with_rf("OK", [_rf_item("rf-a", summary=text)]), "9999")["researchFeed"]["items"][0]
+        self.assertEqual("😀" * 120 + "…", item["summaryHead"])
+        self.assertEqual("😀" * 5 + "。末尾", item["summaryRest"])
+
+    def test_fold_keeps_other_cards_and_counts(self):
+        """#1865 仕様3: 長い要約があっても、件数・根拠の数・他のカードは変わらない。"""
+        items = [_rf_item("rf-a", summary=self._long(with_period=True)), _rf_item("rf-b")]
+        index = _with_rf("OK", items)
+        view = self.run_core(index, "9999")
+        self.assertEqual("研究速報（レビュー前）（2件）", view["researchFeed"]["title"])
+        base = self.run_core(_with_rf("NOT_PROVIDED"), "9999")
+        view.pop("researchFeed"), base.pop("researchFeed")
+        self.assertEqual(base, view)
+        cards = self._cards(self._section(index))
+        self.assertEqual(2, len(cards))
+        self.assertEqual(1, sum(1 for n in cards[0] if n["tag"] == "details"))
+        self.assertEqual(0, sum(1 for n in cards[1] if n["tag"] == "details"))
+
+    def test_summary_is_text_not_html(self):
+        payload = "<script>alert(1)</script><b>x</b>"
+        section = self._section(_with_rf("OK", [_rf_item("rf-x", summary=payload)]))
+        self.assertIn(payload, [n["text"] for n in section if n["cls"] == "risk-check-note"])
+        self.assertFalse(any(n["tag"] in ("script", "b") for n in section))
+
+    def test_section_comes_after_upcoming_and_counts_stay(self):
+        with_feed = _with_rf("OK", [_rf_item("rf-a")])
+        nodes = self.render_texts(with_feed, "9999")
+        h3 = [n["text"] for n in nodes if n["tag"] == "h3"]
+        upcoming = next(i for i, t in enumerate(h3) if t.startswith("次に決まること"))
+        self.assertTrue(h3[upcoming + 1].startswith("研究速報（レビュー前）"), h3)
+        self.assertEqual("織り込み", h3[upcoming + 2])
+        # 速報は根拠に数えない: 速報の欄を除けば、速報なしと同じ表示。
+        # 先頭（結果欄そのもの）は全体の文字を持つので除き、速報の欄の部分木（先行順で連続）を抜いて比べる。
+        without = self.render_texts(_with_rf("NOT_PROVIDED"), "9999")
+        start = next(i for i, n in enumerate(nodes) if "risk-check-research-feed" in n["cls"])
+        end = start + len(self._section(with_feed))
+        self.assertEqual([n["text"] for n in without[1:]], [n["text"] for n in nodes[1:start] + nodes[end:]])
+        view = self.run_core(with_feed, "9999")
+        base = self.run_core(_with_rf("NOT_PROVIDED"), "9999")
+        view.pop("researchFeed"), base.pop("researchFeed")
+        self.assertEqual(base, view)
+
+    def test_security_not_in_index_shows_no_section(self):
+        self.assertEqual("not_found", self.run_core(_with_rf("OK", [_rf_item("rf-a")]), "1234")["status"])
+        self.assertEqual([], self._section(_with_rf("OK", [_rf_item("rf-a")]), "1234"))
+
+
+# ---------------------------------------------------------------- #1877 研究速報だけがある銘柄（合成データのみ）
+
+def _feed_only_index(items=None, *, name=None, feed_only=True, status: str = "OK") -> dict:
+    """研究速報だけがある 7777 を足した合成 index（9999 には速報なし）。"""
+    index = _with_rf(status, [], code="9999")
+    index["securities"]["7777"] = {
+        "security_code": "7777", "name": name, "direct": [], "indirect": [], "upcoming": [], "relations": [],
+        "coverage": copy.deepcopy(INDEX["securities"]["285A"]["coverage"]),
+        "research_scope": {"relations": {"status": "NOT_CURATED", "count": 0, "source_status": "OK"},
+                           "direct_by_source": {}, "feed_only": feed_only},
+        "hypotheses": [], "discovery_records": [],
+        "research_feed": (list(items if items is not None else [_rf_item("rf-a"), _rf_item("rf-b")])
+                          if status == "OK" else None),
+    }
+    return index
+
+
+@unittest.skipUnless(NODE, "node is required to execute the page logic")
+class FeedOnlySecurityTest(unittest.TestCase):
+    """#1877: 研究速報だけがある銘柄も検索で選べ、先頭の1行で状態を言い切る（速報は根拠に数えない）。"""
+
+    run_core = CoreLogicTest.run_core
+    run_js = CoreLogicTest.run_js
+    render_texts = CoreLogicTest.render_texts
+
+    def test_first_line_and_heading_for_a_feed_only_security(self):
+        view = self.run_core(_feed_only_index(), "7777")
+        self.assertEqual("found", view["status"])
+        self.assertEqual("研究速報が 2件あります。ほかの情報源の材料はまだ集めていません ↓", view["feedOnlyNotice"])
+        self.assertEqual("銘柄コード 7777（名前は未登録）", view["feedOnlyHeading"])
+        nodes = self.render_texts(_feed_only_index(), "7777")
+        self.assertIn("銘柄コード 7777（名前は未登録）", [n["text"] for n in nodes if n["tag"] == "h2"])
+        line = "研究速報が 2件あります。ほかの情報源の材料はまだ集めていません ↓"
+        # ⭐️ミナ Design Gate 6537987602: 見出しのカードの中、見出し・基準日の直下（「別の銘柄を調べる」の上）に
+        # 太字の普通の段落として置く。根拠の内訳の段落は出さず、注意の枠にもしない。
+        card = next(i for i, n in enumerate(nodes) if n["cls"] == "codex-summary-card")
+        tags = [(n["tag"], n["text"]) for n in nodes[card + 1:card + 6]]
+        self.assertEqual("h2", tags[0][0])
+        self.assertTrue(tags[1][1].startswith("根拠データの基準日: "))
+        self.assertEqual([("p", line), ("strong", line)], tags[2:4])
+        self.assertEqual(("p", "別の銘柄を調べる"), tags[4])
+        prefix = brc.TEXT["summary_breakdown"].split("{items}")[0]
+        self.assertFalse(any(n["text"].startswith(prefix) for n in nodes), "根拠の内訳の段落は出さない")
+        self.assertFalse(any(n["cls"] == "codex-alert" and n["text"] == line for n in nodes))
+        self.assertEqual(1, sum(1 for n in nodes if n["tag"] == "strong" and n["text"] == line))
+        # カードのすぐ後の最初の section が、既存の研究速報の欄（1つだけ）。
+        sections = [i for i, n in enumerate(nodes) if n["tag"] == "section"]
+        feed = [i for i in sections if "risk-check-research-feed" in nodes[i]["cls"]]
+        self.assertEqual(1, len(feed))
+        self.assertEqual(feed[0], sections[0])
+        self.assertTrue(nodes[feed[0]]["text"].startswith("研究速報（レビュー前）（2件）"))
+
+    def test_normal_security_keeps_the_breakdown_and_has_no_feed_only_line(self):
+        # 根拠の内訳が出る形の銘柄（direct_by_source あり）で、feed_only の印だけを変えて比べる。
+        prefix = brc.TEXT["summary_breakdown"].split("{items}")[0]
+        for mark, shown in ((False, True), (True, False)):
+            index = _feed_only_index(feed_only=mark)
+            index["securities"]["7777"]["research_scope"]["direct_by_source"] = {
+                "news_theme": {"count": 0, "source_status": "OK"}}
+            texts = [n["text"] for n in self.render_texts(index, "7777") if n["tag"] == "p"]
+            with self.subTest(feed_only=mark):
+                self.assertEqual(shown, any(t.startswith(prefix) for t in texts))
+                self.assertEqual(not shown, any("ほかの情報源の材料はまだ集めていません" in t for t in texts))
+        nodes = self.render_texts(_feed_only_index(), "9999")
+        self.assertFalse(any("ほかの情報源の材料はまだ集めていません" in n["text"] for n in nodes))
+
+    def test_a_name_is_kept_when_the_index_has_one(self):
+        view = self.run_core(_feed_only_index(name="合成名"), "7777")
+        self.assertIsNone(view["feedOnlyHeading"])
+        self.assertEqual("合成名", view["name"])
+        self.assertIsNotNone(view["feedOnlyNotice"])
+
+    def test_summary_with_script_is_text(self):
+        item = _rf_item("rf-x", summary="<script>alert(1)</script> の合成要約")
+        nodes = self.render_texts(_feed_only_index([item]), "7777")
+        self.assertIn("<script>alert(1)</script> の合成要約", [n["text"] for n in nodes if n["tag"] == "p"])
+
+    def test_not_feed_only_when_the_mark_or_the_state_says_otherwise(self):
+        cases = {
+            "mark false": _feed_only_index(feed_only=False),
+            "no flash": _feed_only_index([]),
+            "not readable": _feed_only_index(status="UNAVAILABLE"),
+        }
+        old = _feed_only_index()
+        del old["securities"]["7777"]["research_scope"]["feed_only"]  # 古い index
+        cases["old index"] = old
+        evidence = _feed_only_index()
+        evidence["securities"]["7777"]["direct"] = copy.deepcopy(INDEX["securities"]["9999"]["direct"])
+        cases["has evidence"] = evidence
+        for label, index in cases.items():
+            with self.subTest(label):
+                view = self.run_core(index, "7777")
+                self.assertIsNone(view["feedOnlyNotice"])
+                self.assertIsNone(view["feedOnlyHeading"])
+        # 速報のある普通の銘柄（feed_only=false）は今までどおり、研究速報の欄は織り込みの手前。
+        normal = self.run_core(_with_rf("OK", [_rf_item("rf-a")]), "9999")
+        self.assertIsNone(normal["feedOnlyNotice"])
+
+    def test_page_is_unchanged_for_securities_that_are_not_feed_only(self):
+        index = _with_rf("OK", [_rf_item("rf-a")])
+        with_feed_only = _feed_only_index()
+        with_feed_only["securities"]["9999"]["research_feed"] = [_rf_item("rf-a")]
+        for code in ("9999", "285A"):
+            with self.subTest(code):
+                self.assertEqual(self.render_texts(index, code), self.render_texts(with_feed_only, code))
+
+    def test_known_list_keeps_feed_only_out_of_evidence(self):
+        groups = self.run_js("core.knownGroups(" + json.dumps(_feed_only_index(), ensure_ascii=False) + ")")
+        self.assertEqual(["285A", "9999"], [row["code"] for row in groups["evidence"]])
+        self.assertEqual(["7777"], [row["code"] for row in groups["feed"]])
+        self.assertEqual("研究速報のみ・根拠未収録（1件）", groups["feedTitle"])
+        self.assertEqual("根拠未収録（1件）", groups["feedTitleTail"])
+        none = self.run_js("core.knownGroups(" + json.dumps(_with_rf("OK"), ensure_ascii=False) + ")")
+        self.assertEqual(([], None), (none["feed"], none["feedTitle"]))
+        page = brc.page_content("2026-12-09")
+        self.assertIn('id="risk-check-known-feed-group"', page)
+        self.assertIn("config.text.known_feed_only", brc.SCRIPT)
+
+    def test_index_builder_output_is_read_as_feed_only(self):
+        """index の生成側（scripts/risk_check/build_security_risk_index.py）の実際の出力を画面が読む（合成ファイルのみ）。"""
+        sys.path.insert(0, str(ROOT))
+        try:
+            from scripts.risk_check import build_security_risk_index as bsri
+        finally:
+            sys.path.remove(str(ROOT))
+        with tempfile.TemporaryDirectory() as tmp:
+            model = Path(tmp) / "read-model.json"
+            model.write_text(json.dumps({
+                "schema": "research-feed-read-model-v1", "generated_at": "2026-12-09T10:00:00+09:00",
+                "items": [{**_rf_item("rf-a"), "tickers": ["7777", "NVDA"], "theme": "t", "author": "a"}],
+            }, ensure_ascii=False), encoding="utf-8")
+            index = bsri.build_index(Path(tmp), bsri.date(2026, 12, 9), model)
+        self.assertTrue(index["securities"]["7777"]["research_scope"]["feed_only"])
+        self.assertEqual(1, index["research_feed_source"]["skipped_tickers"])
+        view = self.run_core(index, "7777")
+        self.assertEqual("研究速報が 1件あります。ほかの情報源の材料はまだ集めていません ↓", view["feedOnlyNotice"])
+        self.assertEqual("銘柄コード 7777（名前は未登録）", view["feedOnlyHeading"])
+
+
+class ResearchFeedWorkflowTest(unittest.TestCase):
+    """#1860 仕様5: 研究速報の step を index の生成より前に置き、同じ read model を渡す（step の順番と引数1つだけ）。"""
+
+    def test_research_feed_is_published_before_the_index_and_passed_to_it(self):
+        workflow = (ROOT / ".github" / "workflows" / "publish-site.yml").read_text(encoding="utf-8")
+        read_model = '"${RUNNER_TEMP}/research-feed/read-model.json"'
+        fetch = workflow.index("python3 scripts/research_feed_fetch.py")
+        generate = workflow.index("python3 -m scripts.risk_check.build_security_risk_index")
+        self.assertLess(fetch, generate)
+        self.assertIn("--output " + read_model, workflow[fetch:generate])
+        line = workflow[generate:workflow.index("\n", generate)]
+        self.assertTrue(line.endswith("--research-feed " + read_model), line)
+        self.assertEqual(1, workflow.count("--research-feed "))
+        self.assertEqual(1, workflow.count("- name: Publish research feed"))
 
 
 if __name__ == "__main__":

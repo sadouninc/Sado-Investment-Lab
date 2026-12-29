@@ -60,7 +60,10 @@ fix_cause: regression | defect | hardening | review_followup | unknown   # type 
 -->
 ```
 
+- 推奨は本文に表示されない HTML コメント形式（上の `<!-- dev-metrics-v1 … -->`。外側の ```` ```text ```` は例の表示用で、本文には要らない）。コードフェンス（```` ```dev-metrics-v1 ````）で書いても同じに読む。ブロックは2つの形式を合わせて1つだけにする（2つ以上は UNKNOWN、#1839）。
 - `handoff` は必須（2026-12-02 追加、#1207）。F1（リードタイム）はこの値を最優先で使う。handoff なしで着手した PR（Owner の直接指示など）は `handoff: none（理由）` と書く。12/2 の実測で merge 26本中17本が依頼元を特定できず F1 から漏れたための追加。
+- `handoff: issue#99 7733916632` のように Issue 番号の後ろに comment ID を書いた場合は、そのコメントとして読む（推奨は comment ID だけ）。コメントがその Issue のものでなければ使わない（`issue_mismatch`、#1856）。
+- `#1395 comment 7531474875` のように Issue 番号と `comment` を添えて書いた場合も、そのコメントとして読む（推奨は comment ID だけ）。照合は上と同じ（#1858）。
 - `type` の定義: feat = 新しい振る舞い、fix = 既存の振る舞いの修正、test = テストのみ、data = データファイルの供給・更新、docs = 文書、design = 試作・デザイン、process = ルール・運用、mixed = 複数にまたがる。
 - `fix_cause` のうち Q1（回帰修正率）に数えるのは `regression` と `defect` だけ。
 - `fix_of` は直した元の **PR 番号**。番号が集計範囲の merge 済み PR に無いとき（cohort より前に merge された PR、未 merge の PR、Issue 番号の順に多い。どれかは判定しない）、Q1 では一致せず、日報の Q1 detail の `fix_of_unmatched` に出る（#1808、#1810）。
