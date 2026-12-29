@@ -90,8 +90,9 @@
   },
   "research_feed_source": {
     "status": "OK",
-    "generated_at": "2026-12-29T00:58:12+00:00",
-    "reason": null
+    "generated_at": "2026-12-29T02:56:43+00:00",
+    "reason": null,
+    "skipped_tickers": 0
   },
   "securities": {
     "1969": {
@@ -205,7 +206,8 @@
         "discovery_status": {
           "status": "DISCOVERED_ONLY",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -330,7 +332,8 @@
         "discovery_status": {
           "status": "DISCOVERED_ONLY",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -455,7 +458,8 @@
         "discovery_status": {
           "status": "LISTED",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [
         {
@@ -619,7 +623,8 @@
         "discovery_status": {
           "status": "DISCOVERED_ONLY",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -781,7 +786,8 @@
         "discovery_status": {
           "status": "LISTED",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -1025,7 +1031,8 @@
         "discovery_status": {
           "status": "NOT_LISTED",
           "count": 0
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [],
@@ -1142,7 +1149,8 @@
         "discovery_status": {
           "status": "DISCOVERED_ONLY",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -1267,7 +1275,8 @@
         "discovery_status": {
           "status": "DISCOVERED_ONLY",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -1412,7 +1421,8 @@
         "discovery_status": {
           "status": "NOT_LISTED",
           "count": 0
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [],
@@ -1529,7 +1539,8 @@
         "discovery_status": {
           "status": "LISTED",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [
         {
@@ -1713,7 +1724,8 @@
         "discovery_status": {
           "status": "DISCOVERED_ONLY",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -1726,6 +1738,140 @@
         }
       ],
       "research_feed": []
+    },
+    "4063": {
+      "security_code": "4063",
+      "name": null,
+      "direct": [],
+      "indirect": [],
+      "upcoming": [],
+      "relations": [],
+      "coverage": {
+        "developing_signals": {
+          "status": "STALE",
+          "path": "data/signals/developing-signals.jsonl",
+          "last_updated": "2026-08-12",
+          "note": "最終更新が 7 日より前"
+        },
+        "earnings_change": {
+          "status": "STALE",
+          "path": "data/candidates/earnings-change.json",
+          "last_updated": "2026-12-15",
+          "note": "最終更新が 7 日より前",
+          "coverage_confirmed": false
+        },
+        "events:earnings": {
+          "status": "STALE",
+          "path": "data/events/sources/earnings.json",
+          "last_updated": "2026-12-11",
+          "note": "最終更新が 7 日より前",
+          "coverage_confirmed": false,
+          "security_confirmed": false
+        },
+        "events:economic": {
+          "status": "NOT_APPLICABLE",
+          "path": "data/events/sources/economic.json",
+          "last_updated": "2026-12-01",
+          "note": "銘柄に結び付くイベントを持たない情報源",
+          "coverage_confirmed": false
+        },
+        "events:market_calendar": {
+          "status": "NOT_APPLICABLE",
+          "path": "data/events/sources/market_calendar.json",
+          "last_updated": "2026-12-26",
+          "note": "銘柄に結び付くイベントを持たない情報源",
+          "coverage_confirmed": false
+        },
+        "events:policy": {
+          "status": "NOT_APPLICABLE",
+          "path": "data/events/sources/policy.json",
+          "last_updated": "2026-12-01",
+          "note": "銘柄に結び付くイベントを持たない情報源",
+          "coverage_confirmed": false
+        },
+        "news_theme": {
+          "status": "OK",
+          "path": "data/candidates/news-theme.json",
+          "last_updated": "2026-12-28"
+        },
+        "relations": {
+          "status": "STALE",
+          "path": "data/research/security-relations.json",
+          "last_updated": "2026-12-09",
+          "note": "最終更新が 7 日より前"
+        },
+        "research_notes": {
+          "status": "STALE",
+          "path": "03_Companies",
+          "last_updated": "2026-08-13",
+          "note": "最終更新が 7 日より前"
+        }
+      },
+      "research_scope": {
+        "relations": {
+          "status": "NOT_CURATED",
+          "count": 0,
+          "source_status": "STALE"
+        },
+        "direct_by_source": {
+          "developing_signals": {
+            "count": 0,
+            "source_status": "STALE"
+          },
+          "earnings_change": {
+            "count": 0,
+            "source_status": "STALE"
+          },
+          "events:earnings": {
+            "count": 0,
+            "source_status": "STALE"
+          },
+          "events:economic": {
+            "count": 0,
+            "source_status": "NOT_APPLICABLE"
+          },
+          "events:market_calendar": {
+            "count": 0,
+            "source_status": "NOT_APPLICABLE"
+          },
+          "events:policy": {
+            "count": 0,
+            "source_status": "NOT_APPLICABLE"
+          },
+          "news_theme": {
+            "count": 0,
+            "source_status": "OK"
+          },
+          "research_notes": {
+            "count": 0,
+            "source_status": "STALE"
+          }
+        },
+        "discovery_status": {
+          "status": "NOT_LISTED",
+          "count": 0
+        },
+        "feed_only": true
+      },
+      "hypotheses": [],
+      "discovery_records": [],
+      "research_feed": [
+        {
+          "research_id": "asahi-20261226-4063-q3-date",
+          "revision": 1,
+          "status": "flash",
+          "importance": "normal",
+          "summary": "一次（会社IRカレンダー https://www.shinetsu.co.jp/jp/ir/ir-calendar/ 、12/26 run で読んだ）。再掲（元の記録 https://github.com/sadouninc/Sado-Investment-Lab/issues/1204#issuecomment-8083734483 ）。信越化学の第3四半期決算発表は 2027-01-27 15:30。12/18 の IR ニュース「2027年3月期第3四半期 決算発表予定日時を開示しました」による。開示の時刻は不明（日付のみ、event_as_of は 00:00 JST と置いた）。",
+          "event_as_of": "2026-12-18T00:00:00+09:00",
+          "recorded_at": "2026-12-26T12:42:00+09:00",
+          "feed_published_at": "2026-12-28T02:41:21Z",
+          "source_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1815#issuecomment-8136994233",
+          "hypothesis_impact": null,
+          "open_questions": [
+            "data/events/sources/earnings.json への収録（次の供給モードで一次を開き直して入れる）"
+          ]
+        }
+      ]
     },
     "4204": {
       "security_code": "4204",
@@ -1860,7 +2006,8 @@
         "discovery_status": {
           "status": "LISTED",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -2036,7 +2183,8 @@
         "discovery_status": {
           "status": "LISTED",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [
         {
@@ -2201,7 +2349,8 @@
         "discovery_status": {
           "status": "DISCOVERED_ONLY",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -2326,7 +2475,8 @@
         "discovery_status": {
           "status": "DISCOVERED_ONLY",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -2451,7 +2601,8 @@
         "discovery_status": {
           "status": "DISCOVERED_ONLY",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -2576,7 +2727,8 @@
         "discovery_status": {
           "status": "DISCOVERED_ONLY",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -2701,7 +2853,8 @@
         "discovery_status": {
           "status": "DISCOVERED_ONLY",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -2826,7 +2979,8 @@
         "discovery_status": {
           "status": "DISCOVERED_ONLY",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -2951,7 +3105,8 @@
         "discovery_status": {
           "status": "DISCOVERED_ONLY",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -3076,7 +3231,8 @@
         "discovery_status": {
           "status": "DISCOVERED_ONLY",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -3201,7 +3357,8 @@
         "discovery_status": {
           "status": "DISCOVERED_ONLY",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -3376,7 +3533,8 @@
         "discovery_status": {
           "status": "LISTED",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [
         {
@@ -3595,7 +3753,8 @@
         "discovery_status": {
           "status": "LISTED",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -3737,7 +3896,8 @@
         "discovery_status": {
           "status": "DISCOVERED_ONLY",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -3878,7 +4038,8 @@
         "discovery_status": {
           "status": "LISTED",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -4003,7 +4164,8 @@
         "discovery_status": {
           "status": "DISCOVERED_ONLY",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -4128,7 +4290,8 @@
         "discovery_status": {
           "status": "DISCOVERED_ONLY",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -4271,7 +4434,8 @@
         "discovery_status": {
           "status": "LISTED",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [
         {
@@ -4361,6 +4525,141 @@
             "一次本文（内閣官房 第19回 資料1・資料2）の数値。特に DC 電力の想定が 2035年度 20GW か 30GW 程度か",
             "LNG火力 55GW・ガスタービン供給力倍増・核融合 1,000億円の一次の記載の有無",
             "戦略は「決定」か「案」か（PPPT の資料名は「パワーＧＸ戦略（案）のポイント」）"
+          ]
+        }
+      ]
+    },
+    "6525": {
+      "security_code": "6525",
+      "name": null,
+      "direct": [],
+      "indirect": [],
+      "upcoming": [],
+      "relations": [],
+      "coverage": {
+        "developing_signals": {
+          "status": "STALE",
+          "path": "data/signals/developing-signals.jsonl",
+          "last_updated": "2026-08-12",
+          "note": "最終更新が 7 日より前"
+        },
+        "earnings_change": {
+          "status": "STALE",
+          "path": "data/candidates/earnings-change.json",
+          "last_updated": "2026-12-15",
+          "note": "最終更新が 7 日より前",
+          "coverage_confirmed": false
+        },
+        "events:earnings": {
+          "status": "STALE",
+          "path": "data/events/sources/earnings.json",
+          "last_updated": "2026-12-11",
+          "note": "最終更新が 7 日より前",
+          "coverage_confirmed": false,
+          "security_confirmed": false
+        },
+        "events:economic": {
+          "status": "NOT_APPLICABLE",
+          "path": "data/events/sources/economic.json",
+          "last_updated": "2026-12-01",
+          "note": "銘柄に結び付くイベントを持たない情報源",
+          "coverage_confirmed": false
+        },
+        "events:market_calendar": {
+          "status": "NOT_APPLICABLE",
+          "path": "data/events/sources/market_calendar.json",
+          "last_updated": "2026-12-26",
+          "note": "銘柄に結び付くイベントを持たない情報源",
+          "coverage_confirmed": false
+        },
+        "events:policy": {
+          "status": "NOT_APPLICABLE",
+          "path": "data/events/sources/policy.json",
+          "last_updated": "2026-12-01",
+          "note": "銘柄に結び付くイベントを持たない情報源",
+          "coverage_confirmed": false
+        },
+        "news_theme": {
+          "status": "OK",
+          "path": "data/candidates/news-theme.json",
+          "last_updated": "2026-12-28"
+        },
+        "relations": {
+          "status": "STALE",
+          "path": "data/research/security-relations.json",
+          "last_updated": "2026-12-09",
+          "note": "最終更新が 7 日より前"
+        },
+        "research_notes": {
+          "status": "STALE",
+          "path": "03_Companies",
+          "last_updated": "2026-08-13",
+          "note": "最終更新が 7 日より前"
+        }
+      },
+      "research_scope": {
+        "relations": {
+          "status": "NOT_CURATED",
+          "count": 0,
+          "source_status": "STALE"
+        },
+        "direct_by_source": {
+          "developing_signals": {
+            "count": 0,
+            "source_status": "STALE"
+          },
+          "earnings_change": {
+            "count": 0,
+            "source_status": "STALE"
+          },
+          "events:earnings": {
+            "count": 0,
+            "source_status": "STALE"
+          },
+          "events:economic": {
+            "count": 0,
+            "source_status": "NOT_APPLICABLE"
+          },
+          "events:market_calendar": {
+            "count": 0,
+            "source_status": "NOT_APPLICABLE"
+          },
+          "events:policy": {
+            "count": 0,
+            "source_status": "NOT_APPLICABLE"
+          },
+          "news_theme": {
+            "count": 0,
+            "source_status": "OK"
+          },
+          "research_notes": {
+            "count": 0,
+            "source_status": "STALE"
+          }
+        },
+        "discovery_status": {
+          "status": "NOT_LISTED",
+          "count": 0
+        },
+        "feed_only": true
+      },
+      "hypotheses": [],
+      "discovery_records": [],
+      "research_feed": [
+        {
+          "research_id": "rei-20261226-us-ecma-s6088",
+          "revision": 7,
+          "status": "investigating",
+          "importance": "normal",
+          "summary": "一次（米国 GPO govinfo の法案の状態 XML）。元の記録 https://github.com/sadouninc/Sado-Investment-Lab/issues/1277#issuecomment-8136845626 。上院 12/20 全会一致、下院 12/21 に 331-0（Roll 382）で可決し、12/21 に大統領へ提出（Presented to President）。日曜を除く10日の期限は 1/1 で、第119議会は 1/3 まで続くため、拒否がなければ署名なしで成立する見込み（日数は❤️レイの計算）。成立（Public Law 番号）の記録はまだない。日本の会社名・対象品目の記載は確認していない。",
+          "event_as_of": "2026-12-23T09:06:01Z",
+          "recorded_at": "2026-12-28T12:33:34+09:00",
+          "feed_published_at": "2026-12-28T03:35:35Z",
+          "source_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1815#issuecomment-8138059627",
+          "hypothesis_impact": "仮説は作っていない（分析候補のまま。成立の一次と条文が条件）。pocket veto の可能性は提出日の一次確認で低くなった。8035・6525 への影響の大きさは BIS の対象装置の特定と同盟国の認定が先で UNKNOWN。",
+          "open_questions": [
+            "1/2 以後に Became Public Law と Public Law 番号が BILLSTATUS に出るか",
+            "可決版の同盟国の製造装置の条項の中身"
           ]
         }
       ]
@@ -4492,7 +4791,8 @@
         "discovery_status": {
           "status": "LISTED",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [
         {
@@ -4668,7 +4968,8 @@
         "discovery_status": {
           "status": "DISCOVERED_ONLY",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -4793,7 +5094,8 @@
         "discovery_status": {
           "status": "DISCOVERED_ONLY",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -4918,7 +5220,8 @@
         "discovery_status": {
           "status": "LISTED",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [
         {
@@ -5084,7 +5387,8 @@
         "discovery_status": {
           "status": "DISCOVERED_ONLY",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -5209,7 +5513,8 @@
         "discovery_status": {
           "status": "DISCOVERED_ONLY",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -5334,7 +5639,8 @@
         "discovery_status": {
           "status": "DISCOVERED_ONLY",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -5459,7 +5765,8 @@
         "discovery_status": {
           "status": "DISCOVERED_ONLY",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -5584,7 +5891,8 @@
         "discovery_status": {
           "status": "DISCOVERED_ONLY",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -5709,7 +6017,8 @@
         "discovery_status": {
           "status": "DISCOVERED_ONLY",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -5834,7 +6143,8 @@
         "discovery_status": {
           "status": "DISCOVERED_ONLY",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -5959,7 +6269,8 @@
         "discovery_status": {
           "status": "DISCOVERED_ONLY",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -6118,7 +6429,8 @@
         "discovery_status": {
           "status": "LISTED",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [
         {
@@ -6371,7 +6683,8 @@
         "discovery_status": {
           "status": "NOT_LISTED",
           "count": 0
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [],
@@ -6488,7 +6801,8 @@
         "discovery_status": {
           "status": "DISCOVERED_ONLY",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -6630,7 +6944,8 @@
         "discovery_status": {
           "status": "DISCOVERED_ONLY",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -6755,7 +7070,8 @@
         "discovery_status": {
           "status": "DISCOVERED_ONLY",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -6880,7 +7196,8 @@
         "discovery_status": {
           "status": "DISCOVERED_ONLY",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -7005,7 +7322,8 @@
         "discovery_status": {
           "status": "DISCOVERED_ONLY",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [
