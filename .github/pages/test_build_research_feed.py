@@ -8,8 +8,10 @@
 
 from __future__ import annotations
 
+import contextlib
 import copy
 import importlib.util
+import io
 import json
 import re
 import tempfile
@@ -74,14 +76,39 @@ def feed_of(entries):
     return rf.build_feed(entries, NOW)
 
 
-def build_page(feed) -> str:
-    """feed: dict（JSON にして書く）/ str（そのまま書く）/ None（ファイルを作らない）。"""
+WARNING_PREFIX = "::warning::/research-feed/"
+
+
+def build_page_with_warnings(feed) -> tuple[str, list[str]]:
+    """build を呼び、ページと、stdout・stderr に出た ``::warning::`` の行を返す。
+
+    #1886: テスト中の ``::warning::`` は GitHub Actions が本番 Publish の注釈として拾うので、
+    出力を捕まえてテストの外へ出さない（捕まえた行は呼び出し側で数を確かめる）。
+    """
+    out, err = io.StringIO(), io.StringIO()
     with tempfile.TemporaryDirectory() as tmp:
         src = Path(tmp) / "feed.json"
         if feed is not None:
             src.write_text(feed if isinstance(feed, str) else json.dumps(feed, ensure_ascii=False), encoding="utf-8")
-        page = brf.build(src, Path(tmp) / "site" / "research-feed")
-        return page.read_text(encoding="utf-8")
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            page = brf.build(src, Path(tmp) / "site" / "research-feed")
+        text = page.read_text(encoding="utf-8")
+    lines = (out.getvalue() + err.getvalue()).splitlines()
+    return text, [line for line in lines if "::warning::" in line]
+
+
+def build_page(feed, *, expect_warning: bool = False) -> str:
+    """feed: dict（JSON にして書く）/ str（そのまま書く）/ None（ファイルを作らない）。
+
+    警告の数も確かめる（「読み込めません」なら1回、それ以外は0回）。
+    """
+    page, warnings = build_page_with_warnings(feed)
+    if expect_warning:
+        if len(warnings) != 1 or not warnings[0].startswith(WARNING_PREFIX):
+            raise AssertionError(f"「読み込めません」の警告がちょうど1回出ていない: {warnings!r}")
+    elif warnings:
+        raise AssertionError(f"正常な入力で警告が出た: {warnings!r}")
+    return page
 
 
 def body_of(page: str) -> str:
@@ -98,7 +125,7 @@ class StatesTest(unittest.TestCase):
         self.assertIn("投資判断・売買推奨ではありません", page)
 
     def test_broken_json_is_unavailable_and_shows_nothing(self):
-        page = build_page('{"schema": "research-feed-read-model-v1", "items": [')
+        page = build_page('{"schema": "research-feed-read-model-v1", "items": [', expect_warning=True)
         self.assertIn("速報を読み込めませんでした（JSON として読めない", page)
         self.assertIn("速報が無いという意味ではありません", page)
         self.assertNotIn("掲載元がまだ決まっていない", page)
@@ -107,7 +134,7 @@ class StatesTest(unittest.TestCase):
     def test_wrong_schema_is_unavailable_and_hides_items(self):
         feed = feed_of([entry(summary="秘密にすべきでない合成の要約X")])
         feed["schema"] = "research-feed-read-model-v0"
-        page = build_page(feed)
+        page = build_page(feed, expect_warning=True)
         self.assertIn("schema が research-feed-read-model-v1 ではない", page)
         self.assertNotIn("合成の要約X", page)
         self.assertNotIn('class="codex-evidence rf-item', page)
@@ -115,14 +142,25 @@ class StatesTest(unittest.TestCase):
     def test_broken_item_hides_every_item(self):
         feed = feed_of([entry(research_id="R-OK", summary="見えてはいけない要約"), entry(research_id="R-BAD")])
         feed["items"][1]["tickers"] = "7011"
-        page = build_page(feed)
+        page = build_page(feed, expect_warning=True)
         self.assertIn("読み込めません", page)
         self.assertNotIn("見えてはいけない要約", page)
 
     def test_non_object_and_missing_keys_are_unavailable(self):
         for broken in ([], {"schema": "research-feed-read-model-v1"}, "null"):
-            page = build_page(broken if isinstance(broken, str) else broken)
+            page = build_page(broken if isinstance(broken, str) else broken, expect_warning=True)
             self.assertIn("読み込めません", page, broken)
+
+    def test_warning_only_when_unavailable(self):
+        """#1886: 正常な入力・ファイルなしでは警告を出さず、「読み込めません」のときだけ1回出す。"""
+        for feed in (feed_of([entry()]), None):
+            page, warnings = build_page_with_warnings(feed)
+            self.assertNotIn("読み込めません", page)
+            self.assertEqual([], warnings, feed)
+        page, warnings = build_page_with_warnings("{broken")
+        self.assertIn("読み込めません", page)
+        self.assertEqual(1, len(warnings), warnings)
+        self.assertTrue(warnings[0].startswith(WARNING_PREFIX + " は「読み込めません」で生成します: "), warnings)
 
     def test_zero_items_is_distinct_from_missing(self):
         page = build_page(feed_of([]))
@@ -390,7 +428,7 @@ class PublishFollowupTest(unittest.TestCase):
         self.assertNotIn("font-weight", rule)
 
     def test_unavailable_has_no_review_caution(self):
-        body = body_of(build_page('{"schema": "research-feed-read-model-v1", "items": ['))
+        body = body_of(build_page('{"schema": "research-feed-read-model-v1", "items": [', expect_warning=True))
         self.assertIn("速報を読み込めませんでした", body)
         self.assertNotIn(brf.TEXT["caution_title"], body)
 
