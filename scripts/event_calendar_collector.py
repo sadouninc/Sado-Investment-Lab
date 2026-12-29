@@ -99,6 +99,9 @@ def load_source(spec: SourceSpec, *, as_of: str) -> tuple[list[dict[str, Any]], 
         # but period_end is: missing/unparseable period_end, missing/invalid
         # as_of, a future as_of or a passed period_end never become complete.
         complete = confirmed and _covers_period(source_as_of, raw.get(PERIOD_END_KEY), as_of)
+        if confirmed and _parse_period_end(raw.get(PERIOD_END_KEY)) is None:
+            # #1884 (Rei PR #1883 P3-1): say why a confirmed file stays incomplete.
+            errors.append("market_calendar coverage needs a valid period_end")
     else:
         complete = confirmed and source_as_of == as_of
     if source_as_of != as_of and not complete:
