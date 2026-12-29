@@ -13,11 +13,15 @@ WHEN_KEYS = ("date", "scheduled_at", "timestamp")
 
 # #1644: optional top-level `period_end` (YYYY-MM-DD) of a source file = "this
 # file was scoped to hold events up to this date". It is NOT a coverage claim and
-# never changes `coverage` / `empty_confirmed`.
+# never changes `coverage` / `empty_confirmed` -- except for market_calendar,
+# where it bounds the period a confirmed file covers (#1882, see load_source).
 PERIOD_END_KEY = "period_end"
 PERIOD_END_SOON_DAYS = 30
 PERIOD_ENDED = "PERIOD_ENDED"
 PERIOD_ENDING_SOON = "PERIOD_ENDING_SOON"
+# #1882: the only category whose `coverage_confirmed` means "the whole period
+# as_of..period_end is covered" instead of "as_of (that one day) is covered".
+PERIOD_COVERAGE_CATEGORY = "market_calendar"
 
 
 @dataclass(frozen=True)
@@ -66,7 +70,8 @@ def load_source(spec: SourceSpec, *, as_of: str) -> tuple[list[dict[str, Any]], 
     """Return events, coverage-confirmed flag and error.
 
     A source is complete only when it explicitly confirms coverage for the
-    requested as_of date, with no malformed events. Missing, unverified or
+    requested as_of date, with no malformed events. market_calendar alone
+    confirms the period as_of..period_end instead (#1882). Missing, unverified or
     mismatched inputs never become an empty confirmed calendar.
     """
     if not spec.path.is_file():
@@ -86,11 +91,33 @@ def load_source(spec: SourceSpec, *, as_of: str) -> tuple[list[dict[str, Any]], 
     if malformed:
         errors.append(f"ignored {malformed} malformed event(s)")
     source_as_of = raw.get("as_of")
-    if source_as_of != as_of:
+    confirmed = raw.get("coverage_confirmed") is True and malformed == 0
+    if spec.category == PERIOD_COVERAGE_CATEGORY:
+        # #1882 (#1247 D6 option C): market_calendar is fixed a year ahead, so a
+        # confirmed file declares coverage of the whole period as_of..period_end
+        # ("what has been announced"), not of one day. Same-day is not required,
+        # but period_end is: missing/unparseable period_end, missing/invalid
+        # as_of, a future as_of or a passed period_end never become complete.
+        complete = confirmed and _covers_period(source_as_of, raw.get(PERIOD_END_KEY), as_of)
+        if confirmed and _parse_period_end(raw.get(PERIOD_END_KEY)) is None:
+            # #1884 (Rei PR #1883 P3-1): say why a confirmed file stays incomplete.
+            errors.append("market_calendar coverage needs a valid period_end")
+    else:
+        complete = confirmed and source_as_of == as_of
+    if source_as_of != as_of and not complete:
         errors.append("source as_of does not match requested calendar date")
     error = "; ".join(errors) if errors else None
-    complete = raw.get("coverage_confirmed") is True and malformed == 0 and source_as_of == as_of
     return events, complete, error
+
+
+def _covers_period(source_as_of: Any, period_end: Any, requested: str) -> bool:
+    """True only when source as_of <= requested date <= period_end (all YYYY-MM-DD)."""
+    start = _parse_period_end(source_as_of)
+    end = _parse_period_end(period_end)
+    today = _parse_period_end(requested)
+    if start is None or end is None or today is None:
+        return False
+    return start <= today <= end
 
 
 def _parse_period_end(value: Any) -> date | None:

@@ -7,10 +7,10 @@
 | --- | --- | --- | --- | --- |
 | 🎐リン | 開発統括・Single Flow Authority | [rin.md](rin.md) | TEAM_RULES 移管節（#1140） | Claude（対話＋定期実行） |
 | 🌙ルナ | Product Strategy・独立価値評価 | [luna.md](luna.md) | TEAM_RULES 移管節（#1140） | ChatGPT |
-| 🪷リャン | Scientific Research Owner（数理研究責任者） | [liang.md](liang.md) | [#1311](https://github.com/sadouninc/Sado-Investment-Lab/issues/1311#issuecomment-7440115540) | ChatGPT Dot（対話。書き込みの実証状況は個別プロファイル参照） |
+| 🪷リャン | Scientific Research Owner（数理研究責任者） | [liang.md](liang.md) | [#1311](https://github.com/sadouninc/Sado-Investment-Lab/issues/1311#issuecomment-7440115540) | ChatGPT Dot（対話 `LIANG_CHATGPT_DOT`・定期 `LIANG_CHATGPT_SCHEDULED`（毎時、#1311 への新規コメント、2026-12-28 契約・実証待ち）） |
 | 🌸サクラ | Scientific Researcher（独立研究者、🪷リャンと対等） | [sakura.md](sakura.md) | [#1345](https://github.com/sadouninc/Sado-Investment-Lab/issues/1345#issuecomment-7481690770) | Claude（対話。`SAKURA_CLAUDE_INTERACTIVE`、書き込みの実証状況は個別プロファイル参照） |
-| 🔮シオン | Scientific Researcher（独立数理研究者、🪷リャン・🌸サクラと対等） | [shion.md](shion.md) | [#1824](https://github.com/sadouninc/Sado-Investment-Lab/issues/1824) | Perplexity（対話。`SHION_PERPLEXITY_INTERACTIVE`、権限・計算環境は未検証。現在は読み取りと研究のみ） |
-| ⚡️ヒカリ | Scientific Researcher（独立数理研究者、🪷リャン・🌸サクラ・🔮シオンと対等） | [hikari.md](hikari.md) | [#1826](https://github.com/sadouninc/Sado-Investment-Lab/issues/1826) | Genspark（対話。`HIKARI_GENSPARK_INTERACTIVE`、接続・権限・計算環境は未検証。現在は読み取りと研究のみ） |
+| 🔮シオン | Scientific Researcher（独立数理研究者、🪷リャン・🌸サクラと対等） | [shion.md](shion.md) | [#1824](https://github.com/sadouninc/Sado-Investment-Lab/issues/1824) | Perplexity（対話。`SHION_PERPLEXITY_INTERACTIVE`。書き込みは #1824・#1311 への新規コメント、2026-12-27 実証済み。定期実行は試験1回のみ承認） |
+| ⚡️ヒカリ | Scientific Researcher（独立数理研究者、🪷リャン・🌸サクラ・🔮シオンと対等） | [hikari.md](hikari.md) | [#1826](https://github.com/sadouninc/Sado-Investment-Lab/issues/1826) | Genspark（対話 `HIKARI_GENSPARK_INTERACTIVE`・定期 `HIKARI_GENSPARK_SCHEDULED`（8時間ごと）。書き込みは #1826・#1311 への新規コメント、2026-12-27 実証済み） |
 | 💰ユメ | AI Trader / Product User（仮想運用） | [yume.md](yume.md) | [#1530](https://github.com/sadouninc/Sado-Investment-Lab/issues/1530) | ChatGPT Work（定期実行。`YUME_CHATGPT_SCHEDULED`、実行・書き込みの実証は #1531 の最初の記録で行う） |
 | 🐧ペコ | Data Explorer（データ取得経路の開拓） | [peco.md](peco.md) | [#1784](https://github.com/sadouninc/Sado-Investment-Lab/issues/1784) | Muse（対話。`PECO_MUSE_INTERACTIVE`、権限・機能は未検証。現在は読み取りのみ） |
 | ❤️レイ | 独立技術レビュー・Research | [rei.md](rei.md) | rei.md / #99 comment 7293517169 | Claude（定期実行＝公開repoのレビューとResearch、対話セッション＝非公開repoとOwner個別指示） |
@@ -28,6 +28,9 @@
 3. 確認だけで終わらず、安全な実作業 → 検証 → GitHub の証跡 → 次の作業へ進む。重複作業・古いHEADのレビュー・無意味な再確認を避ける。
 4. 日本語で、実績・証跡・未実施・blocker・次に自動で行うことを報告する。成果は **DoD レベル**（L1 実装 / L2 テスト・レビュー / L3 merge / L4 実データ接続 / L5 画面統合・公開反映 / L6 本番・実用性確認、#1144）で示す。
 5. 報告の末尾に次の依頼候補を2〜4件（推奨1件）。選択UIがあれば選択式（#1124 / #1126）。
+
+## 公開 Pages を見る（全員）
+本番の `github.io` に届かない環境でも、`pages-previews` ブランチの写しで本番どおりに見られる。手順は [公開 Pages の見方](../how-to-view-pages.md)（`python3 scripts/pages_view.py --shot /`）。「開けないから見ない」はしない。画面に関わる仕事では、👑Owner の立場で頭から読む。
 
 ## 実行環境の切替（二重稼働の防止）
 - 同じメンバーの旧環境と新環境を並行して write させない。新環境は **read-only 同期から開始**し、#99 に「旧環境の停止と新環境への切替」の記録（Owner、または Owner 指示の転記）が確認できてから write する。

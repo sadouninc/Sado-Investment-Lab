@@ -632,8 +632,10 @@ class FencedBlockParsingTest(unittest.TestCase):
         self.assertIsNone(dm.parse_block("```dev-metrics-v1\ntype: feat\n"))
 
     def test_html_comment_inside_text_fence_counts_once(self):
+        # #1851 spec 2 / AC3: an HTML comment block inside a fence is an
+        # example, so it is no longer counted at all (was: counted once).
         body = "例:\n```text\n" + self.html() + "\n```\n"
-        self.assertEqual(dm.parse_block(self.html()), dm.parse_block(body))
+        self.assertIsNone(dm.parse_block(body))
 
     def test_other_info_string_fence_is_not_read(self):
         self.assertIsNone(dm.parse_block("```yaml\ntype: feat\ndod_target: L4\n```"))
@@ -643,6 +645,121 @@ class FencedBlockParsingTest(unittest.TestCase):
     def test_metrics_fence_inside_other_fence_is_not_read(self):
         body = "````markdown\n" + self.fence() + "\n````"
         self.assertIsNone(dm.parse_block(body))
+
+
+class CommonMarkFenceTest(unittest.TestCase):
+    """#1849: fences follow CommonMark (tildes, 0-3 spaces of indent)."""
+
+    FIELDS = FencedBlockParsingTest.FIELDS
+    html = FencedBlockParsingTest.html
+    fence = FencedBlockParsingTest.fence
+
+    def test_metrics_fence_inside_tilde_fence_is_example(self):
+        # AC1 / #1841 P3-1. Before #1849 only backtick fences were seen, so
+        # this body returned the dict (the inner ```dev-metrics-v1 was read).
+        body = "例:\n~~~text\n" + self.fence() + "\n~~~\n"
+        self.assertIsNone(dm.parse_block(body))
+        self.assertIsNone(dm.parse_block("~~~\n" + self.fence() + "\n~~~"))
+
+    def test_indented_fence_is_read(self):
+        # AC2 / #1841 P3-2: 1-3 spaces before the fence are allowed.
+        expected = dm.parse_block(self.html())
+        for indent in (" ", "  ", "   "):
+            body = f"{indent}```dev-metrics-v1\n{self.FIELDS}{indent}```"
+            self.assertEqual(expected, dm.parse_block(body), repr(indent))
+        # The closing line may be indented differently from the opening.
+        self.assertEqual(expected, dm.parse_block(f"  ```dev-metrics-v1\n{self.FIELDS}```"))
+
+    def test_tilde_metrics_fence_equals_backtick(self):
+        # AC3.
+        expected = dm.parse_block(self.fence())
+        self.assertIsNotNone(expected)
+        self.assertEqual(expected, dm.parse_block(self.fence(ticks="~~~")))
+        self.assertEqual(expected, dm.parse_block(self.fence(ticks="~~~~", info=" dev-metrics-v1 ")))
+        # A tilde fence's info string may contain backticks (it is still not ours).
+        self.assertIsNone(dm.parse_block("~~~`dev-metrics-v1`\ntype: feat\n~~~"))
+
+    def test_closing_needs_the_same_character(self):
+        # AC4: ``` does not close ~~~, and ~~~ does not close ```.
+        inner_backticks = "~~~text\n```\n" + self.fence() + "\n~~~"
+        # The first ``` line is fence content, so the metrics fence stays an example.
+        self.assertIsNone(dm.parse_block(inner_backticks))
+        unclosed_tilde = "~~~dev-metrics-v1\n" + self.FIELDS + "```\n"
+        self.assertIsNone(dm.parse_block(unclosed_tilde))  # unclosed -> ambiguous
+        expected = dm.parse_block(self.html())
+        tilde_then_close = "~~~dev-metrics-v1\n" + self.FIELDS + "```\n~~~"
+        block = dm.parse_block(tilde_then_close)
+        self.assertEqual(expected, block)  # the ``` line has no colon, so fields are equal
+        self.assertIsNone(dm.parse_block("```dev-metrics-v1\n" + self.FIELDS + "~~~\n"))
+        # A shorter tilde line does not close a longer tilde fence.
+        self.assertEqual(expected, dm.parse_block("~~~~dev-metrics-v1\n" + self.FIELDS + "~~~\n~~~~"))
+
+    def test_four_space_indent_is_not_a_fence(self):
+        # AC4 / spec 5: indented code.
+        self.assertIsNone(dm.parse_block(f"    ```dev-metrics-v1\n{self.FIELDS}    ```"))
+        # A 4-space indented line does not close an open fence either.
+        expected = dm.parse_block(self.html())
+        body = "```dev-metrics-v1\n" + self.FIELDS + "    ```\n```"
+        self.assertEqual(expected, dm.parse_block(body))
+        # A 4-space indented "fence" does not hide a following real block.
+        self.assertEqual(expected, dm.parse_block("    ~~~text\n\n" + self.fence()))
+
+
+class HtmlCommentInsideFenceTest(unittest.TestCase):
+    """#1851: an HTML comment block inside a code fence is an example."""
+
+    FIELDS = FencedBlockParsingTest.FIELDS
+    html = FencedBlockParsingTest.html
+    EXAMPLE = "<!-- dev-metrics-v1\ntype: feat | fix | test\ndod_target: L4\n-->"
+
+    def test_example_in_backtick_fence_and_real_block_outside(self):
+        # AC1. Before #1851 the example was counted too, so this was None.
+        expected = dm.parse_block(self.html())
+        self.assertIsNotNone(expected)
+        body = "書き方:\n```text\n" + self.EXAMPLE + "\n```\n\n" + self.html()
+        self.assertEqual(expected, dm.parse_block(body))
+        # The real block may also come before the example.
+        body = self.html() + "\n\n```text\n" + self.EXAMPLE + "\n```\n"
+        self.assertEqual(expected, dm.parse_block(body))
+        # A fence with no info string, a longer fence and CRLF behave the same.
+        self.assertEqual(expected, dm.parse_block("```\n" + self.EXAMPLE + "\n```\n" + self.html()))
+        self.assertEqual(expected, dm.parse_block("````md\n" + self.EXAMPLE + "\n```\n````\n" + self.html()))
+        crlf = ("```text\n" + self.EXAMPLE + "\n```\n" + self.html()).replace("\n", "\r\n")
+        self.assertEqual(dm.parse_block(self.html().replace("\n", "\r\n")), dm.parse_block(crlf))
+
+    def test_example_in_tilde_fence_and_real_block_outside(self):
+        # AC2.
+        expected = dm.parse_block(self.html())
+        body = "~~~text\n" + self.EXAMPLE + "\n~~~\n" + self.html()
+        self.assertEqual(expected, dm.parse_block(body))
+        # Indented (0-3 spaces) tilde fence.
+        body = "   ~~~\n" + self.EXAMPLE + "\n   ~~~\n" + self.html()
+        self.assertEqual(expected, dm.parse_block(body))
+
+    def test_example_only_is_none(self):
+        # AC3.
+        self.assertIsNone(dm.parse_block("```text\n" + self.html() + "\n```"))
+        self.assertIsNone(dm.parse_block("~~~\n" + self.html() + "\n~~~"))
+        # The example inside a ```dev-metrics-v1 fence is not counted either
+        # (spec 3): the fence itself is the one block.
+        fenced = "```dev-metrics-v1\n" + self.FIELDS + "<!-- dev-metrics-v1 -->\n```"
+        block = dm.parse_block(fenced)
+        self.assertIsNotNone(block)
+        self.assertEqual("fix", block["type"])
+
+    def test_unclosed_fence_hides_the_rest(self):
+        # AC4 / spec 4: an unclosed fence runs to the end of the body.
+        self.assertIsNone(dm.parse_block("```text\n例\n\n" + self.html()))
+        self.assertIsNone(dm.parse_block("~~~\n例\n" + self.html()))
+        # A real block before the unclosed fence is still counted.
+        expected = dm.parse_block(self.html())
+        self.assertEqual(expected, dm.parse_block(self.html() + "\n```text\n" + self.EXAMPLE))
+
+    def test_four_space_indent_is_not_a_fence(self):
+        # AC4: 4-space indented ```text is indented code, not a fence.
+        expected = dm.parse_block(self.html())
+        self.assertEqual(expected, dm.parse_block("    ```text\n\n" + self.html()))
+        self.assertEqual(expected, dm.parse_block("    ```text\n" + self.html() + "\n    ```"))
 
 
 HANDOFF_FIXTURE = Path(__file__).parent / "fixtures" / "dev_metrics" / "scenario_handoff_field.json"
@@ -1168,3 +1285,181 @@ class R1FullWidthRefsAndEvidenceTest(unittest.TestCase):
             [{"level": "L5", "evidence": "run 51899909758", "matched_via": "refs #1788"}], row["verified"]
         )
         self.assertEqual({"refs": [1788], "dod_verified": "L5"}, row["per_pr"]["11"])
+
+
+class HandoffIssueCommentTest(unittest.TestCase):
+    """#1856: ``handoff: issue#99 7733916632`` is read as that comment."""
+
+    CREATED = datetime.fromisoformat("2026-12-20T00:00:00+00:00")
+
+    def pr(self, handoff):
+        return dm.PR(
+            number=1719,
+            title="fix(#1): x",
+            body="",
+            url="https://github.com/example/lab/pull/1719",
+            created_at=self.CREATED,
+            merged_at=datetime.fromisoformat("2026-12-27T00:00:00+00:00"),
+            head_ref="b",
+            block={"type": "fix", "handoff": handoff},
+        )
+
+    def reader(self, issue_url):
+        comment = {"id": 7733916632, "created_at": "2026-12-15T11:52:42Z", "body": "handoff"}
+        if issue_url is not None:
+            comment["issue_url"] = issue_url
+        issue = {"number": 99, "created_at": "2026-08-08T03:35:24Z", "body": "board"}
+        responses = {
+            f"{REPO_PATH}/issues/comments/7733916632": {"json": comment},
+            f"{REPO_PATH}/issues/99": {"json": issue},
+        }
+        return dm.Reader(FakeTransport(responses), "example/lab")
+
+    def test_issue_number_then_comment_id_is_the_comment(self):
+        # AC1 (spec 1): separators and spacing variants.
+        for value in (
+            "issue#99 7733916632",
+            "Issue #99 7733916632",
+            "issue # 99   7733916632",
+            "issue#99/7733916632",
+            "issue#99: 7733916632",
+            "issue#99 の 7733916632",
+            "issue#99の7733916632",
+            "issue#99 7733916632（#99 のコメント）",
+        ):
+            self.assertEqual(("comment", "7733916632"), dm.parse_handoff_field(value), value)
+            self.assertEqual(99, dm.handoff_field_comment_issue(value), value)
+
+    def test_other_forms_are_unchanged(self):
+        # AC3 (spec 3, 4).
+        self.assertEqual(("issue", 1234), dm.parse_handoff_field("issue#1234"))
+        self.assertEqual(("issue", 1234), dm.parse_handoff_field("issue#1234 の本文"))
+        self.assertEqual(("issue", 1234), dm.parse_handoff_field("issue#1234 12345"))  # under 6 digits
+        self.assertEqual(("comment", "7338781026"), dm.parse_handoff_field("7338781026"))
+        self.assertEqual(("comment", "7338781026"), dm.parse_handoff_field("comment 7338781026"))
+        self.assertEqual(("none", "理由"), dm.parse_handoff_field("none（理由）"))
+        for value in ("issue#1234", "issue#1234 の本文", "7338781026", "comment 7338781026", "none（理由）", None):
+            self.assertIsNone(dm.handoff_field_comment_issue(value), value)
+
+    def test_comment_on_the_named_issue_is_used(self):
+        reader = self.reader("https://api.github.com/repos/example/lab/issues/99")
+        found, state, detail = dm._declared_handoff(reader, self.pr("issue#99 7733916632"))
+        self.assertEqual(dm.HANDOFF_FIELD_OK, state)
+        self.assertIsNone(detail)
+        self.assertEqual("handoff field: comment 7733916632", found[1])
+        self.assertEqual(datetime.fromisoformat("2026-12-15T11:52:42+00:00"), found[0])
+
+    def test_comment_on_another_issue_is_invalid(self):
+        # AC2 (spec 2): a comment of another Issue is not used.
+        for issue_url in ("https://api.github.com/repos/example/lab/issues/990", None):
+            reader = self.reader(issue_url)
+            found, state, detail = dm._declared_handoff(reader, self.pr("issue#99 7733916632"))
+            self.assertIsNone(found)
+            self.assertEqual((dm.HANDOFF_FIELD_INVALID, "issue_mismatch"), (state, detail), issue_url)
+
+    def test_plain_comment_id_is_not_checked_against_an_issue(self):
+        reader = self.reader("https://api.github.com/repos/example/lab/issues/990")
+        found, state, _ = dm._declared_handoff(reader, self.pr("7733916632"))
+        self.assertEqual(dm.HANDOFF_FIELD_OK, state)
+        self.assertEqual("handoff field: comment 7733916632", found[1])
+
+    def test_bare_issue_is_still_the_body(self):
+        reader = self.reader("https://api.github.com/repos/example/lab/issues/99")
+        found, state, _ = dm._declared_handoff(reader, self.pr("issue#99"))
+        self.assertEqual(dm.HANDOFF_FIELD_OK, state)
+        self.assertEqual("handoff field: issue #99 body", found[1])
+
+
+class HandoffIssueCommentWordTest(unittest.TestCase):
+    """#1858: ``#1395 comment 7531474875`` is read as that comment."""
+
+    CREATED = datetime.fromisoformat("2026-12-20T00:00:00+00:00")
+    # Values written in real PR bodies (#1564, #1397, #1296).
+    REAL = (
+        ("Issue #1563 comment 7705033867（#738 index rev 220 comment 7705039074）", 1563, "7705033867"),
+        ("issue#1563 comment 7705033867", 1563, "7705033867"),
+        ("#1395 comment 7531474875（READY_FOR_IMPLEMENTATION / Autonomy: STANDARD）。Base: main `937a1d5`。", 1395, "7531474875"),
+        ("#1189 comment 7374509451（#738 rev 116 SORA_SCHEDULED now）", 1189, "7374509451"),
+        ("#1122 comment 7295730552（slice C2、Autonomy: STANDARD）／ ACK 7296076478", 1122, "7295730552"),
+    )
+
+    def pr(self, handoff):
+        return dm.PR(
+            number=1397,
+            title="fix(#1): x",
+            body="",
+            url="https://github.com/example/lab/pull/1397",
+            created_at=self.CREATED,
+            merged_at=datetime.fromisoformat("2026-12-27T00:00:00+00:00"),
+            head_ref="b",
+            block={"type": "fix", "handoff": handoff},
+        )
+
+    def reader(self, issue_url):
+        comment = {
+            "id": 7531474875,
+            "created_at": "2026-12-10T00:00:00Z",
+            "body": "Status: READY_FOR_IMPLEMENTATION",
+            "issue_url": issue_url,
+        }
+        responses = {f"{REPO_PATH}/issues/comments/7531474875": {"json": comment}}
+        return dm.Reader(FakeTransport(responses), "example/lab")
+
+    def test_real_values_are_the_comment(self):
+        # AC1: the three forms, with the values of real PR bodies.
+        for value, issue, comment_id in self.REAL:
+            self.assertEqual(("comment", comment_id), dm.parse_handoff_field(value), value)
+            self.assertEqual(issue, dm.handoff_field_comment_issue(value), value)
+
+    def test_spacing_and_case_variants(self):
+        for value in (
+            "issue#1395 comment 7531474875",
+            "Issue #1395 comment 7531474875",
+            "ISSUE # 1395  COMMENT  7531474875",
+            "#1395 comment 7531474875",
+            "# 1395 Comment 7531474875",
+            "#1395comment7531474875",
+            "#1395 comment 7531474875。",
+            "#1395 comment 7531474875／ACK 1234567",
+        ):
+            self.assertEqual(("comment", "7531474875"), dm.parse_handoff_field(value), value)
+            self.assertEqual(1395, dm.handoff_field_comment_issue(value), value)
+
+    def test_not_the_word_form(self):
+        # The ID must end at a non-alphanumeric character and have 6+ digits;
+        # ``#N`` without the word ``comment`` stays as before (invalid).
+        self.assertEqual("invalid", dm.parse_handoff_field("#1395 comment 7531474875x")[0])
+        self.assertEqual("invalid", dm.parse_handoff_field("#1395 comment 12345")[0])
+        self.assertEqual("invalid", dm.parse_handoff_field("#1395 commentary 7531474875")[0])
+        self.assertEqual("invalid", dm.parse_handoff_field("#1395 7531474875")[0])
+        self.assertEqual(("issue", 1395), dm.parse_handoff_field("issue#1395 comment 12345"))
+        for value in ("#1395 comment 7531474875x", "#1395 7531474875", "issue#1395 comment 12345"):
+            self.assertIsNone(dm.handoff_field_comment_issue(value), value)
+
+    def test_other_forms_are_unchanged(self):
+        # AC3 (spec 3).
+        self.assertEqual(("issue", 1234), dm.parse_handoff_field("issue#1234"))
+        self.assertEqual(("issue", 1234), dm.parse_handoff_field("issue#1234 の本文"))
+        self.assertEqual(("comment", "7733916632"), dm.parse_handoff_field("issue#99 7733916632"))
+        self.assertEqual(99, dm.handoff_field_comment_issue("issue#99 7733916632"))
+        self.assertEqual(("comment", "7338781026"), dm.parse_handoff_field("7338781026"))
+        self.assertEqual(("comment", "7338781026"), dm.parse_handoff_field("comment 7338781026"))
+        self.assertEqual(("none", "理由"), dm.parse_handoff_field("none（理由）"))
+        body = "#1607 本文（…、所在 7768162486…）"
+        self.assertEqual(("invalid", body), dm.parse_handoff_field(body))
+        self.assertIsNone(dm.handoff_field_comment_issue(body))
+
+    def test_comment_on_the_named_issue_is_used(self):
+        reader = self.reader("https://api.github.com/repos/example/lab/issues/1395")
+        found, state, detail = dm._declared_handoff(reader, self.pr("#1395 comment 7531474875（READY）"))
+        self.assertEqual((dm.HANDOFF_FIELD_OK, None), (state, detail))
+        self.assertEqual("handoff field: comment 7531474875", found[1])
+        self.assertEqual("READY_FOR_IMPLEMENTATION", found[2])
+
+    def test_comment_on_another_issue_is_invalid(self):
+        # AC2: the comment is on another Issue.
+        for value in ("#1395 comment 7531474875", "Issue #1395 comment 7531474875"):
+            reader = self.reader("https://api.github.com/repos/example/lab/issues/13950")
+            found, state, detail = dm._declared_handoff(reader, self.pr(value))
+            self.assertIsNone(found)
+            self.assertEqual((dm.HANDOFF_FIELD_INVALID, "issue_mismatch"), (state, detail), value)

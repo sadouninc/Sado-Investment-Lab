@@ -76,14 +76,27 @@ DOD_RANK = {"L1": 1.0, "L2": 2.0, "L3": 3.0, "L4": 4.0, "L5-R": 4.5, "L5": 5.0, 
 
 _BLOCK_RE = re.compile(r"<!--\s*dev-metrics-v1\b(.*?)-->", re.S)
 # Code-fence form of the block (#1839): ```dev-metrics-v1 ... ```
-_FENCE_OPEN_RE = re.compile(r"^(`{3,})([^`]*)$")
-_FENCE_CLOSE_RE = re.compile(r"^(`{3,})[ \t]*$")
+# CommonMark fences (#1849): 0-3 spaces of indent, then 3+ backticks or 3+
+# tildes.  A backtick fence's info string may not contain a backtick.
+_FENCE_OPEN_RE = re.compile(r"^ {0,3}(?:(`{3,})([^`]*)|(~{3,})(.*))$")
+_FENCE_CLOSE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})[ \t]*$")
 _ISSUE_REF_RE = re.compile(r"#(\d+)")
 _TITLE_ISSUE_RE = re.compile(r"\(#(\d+)\)")
 _HANDOFF_ID_RE = re.compile(r"handoff\s*(?:comment\s*)?(\d{9,})", re.I)
 # ``handoff:`` field of the dev-metrics-v1 block (docs/process/dev-metrics.md §3).
 _HANDOFF_FIELD_COMMENT_RE = re.compile(r"^(?:comment\s*)?(\d{6,})(?![0-9A-Za-z_])", re.IGNORECASE)
 _HANDOFF_FIELD_ISSUE_RE = re.compile(r"^issue\s*#\s*(\d+)(?![0-9A-Za-z_])", re.IGNORECASE)
+# ``issue#99 7733916632``: an Issue number followed by a comment ID (#1856).
+# The comment is the handoff, not the Issue body.  Separator: whitespace,
+# ``/``, ``:`` or ``の`` (spaces around it are allowed).
+_HANDOFF_FIELD_ISSUE_COMMENT_RE = re.compile(
+    r"^issue\s*#\s*(\d+)(?:\s+|\s*(?:[/:：]|の)\s*)(\d{6,})(?![0-9A-Za-z_])", re.IGNORECASE
+)
+# ``#1395 comment 7531474875`` / ``Issue #1563 comment 7705033867``: an Issue
+# number, the word ``comment`` and a comment ID (#1858).  Also the comment.
+_HANDOFF_FIELD_ISSUE_COMMENT_WORD_RE = re.compile(
+    r"^(?:issue\s*)?#\s*(\d+)\s*comment\s*(\d{6,})(?![0-9A-Za-z_])", re.IGNORECASE
+)
 _HANDOFF_FIELD_NONE_RE = re.compile(r"^none(?![A-Za-z0-9_])(.*)$", re.IGNORECASE | re.DOTALL)
 # Handoff status lines: plain, bulleted or bold; READY_AFTER_PREFLIGHT is a
 # conditional handoff (READY after a fresh preflight + ACK) and is reported
@@ -263,39 +276,64 @@ def unknown(reason: str, **fields: Any) -> dict[str, Any]:
     return metric(UNKNOWN, reason=reason, **fields)
 
 
-def _fenced_blocks(body: str) -> list[str] | None:
-    """Contents of top-level code fences whose info string is ``dev-metrics-v1``.
+def _fenced_blocks(body: str) -> tuple[list[str] | None, list[tuple[int, int]]]:
+    """Scan top-level code fences once: ``dev-metrics-v1`` contents and fence spans.
 
     #1839: some PR bodies write the block as a ```` ```dev-metrics-v1 ```` code
-    fence instead of the HTML comment.  A fence opens with three or more
-    backticks at the start of a line and closes at a line of only backticks,
-    at least as many as the opening.  Fences with another info string
-    (```` ```text ````, ```` ```yaml ````) are skipped whole, so an HTML comment
-    block inside them is counted only once, by ``_BLOCK_RE``.  An unclosed
-    ``dev-metrics-v1`` fence returns ``None`` (ambiguous).
+    fence instead of the HTML comment.  #1849: fences follow CommonMark.  A
+    fence opens at a line with 0-3 spaces of indent and then three or more
+    backticks or three or more tildes (``~~~``), and closes at a line of only
+    the same character, at least as many as the opening (0-3 spaces of indent
+    and trailing spaces allowed).  A ``~~~`` fence is not closed by a backtick
+    line, nor the reverse.  A line indented by four or more spaces is not a
+    fence (indented code).  Fences with another info string
+    (```` ```text ````, ``~~~yaml``) are skipped whole, so a
+    ```` ```dev-metrics-v1 ```` inside them is an example, not a block.
+
+    Returns ``(blocks, spans)``.  ``blocks`` holds the contents of the
+    ``dev-metrics-v1`` fences, or is ``None`` when such a fence is unclosed
+    (ambiguous).  ``spans`` holds ``(start, end)`` character offsets of every
+    fence, from the start of its opening line to the end of its closing line
+    (#1851).  An unclosed fence runs to the end of the body, as in CommonMark.
+    ``parse_block`` uses the spans to skip HTML comment blocks written inside
+    a fence as examples.
     """
 
     blocks: list[str] = []
-    open_len = 0
+    spans: list[tuple[int, int]] = []
+    open_fence = ""  # the opening run of backticks or tildes, "" when outside
     is_metrics = False
     content: list[str] = []
-    for line in body.splitlines():
-        if open_len:
+    fence_start = 0
+    offset = 0
+    for raw in body.splitlines(keepends=True):
+        line_start, offset = offset, offset + len(raw)
+        line = raw.splitlines()[0]  # without the line ending
+        if open_fence:
             closing = _FENCE_CLOSE_RE.match(line)
-            if closing and len(closing.group(1)) >= open_len:
+            if (
+                closing
+                and closing.group(1)[0] == open_fence[0]
+                and len(closing.group(1)) >= len(open_fence)
+            ):
                 if is_metrics:
                     blocks.append("\n".join(content))
-                open_len, is_metrics, content = 0, False, []
+                spans.append((fence_start, offset))
+                open_fence, is_metrics, content = "", False, []
             elif is_metrics:
                 content.append(line)
             continue
         opening = _FENCE_OPEN_RE.match(line)
         if opening:
-            open_len = len(opening.group(1))
-            is_metrics = opening.group(2).strip() == "dev-metrics-v1"
-    if open_len and is_metrics:
-        return None
-    return blocks
+            open_fence = opening.group(1) or opening.group(3)
+            info = opening.group(2) if opening.group(1) else opening.group(4)
+            is_metrics = info.strip() == "dev-metrics-v1"
+            fence_start = line_start
+    if open_fence:
+        spans.append((fence_start, len(body)))
+        if is_metrics:
+            return None, spans
+    return blocks, spans
 
 
 def parse_block(body: Any) -> dict[str, Any] | None:
@@ -303,11 +341,18 @@ def parse_block(body: Any) -> dict[str, Any] | None:
 
     if not isinstance(body, str):
         return None
-    fenced = _fenced_blocks(body)
+    fenced, spans = _fenced_blocks(body)
     if fenced is None:  # unclosed ```dev-metrics-v1 fence -> ambiguous
         return None
+    # #1851: an HTML comment block whose ``<!--`` is inside a code fence is an
+    # example shown as text, not a block.
+    html_blocks = [
+        m.group(1)
+        for m in _BLOCK_RE.finditer(body)
+        if not any(start <= m.start() < end for start, end in spans)
+    ]
     # "Exactly one block" counts both forms together (#1839 spec 2).
-    blocks = _BLOCK_RE.findall(body) + fenced
+    blocks = html_blocks + fenced
     if len(blocks) != 1:
         return None
     fields: dict[str, str] = {}
@@ -338,6 +383,15 @@ def parse_block(body: Any) -> dict[str, Any] | None:
     }
 
 
+def _match_issue_comment(text: str) -> re.Match[str] | None:
+    """``issue#N <ID>`` (#1856) or ``[issue] #N comment <ID>`` (#1858).
+
+    Group 1 is the Issue number, group 2 the comment ID.
+    """
+
+    return _HANDOFF_FIELD_ISSUE_COMMENT_RE.match(text) or _HANDOFF_FIELD_ISSUE_COMMENT_WORD_RE.match(text)
+
+
 def parse_handoff_field(value: Any) -> tuple[str, Any]:
     """Interpret the block ``handoff:`` value.
 
@@ -351,6 +405,9 @@ def parse_handoff_field(value: Any) -> tuple[str, Any]:
     match = _HANDOFF_FIELD_COMMENT_RE.match(text)
     if match:
         return "comment", match.group(1)
+    match = _match_issue_comment(text)
+    if match:
+        return "comment", match.group(2)
     match = _HANDOFF_FIELD_ISSUE_RE.match(text)
     if match:
         return "issue", int(match.group(1))
@@ -360,6 +417,20 @@ def parse_handoff_field(value: Any) -> tuple[str, Any]:
         reason = re.sub(r"^[（(\[「]\s*|\s*[）)\]」]$", "", reason).strip(" 　:：-—")
         return "none", reason or "理由なし"
     return "invalid", text
+
+
+def handoff_field_comment_issue(value: Any) -> int | None:
+    """Issue number written before the comment ID (``issue#99 7733916632`` → 99,
+    ``#1395 comment 7531474875`` → 1395).
+
+    ``None`` for every other form.  Used to check that the comment belongs to
+    that Issue (#1856); ``parse_handoff_field`` keeps its two-value shape.
+    """
+
+    if not isinstance(value, str):
+        return None
+    match = _match_issue_comment(value.strip())
+    return int(match.group(1)) if match else None
 
 
 def _dod_level(value: Any) -> str | None:
@@ -830,7 +901,8 @@ def _declared_handoff(reader: Reader, pr: PR) -> tuple[tuple[datetime, str, str]
     after the PR opened is not used (same bound as the fallback search).
     """
 
-    field_kind, value = parse_handoff_field(pr.block.get("handoff") if pr.block else None)
+    raw = pr.block.get("handoff") if pr.block else None
+    field_kind, value = parse_handoff_field(raw)
     if field_kind == "missing":
         return None, HANDOFF_FIELD_MISSING, None
     if field_kind == "none":
@@ -850,6 +922,12 @@ def _declared_handoff(reader: Reader, pr: PR) -> tuple[tuple[datetime, str, str]
         return None, HANDOFF_FIELD_INVALID, "unexpected_shape"
     if field_kind == "issue" and item.get("pull_request"):
         return None, HANDOFF_FIELD_INVALID, "not_an_issue"
+    expected_issue = handoff_field_comment_issue(raw) if field_kind == "comment" else None
+    if expected_issue is not None:
+        # ``issue#N <comment>``: the comment must be on Issue N (#1856).
+        issue_url = str(item.get("issue_url") or "")
+        if not re.search(rf"/issues/{expected_issue}$", issue_url):
+            return None, HANDOFF_FIELD_INVALID, "issue_mismatch"
     created = parse_ts(item.get("created_at"))
     if created is None:
         return None, HANDOFF_FIELD_INVALID, "no_created_at"

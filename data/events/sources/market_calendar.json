@@ -2,7 +2,7 @@
   "as_of": "2026-12-26",
   "coverage_confirmed": false,
   "period_end": "2027-12-31",
-  "coverage_note": "2026-12〜2027-03 分は JPX の休業日一覧と取引最終日一覧から。2027-04〜12 の休業日は data/reference/jpx-trading-sessions.json（JPX 公式で確認済み）の closures から。土日の祝日（2027-04 以降）・2027年6月限以降の取引最終日・SQ日は未記載。coverage_confirmed=false。",
+  "coverage_note": "網羅を宣言していない（coverage_confirmed=false）。【休業日】2027年の東証休業日（20件）は JPX の休業日一覧（https://www.jpx.co.jp/corporate/about-jpx/calendar/index.html、2026/02/06 更新版）と一致することを 2026-12-29 に確認した。2027-04〜12 に土日の休業日は JPX 一覧に載っていない（該当なし、JPX 一覧で確認）。臨時休場・システム障害による売買停止は含まない。【取引最終日】日経225先物・TOPIX先物は 2026年12月限・2027年3月限だけ記載。2027年6月限・9月限・12月限は、JPX の取引最終日ページ（https://www.jpx.co.jp/derivatives/rules/last-trading-day/、2026/12/24 更新）では日付が xlsx の添付だけで、2026-12-29 の run では中身を読めなかったため未記載（推算しない）。【SQ日】JPX の取引最終日ページに SQ日の列が無いため対象外（記載しない・推算しない）。",
   "events": [
     {
       "title": "東証 休業日（休業日）",
