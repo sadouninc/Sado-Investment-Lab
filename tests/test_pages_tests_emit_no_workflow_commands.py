@@ -42,9 +42,15 @@ def workflow_command_lines(output: str) -> list[str]:
     return [line for line in output.splitlines() if WORKFLOW_COMMAND.match(line)]
 
 
+def command_part(line: str) -> str:
+    """行のうち workflow command の ``::`` から後ろ（前の空白・進捗の文字は見せない）。一致しない行はそのまま。"""
+    m = WORKFLOW_COMMAND.match(line)
+    return line[m.start(1) - 2:] if m else line
+
+
 def describe(lines: list[str]) -> str:
     """失敗時に見せる該当行。repr にして、この出力自体が workflow command として拾われないようにする。"""
-    shown = "\n".join(f"  {line.lstrip().lstrip('.FEsxu')[:SHOW_CHARS]!r}" for line in lines[:SHOW_LINES])
+    shown = "\n".join(f"  {command_part(line)[:SHOW_CHARS]!r}" for line in lines[:SHOW_LINES])
     rest = len(lines) - SHOW_LINES
     return shown + (f"\n  …ほか {rest} 行" if rest > 0 else "")
 
@@ -79,20 +85,27 @@ class WorkflowCommandDetectionTest(unittest.TestCase):
         self.assertEqual(workflow_command_lines(text), [])
         self.assertIn("ほか 2 行", text)
         self.assertNotIn("..", describe(["....F::warning::進捗は見せない"]))
+        # 進捗の文字と同じ文字で始まる本文（例: src/…）は削らない
+        self.assertEqual(command_part("..::warning::src/foo.py"), "::warning::src/foo.py")
+        self.assertEqual(command_part("  ::error file=s.py::x"), "::error file=s.py::x")
 
 
 class PagesTestsEmitNoWorkflowCommandsTest(unittest.TestCase):
     def test_pages_discover_output_has_no_workflow_commands(self) -> None:
-        proc = subprocess.run(
-            [sys.executable, *DISCOVER_ARGS],
-            cwd=ROOT,
-            env=os.environ.copy(),
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=TIMEOUT_SECONDS,
-        )
+        try:
+            proc = subprocess.run(
+                [sys.executable, *DISCOVER_ARGS],
+                cwd=ROOT,
+                env=os.environ.copy(),
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=TIMEOUT_SECONDS,
+            )
+        except subprocess.TimeoutExpired:
+            # subprocess.run は時間切れのとき子プロセスを kill してから例外を上げる。読める失敗にする。
+            self.fail(f".github/pages の discover が {TIMEOUT_SECONDS} 秒以内に終わらなかった。")
         output = proc.stdout + "\n" + proc.stderr
 
         ran = [int(n) for n in RAN_TESTS.findall(output)]
