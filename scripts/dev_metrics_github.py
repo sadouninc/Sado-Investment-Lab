@@ -86,6 +86,17 @@ _HANDOFF_ID_RE = re.compile(r"handoff\s*(?:comment\s*)?(\d{9,})", re.I)
 # ``handoff:`` field of the dev-metrics-v1 block (docs/process/dev-metrics.md §3).
 _HANDOFF_FIELD_COMMENT_RE = re.compile(r"^(?:comment\s*)?(\d{6,})(?![0-9A-Za-z_])", re.IGNORECASE)
 _HANDOFF_FIELD_ISSUE_RE = re.compile(r"^issue\s*#\s*(\d+)(?![0-9A-Za-z_])", re.IGNORECASE)
+# ``issue#99 7733916632``: an Issue number followed by a comment ID (#1856).
+# The comment is the handoff, not the Issue body.  Separator: whitespace,
+# ``/``, ``:`` or ``の`` (spaces around it are allowed).
+_HANDOFF_FIELD_ISSUE_COMMENT_RE = re.compile(
+    r"^issue\s*#\s*(\d+)(?:\s+|\s*(?:[/:：]|の)\s*)(\d{6,})(?![0-9A-Za-z_])", re.IGNORECASE
+)
+# ``#1395 comment 7531474875`` / ``Issue #1563 comment 7705033867``: an Issue
+# number, the word ``comment`` and a comment ID (#1858).  Also the comment.
+_HANDOFF_FIELD_ISSUE_COMMENT_WORD_RE = re.compile(
+    r"^(?:issue\s*)?#\s*(\d+)\s*comment\s*(\d{6,})(?![0-9A-Za-z_])", re.IGNORECASE
+)
 _HANDOFF_FIELD_NONE_RE = re.compile(r"^none(?![A-Za-z0-9_])(.*)$", re.IGNORECASE | re.DOTALL)
 # Handoff status lines: plain, bulleted or bold; READY_AFTER_PREFLIGHT is a
 # conditional handoff (READY after a fresh preflight + ACK) and is reported
@@ -372,6 +383,15 @@ def parse_block(body: Any) -> dict[str, Any] | None:
     }
 
 
+def _match_issue_comment(text: str) -> re.Match[str] | None:
+    """``issue#N <ID>`` (#1856) or ``[issue] #N comment <ID>`` (#1858).
+
+    Group 1 is the Issue number, group 2 the comment ID.
+    """
+
+    return _HANDOFF_FIELD_ISSUE_COMMENT_RE.match(text) or _HANDOFF_FIELD_ISSUE_COMMENT_WORD_RE.match(text)
+
+
 def parse_handoff_field(value: Any) -> tuple[str, Any]:
     """Interpret the block ``handoff:`` value.
 
@@ -385,6 +405,9 @@ def parse_handoff_field(value: Any) -> tuple[str, Any]:
     match = _HANDOFF_FIELD_COMMENT_RE.match(text)
     if match:
         return "comment", match.group(1)
+    match = _match_issue_comment(text)
+    if match:
+        return "comment", match.group(2)
     match = _HANDOFF_FIELD_ISSUE_RE.match(text)
     if match:
         return "issue", int(match.group(1))
@@ -394,6 +417,20 @@ def parse_handoff_field(value: Any) -> tuple[str, Any]:
         reason = re.sub(r"^[（(\[「]\s*|\s*[）)\]」]$", "", reason).strip(" 　:：-—")
         return "none", reason or "理由なし"
     return "invalid", text
+
+
+def handoff_field_comment_issue(value: Any) -> int | None:
+    """Issue number written before the comment ID (``issue#99 7733916632`` → 99,
+    ``#1395 comment 7531474875`` → 1395).
+
+    ``None`` for every other form.  Used to check that the comment belongs to
+    that Issue (#1856); ``parse_handoff_field`` keeps its two-value shape.
+    """
+
+    if not isinstance(value, str):
+        return None
+    match = _match_issue_comment(value.strip())
+    return int(match.group(1)) if match else None
 
 
 def _dod_level(value: Any) -> str | None:
@@ -864,7 +901,8 @@ def _declared_handoff(reader: Reader, pr: PR) -> tuple[tuple[datetime, str, str]
     after the PR opened is not used (same bound as the fallback search).
     """
 
-    field_kind, value = parse_handoff_field(pr.block.get("handoff") if pr.block else None)
+    raw = pr.block.get("handoff") if pr.block else None
+    field_kind, value = parse_handoff_field(raw)
     if field_kind == "missing":
         return None, HANDOFF_FIELD_MISSING, None
     if field_kind == "none":
@@ -884,6 +922,12 @@ def _declared_handoff(reader: Reader, pr: PR) -> tuple[tuple[datetime, str, str]
         return None, HANDOFF_FIELD_INVALID, "unexpected_shape"
     if field_kind == "issue" and item.get("pull_request"):
         return None, HANDOFF_FIELD_INVALID, "not_an_issue"
+    expected_issue = handoff_field_comment_issue(raw) if field_kind == "comment" else None
+    if expected_issue is not None:
+        # ``issue#N <comment>``: the comment must be on Issue N (#1856).
+        issue_url = str(item.get("issue_url") or "")
+        if not re.search(rf"/issues/{expected_issue}$", issue_url):
+            return None, HANDOFF_FIELD_INVALID, "issue_mismatch"
     created = parse_ts(item.get("created_at"))
     if created is None:
         return None, HANDOFF_FIELD_INVALID, "no_created_at"

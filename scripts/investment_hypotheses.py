@@ -76,7 +76,13 @@ REQUIRED = (
     "schema", "hypothesis_id", "version", "discovery", "statement", "leading_indicators",
     "must_happen", "invalidation_conditions", "time_horizon", "status", "security_codes",
 )
-OPTIONAL = ("checkpoints", "source_refs", "derived_from", "revision_log")
+OPTIONAL = ("checkpoints", "source_refs", "derived_from", "revision_log", "owner_summary")
+# #1875 (#1867 D13): a short summary for 👑Owner, written by Research. Display is a separate slice.
+OWNER_SUMMARY_REQUIRED = ("conclusion", "caution", "next_check")
+OWNER_SUMMARY_OPTIONAL = ("tailwind",)
+OWNER_SUMMARY_MAX_CHARS = 60  # code points, counted after stripping surrounding whitespace
+# the characters str.splitlines() breaks on; none may appear anywhere in an owner_summary value
+LINE_BREAKS = "\n\r\v\f\x1c\x1d\x1e\x85\u2028\u2029"
 DISCOVERY_FIELDS = ("by", "at", "origin_ref", "why_now")
 STATUS_SCHEMA = "investment_hypothesis_status_v1"
 STATUS_KEYS = ("schema", "status", "reason", "as_of", "securities", "unlinked", "disclaimer")
@@ -125,6 +131,27 @@ def _version(value: Any, field: str) -> int:
     if isinstance(value, bool) or not isinstance(value, int) or value < 1:
         raise HypothesisValidationError(f"{field} must be an integer >= 1")
     return value
+
+
+def _owner_summary(value: Any) -> None:
+    if not isinstance(value, dict):
+        raise HypothesisValidationError("owner_summary must be an object")
+    missing = [key for key in OWNER_SUMMARY_REQUIRED if key not in value]
+    if missing:
+        raise HypothesisValidationError("owner_summary is missing required fields: " + ", ".join(missing))
+    unknown = sorted(set(value) - set(OWNER_SUMMARY_REQUIRED) - set(OWNER_SUMMARY_OPTIONAL))
+    if unknown:
+        raise HypothesisValidationError("owner_summary has unsupported fields: " + ", ".join(unknown))
+    for key, text in value.items():
+        field = f"owner_summary.{key}"
+        if not isinstance(text, str):
+            raise HypothesisValidationError(f"{field} must be a string")
+        if any(ch in LINE_BREAKS for ch in text):
+            raise HypothesisValidationError(f"{field} must be a single line (no line breaks)")
+        length = len(text.strip())
+        if not 1 <= length <= OWNER_SUMMARY_MAX_CHARS:
+            raise HypothesisValidationError(
+                f"{field} must be 1-{OWNER_SUMMARY_MAX_CHARS} characters after trimming spaces (got {length})")
 
 
 def validate_hypothesis(raw: Any) -> dict[str, Any]:
@@ -186,6 +213,8 @@ def validate_hypothesis(raw: Any) -> dict[str, Any]:
             _date(entry["at"], f"revision_log[{i}].at")
             _text(entry["by"], f"revision_log[{i}].by")
             _text(entry["note"], f"revision_log[{i}].note")
+    if "owner_summary" in raw:
+        _owner_summary(raw["owner_summary"])
     return raw
 
 

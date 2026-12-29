@@ -29,6 +29,8 @@ Each file uses:
 
 `as_of` is the YYYY-MM-DD date for which the upstream category was verified. It must match the Morning collector's requested `--as-of` date before the collector accepts the source's `coverage_confirmed: true`; missing, older, future, or otherwise mismatched source dates remain unconfirmed. Valid events may be preserved as evidence, but incomplete coverage must never become `empty_confirmed`.
 
+**market_calendar だけの例外（#1882、#1247 D6 の選択肢 C）:** 東証の休業日・取引最終日・SQ日は年単位で先に決まるので、`market_calendar` の `coverage_confirmed: true` は「その日を確かめた」ではなく「`as_of` から `period_end` までの期間を網羅した」という宣言として読む。収集器は `as_of` ≤ `--as-of` ≤ `period_end` のとき（かつ malformed の予定が無いとき）だけ受け入れる。`period_end` が無い・読めない、`as_of` が無い・不正・`--as-of` より未来、`period_end` を過ぎた、のどれでも網羅とは見なさない（同じ日の `as_of` でも `period_end` は要る）。臨時の休場は事前に分からないので、ここでの「網羅」は「`as_of` の時点で公表済みの分」の意味。他の4区分は今までどおり同じ日の `as_of` が要る。
+
 `coverage_confirmed: true` is a strong assertion: it means the upstream import/collector checked the category sufficiently for the target date. Do not set it merely because the file was generated successfully.
 
 The aggregator never converts a missing source into confirmed empty coverage. If all five categories explicitly confirm coverage and contain no events, only then may the canonical calendar contain `empty_confirmed: true`.
@@ -38,6 +40,7 @@ The aggregator never converts a missing source into confirmed empty coverage. If
 各ファイルの最上位に任意キー `"period_end": "YYYY-MM-DD"` を置ける。意味は「このファイルは、この日までの予定を入れる対象にした」。
 
 - **網羅の保証ではない。** `coverage_confirmed`（その日の予定を十分に確かめたという強い主張）とは別物で、`period_end` を書いても `coverage_confirmed` は変えない。収集器の `coverage`・`empty_confirmed` の判定にも使わない。
+- **ただし `market_calendar` だけは例外（#1882）。** `coverage_confirmed: true` のとき、`period_end` は「網羅を宣言した期間の終わり」になり、`--as-of` が `period_end` を過ぎたら網羅とは見なさない（上の `as_of` の説明を参照）。`period_end` を書いただけで網羅になることは無い（`coverage_confirmed: false` なら今までどおり不可）。
 - 収集器は各ソースの値を `collector_diagnostics[].period_end` に、カテゴリごとの値を `period_end_by_category` に出す。同じカテゴリに複数ファイルがあれば最も早い日付を採り、1つでも値が無いファイルがあればそのカテゴリは `null`（不明。「期限なし」「問題なし」とは読まない）。
 - 形式が `YYYY-MM-DD` でない値（`"2027-3-31"`、数値、`null` など）は `null` として扱い、理由を `collector_diagnostics[].period_end_error` に残す。収集は止めない。
 - 収集器の `--as-of` を基準に、`period_end` が過ぎていれば `PERIOD_ENDED`（この日より後の予定はファイルに無い）、30日以内なら `PERIOD_ENDING_SOON`（`days_left` に残り日数）を `period_end_warnings` に出す。朝のデータの events はこれをそのまま載せ、`reason` に日本語で1文足す。events の status（OK / PARTIAL / MISSING / STALE）は変えない。

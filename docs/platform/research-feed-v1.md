@@ -26,12 +26,28 @@ Work Contract: #1656（#1647 研究速報フィードの最初の slice「S0 デ
 | `feed_published_at` | 日時 | フィードに載った時刻。`recorded_at` より前にはしない | 不可 |
 | `status` | 列挙 | 下の §2 | 不可 |
 | `importance` | 列挙 | `high`（高）/ `normal`（通常）/ `low`（低） | 不可 |
-| `summary` | 文字列 | 要約（平文）。400字まで | 不可 |
+| `summary` | 文字列 | 要約（平文）。400字まで。書き方（先頭に何が起きたか）は §1.1 | 不可 |
 | `hypothesis_impact` | 文字列 | 投資仮説への影響（平文）。400字まで | `null` |
 | `open_questions` | 文字列の配列 | 未確認事項（平文）。1件200字・10件まで | 空配列 |
 | `formal_links` | 文字列の配列 | 正式成果へのリンク。§4 の形だけ。10件まで | 空配列 |
 
 日時はすべて**タイムゾーン付きの ISO 8601**（例 `2026-12-19T09:00:00+09:00`、`2026-12-19T00:00:00Z`）。日付だけ・タイムゾーンなしは不可。
+
+### 1.1 `summary` の書き方（#1872）
+
+画面は要約の冒頭だけを先に見せる（購入前リスクチェックは先頭120文字の中の最後の「。」まで、§9）。冒頭が出典の説明や URL で終わると、読み手は開閉を開くまで何が起きたか分からない。そのため要約は次の順に書く。形式の検査（§1〜§4）は変えず、新しく書く記録から適用する（既存の記録は書き直さない）。
+
+1. **先頭は区分だけを短く**書く。「一次。」「二次。」「見出しのみ。」など、10文字程度まで。出典の名前・URL・読んだ run はここに書かない。
+2. そのすぐ後に、**何が起きたか**を1文で書く（いつ・誰が・何を決めた／発表した。数値があれば数値も）。この文の「。」が**先頭120文字の中に入る**ようにする。
+3. 出典の詳しい説明・読んだ run・再掲の元の記録の URL は、**事実の文の後ろ**に置く。元の記録へのリンクは `source_url` にあるので、要約に URL を書かなくてよい。
+4. 400字まで・平文・HTML として解釈しない（§1・§3）は今までどおり。
+
+例（どちらも合成。実在の会社・数値ではない）:
+
+- 手本: `一次。2026-12-25 の取締役会で、A社が国内新工場（投資額 300億円、2028年稼働予定）の建設を決定した。出典は会社の適時開示（12/26 の run で読んだ）。前回の記録（12/19）からの変更点は投資額と稼働時期で、元の記録は https://example.com/issues/1/comments/1 。`
+  - 先頭の区分（3文字）の直後に事実の文があり、その「。」は先頭120文字の中にある。120文字を超えるので出典の説明の後半は開閉に入るが、閉じた状態でも何が起きたかまで見える。
+- 悪い例: `一次（会社IRトップ https://example.com/ir/news/2026/1225/index.html の『次回予告』、12/26 run で読んだ。前回の記録は https://example.com/issues/1/comments/1 を参照）。A社が国内新工場の建設を決定した。`
+  - 先頭が出典の説明と長い URL で、事実の文が120文字より後ろにある。閉じた状態では出典の説明しか見えない。
 
 ### 取り込まない項目
 
@@ -212,3 +228,42 @@ workflow への組み込みと公開、実データの収集、掲載元の許�
 - 要約: `accepted` かつ再掲でない配備済みの行を主な分母に、件数・p50・p95（最近順位法。n<20 は参考）・最大・300秒以内（分子/分母）。再掲・superseded・rejected・未配備は別に数える。発見時刻は未計測、配備完了はブラウザで見えた時刻ではない（CDN の反映を含まない）。
 
 コマンド例: `python3 scripts/research_feed_latency.py --comments c1815.json --runs runs.json --output latency.json --markdown latency.md [--since 2026-12-27T00:00:00+09:00]`
+
+## 9. 購入前リスクチェックへの表示（#1860、#1647 S4）
+
+`/risk-check/` で銘柄を入れたときに、その銘柄の研究速報を「レビュー前の情報」として同じ画面に出す。速報は**根拠として数えない**。
+
+### index への埋め込み（`scripts/risk_check/build_security_risk_index.py`）
+
+- 任意の引数 `--research-feed <read-model.json>`（§5 の read model）。publish-site では「Publish research feed」の step を「Generate security risk index」より前に置き、同じ一時ファイル（`${RUNNER_TEMP}/research-feed/read-model.json`）を渡す。read model はコミットしない。
+- 各銘柄の `research_feed`: `items` のうち `tickers` にその銘柄コードを含むものを、read model の並び（`feed_published_at` の新しい順）のまま最大5件。各件は `research_id`・`revision`・`status`・`importance`・`summary`・`event_as_of`・`recorded_at`・`feed_published_at`・`source_url`・`hypothesis_impact`・`open_questions` を**そのまま写す**（作り直さない・要約しない）。同じ銘柄コードが `tickers` に2回あっても1件。
+- トップレベルの `research_feed_source`: `{"status", "generated_at", "reason"}`。
+
+| 入力 | `status` | 各銘柄の `research_feed` |
+|---|---|---|
+| 引数なし | `NOT_PROVIDED` | `null` |
+| ファイルが無い・JSON でない・`schema` が `research-feed-read-model-v1` でない・`items` が配列でない・項目の形が違う（1件でも） | `UNAVAILABLE`（`reason` に理由。パスは出さない。build は落とさない） | `null` |
+| 読めた | `OK`（`generated_at` は read model の値） | 配列（0件は `[]`） |
+
+読めなかったことを「速報 0件」と見せないため、`OK` 以外は `[]` ではなく `null` にする。
+
+- 変えないもの: `direct`・`indirect`・`upcoming`・`coverage`・`research_scope`・`hypotheses`・要約の件数・鮮度の判定・銘柄の集合（速報だけに出てくる銘柄は index に足さない）。
+- テスト: `tests/test_security_risk_index.py`（合成の read model のみ）。
+
+### 画面（`.github/pages/build_risk_check.py`）
+
+- 「次に決まること」の後・「織り込み」の前に「研究速報（レビュー前）（N件）」の欄を1つ。`NOT_PROVIDED`（または index に `research_feed_source` が無い）なら欄を出さない。
+- 読めたとき: 欄の先頭に「研究員の速報で、正式なレビュー前の情報です。根拠の件数には含めていません。」を1回。0件なら「この銘柄の研究速報はありません（リスクがないという意味ではありません）。」。
+- `UNAVAILABLE`（または状態と銘柄の項目が食い違う）: 「研究速報を読み込めませんでした（<理由>）。速報が無いという意味ではありません。」だけ（上の注意の文は出さない。`/research-feed/` の読めないときの文とそろえる）。`reason` はそのまま出さず、利用者の言葉に置き換える（#1862。index の `reason` の値は変えない）:
+
+  | index の `reason` | 画面の理由 |
+  |---|---|
+  | ファイルが無い | 研究速報のデータが作られていません |
+  | JSON でない・形式（`schema`・`items`・項目の形）が違う | 研究速報のデータの形式を確認できません |
+  | それ以外の読めない理由・理由なし・未知の値 | 理由を確認できません |
+  | （状態は `OK` なのに銘柄の項目が配列でない） | 根拠データの研究速報の項目が読み込みの状態と一致しません |
+
+- 1件: 状態（§7 と同じ言葉と `data-state`。表に無い値は「不明（…）」）、要約（文字として。太字にしない）、原発表の日付（`event_as_of` を JST の日付に）、速報に登録（`feed_published_at`、JST）、元の記録へのリンク（`https://` だけ。それ以外は「リンクなし」）。リンクの見た目の文字は「研究員の記録を開く」のまま、`aria-label` に状態と原発表の日付を足す（例「研究員の記録を開く（速報・2026-12-25）」。日付が無いときは状態だけ）。欄の末尾に `/research-feed/` へのリンク（`../research-feed/`）を1つ。カード内のリンクと同じ規則（`.codex-evidence a` と同じ太さ・`--codex-accent-primary`）で描く。
+- 長い要約（#1865、⭐️ミナ #1861 Design Gate P3-4）: 要約が120文字（コードポイントで数える。`RESEARCH_FEED_SUMMARY_LIMIT`）を超えるときは、冒頭だけを本文として出し、続きを既存の開閉 `codex-disclosure`（見出し「要約の続きを読む」）に入れて**閉じた状態**で出す。冒頭は、先頭120文字の中に「。」があれば最後の「。」まで、無ければ120文字で切って末尾に「…」を付ける。冒頭（「…」を除く）＋続き＝元の要約で、文字を削らない。120文字以下は開閉なしで全文。しきい値と文言は⭐️ミナの Design Gate で変えてよい。
+- ページの通信は今までどおり `security-risk-index.json` の `fetch` 1つだけ。
+- テスト: `.github/pages/test_build_risk_check.py`（合成データのみ）。
