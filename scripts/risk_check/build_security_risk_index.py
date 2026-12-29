@@ -36,6 +36,7 @@ For every security code found in the already-supplied data, collect
   "could not read" is never taken for "no hypothesis". With a past
   ``--as-of`` only ``evidence`` is point-in-time: the texts are always the
   CURRENT revision of the file (``revised_at`` may be later than ``as_of``).
+  ``owner_summary`` (#1888) is the file's Owner-facing summary, copied unchanged, or ``null``.
   The discovery registry is read the same way: its current revision is used,
   so rows whose ``discovered_at`` is later than ``as_of`` are listed too (#1690).
 * ``discovery_records`` - #1395 S-DR: the rows of the discovery registry
@@ -746,6 +747,9 @@ def _load_hypotheses(root: Path, as_of: date) -> tuple[dict[str, list[dict[str, 
                 # The contract accepts "2026-1-5", so compare dates, not text.
                 "revised_at": max(revisions, key=lambda at: datetime.strptime(at, "%Y-%m-%d")) if revisions else None,
                 "evidence": evidence.get(hid),
+                # #1888: the Owner-facing summary exactly as validated by load_hypotheses;
+                # null (never omitted) when the file has none.
+                "owner_summary": hyp.get("owner_summary"),
             }
             if evidence_reason:
                 row["evidence_reason"] = evidence_reason

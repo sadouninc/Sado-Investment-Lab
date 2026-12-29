@@ -729,7 +729,7 @@ def test_relations_are_empty_when_the_file_cannot_be_read(tmp_path: Path) -> Non
 HYPOTHESIS_FIXTURE = REPO / "tests" / "fixtures" / "investment_hypotheses"
 HYPOTHESIS_KEYS = {
     "hypothesis_id", "version", "status", "statement", "must_happen", "invalidation_conditions",
-    "time_horizon", "source_refs", "revised_at", "evidence",
+    "time_horizon", "source_refs", "revised_at", "evidence", "owner_summary",
 }
 
 
@@ -953,6 +953,65 @@ def test_who_proposed_a_hypothesis_is_not_emitted(tmp_path: Path) -> None:
     assert not {"discovery", "origin_ref", "derived_from", "revision_log", "score", "verdict"} & set(keys(result))
 
 
+# ---------------------------------------------------------------- #1888 owner_summary
+
+SUMMARY = {"conclusion": "合成の結論。", "caution": "合成の注意。", "next_check": "合成の次の確認。"}
+
+
+def test_owner_summary_is_copied_unchanged_and_null_when_absent(tmp_path: Path) -> None:
+    with_tailwind = {**SUMMARY, "tailwind": "合成の追い風。"}
+    root = _hypothesis_root(
+        tmp_path,
+        _hypothesis("hyp-a", ["1001"], owner_summary=with_tailwind),
+        _hypothesis("hyp-b", ["1001", "1002"], owner_summary=SUMMARY),
+        _hypothesis("hyp-c", ["1002"]),
+    )
+    result = risk.build_index(root, AS_OF)
+    assert result["hypotheses_source"] == {"status": "OK"}
+    rows = {
+        (code, row["hypothesis_id"]): row
+        for code, security in result["securities"].items() for row in security["hypotheses"]
+    }
+    assert all(set(row) == HYPOTHESIS_KEYS for row in rows.values())
+    # Same keys, same values, same order; nothing trimmed or added.
+    assert json.dumps(rows[("1001", "hyp-a")]["owner_summary"]) == json.dumps(with_tailwind)
+    assert rows[("1001", "hyp-b")]["owner_summary"] == rows[("1002", "hyp-b")]["owner_summary"] == SUMMARY
+    # No tailwind in the file: no tailwind key in the index.
+    assert "tailwind" not in rows[("1001", "hyp-b")]["owner_summary"]
+    # No summary in the file: the key is there, with null ("none", not "could not read").
+    assert rows[("1002", "hyp-c")]["owner_summary"] is None
+
+
+def test_owner_summary_rows_are_not_shared_objects(tmp_path: Path) -> None:
+    root = _hypothesis_root(tmp_path, _hypothesis("hyp-pair", ["1001", "1002"], owner_summary=SUMMARY))
+    securities = risk.build_index(root, AS_OF)["securities"]
+    first, second = securities["1001"]["hypotheses"][0], securities["1002"]["hypotheses"][0]
+    assert first["owner_summary"] == second["owner_summary"]
+    assert first["owner_summary"] is not second["owner_summary"]
+
+
+def test_unwritable_text_in_an_owner_summary_does_not_stop_the_index(tmp_path: Path, index: dict) -> None:
+    root = _hypothesis_root(tmp_path, _hypothesis("hyp-good", ["1001"], owner_summary=SUMMARY))
+    bad = _hypothesis("hyp-bad", ["1002"], owner_summary={**SUMMARY, "caution": "x\ud800y"})
+    (root / risk.HYPOTHESES_DIR / "hyp-bad.json").write_text(json.dumps(bad), encoding="utf-8")
+    out = tmp_path / "out.json"
+    assert risk.main(["--root", str(root), "--output", str(out), "--as-of", AS_OF.isoformat()]) == 0
+    result = json.loads(out.read_text(encoding="utf-8"))
+    assert result["hypotheses_source"]["status"] == "UNKNOWN"
+    assert "hyp-bad" in result["hypotheses_source"]["reason"]
+    assert all(row["hypotheses"] == [] for row in result["securities"].values())
+    assert _without_hypotheses(result) == _without_hypotheses(json.loads(json.dumps(index)))
+
+
+def test_owner_summary_only_adds_to_the_existing_output(tmp_path: Path, index: dict) -> None:
+    root = _hypothesis_root(tmp_path, _hypothesis("hyp-a", ["1001"], owner_summary=SUMMARY))
+    result = risk.build_index(root, AS_OF)
+    assert json.dumps(_without_hypotheses(result)) == json.dumps(_without_hypotheses(index))
+    (row,) = result["securities"]["1001"]["hypotheses"]
+    # owner_summary is the last key; every key before it keeps its place.
+    assert list(row)[-1] == "owner_summary"
+
+
 def test_real_hypotheses_reach_their_securities() -> None:
     result = risk.build_index(REPO, AS_OF)
     assert result["hypotheses_source"] == {"status": "OK"}
@@ -969,6 +1028,7 @@ def test_real_hypotheses_reach_their_securities() -> None:
             ]
             for key in ("statement", "must_happen", "invalidation_conditions"):
                 assert row[key] == hyp[key]
+            assert row["owner_summary"] == hyp.get("owner_summary")
             assert row["evidence"] is not None
 
 
