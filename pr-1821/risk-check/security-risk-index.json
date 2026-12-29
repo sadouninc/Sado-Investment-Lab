@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "as_of": "2026-12-27",
+  "as_of": "2026-12-29",
   "notice": "購入前リスクチェック用の根拠一覧（read model）。売買推奨・判定ラベル・点数ではない。項目がないこと、情報源が MISSING / STALE であることは「リスクなし」を意味しない。関係は1段だけたどる。",
   "freshness_rules": {
     "item_stale_after_days": 30,
@@ -52,7 +52,7 @@
     "news_theme": {
       "status": "OK",
       "path": "data/candidates/news-theme.json",
-      "last_updated": "2026-12-27"
+      "last_updated": "2026-12-28"
     },
     "relations": {
       "status": "STALE",
@@ -87,6 +87,12 @@
       "missing_origin_ref": 0,
       "invalid": 0
     }
+  },
+  "research_feed_source": {
+    "status": "OK",
+    "generated_at": "2026-12-29T03:45:54+00:00",
+    "reason": null,
+    "skipped_tickers": 0
   },
   "securities": {
     "1969": {
@@ -142,7 +148,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -200,7 +206,8 @@
         "discovery_status": {
           "status": "DISCOVERED_ONLY",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -211,7 +218,8 @@
           "origin_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/350#issuecomment-5248660611",
           "note": "#350 の初期候補（Tier C、DC の空調・省エネ設計）。仮説ファイルは未作成。"
         }
-      ]
+      ],
+      "research_feed": []
     },
     "218A": {
       "security_code": "218A",
@@ -266,7 +274,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -324,7 +332,8 @@
         "discovery_status": {
           "status": "DISCOVERED_ONLY",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -335,7 +344,8 @@
           "origin_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/467#issuecomment-7248429747",
           "note": "#467 の防衛ドローン隣接の追加候補（陸自の研究採択・国産電池事業）。仮説ファイルは未作成。"
         }
-      ]
+      ],
+      "research_feed": []
     },
     "2326": {
       "security_code": "2326",
@@ -390,7 +400,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -448,7 +458,8 @@
         "discovery_status": {
           "status": "LISTED",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [
         {
@@ -493,12 +504,13 @@
       "discovery_records": [
         {
           "name": "デジタルアーツ",
-          "research_state": "RESEARCH_ONLY",
+          "research_state": "HYPOTHESIS",
           "discovered_at": "2026-12-17",
           "origin_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1618#issuecomment-7824679050",
-          "note": "#1618（国産サイバー防衛AI）の比較対象。照合リストに一次資料の整理あり（不正アクセスの詳細は二次のみ）。仮説ファイルは未作成。"
+          "note": "#1618（国産サイバー防衛AI）の比較対象。照合リストに一次資料の整理あり（不正アクセスの詳細は二次のみ）。仮説 hyp-2326-public-sector-contracts として仮説台帳に収録済み。"
         }
-      ]
+      ],
+      "research_feed": []
     },
     "2334": {
       "security_code": "2334",
@@ -553,7 +565,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -611,7 +623,8 @@
         "discovery_status": {
           "status": "DISCOVERED_ONLY",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -622,7 +635,8 @@
           "origin_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/861#issuecomment-7201652106",
           "note": "#861 の GPU 計算資源の相互販売（ソフトバンクとの基本契約）の当事者。仮説ファイルは未作成。"
         }
-      ]
+      ],
+      "research_feed": []
     },
     "278A": {
       "security_code": "278A",
@@ -640,7 +654,7 @@
           "occurred_at": "2026-08-13",
           "fetched_at": null,
           "freshness": "STALE",
-          "age_days": 136,
+          "age_days": 138,
           "confidence": "UNKNOWN"
         },
         {
@@ -661,7 +675,7 @@
           "occurred_at": "2026-11-26",
           "fetched_at": "2026-12-10T11:20:00Z",
           "freshness": "STALE",
-          "age_days": 31,
+          "age_days": 33,
           "confidence": "UNKNOWN"
         }
       ],
@@ -714,7 +728,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -772,7 +786,8 @@
         "discovery_status": {
           "status": "LISTED",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -783,7 +798,8 @@
           "origin_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/259",
           "note": "#259（防衛ドローンのテーマ構成銘柄）の FOUNDING_CANDIDATE。#467 の比較研究の対象でもある。仮説ファイルは未作成。"
         }
-      ]
+      ],
+      "research_feed": []
     },
     "285A": {
       "security_code": "285A",
@@ -805,7 +821,7 @@
           "occurred_at": "2026-08-12T12:24:28+00:00",
           "fetched_at": null,
           "freshness": "STALE",
-          "age_days": 137,
+          "age_days": 139,
           "confidence": "UNKNOWN",
           "signal_id": "signal:hormuz-supply-chain-cost-transmission:2026-08-12:1727cb0d6c1c",
           "via": {
@@ -822,7 +838,7 @@
             "observed_at": "2024-02-06",
             "fetched_at": "2026-12-09T11:40:00+09:00",
             "freshness": "STALE",
-            "age_days": 1055,
+            "age_days": 1057,
             "confidence": "SUPPORTING",
             "added_by": "❤️レイ [REI_CLAUDE_SCHEDULED] #1400"
           },
@@ -848,7 +864,7 @@
           "observed_at": "2026-12-03",
           "fetched_at": "2026-12-09T11:40:00+09:00",
           "freshness": "FRESH",
-          "age_days": 24,
+          "age_days": 26,
           "confidence": "UNVERIFIED",
           "added_by": "❤️レイ [REI_CLAUDE_SCHEDULED] #1400",
           "linked_items": 0
@@ -867,7 +883,7 @@
           "observed_at": "2026-11-26",
           "fetched_at": "2026-12-09T11:40:00+09:00",
           "freshness": "STALE",
-          "age_days": 31,
+          "age_days": 33,
           "confidence": "CONFIRMED",
           "added_by": "❤️レイ [REI_CLAUDE_SCHEDULED] #1400",
           "linked_items": 0
@@ -886,7 +902,7 @@
           "observed_at": "2026-11-25",
           "fetched_at": "2026-12-09T11:40:00+09:00",
           "freshness": "STALE",
-          "age_days": 32,
+          "age_days": 34,
           "confidence": "UNVERIFIED",
           "added_by": "❤️レイ [REI_CLAUDE_SCHEDULED] #1400",
           "linked_items": 0
@@ -905,7 +921,7 @@
           "observed_at": "2024-02-06",
           "fetched_at": "2026-12-09T11:40:00+09:00",
           "freshness": "STALE",
-          "age_days": 1055,
+          "age_days": 1057,
           "confidence": "SUPPORTING",
           "added_by": "❤️レイ [REI_CLAUDE_SCHEDULED] #1400",
           "linked_items": 1
@@ -957,7 +973,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -1015,10 +1031,12 @@
         "discovery_status": {
           "status": "NOT_LISTED",
           "count": 0
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
-      "discovery_records": []
+      "discovery_records": [],
+      "research_feed": []
     },
     "3132": {
       "security_code": "3132",
@@ -1073,7 +1091,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -1131,7 +1149,8 @@
         "discovery_status": {
           "status": "DISCOVERED_ONLY",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -1142,7 +1161,8 @@
           "origin_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/861#issuecomment-7079530001",
           "note": "#861 のフィジカル AI（送電線点検ドローンの共同検討）の一次候補（発表当事者マクニカの上場親会社）。仮説ファイルは未作成。"
         }
-      ]
+      ],
+      "research_feed": []
     },
     "3237": {
       "security_code": "3237",
@@ -1197,7 +1217,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -1255,7 +1275,8 @@
         "discovery_status": {
           "status": "DISCOVERED_ONLY",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -1266,7 +1287,8 @@
           "origin_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/861#issuecomment-7234353528",
           "note": "#861 の GPU サーバー販売の大口受注の個社検証。仮説ファイルは未作成。"
         }
-      ]
+      ],
+      "research_feed": []
     },
     "3291": {
       "security_code": "3291",
@@ -1287,7 +1309,7 @@
           "occurred_at": "2026-08-12T12:24:28+00:00",
           "fetched_at": null,
           "freshness": "STALE",
-          "age_days": 137,
+          "age_days": 139,
           "confidence": "UNKNOWN",
           "signal_id": "signal:hormuz-supply-chain-cost-transmission:2026-08-12:1727cb0d6c1c"
         }
@@ -1341,7 +1363,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -1399,10 +1421,12 @@
         "discovery_status": {
           "status": "NOT_LISTED",
           "count": 0
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
-      "discovery_records": []
+      "discovery_records": [],
+      "research_feed": []
     },
     "3692": {
       "security_code": "3692",
@@ -1457,7 +1481,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -1515,7 +1539,8 @@
         "discovery_status": {
           "status": "LISTED",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [
         {
@@ -1562,10 +1587,29 @@
       "discovery_records": [
         {
           "name": "FFRIセキュリティ",
-          "research_state": "RESEARCH_ONLY",
+          "research_state": "HYPOTHESIS",
           "discovered_at": "2026-12-17",
           "origin_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1618#issuecomment-7824679050",
-          "note": "#1618（国産サイバー防衛AI）の比較対象。照合リストに一次資料の整理あり。仮説ファイルは未作成。"
+          "note": "#1618（国産サイバー防衛AI）の比較対象。照合リストに一次資料の整理あり。仮説 hyp-3692-national-security-services として仮説台帳に収録済み。"
+        }
+      ],
+      "research_feed": [
+        {
+          "research_id": "rei-20261228-ffri-kprogram-crc",
+          "revision": 1,
+          "status": "flash",
+          "importance": "normal",
+          "summary": "一次（FFRI 有価証券報告書 第19期 2026-06-25 提出 p.16、事業計画資料 2026年6月 スライド47・49、JST Kプログラムの課題一覧）。新着の発表ではなく、既存の公表を今回初めて照合した記録。2026年3月期の主要販売先は一般社団法人サイバーリサーチコンソーシアム（CRC）が売上の25.5%（前期20.5%）、日本電気15.8%、内閣官房11.5%。FFRI は CRC と業務委託契約を結んで NEDO 側の Kプログラム事業に製品・役務を提供する形（会社説明）。JST 側の Kプログラムの研究開発課題1件では FFRI が代表機関。自社資料は Mamba を使った検知の高精度を主張するが、検知率・第三者評価の数値は無い。原発表の時刻は不明（有報の提出日のみ。00:00 JST と置いた）。",
+          "event_as_of": "2026-06-25T00:00:00+09:00",
+          "recorded_at": "2026-12-28T13:40:22+09:00",
+          "feed_published_at": "2026-12-28T04:41:04Z",
+          "source_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1815#issuecomment-8139341649",
+          "hypothesis_impact": "3692 の仮説（hyp-3692-national-security-services）は ACTIVE のまま。「FFRI と CRC の関係は UNKNOWN」は関係の形と規模まで一次で埋まる。CRC 向け売上のうち Kプログラム分の金額は UNKNOWN。台帳の更新は別の Draft PR で出す予定。",
+          "open_questions": [
+            "CRC 向け売上のうち Kプログラム分の金額",
+            "JST 課題の採択日・期間・予算",
+            "検知性能の第三者評価の有無"
+          ]
         }
       ]
     },
@@ -1622,7 +1666,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -1680,7 +1724,8 @@
         "discovery_status": {
           "status": "DISCOVERED_ONLY",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -1690,6 +1735,141 @@
           "discovered_at": "2026-11-22",
           "origin_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/861#issuecomment-7079530001",
           "note": "#861 のソブリン AI・モジュール型 DC（三菱重工との覚書）の当事者。仮説ファイルは未作成。"
+        }
+      ],
+      "research_feed": []
+    },
+    "4063": {
+      "security_code": "4063",
+      "name": null,
+      "direct": [],
+      "indirect": [],
+      "upcoming": [],
+      "relations": [],
+      "coverage": {
+        "developing_signals": {
+          "status": "STALE",
+          "path": "data/signals/developing-signals.jsonl",
+          "last_updated": "2026-08-12",
+          "note": "最終更新が 7 日より前"
+        },
+        "earnings_change": {
+          "status": "STALE",
+          "path": "data/candidates/earnings-change.json",
+          "last_updated": "2026-12-15",
+          "note": "最終更新が 7 日より前",
+          "coverage_confirmed": false
+        },
+        "events:earnings": {
+          "status": "STALE",
+          "path": "data/events/sources/earnings.json",
+          "last_updated": "2026-12-11",
+          "note": "最終更新が 7 日より前",
+          "coverage_confirmed": false,
+          "security_confirmed": false
+        },
+        "events:economic": {
+          "status": "NOT_APPLICABLE",
+          "path": "data/events/sources/economic.json",
+          "last_updated": "2026-12-01",
+          "note": "銘柄に結び付くイベントを持たない情報源",
+          "coverage_confirmed": false
+        },
+        "events:market_calendar": {
+          "status": "NOT_APPLICABLE",
+          "path": "data/events/sources/market_calendar.json",
+          "last_updated": "2026-12-26",
+          "note": "銘柄に結び付くイベントを持たない情報源",
+          "coverage_confirmed": false
+        },
+        "events:policy": {
+          "status": "NOT_APPLICABLE",
+          "path": "data/events/sources/policy.json",
+          "last_updated": "2026-12-01",
+          "note": "銘柄に結び付くイベントを持たない情報源",
+          "coverage_confirmed": false
+        },
+        "news_theme": {
+          "status": "OK",
+          "path": "data/candidates/news-theme.json",
+          "last_updated": "2026-12-28"
+        },
+        "relations": {
+          "status": "STALE",
+          "path": "data/research/security-relations.json",
+          "last_updated": "2026-12-09",
+          "note": "最終更新が 7 日より前"
+        },
+        "research_notes": {
+          "status": "STALE",
+          "path": "03_Companies",
+          "last_updated": "2026-08-13",
+          "note": "最終更新が 7 日より前"
+        }
+      },
+      "research_scope": {
+        "relations": {
+          "status": "NOT_CURATED",
+          "count": 0,
+          "source_status": "STALE"
+        },
+        "direct_by_source": {
+          "developing_signals": {
+            "count": 0,
+            "source_status": "STALE"
+          },
+          "earnings_change": {
+            "count": 0,
+            "source_status": "STALE"
+          },
+          "events:earnings": {
+            "count": 0,
+            "source_status": "STALE"
+          },
+          "events:economic": {
+            "count": 0,
+            "source_status": "NOT_APPLICABLE"
+          },
+          "events:market_calendar": {
+            "count": 0,
+            "source_status": "NOT_APPLICABLE"
+          },
+          "events:policy": {
+            "count": 0,
+            "source_status": "NOT_APPLICABLE"
+          },
+          "news_theme": {
+            "count": 0,
+            "source_status": "OK"
+          },
+          "research_notes": {
+            "count": 0,
+            "source_status": "STALE"
+          }
+        },
+        "discovery_status": {
+          "status": "NOT_LISTED",
+          "count": 0
+        },
+        "feed_only": true
+      },
+      "hypotheses": [],
+      "discovery_records": [],
+      "research_feed": [
+        {
+          "research_id": "asahi-20261226-4063-q3-date",
+          "revision": 1,
+          "status": "flash",
+          "importance": "normal",
+          "summary": "一次（会社IRカレンダー https://www.shinetsu.co.jp/jp/ir/ir-calendar/ 、12/26 run で読んだ）。再掲（元の記録 https://github.com/sadouninc/Sado-Investment-Lab/issues/1204#issuecomment-8083734483 ）。信越化学の第3四半期決算発表は 2027-01-27 15:30。12/18 の IR ニュース「2027年3月期第3四半期 決算発表予定日時を開示しました」による。開示の時刻は不明（日付のみ、event_as_of は 00:00 JST と置いた）。",
+          "event_as_of": "2026-12-18T00:00:00+09:00",
+          "recorded_at": "2026-12-26T12:42:00+09:00",
+          "feed_published_at": "2026-12-28T02:41:21Z",
+          "source_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1815#issuecomment-8136994233",
+          "hypothesis_impact": null,
+          "open_questions": [
+            "data/events/sources/earnings.json への収録（次の供給モードで一次を開き直して入れる）"
+          ]
         }
       ]
     },
@@ -1707,13 +1887,15 @@
             "https://www.tepco.co.jp/press/release/2026/pdf4/261201j0101.pdf",
             "https://www.cas.go.jp/jp/seisaku/gx_jikkou_kaigi/senmonka_wg/dai14/shiryo5.pdf",
             "https://www.nedo.go.jp/content/800067944.pdf",
-            "https://www.nedo.go.jp/content/800068153.pdf"
+            "https://www.nedo.go.jp/content/800068153.pdf",
+            "https://www5.cao.go.jp/keizai-shimon/kaigi/minutes/2026/1224shiryo_02.pdf",
+            "https://www5.cao.go.jp/keizai1/danwa/261225_yosandanwa.pdf"
           ],
           "source_ref": [],
           "occurred_at": "2026-12-01",
           "fetched_at": "2026-12-07T11:20:00Z",
           "freshness": "FRESH",
-          "age_days": 26,
+          "age_days": 28,
           "confidence": "UNKNOWN"
         }
       ],
@@ -1766,7 +1948,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -1824,7 +2006,8 @@
         "discovery_status": {
           "status": "LISTED",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -1834,6 +2017,58 @@
           "discovered_at": "2026-08-17",
           "origin_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/687",
           "note": "#687（次世代発電面）の優先候補（フィルム型ペロブスカイト）。成立・反証条件の案は #687 にあり、仮説台帳には未登録。"
+        }
+      ],
+      "research_feed": [
+        {
+          "research_id": "kaede-20261228-01",
+          "revision": 1,
+          "status": "flash",
+          "importance": "normal",
+          "summary": "一次。2026-12-25 の閣議で「日本成長戦略実行計画」が決定（大臣談話で確認、時刻は不明のため日付のみ）。12/24 公表の案では、次世代型太陽電池に令和9年度の政府支出見込み 849億円・5年間の官民投資 2.1兆円、データセンターは2031年度までに追加10GW超・2035年度までに20GW超、電力インフラは2031年度15GW程度・2035年度30GW程度を確保。閣議決定版の本文は未読。",
+          "event_as_of": "2026-12-25T00:00:00+09:00",
+          "recorded_at": "2026-12-28T20:22:17+09:00",
+          "feed_published_at": "2026-12-28T11:22:39Z",
+          "source_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1815#issuecomment-8148597468",
+          "hypothesis_impact": "ペロブスカイト（4204）とDC・電力機器（6504）のテーマの政策的な裏付けが閣議決定の段階まで進んだ。案に企業名はなく、両社への配分・受注・売上への寄与は未確認。news-theme.json の理由文に追記（Draft PR #1864、点数は変更なし）。",
+          "open_questions": [
+            "閣議決定版と案の数値の差",
+            "変圧器・送配電機器への個別の支援の有無",
+            "積水ソーラーフィルムの量産（2027年度）への支援額"
+          ]
+        },
+        {
+          "research_id": "asahi-20261226-4204-q3-date",
+          "revision": 1,
+          "status": "flash",
+          "importance": "normal",
+          "summary": "一次（会社IRトップ https://www.sekisuichemical.com/ir/index.html の「次回予告」、12/26 run で読んだ）。再掲（元の記録 https://github.com/sadouninc/Sado-Investment-Lab/issues/1204#issuecomment-8083734483 ）。積水化学の2026年度第3四半期決算発表は 2027-01-29（金）15:30 予定。掲載が始まった日時は不明のため、event_as_of は読んだ日 12/26 の 00:00 JST と置いた。IRカレンダー本体は未取得。",
+          "event_as_of": "2026-12-26T00:00:00+09:00",
+          "recorded_at": "2026-12-26T12:42:00+09:00",
+          "feed_published_at": "2026-12-28T02:41:21Z",
+          "source_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1815#issuecomment-8136994233",
+          "hypothesis_impact": null,
+          "open_questions": [
+            "IRカレンダー本体での確認",
+            "data/events/sources/earnings.json への収録"
+          ]
+        },
+        {
+          "research_id": "kaede-20261224-power-gx",
+          "revision": 1,
+          "status": "investigating",
+          "importance": "normal",
+          "summary": "二次（報道3件。一次の内閣官房資料は 12/24・12/27 とも取得できず未読）。再掲（元の記録 https://github.com/sadouninc/Sado-Investment-Lab/issues/1144#issuecomment-8012710100 ）。第19回GX実行会議（12/21）で「パワーGX戦略」決定と報道。二次の記載: AI-DC 電力 2035年度 20GW 想定、LNG火力 最大55GW 募集、大型ガスタービン供給力を2030年代前半に倍増、ペロブスカイト 2040年 約20GW、核融合 5年で1,000億円規模。12/27 に読んだ PPPT の AI 要約（資料2）は DC 電力を「2035年度30GW程度」とし、20GW と食い違う（未照合）。原発表の時刻は不明（日付のみ、event_as_of は 00:00 JST と置いた）。",
+          "event_as_of": "2026-12-21T00:00:00+09:00",
+          "recorded_at": "2026-12-24T08:19:04+09:00",
+          "feed_published_at": "2026-12-27T11:13:19Z",
+          "source_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1815#issuecomment-8118943584",
+          "hypothesis_impact": "関わりうる銘柄: 7011（ガスタービン）・6504 と 6622（電力機器）・4204（ペロブスカイト）。数値は一次で未照合、受注・売上への寄与も未確認のため、構造化シグナル（news-theme.json）は変えていない。",
+          "open_questions": [
+            "一次本文（内閣官房 第19回 資料1・資料2）の数値。特に DC 電力の想定が 2035年度 20GW か 30GW 程度か",
+            "LNG火力 55GW・ガスタービン供給力倍増・核融合 1,000億円の一次の記載の有無",
+            "戦略は「決定」か「案」か（PPPT の資料名は「パワーＧＸ戦略（案）のポイント」）"
+          ]
         }
       ]
     },
@@ -1890,7 +2125,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -1948,7 +2183,8 @@
         "discovery_status": {
           "status": "LISTED",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [
         {
@@ -1994,12 +2230,13 @@
       "discovery_records": [
         {
           "name": "網屋",
-          "research_state": "RESEARCH_ONLY",
+          "research_state": "HYPOTHESIS",
           "discovered_at": "2026-12-17",
           "origin_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1618#issuecomment-7824679050",
-          "note": "#1618（国産サイバー防衛AI）の比較対象。照合リストに一次資料の整理あり（業績予想の修正などは二次のみ）。仮説ファイルは未作成。"
+          "note": "#1618（国産サイバー防衛AI）の比較対象。照合リストに一次資料の整理あり（業績予想の修正などは二次のみ）。仮説 hyp-4258-scs-supply-chain-demand として仮説台帳に収録済み。"
         }
-      ]
+      ],
+      "research_feed": []
     },
     "4493": {
       "security_code": "4493",
@@ -2054,7 +2291,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -2112,7 +2349,8 @@
         "discovery_status": {
           "status": "DISCOVERED_ONLY",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -2123,7 +2361,8 @@
           "origin_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1618#issuecomment-7824679050",
           "note": "#1618（国産サイバー防衛AI）の比較対象。照合リストに一次資料の整理あり（情報漏えいの第二報は二次のみ）。仮説ファイルは未作成。"
         }
-      ]
+      ],
+      "research_feed": []
     },
     "4755": {
       "security_code": "4755",
@@ -2178,7 +2417,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -2236,7 +2475,8 @@
         "discovery_status": {
           "status": "DISCOVERED_ONLY",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -2247,7 +2487,8 @@
           "origin_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/467#issuecomment-7248429747",
           "note": "#467 の防衛ドローン隣接の追加候補（防衛ドローン販売の仲介提携の報道、受注は未確認）。仮説ファイルは未作成。"
         }
-      ]
+      ],
+      "research_feed": []
     },
     "5016": {
       "security_code": "5016",
@@ -2302,7 +2543,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -2360,7 +2601,8 @@
         "discovery_status": {
           "status": "DISCOVERED_ONLY",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -2371,7 +2613,8 @@
           "origin_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/861#issuecomment-7080698973",
           "note": "#861 の宇宙向け赤外線検出器の基板採用の確認対象。仮説ファイルは未作成。"
         }
-      ]
+      ],
+      "research_feed": []
     },
     "5201": {
       "security_code": "5201",
@@ -2426,7 +2669,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -2484,7 +2727,8 @@
         "discovery_status": {
           "status": "DISCOVERED_ONLY",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -2495,7 +2739,8 @@
           "origin_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/687",
           "note": "#687（次世代発電面）の優先候補（後付けの発電ガラス）。成立・反証条件の案は #687 にあり、仮説台帳には未登録。"
         }
-      ]
+      ],
+      "research_feed": []
     },
     "5597": {
       "security_code": "5597",
@@ -2550,7 +2795,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -2608,7 +2853,8 @@
         "discovery_status": {
           "status": "DISCOVERED_ONLY",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -2619,7 +2865,8 @@
           "origin_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/467#issuecomment-7248429747",
           "note": "#467 の防衛ドローン隣接の追加候補（民生点検のプラットフォーム、防衛調達は未確認）。仮説ファイルは未作成。"
         }
-      ]
+      ],
+      "research_feed": []
     },
     "5801": {
       "security_code": "5801",
@@ -2674,7 +2921,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -2732,7 +2979,8 @@
         "discovery_status": {
           "status": "DISCOVERED_ONLY",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -2743,7 +2991,8 @@
           "origin_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/350#issuecomment-5248660611",
           "note": "#350 の初期候補（Tier B、CPO 向けの小型多心光コネクタ）。仮説ファイルは未作成。"
         }
-      ]
+      ],
+      "research_feed": []
     },
     "5802": {
       "security_code": "5802",
@@ -2798,7 +3047,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -2856,7 +3105,8 @@
         "discovery_status": {
           "status": "DISCOVERED_ONLY",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -2867,7 +3117,8 @@
           "origin_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/350#issuecomment-5248660611",
           "note": "#350 の初期候補（Tier B、DC 棟内・棟間の光配線）。仮説ファイルは未作成。"
         }
-      ]
+      ],
+      "research_feed": []
     },
     "5803": {
       "security_code": "5803",
@@ -2922,7 +3173,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -2980,7 +3231,8 @@
         "discovery_status": {
           "status": "DISCOVERED_ONLY",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -2991,7 +3243,8 @@
           "origin_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/350#issuecomment-5248660611",
           "note": "#350 の初期候補（Tier B、北米 AFL の高密度光配線）。仮説ファイルは未作成。"
         }
-      ]
+      ],
+      "research_feed": []
     },
     "5805": {
       "security_code": "5805",
@@ -3046,7 +3299,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -3104,7 +3357,8 @@
         "discovery_status": {
           "status": "DISCOVERED_ONLY",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -3115,7 +3369,8 @@
           "origin_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/350#issuecomment-5248660611",
           "note": "#350 の初期候補（Tier A、電力ケーブルと DC 光配線の e-Ribbon）。仮説ファイルは未作成。"
         }
-      ]
+      ],
+      "research_feed": []
     },
     "6232": {
       "security_code": "6232",
@@ -3133,7 +3388,7 @@
           "occurred_at": "2026-08-13",
           "fetched_at": null,
           "freshness": "STALE",
-          "age_days": 136,
+          "age_days": 138,
           "confidence": "UNKNOWN"
         },
         {
@@ -3148,7 +3403,7 @@
           "occurred_at": "2026-11-13",
           "fetched_at": "2026-12-01T14:30:00Z",
           "freshness": "STALE",
-          "age_days": 44,
+          "age_days": 46,
           "confidence": "UNKNOWN"
         },
         {
@@ -3167,7 +3422,7 @@
           "occurred_at": "2026-11-13",
           "fetched_at": "2026-12-11T11:18:00Z",
           "freshness": "STALE",
-          "age_days": 44,
+          "age_days": 46,
           "confidence": "UNKNOWN"
         }
       ],
@@ -3220,7 +3475,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -3278,7 +3533,8 @@
         "discovery_status": {
           "status": "LISTED",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [
         {
@@ -3326,10 +3582,46 @@
       "discovery_records": [
         {
           "name": "ACSL",
-          "research_state": "RESEARCH_ONLY",
+          "research_state": "HYPOTHESIS",
           "discovered_at": "2026-08-11",
           "origin_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/321",
-          "note": "#321 の個社研究（政府資金・防衛調達が売上・粗利・財務へ変わる転換点）。仮説ファイルは未作成。"
+          "note": "#321 の個社研究（政府資金・防衛調達が売上・粗利・財務へ変わる転換点）。仮説 hyp-6232-defense-small-drone-orders として仮説台帳に収録済み。"
+        }
+      ],
+      "research_feed": [
+        {
+          "research_id": "rei-20261227-mod-fy2027-uav",
+          "revision": 1,
+          "status": "flash",
+          "importance": "normal",
+          "summary": "一次（防衛省「令和９年度予算案の概要」PDF、2026-12-25）。最初の記録は🍁カエデ https://github.com/sadouninc/Sado-Investment-Lab/issues/1277#issuecomment-8113648630 で、❤️レイが独立に再取得して照合した。無人アセット防衛能力 約3,736億円（p.20）。迎撃ＵＡＶの取得 20億円（p.19・p.20 再掲）、滞空・遊弋型誘導弾 312億円、ＭＱ－９Ｂ 3機 606億円など。概算要求にあった「小型攻撃用」の語は本文に無く、小型無人機の数量の記載も無い。整備計画対象経費 12兆6,987億円（p.3）。国会の成立前。原発表の時刻は不明（日付のみ。00:00 JST と置いた）。",
+          "event_as_of": "2026-12-25T00:00:00+09:00",
+          "recorded_at": "2026-12-27T16:40:00+09:00",
+          "feed_published_at": "2026-12-27T07:40:57Z",
+          "source_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1815#issuecomment-8115065239",
+          "hypothesis_impact": "6232 の仮説（hyp-6232）は ACTIVE のまま。予算の金額だけでは ACSL の小型空撮機の受注に結びつけられない（UNKNOWN）ため、先行指標を防衛装備庁の入札・契約の公告（品名・数量・落札者）に移す Draft PR #1821 を出した。",
+          "open_questions": [
+            "p.20 の品目の合計（約1,176億円）と見出し 約3,736億円の差の内訳",
+            "概算要求の小型攻撃用UAV 363億円と政府案の品目の対応",
+            "ACSL の機体に当たる品目・数量"
+          ]
+        },
+        {
+          "research_id": "rei-20261226-acsl-h2",
+          "revision": 1,
+          "status": "investigating",
+          "importance": "normal",
+          "summary": "一次（会社開示の英文参考訳、和文の正本は未照合）。再掲（元の記録 https://github.com/sadouninc/Sado-Investment-Lab/issues/321#issuecomment-8095490188 ）。ACSL は 12/15 に持分法適用会社 ACSL India への貸付金の全額回収（314,782千円）、12/24 に SBIR 助成金収入 521,897千円（営業外収益）と貸倒引当金戻入 141,800千円（特別利益）を FY26 Q4 の計上として開示。12/23 開示の投資有価証券の一部売却益 17,690千円は FY27 Q1 計上の見込み。3件とも新株・新株予約権・社債・借入れの記載なし。通期予想は「精査中」で修正は未発表。原発表の時刻は不明（日付のみ。event_as_of は最新開示日 12/24 の 00:00 JST と置いた）。",
+          "event_as_of": "2026-12-24T00:00:00+09:00",
+          "recorded_at": "2026-12-26T23:35:23+09:00",
+          "feed_published_at": "2026-12-27T06:47:51Z",
+          "source_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1815#issuecomment-8114176851",
+          "hypothesis_impact": "仮説 ACSL-H2（自己資金化）は WEAKENING のまま据え置き。12月の3件は希薄化を伴わない資金・利益で成立方向の材料だが、政府の助成金と過去の貸付の回収であり、営業キャッシュフローの改善ではない。純損益の改善を自己資金化の証拠にしない。",
+          "open_questions": [
+            "助成金 521,897千円の入金時期（開示に記載なし）",
+            "FY26 通期決算の営業キャッシュフロー、期末の株式数・新株予約権・転換社債の残高",
+            "通期予想の修正の有無"
+          ]
         }
       ]
     },
@@ -3351,7 +3643,7 @@
           "occurred_at": null,
           "fetched_at": "2026-12-10T13:43:00Z",
           "freshness": "FRESH",
-          "age_days": 17,
+          "age_days": 19,
           "confidence": "UNKNOWN",
           "event_date": "2027-02-12",
           "event_status": "CONFIRMED"
@@ -3404,7 +3696,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -3462,7 +3754,8 @@
         "discovery_status": {
           "status": "LISTED",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -3472,6 +3765,24 @@
           "discovered_at": "2026-11-28",
           "origin_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/861#issuecomment-7234783409",
           "note": "#861 の AI 液冷（熱交換器）の新規深掘り候補。仮説ファイルは未作成。"
+        }
+      ],
+      "research_feed": [
+        {
+          "research_id": "asahi-20261226-6247-securities-gain",
+          "revision": 1,
+          "status": "investigating",
+          "importance": "normal",
+          "summary": "見出しのみ（一次の開示一覧 https://www.hisaka.co.jp/cms/press_release に掲載。本文は取得できず未読）。再掲（元の記録 https://github.com/sadouninc/Sado-Investment-Lab/issues/1204#issuecomment-8083734483 ）。日阪製作所が 2026-12-23 に「投資有価証券売却益（特別利益）の計上に関するお知らせ」を公表。開示の時刻は不明（日付のみ、event_as_of は 00:00 JST と置いた）。",
+          "event_as_of": "2026-12-23T00:00:00+09:00",
+          "recorded_at": "2026-12-26T12:42:00+09:00",
+          "feed_published_at": "2026-12-28T02:41:21Z",
+          "source_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1815#issuecomment-8136994233",
+          "hypothesis_impact": "金額と業績予想への影響は未確認のため、意味は判断できない。",
+          "open_questions": [
+            "売却益の金額と計上時期",
+            "業績予想の修正の有無"
+          ]
         }
       ]
     },
@@ -3528,7 +3839,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -3586,7 +3897,8 @@
         "discovery_status": {
           "status": "DISCOVERED_ONLY",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -3597,7 +3909,8 @@
           "origin_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/350#issuecomment-5248660611",
           "note": "#350 の初期候補（Tier A、AI DC 向けの液冷・統合冷却）。仮説ファイルは未作成。"
         }
-      ]
+      ],
+      "research_feed": []
     },
     "6376": {
       "security_code": "6376",
@@ -3615,7 +3928,7 @@
           "occurred_at": "2026-11-13",
           "fetched_at": "2026-12-01T14:00:00Z",
           "freshness": "STALE",
-          "age_days": 44,
+          "age_days": 46,
           "confidence": "UNKNOWN"
         }
       ],
@@ -3668,7 +3981,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -3726,7 +4039,8 @@
         "discovery_status": {
           "status": "LISTED",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -3737,7 +4051,8 @@
           "origin_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/496#issuecomment-5292410472",
           "note": "#496 の技術発掘（SiC パワー半導体向けの 3D シンター）。仮説ファイルは未作成。"
         }
-      ]
+      ],
+      "research_feed": []
     },
     "6501": {
       "security_code": "6501",
@@ -3792,7 +4107,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -3850,7 +4165,8 @@
         "discovery_status": {
           "status": "DISCOVERED_ONLY",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -3861,7 +4177,8 @@
           "origin_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/350#issuecomment-5488923833",
           "note": "#350 の追加候補（燃料電池によるオンサイト電源・電源統合）。仮説ファイルは未作成。"
         }
-      ]
+      ],
+      "research_feed": []
     },
     "6503": {
       "security_code": "6503",
@@ -3916,7 +4233,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -3974,7 +4291,8 @@
         "discovery_status": {
           "status": "DISCOVERED_ONLY",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -3985,7 +4303,8 @@
           "origin_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/350#issuecomment-5248660611",
           "note": "#350 の初期候補（Tier B、DC 向け受配電・UPS）。仮説ファイルは未作成。"
         }
-      ]
+      ],
+      "research_feed": []
     },
     "6504": {
       "security_code": "6504",
@@ -3997,13 +4316,15 @@
           "summary": "AI・データセンター・電力インフラの設備投資を受ける電力機器メーカー。2026-07-30 開示の2027年3月期 第1四半期決算短信で、電力・製造業・データセンター等の設備投資が堅調と記載し、海外データセンター需要に対応した生産体制強化と、国内工場での変圧器・開閉装置、電機盤・電源盤の生産能力増強に取り組んだと記載。source_url の PDF は期中レビュー完了に伴う 2026-08-07 付の掲載版で、2026-07-30 に開示した四半期連結財務諸表から変更なしと記載（disclosed_at は当初開示日の 2026-07-30）。",
           "source_url": "https://www2.jpx.co.jp/disc/65040/140120260731505085.pdf",
           "source_urls": [
-            "https://www2.jpx.co.jp/disc/65040/140120260731505085.pdf"
+            "https://www2.jpx.co.jp/disc/65040/140120260731505085.pdf",
+            "https://www5.cao.go.jp/keizai-shimon/kaigi/minutes/2026/1224shiryo_02.pdf",
+            "https://www5.cao.go.jp/keizai1/danwa/261225_yosandanwa.pdf"
           ],
           "source_ref": [],
           "occurred_at": "2026-07-30",
           "fetched_at": "2026-12-07T11:20:00Z",
           "freshness": "STALE",
-          "age_days": 150,
+          "age_days": 152,
           "confidence": "UNKNOWN"
         }
       ],
@@ -4056,7 +4377,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -4114,7 +4435,8 @@
         "discovery_status": {
           "status": "LISTED",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [
         {
@@ -4165,10 +4487,181 @@
       "discovery_records": [
         {
           "name": "富士電機",
-          "research_state": "RESEARCH_ONLY",
+          "research_state": "HYPOTHESIS",
           "discovered_at": "2026-08-11",
           "origin_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/350#issuecomment-5248660611",
-          "note": "#350 の初期候補（Tier A、DC 向けの変電・UPS・非常用発電）。仮説ファイルは未作成。"
+          "note": "#350 の初期候補（Tier A、DC 向けの変電・UPS・非常用発電）。仮説 hyp-6504-dc-power-equipment として仮説台帳に収録済み。"
+        }
+      ],
+      "research_feed": [
+        {
+          "research_id": "kaede-20261228-01",
+          "revision": 1,
+          "status": "flash",
+          "importance": "normal",
+          "summary": "一次。2026-12-25 の閣議で「日本成長戦略実行計画」が決定（大臣談話で確認、時刻は不明のため日付のみ）。12/24 公表の案では、次世代型太陽電池に令和9年度の政府支出見込み 849億円・5年間の官民投資 2.1兆円、データセンターは2031年度までに追加10GW超・2035年度までに20GW超、電力インフラは2031年度15GW程度・2035年度30GW程度を確保。閣議決定版の本文は未読。",
+          "event_as_of": "2026-12-25T00:00:00+09:00",
+          "recorded_at": "2026-12-28T20:22:17+09:00",
+          "feed_published_at": "2026-12-28T11:22:39Z",
+          "source_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1815#issuecomment-8148597468",
+          "hypothesis_impact": "ペロブスカイト（4204）とDC・電力機器（6504）のテーマの政策的な裏付けが閣議決定の段階まで進んだ。案に企業名はなく、両社への配分・受注・売上への寄与は未確認。news-theme.json の理由文に追記（Draft PR #1864、点数は変更なし）。",
+          "open_questions": [
+            "閣議決定版と案の数値の差",
+            "変圧器・送配電機器への個別の支援の有無",
+            "積水ソーラーフィルムの量産（2027年度）への支援額"
+          ]
+        },
+        {
+          "research_id": "kaede-20261224-power-gx",
+          "revision": 1,
+          "status": "investigating",
+          "importance": "normal",
+          "summary": "二次（報道3件。一次の内閣官房資料は 12/24・12/27 とも取得できず未読）。再掲（元の記録 https://github.com/sadouninc/Sado-Investment-Lab/issues/1144#issuecomment-8012710100 ）。第19回GX実行会議（12/21）で「パワーGX戦略」決定と報道。二次の記載: AI-DC 電力 2035年度 20GW 想定、LNG火力 最大55GW 募集、大型ガスタービン供給力を2030年代前半に倍増、ペロブスカイト 2040年 約20GW、核融合 5年で1,000億円規模。12/27 に読んだ PPPT の AI 要約（資料2）は DC 電力を「2035年度30GW程度」とし、20GW と食い違う（未照合）。原発表の時刻は不明（日付のみ、event_as_of は 00:00 JST と置いた）。",
+          "event_as_of": "2026-12-21T00:00:00+09:00",
+          "recorded_at": "2026-12-24T08:19:04+09:00",
+          "feed_published_at": "2026-12-27T11:13:19Z",
+          "source_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1815#issuecomment-8118943584",
+          "hypothesis_impact": "関わりうる銘柄: 7011（ガスタービン）・6504 と 6622（電力機器）・4204（ペロブスカイト）。数値は一次で未照合、受注・売上への寄与も未確認のため、構造化シグナル（news-theme.json）は変えていない。",
+          "open_questions": [
+            "一次本文（内閣官房 第19回 資料1・資料2）の数値。特に DC 電力の想定が 2035年度 20GW か 30GW 程度か",
+            "LNG火力 55GW・ガスタービン供給力倍増・核融合 1,000億円の一次の記載の有無",
+            "戦略は「決定」か「案」か（PPPT の資料名は「パワーＧＸ戦略（案）のポイント」）"
+          ]
+        }
+      ]
+    },
+    "6525": {
+      "security_code": "6525",
+      "name": null,
+      "direct": [],
+      "indirect": [],
+      "upcoming": [],
+      "relations": [],
+      "coverage": {
+        "developing_signals": {
+          "status": "STALE",
+          "path": "data/signals/developing-signals.jsonl",
+          "last_updated": "2026-08-12",
+          "note": "最終更新が 7 日より前"
+        },
+        "earnings_change": {
+          "status": "STALE",
+          "path": "data/candidates/earnings-change.json",
+          "last_updated": "2026-12-15",
+          "note": "最終更新が 7 日より前",
+          "coverage_confirmed": false
+        },
+        "events:earnings": {
+          "status": "STALE",
+          "path": "data/events/sources/earnings.json",
+          "last_updated": "2026-12-11",
+          "note": "最終更新が 7 日より前",
+          "coverage_confirmed": false,
+          "security_confirmed": false
+        },
+        "events:economic": {
+          "status": "NOT_APPLICABLE",
+          "path": "data/events/sources/economic.json",
+          "last_updated": "2026-12-01",
+          "note": "銘柄に結び付くイベントを持たない情報源",
+          "coverage_confirmed": false
+        },
+        "events:market_calendar": {
+          "status": "NOT_APPLICABLE",
+          "path": "data/events/sources/market_calendar.json",
+          "last_updated": "2026-12-26",
+          "note": "銘柄に結び付くイベントを持たない情報源",
+          "coverage_confirmed": false
+        },
+        "events:policy": {
+          "status": "NOT_APPLICABLE",
+          "path": "data/events/sources/policy.json",
+          "last_updated": "2026-12-01",
+          "note": "銘柄に結び付くイベントを持たない情報源",
+          "coverage_confirmed": false
+        },
+        "news_theme": {
+          "status": "OK",
+          "path": "data/candidates/news-theme.json",
+          "last_updated": "2026-12-28"
+        },
+        "relations": {
+          "status": "STALE",
+          "path": "data/research/security-relations.json",
+          "last_updated": "2026-12-09",
+          "note": "最終更新が 7 日より前"
+        },
+        "research_notes": {
+          "status": "STALE",
+          "path": "03_Companies",
+          "last_updated": "2026-08-13",
+          "note": "最終更新が 7 日より前"
+        }
+      },
+      "research_scope": {
+        "relations": {
+          "status": "NOT_CURATED",
+          "count": 0,
+          "source_status": "STALE"
+        },
+        "direct_by_source": {
+          "developing_signals": {
+            "count": 0,
+            "source_status": "STALE"
+          },
+          "earnings_change": {
+            "count": 0,
+            "source_status": "STALE"
+          },
+          "events:earnings": {
+            "count": 0,
+            "source_status": "STALE"
+          },
+          "events:economic": {
+            "count": 0,
+            "source_status": "NOT_APPLICABLE"
+          },
+          "events:market_calendar": {
+            "count": 0,
+            "source_status": "NOT_APPLICABLE"
+          },
+          "events:policy": {
+            "count": 0,
+            "source_status": "NOT_APPLICABLE"
+          },
+          "news_theme": {
+            "count": 0,
+            "source_status": "OK"
+          },
+          "research_notes": {
+            "count": 0,
+            "source_status": "STALE"
+          }
+        },
+        "discovery_status": {
+          "status": "NOT_LISTED",
+          "count": 0
+        },
+        "feed_only": true
+      },
+      "hypotheses": [],
+      "discovery_records": [],
+      "research_feed": [
+        {
+          "research_id": "rei-20261226-us-ecma-s6088",
+          "revision": 7,
+          "status": "investigating",
+          "importance": "normal",
+          "summary": "一次（米国 GPO govinfo の法案の状態 XML）。元の記録 https://github.com/sadouninc/Sado-Investment-Lab/issues/1277#issuecomment-8136845626 。上院 12/20 全会一致、下院 12/21 に 331-0（Roll 382）で可決し、12/21 に大統領へ提出（Presented to President）。日曜を除く10日の期限は 1/1 で、第119議会は 1/3 まで続くため、拒否がなければ署名なしで成立する見込み（日数は❤️レイの計算）。成立（Public Law 番号）の記録はまだない。日本の会社名・対象品目の記載は確認していない。",
+          "event_as_of": "2026-12-23T09:06:01Z",
+          "recorded_at": "2026-12-28T12:33:34+09:00",
+          "feed_published_at": "2026-12-28T03:35:35Z",
+          "source_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1815#issuecomment-8138059627",
+          "hypothesis_impact": "仮説は作っていない（分析候補のまま。成立の一次と条文が条件）。pocket veto の可能性は提出日の一次確認で低くなった。8035・6525 への影響の大きさは BIS の対象装置の特定と同盟国の認定が先で UNKNOWN。",
+          "open_questions": [
+            "1/2 以後に Became Public Law と Public Law 番号が BILLSTATUS に出るか",
+            "可決版の同盟国の製造装置の条項の中身"
+          ]
         }
       ]
     },
@@ -4188,7 +4681,7 @@
           "occurred_at": "2026-11-05",
           "fetched_at": "2026-12-01T14:20:00Z",
           "freshness": "STALE",
-          "age_days": 52,
+          "age_days": 54,
           "confidence": "UNKNOWN"
         }
       ],
@@ -4241,7 +4734,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -4299,7 +4792,8 @@
         "discovery_status": {
           "status": "LISTED",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [
         {
@@ -4342,6 +4836,25 @@
           "discovered_at": "2026-08-11",
           "origin_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/350#issuecomment-5248660611",
           "note": "#350（AIインフラ資本流入）の初期候補（Tier A、DCの電力入口の変圧器・受変電）。仮説 hyp-6622-multi-driver-profit として仮説台帳に収録済み。"
+        }
+      ],
+      "research_feed": [
+        {
+          "research_id": "kaede-20261224-power-gx",
+          "revision": 1,
+          "status": "investigating",
+          "importance": "normal",
+          "summary": "二次（報道3件。一次の内閣官房資料は 12/24・12/27 とも取得できず未読）。再掲（元の記録 https://github.com/sadouninc/Sado-Investment-Lab/issues/1144#issuecomment-8012710100 ）。第19回GX実行会議（12/21）で「パワーGX戦略」決定と報道。二次の記載: AI-DC 電力 2035年度 20GW 想定、LNG火力 最大55GW 募集、大型ガスタービン供給力を2030年代前半に倍増、ペロブスカイト 2040年 約20GW、核融合 5年で1,000億円規模。12/27 に読んだ PPPT の AI 要約（資料2）は DC 電力を「2035年度30GW程度」とし、20GW と食い違う（未照合）。原発表の時刻は不明（日付のみ、event_as_of は 00:00 JST と置いた）。",
+          "event_as_of": "2026-12-21T00:00:00+09:00",
+          "recorded_at": "2026-12-24T08:19:04+09:00",
+          "feed_published_at": "2026-12-27T11:13:19Z",
+          "source_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1815#issuecomment-8118943584",
+          "hypothesis_impact": "関わりうる銘柄: 7011（ガスタービン）・6504 と 6622（電力機器）・4204（ペロブスカイト）。数値は一次で未照合、受注・売上への寄与も未確認のため、構造化シグナル（news-theme.json）は変えていない。",
+          "open_questions": [
+            "一次本文（内閣官房 第19回 資料1・資料2）の数値。特に DC 電力の想定が 2035年度 20GW か 30GW 程度か",
+            "LNG火力 55GW・ガスタービン供給力倍増・核融合 1,000億円の一次の記載の有無",
+            "戦略は「決定」か「案」か（PPPT の資料名は「パワーＧＸ戦略（案）のポイント」）"
+          ]
         }
       ]
     },
@@ -4398,7 +4911,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -4456,7 +4969,8 @@
         "discovery_status": {
           "status": "DISCOVERED_ONLY",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -4467,7 +4981,8 @@
           "origin_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/350#issuecomment-5248660611",
           "note": "#350 の初期候補（Tier C、GPU サーバー対応ラック）。仮説ファイルは未作成。"
         }
-      ]
+      ],
+      "research_feed": []
     },
     "6701": {
       "security_code": "6701",
@@ -4522,7 +5037,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -4580,7 +5095,8 @@
         "discovery_status": {
           "status": "DISCOVERED_ONLY",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -4591,7 +5107,8 @@
           "origin_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/467#issuecomment-7248467459",
           "note": "#467 の大型株の無人機産業参入の新規候補（三菱重工との覚書・防衛技術の公募）。仮説ファイルは未作成。"
         }
-      ]
+      ],
+      "research_feed": []
     },
     "6702": {
       "security_code": "6702",
@@ -4646,7 +5163,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -4704,7 +5221,8 @@
         "discovery_status": {
           "status": "LISTED",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [
         {
@@ -4756,7 +5274,8 @@
           "origin_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1598",
           "note": "PHOTON（#1598）。仮説 hyp-6702-photon-ai-platform として仮説台帳に収録済み。"
         }
-      ]
+      ],
+      "research_feed": []
     },
     "6723": {
       "security_code": "6723",
@@ -4811,7 +5330,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -4869,7 +5388,8 @@
         "discovery_status": {
           "status": "DISCOVERED_ONLY",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -4880,7 +5400,8 @@
           "origin_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/861#issuecomment-7236580233",
           "note": "#861 の 800V 直流給電の個社深掘り対象（デジタル電源）。仮説ファイルは未作成。"
         }
-      ]
+      ],
+      "research_feed": []
     },
     "6752": {
       "security_code": "6752",
@@ -4935,7 +5456,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -4993,7 +5514,8 @@
         "discovery_status": {
           "status": "DISCOVERED_ONLY",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -5004,7 +5526,8 @@
           "origin_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/687",
           "note": "#687（次世代発電面）の優先候補（ガラス型ペロブスカイトの量産技術）。成立・反証条件の案は #687 にあり、仮説台帳には未登録。"
         }
-      ]
+      ],
+      "research_feed": []
     },
     "6769": {
       "security_code": "6769",
@@ -5059,7 +5582,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -5117,7 +5640,8 @@
         "discovery_status": {
           "status": "DISCOVERED_ONLY",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -5128,7 +5652,8 @@
           "origin_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/861#issuecomment-7074254770",
           "note": "#861 の光メモリ共有の日本株の検証候補（光部品）。仮説ファイルは未作成。"
         }
-      ]
+      ],
+      "research_feed": []
     },
     "6857": {
       "security_code": "6857",
@@ -5183,7 +5708,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -5241,7 +5766,8 @@
         "discovery_status": {
           "status": "DISCOVERED_ONLY",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -5252,7 +5778,8 @@
           "origin_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/861#issuecomment-7079510259",
           "note": "#861 の日本上場の検証候補（地域別受注・数量の計測対象。Rapidus の検査・テスト需要の背景は #861）。仮説ファイルは未作成。"
         }
-      ]
+      ],
+      "research_feed": []
     },
     "6920": {
       "security_code": "6920",
@@ -5307,7 +5834,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -5365,7 +5892,8 @@
         "discovery_status": {
           "status": "DISCOVERED_ONLY",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -5376,7 +5904,8 @@
           "origin_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/861#issuecomment-7071567900",
           "note": "#861 の Rapidus 2nm 量産準備から装置・検査需要への検証対象。仮説ファイルは未作成。"
         }
-      ]
+      ],
+      "research_feed": []
     },
     "6946": {
       "security_code": "6946",
@@ -5431,7 +5960,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -5489,7 +6018,8 @@
         "discovery_status": {
           "status": "DISCOVERED_ONLY",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -5500,7 +6030,8 @@
           "origin_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/467#issuecomment-7248429747",
           "note": "#467 の防衛ドローン隣接の追加候補（対ドローンのセンサー・電子機器、個社案件は未確認）。仮説ファイルは未作成。"
         }
-      ]
+      ],
+      "research_feed": []
     },
     "6963": {
       "security_code": "6963",
@@ -5555,7 +6086,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -5613,7 +6144,8 @@
         "discovery_status": {
           "status": "DISCOVERED_ONLY",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -5624,7 +6156,8 @@
           "origin_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/861#issuecomment-7236580233",
           "note": "#861 の 800V 直流給電の個社深掘り対象（パワー半導体）。仮説ファイルは未作成。"
         }
-      ]
+      ],
+      "research_feed": []
     },
     "6986": {
       "security_code": "6986",
@@ -5679,7 +6212,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -5737,7 +6270,8 @@
         "discovery_status": {
           "status": "DISCOVERED_ONLY",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -5748,7 +6282,8 @@
           "origin_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/467#issuecomment-7248429747",
           "note": "#467 の防衛ドローン隣接の追加候補（UAV 制御と USV メーカーの取得）。仮説ファイルは未作成。"
         }
-      ]
+      ],
+      "research_feed": []
     },
     "7011": {
       "security_code": "7011",
@@ -5766,7 +6301,7 @@
           "occurred_at": "2026-11-06",
           "fetched_at": "2026-12-01T14:00:00Z",
           "freshness": "STALE",
-          "age_days": 51,
+          "age_days": 53,
           "confidence": "UNKNOWN"
         },
         {
@@ -5784,7 +6319,7 @@
           "occurred_at": "2026-11-06",
           "fetched_at": "2026-12-10T11:20:00Z",
           "freshness": "STALE",
-          "age_days": 51,
+          "age_days": 53,
           "confidence": "UNKNOWN"
         }
       ],
@@ -5837,7 +6372,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -5895,7 +6430,8 @@
         "discovery_status": {
           "status": "LISTED",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [
         {
@@ -5983,6 +6519,42 @@
           "origin_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/350#issuecomment-5248660611",
           "note": "#350 の初期候補（Tier A、発電と DC 向け冷凍機）。仮説 hyp-7011-power-infra-gas-turbine・hyp-7011-defense-buildup-plan として仮説台帳に収録済み。"
         }
+      ],
+      "research_feed": [
+        {
+          "research_id": "rei-20261228-mod-fy2027-total",
+          "revision": 2,
+          "status": "flash",
+          "importance": "normal",
+          "summary": "一次（防衛省「令和９年度予算案の概要」PDF、2026-12-25）。防衛関係費 歳出ベース 12兆6,987億円（前年度 8兆8,093億円）、契約ベース（物件費）11兆4,983億円（前年度 8兆2,607億円）。新たな整備計画の初年度。分野別（契約ベース）はスタンド・オフ防衛能力 約7,926億円、統合防空ミサイル防衛能力 約1兆2,242億円、防衛産業基盤の強化 約5,160億円など。資料に会社名の記載はない。国会の成立前。原発表の時刻は不明（日付のみ。00:00 JST と置いた）。",
+          "event_as_of": "2026-12-25T00:00:00+09:00",
+          "recorded_at": "2026-12-28T12:33:34+09:00",
+          "feed_published_at": "2026-12-28T03:35:36Z",
+          "source_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1815#issuecomment-8138059829",
+          "hypothesis_impact": "7011 の仮説（hyp-7011-defense-buildup-plan）は ACTIVE のまま。契約ベースの増加は must_happen の方向に合うが成立前。三菱重工への配分は UNKNOWN。先行指標を更新する Draft PR #1848 を出した。",
+          "open_questions": [
+            "三菱重工の受注になる品目と金額",
+            "FFM・新しい護衛艦の建造の項目の有無",
+            "国会での成立の時期"
+          ]
+        },
+        {
+          "research_id": "kaede-20261224-power-gx",
+          "revision": 1,
+          "status": "investigating",
+          "importance": "normal",
+          "summary": "二次（報道3件。一次の内閣官房資料は 12/24・12/27 とも取得できず未読）。再掲（元の記録 https://github.com/sadouninc/Sado-Investment-Lab/issues/1144#issuecomment-8012710100 ）。第19回GX実行会議（12/21）で「パワーGX戦略」決定と報道。二次の記載: AI-DC 電力 2035年度 20GW 想定、LNG火力 最大55GW 募集、大型ガスタービン供給力を2030年代前半に倍増、ペロブスカイト 2040年 約20GW、核融合 5年で1,000億円規模。12/27 に読んだ PPPT の AI 要約（資料2）は DC 電力を「2035年度30GW程度」とし、20GW と食い違う（未照合）。原発表の時刻は不明（日付のみ、event_as_of は 00:00 JST と置いた）。",
+          "event_as_of": "2026-12-21T00:00:00+09:00",
+          "recorded_at": "2026-12-24T08:19:04+09:00",
+          "feed_published_at": "2026-12-27T11:13:19Z",
+          "source_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1815#issuecomment-8118943584",
+          "hypothesis_impact": "関わりうる銘柄: 7011（ガスタービン）・6504 と 6622（電力機器）・4204（ペロブスカイト）。数値は一次で未照合、受注・売上への寄与も未確認のため、構造化シグナル（news-theme.json）は変えていない。",
+          "open_questions": [
+            "一次本文（内閣官房 第19回 資料1・資料2）の数値。特に DC 電力の想定が 2035年度 20GW か 30GW 程度か",
+            "LNG火力 55GW・ガスタービン供給力倍増・核融合 1,000億円の一次の記載の有無",
+            "戦略は「決定」か「案」か（PPPT の資料名は「パワーＧＸ戦略（案）のポイント」）"
+          ]
+        }
       ]
     },
     "7806": {
@@ -6001,7 +6573,7 @@
           "occurred_at": "2026-11-11",
           "fetched_at": "2026-12-01T14:00:00Z",
           "freshness": "STALE",
-          "age_days": 46,
+          "age_days": 48,
           "confidence": "UNKNOWN"
         }
       ],
@@ -6054,7 +6626,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -6112,10 +6684,12 @@
         "discovery_status": {
           "status": "NOT_LISTED",
           "count": 0
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
-      "discovery_records": []
+      "discovery_records": [],
+      "research_feed": []
     },
     "8035": {
       "security_code": "8035",
@@ -6170,7 +6744,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -6228,7 +6802,8 @@
         "discovery_status": {
           "status": "DISCOVERED_ONLY",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -6238,6 +6813,24 @@
           "discovered_at": "2026-11-22",
           "origin_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/861#issuecomment-7079510259",
           "note": "#861 の日本上場の検証候補（地域別受注・数量の計測対象。Rapidus の装置需要の背景は #861）。仮説ファイルは未作成。"
+        }
+      ],
+      "research_feed": [
+        {
+          "research_id": "rei-20261226-us-ecma-s6088",
+          "revision": 7,
+          "status": "investigating",
+          "importance": "normal",
+          "summary": "一次（米国 GPO govinfo の法案の状態 XML）。元の記録 https://github.com/sadouninc/Sado-Investment-Lab/issues/1277#issuecomment-8136845626 。上院 12/20 全会一致、下院 12/21 に 331-0（Roll 382）で可決し、12/21 に大統領へ提出（Presented to President）。日曜を除く10日の期限は 1/1 で、第119議会は 1/3 まで続くため、拒否がなければ署名なしで成立する見込み（日数は❤️レイの計算）。成立（Public Law 番号）の記録はまだない。日本の会社名・対象品目の記載は確認していない。",
+          "event_as_of": "2026-12-23T09:06:01Z",
+          "recorded_at": "2026-12-28T12:33:34+09:00",
+          "feed_published_at": "2026-12-28T03:35:35Z",
+          "source_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1815#issuecomment-8138059627",
+          "hypothesis_impact": "仮説は作っていない（分析候補のまま。成立の一次と条文が条件）。pocket veto の可能性は提出日の一次確認で低くなった。8035・6525 への影響の大きさは BIS の対象装置の特定と同盟国の認定が先で UNKNOWN。",
+          "open_questions": [
+            "1/2 以後に Became Public Law と Public Law 番号が BILLSTATUS に出るか",
+            "可決版の同盟国の製造装置の条項の中身"
+          ]
         }
       ]
     },
@@ -6294,7 +6887,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -6352,7 +6945,8 @@
         "discovery_status": {
           "status": "DISCOVERED_ONLY",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -6363,7 +6957,8 @@
           "origin_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/861#issuecomment-7080101060",
           "note": "#861 の介護フィジカル AI（NTT との提携）の受益候補。仮説ファイルは未作成。"
         }
-      ]
+      ],
+      "research_feed": []
     },
     "9432": {
       "security_code": "9432",
@@ -6418,7 +7013,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -6476,7 +7071,8 @@
         "discovery_status": {
           "status": "DISCOVERED_ONLY",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -6487,7 +7083,8 @@
           "origin_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/861#issuecomment-7080101060",
           "note": "#861 の介護フィジカル AI（SOMPO HD との提携）の受益候補。光部品の検証候補（#861）でもある。仮説ファイルは未作成。"
         }
-      ]
+      ],
+      "research_feed": []
     },
     "9434": {
       "security_code": "9434",
@@ -6542,7 +7139,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -6600,7 +7197,8 @@
         "discovery_status": {
           "status": "DISCOVERED_ONLY",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -6611,7 +7209,8 @@
           "origin_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/861#issuecomment-7201652106",
           "note": "#861 の GPU 計算資源の相互販売（イオレとの基本契約）の当事者。仮説ファイルは未作成。"
         }
-      ]
+      ],
+      "research_feed": []
     },
     "9513": {
       "security_code": "9513",
@@ -6666,7 +7265,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-27"
+          "last_updated": "2026-12-28"
         },
         "relations": {
           "status": "STALE",
@@ -6724,7 +7323,8 @@
         "discovery_status": {
           "status": "DISCOVERED_ONLY",
           "count": 1
-        }
+        },
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -6735,7 +7335,8 @@
           "origin_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/861#issuecomment-7079530001",
           "note": "#861 のフィジカル AI（送電線点検ドローンの共同検討）の一次候補。仮説ファイルは未作成。"
         }
-      ]
+      ],
+      "research_feed": []
     }
   }
 }
