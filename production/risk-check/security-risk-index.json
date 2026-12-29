@@ -52,7 +52,7 @@
     "news_theme": {
       "status": "OK",
       "path": "data/candidates/news-theme.json",
-      "last_updated": "2026-12-28"
+      "last_updated": "2026-12-29"
     },
     "relations": {
       "status": "STALE",
@@ -90,7 +90,7 @@
   },
   "research_feed_source": {
     "status": "OK",
-    "generated_at": "2026-12-29T10:56:49+00:00",
+    "generated_at": "2026-12-29T12:58:04+00:00",
     "reason": null,
     "skipped_tickers": 0
   },
@@ -148,7 +148,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-28"
+          "last_updated": "2026-12-29"
         },
         "relations": {
           "status": "STALE",
@@ -274,7 +274,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-28"
+          "last_updated": "2026-12-29"
         },
         "relations": {
           "status": "STALE",
@@ -400,7 +400,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-28"
+          "last_updated": "2026-12-29"
         },
         "relations": {
           "status": "STALE",
@@ -571,7 +571,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-28"
+          "last_updated": "2026-12-29"
         },
         "relations": {
           "status": "STALE",
@@ -675,7 +675,8 @@
             "https://prtimes.jp/main/html/rd/p/000000414.000020194.html",
             "https://www.mod.go.jp/j/budget/yosan_gaiyo/fy2027/yosan_20261225.pdf",
             "https://www.mod.go.jp/j/budget/yosan_gaiyo/fy2027/yosan_20260831.pdf",
-            "https://www.mofa.go.jp/mofaj/fp/nsp/pageit_000001_03415.html"
+            "https://www.mofa.go.jp/mofaj/fp/nsp/pageit_000001_03415.html",
+            "https://www.cas.go.jp/jp/seisaku/nipponseichosenryaku/pdf/jgs2026.pdf"
           ],
           "source_ref": [],
           "occurred_at": "2026-11-26",
@@ -734,7 +735,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-28"
+          "last_updated": "2026-12-29"
         },
         "relations": {
           "status": "STALE",
@@ -979,7 +980,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-28"
+          "last_updated": "2026-12-29"
         },
         "relations": {
           "status": "STALE",
@@ -1097,7 +1098,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-28"
+          "last_updated": "2026-12-29"
         },
         "relations": {
           "status": "STALE",
@@ -1223,7 +1224,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-28"
+          "last_updated": "2026-12-29"
         },
         "relations": {
           "status": "STALE",
@@ -1369,7 +1370,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-28"
+          "last_updated": "2026-12-29"
         },
         "relations": {
           "status": "STALE",
@@ -1487,7 +1488,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-28"
+          "last_updated": "2026-12-29"
         },
         "relations": {
           "status": "STALE",
@@ -1681,7 +1682,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-28"
+          "last_updated": "2026-12-29"
         },
         "relations": {
           "status": "STALE",
@@ -1807,7 +1808,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-28"
+          "last_updated": "2026-12-29"
         },
         "relations": {
           "status": "STALE",
@@ -1963,7 +1964,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-28"
+          "last_updated": "2026-12-29"
         },
         "relations": {
           "status": "STALE",
@@ -2140,7 +2141,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-28"
+          "last_updated": "2026-12-29"
         },
         "relations": {
           "status": "STALE",
@@ -2312,7 +2313,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-28"
+          "last_updated": "2026-12-29"
         },
         "relations": {
           "status": "STALE",
@@ -2438,7 +2439,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-28"
+          "last_updated": "2026-12-29"
         },
         "relations": {
           "status": "STALE",
@@ -2564,7 +2565,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-28"
+          "last_updated": "2026-12-29"
         },
         "relations": {
           "status": "STALE",
@@ -2690,7 +2691,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-28"
+          "last_updated": "2026-12-29"
         },
         "relations": {
           "status": "STALE",
@@ -2816,7 +2817,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-28"
+          "last_updated": "2026-12-29"
         },
         "relations": {
           "status": "STALE",
@@ -2942,7 +2943,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-28"
+          "last_updated": "2026-12-29"
         },
         "relations": {
           "status": "STALE",
@@ -3068,7 +3069,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-28"
+          "last_updated": "2026-12-29"
         },
         "relations": {
           "status": "STALE",
@@ -3194,7 +3195,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-28"
+          "last_updated": "2026-12-29"
         },
         "relations": {
           "status": "STALE",
@@ -3320,7 +3321,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-28"
+          "last_updated": "2026-12-29"
         },
         "relations": {
           "status": "STALE",
@@ -3437,7 +3438,8 @@
             "https://www.mod.go.jp/j/budget/yosan_gaiyo/fy2027/yosan_20261225.pdf",
             "https://www.mod.go.jp/j/budget/yosan_gaiyo/fy2027/yosan_20260831.pdf",
             "https://www.acsl.co.jp/en/news-release/press-release/4709/",
-            "https://www.mofa.go.jp/mofaj/fp/nsp/pageit_000001_03415.html"
+            "https://www.mofa.go.jp/mofaj/fp/nsp/pageit_000001_03415.html",
+            "https://www.cas.go.jp/jp/seisaku/nipponseichosenryaku/pdf/jgs2026.pdf"
           ],
           "source_ref": [],
           "occurred_at": "2026-11-13",
@@ -3496,7 +3498,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-28"
+          "last_updated": "2026-12-29"
         },
         "relations": {
           "status": "STALE",
@@ -3723,7 +3725,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-28"
+          "last_updated": "2026-12-29"
         },
         "relations": {
           "status": "STALE",
@@ -3866,7 +3868,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-28"
+          "last_updated": "2026-12-29"
         },
         "relations": {
           "status": "STALE",
@@ -4008,7 +4010,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-28"
+          "last_updated": "2026-12-29"
         },
         "relations": {
           "status": "STALE",
@@ -4134,7 +4136,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-28"
+          "last_updated": "2026-12-29"
         },
         "relations": {
           "status": "STALE",
@@ -4260,7 +4262,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-28"
+          "last_updated": "2026-12-29"
         },
         "relations": {
           "status": "STALE",
@@ -4404,7 +4406,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-28"
+          "last_updated": "2026-12-29"
         },
         "relations": {
           "status": "STALE",
@@ -4616,7 +4618,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-28"
+          "last_updated": "2026-12-29"
         },
         "relations": {
           "status": "STALE",
@@ -4768,7 +4770,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-28"
+          "last_updated": "2026-12-29"
         },
         "relations": {
           "status": "STALE",
@@ -4951,7 +4953,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-28"
+          "last_updated": "2026-12-29"
         },
         "relations": {
           "status": "STALE",
@@ -5077,7 +5079,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-28"
+          "last_updated": "2026-12-29"
         },
         "relations": {
           "status": "STALE",
@@ -5203,7 +5205,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-28"
+          "last_updated": "2026-12-29"
         },
         "relations": {
           "status": "STALE",
@@ -5376,7 +5378,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-28"
+          "last_updated": "2026-12-29"
         },
         "relations": {
           "status": "STALE",
@@ -5502,7 +5504,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-28"
+          "last_updated": "2026-12-29"
         },
         "relations": {
           "status": "STALE",
@@ -5628,7 +5630,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-28"
+          "last_updated": "2026-12-29"
         },
         "relations": {
           "status": "STALE",
@@ -5754,7 +5756,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-28"
+          "last_updated": "2026-12-29"
         },
         "relations": {
           "status": "STALE",
@@ -5880,7 +5882,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-28"
+          "last_updated": "2026-12-29"
         },
         "relations": {
           "status": "STALE",
@@ -6006,7 +6008,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-28"
+          "last_updated": "2026-12-29"
         },
         "relations": {
           "status": "STALE",
@@ -6132,7 +6134,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-28"
+          "last_updated": "2026-12-29"
         },
         "relations": {
           "status": "STALE",
@@ -6258,7 +6260,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-28"
+          "last_updated": "2026-12-29"
         },
         "relations": {
           "status": "STALE",
@@ -6418,7 +6420,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-28"
+          "last_updated": "2026-12-29"
         },
         "relations": {
           "status": "STALE",
@@ -6686,7 +6688,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-28"
+          "last_updated": "2026-12-29"
         },
         "relations": {
           "status": "STALE",
@@ -6804,7 +6806,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-28"
+          "last_updated": "2026-12-29"
         },
         "relations": {
           "status": "STALE",
@@ -6948,7 +6950,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-28"
+          "last_updated": "2026-12-29"
         },
         "relations": {
           "status": "STALE",
@@ -7074,7 +7076,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-28"
+          "last_updated": "2026-12-29"
         },
         "relations": {
           "status": "STALE",
@@ -7200,7 +7202,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-28"
+          "last_updated": "2026-12-29"
         },
         "relations": {
           "status": "STALE",
@@ -7326,7 +7328,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-28"
+          "last_updated": "2026-12-29"
         },
         "relations": {
           "status": "STALE",
