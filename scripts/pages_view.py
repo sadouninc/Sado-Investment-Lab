@@ -44,9 +44,20 @@ def base_for(namespace: str) -> str:
     return f"sadouninc/{BASE}/{BRANCH}/{namespace}"
 
 
+def root_url(port: int, base: str) -> str:
+    """配信の先頭ページの URL（http://127.0.0.1:<port>/<base>/）。URL の形はここだけで決める。"""
+    return f"http://127.0.0.1:{port}/{base}/"
+
+
+def page_url(port: int, base: str, route: str) -> str:
+    """route（例 / や /companies/）のページの URL。先頭は root_url に揃える。"""
+    r = route.strip("/")
+    return root_url(port, base) + (f"{r}/" if r else "")
+
+
 def serve_url(port: int, namespace: str) -> str:
     """配信だけのときに案内する URL。取り出した先の道（base_for）に合わせる。"""
-    return f"http://127.0.0.1:{port}/{base_for(namespace)}/"
+    return root_url(port, base_for(namespace))
 
 
 def extract(namespace: str, dest: Path) -> Path:
@@ -101,8 +112,7 @@ def screenshots(port: int, routes: list[str], outdir: Path, width: int, full: bo
         b = p.chromium.launch(executable_path=exe, args=["--no-sandbox"]) if exe else p.chromium.launch()
         pg = b.new_page(viewport={"width": width, "height": 844})
         for r in routes:
-            route = r.strip("/")
-            url = f"http://127.0.0.1:{port}/{base}/" + (f"{route}/" if route else "")
+            url = page_url(port, base, r)
             pg.goto(url, wait_until="load", timeout=30000)
             name = (r.strip("/").replace("/", "_") or "home")
             out = outdir / f"{name}.png"
