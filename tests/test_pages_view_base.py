@@ -1,6 +1,6 @@
 """scripts/pages_view.py: PR の写しは作るときの baseurl の下に置く（CSS が読めるように）。"""
 
-from scripts.pages_view import base_for, page_url, root_url, serve_url
+from scripts.pages_view import base_for, page_url, root_url, route_name, serve_url
 
 
 def test_production_base():
@@ -34,3 +34,10 @@ def test_page_url_routes():
     assert page_url(8766, base, "") == root_url(8766, base)
     assert page_url(8766, base, "/companies/") == root_url(8766, base) + "companies/"
     assert page_url(8766, "Sado-Investment-Lab", "decide") == "http://127.0.0.1:8766/Sado-Investment-Lab/decide/"
+
+
+def test_route_name():
+    assert route_name("/") == "home"
+    assert route_name("") == "home"
+    assert route_name("/companies/") == "companies"
+    assert route_name("/a/b/") == "a_b"
