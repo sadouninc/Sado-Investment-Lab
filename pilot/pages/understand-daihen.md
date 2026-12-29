@@ -20,16 +20,17 @@ permalink: /pilot/understand/daihen/
 
 事業は大きく3つ。第1四半期（{{ d.pillars_q1.freshness.label }}）の営業利益で比べると、**AI向けの半導体設備に近い「材料加工」が一番の稼ぎ頭**になっている。
 
-<svg viewBox="0 0 720 170" role="img" aria-label="第1四半期の事業別営業利益" style="width:100%;max-width:720px;height:auto;font-family:inherit">
-  <text x="0" y="40" font-size="14" fill="currentColor">材料加工</text>
-  <rect x="150" y="24" width="480" height="24" rx="4" fill="#2f7d6d"/>
-  <text x="640" y="42" font-size="14" fill="currentColor">27億円</text>
-  <text x="0" y="90" font-size="14" fill="currentColor">電力インフラ・蓄電池</text>
-  <rect x="150" y="74" width="395" height="24" rx="4" fill="#3d6fb6"/>
-  <text x="555" y="92" font-size="14" fill="currentColor">22億円</text>
-  <text x="0" y="140" font-size="14" fill="currentColor">工場の自動化</text>
-  <rect x="150" y="124" width="72" height="24" rx="4" fill="#9a6b2f"/>
-  <text x="232" y="142" font-size="14" fill="currentColor">4億円</text>
+<svg viewBox="0 0 360 200" role="img" aria-label="第1四半期の事業別営業利益" style="width:100%;max-width:560px;height:auto;font-family:inherit">
+  <text x="0" y="18" font-size="13" fill="currentColor">材料加工</text>
+  <rect x="0" y="26" width="270" height="22" rx="4" fill="#2f7d6d"/>
+  <text x="278" y="42" font-size="13" fill="currentColor">27億円</text>
+  <text x="0" y="78" font-size="13" fill="currentColor">電力インフラ・蓄電池</text>
+  <rect x="0" y="86" width="222" height="22" rx="4" fill="#3d6fb6"/>
+  <text x="230" y="102" font-size="13" fill="currentColor">22億円</text>
+  <text x="0" y="138" font-size="13" fill="currentColor">工場の自動化</text>
+  <rect x="0" y="146" width="41" height="22" rx="4" fill="#9a6b2f"/>
+  <text x="49" y="162" font-size="13" fill="currentColor">4億円</text>
+  <text x="0" y="194" font-size="10" fill="currentColor" opacity="0.6">第1四半期（4〜6月）の事業ごとの営業利益</text>
 </svg>
 
 | 事業 | 何をつくっているか | なぜ伸びているか |

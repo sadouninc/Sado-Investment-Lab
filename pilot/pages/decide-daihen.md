@@ -22,21 +22,21 @@ permalink: /pilot/decide/daihen/
 
 ダイヘンの利益は1本の話ではない。3つの事業が、それぞれ違うタイミングで効いてくる、というのが見立ての中心。
 
-<svg viewBox="0 0 720 260" role="img" aria-label="3つの事業が利益になる時期の図" style="width:100%;max-width:720px;height:auto;font-family:inherit">
-  <text x="160" y="24" font-size="13" fill="currentColor" opacity="0.7">いま</text>
-  <text x="400" y="24" font-size="13" fill="currentColor" opacity="0.7">数四半期あと</text>
-  <text x="610" y="24" font-size="13" fill="currentColor" opacity="0.7">その先</text>
-  <line x1="150" y1="34" x2="700" y2="34" stroke="currentColor" opacity="0.25"/>
-  <rect x="150" y="50" width="300" height="46" rx="8" fill="#2f7d6d" opacity="0.85"/>
-  <text x="162" y="78" font-size="15" fill="#fff">材料加工：AI向けの半導体設備で、すでに利益</text>
-  <rect x="300" y="110" width="330" height="46" rx="8" fill="#3d6fb6" opacity="0.85"/>
-  <text x="312" y="138" font-size="15" fill="#fff">電力インフラ・蓄電池：受注は多い → 売上は後から</text>
-  <rect x="470" y="170" width="230" height="46" rx="8" fill="#9a6b2f" opacity="0.85"/>
-  <text x="482" y="198" font-size="15" fill="#fff">工場の自動化：回復待ち</text>
-  <text x="10" y="78" font-size="13" fill="currentColor">柱1</text>
-  <text x="10" y="138" font-size="13" fill="currentColor">柱2</text>
-  <text x="10" y="198" font-size="13" fill="currentColor">柱3</text>
-  <text x="150" y="246" font-size="12" fill="currentColor" opacity="0.6">図はサドの見立てを表したもの。期間の長さは目安で、数字ではない。</text>
+<svg viewBox="0 0 360 250" role="img" aria-label="3つの事業が利益になる時期の図" style="width:100%;max-width:560px;height:auto;font-family:inherit">
+  <text x="10" y="18" font-size="12" fill="currentColor" opacity="0.7">いま</text>
+  <text x="150" y="18" font-size="12" fill="currentColor" opacity="0.7">数四半期あと</text>
+  <text x="300" y="18" font-size="12" fill="currentColor" opacity="0.7">その先</text>
+  <line x1="10" y1="26" x2="350" y2="26" stroke="currentColor" opacity="0.25"/>
+  <text x="10" y="48" font-size="13" fill="currentColor">① 材料加工（AI向けの半導体設備）</text>
+  <rect x="10" y="56" width="180" height="22" rx="6" fill="#2f7d6d"/>
+  <text x="18" y="72" font-size="12" fill="#fff">すでに利益になっている</text>
+  <text x="10" y="106" font-size="13" fill="currentColor">② 電力インフラ・蓄電池</text>
+  <rect x="100" y="114" width="200" height="22" rx="6" fill="#3d6fb6"/>
+  <text x="108" y="130" font-size="12" fill="#fff">受注は多い → 売上は後から</text>
+  <text x="10" y="164" font-size="13" fill="currentColor">③ 工場の自動化（ロボット）</text>
+  <rect x="210" y="172" width="140" height="22" rx="6" fill="#9a6b2f"/>
+  <text x="218" y="188" font-size="12" fill="#fff">回復待ち</text>
+  <text x="10" y="232" font-size="10" fill="currentColor" opacity="0.6">サドの見立てを表した図。横の長さは目安で、数字ではない。</text>
 </svg>
 
 数字で見ると、第1四半期（{{ d.pillars_q1.freshness.label }}）の段階で違いがはっきりしていた。**受注 ÷ 売上**が1を大きく超えている柱ほど、「これから売上になる仕事」を多く抱えている。
@@ -46,7 +46,7 @@ permalink: /pilot/decide/daihen/
 {% for p in d.pillars_q1.rows %}| {{ p.name }} | {{ p.orders }} | {{ p.revenue }} | {{ p.profit }} | {{ p.book_to_bill }} |
 {% endfor %}
 
-電力インフラ・蓄電池は、受注が売上のほぼ2倍。ここが売上と利益に変わっていくかが、見立ての一番の分かれ目になる。
+電力インフラ・蓄電池は、受注が売上の1.8倍で、3つの中で一番多い。ここが売上と利益に変わっていくかが、見立ての一番の分かれ目になる。
 
 ## 株価は、どの予想に対して高い・安い？
 

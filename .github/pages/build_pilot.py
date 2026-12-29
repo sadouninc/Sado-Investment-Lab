@@ -65,9 +65,9 @@ def build_daihen_data(today: date) -> dict:
     seg = company["facts"]["earnings_engine"]["segment_q1"]
     pillars = []
     for key, name in (
-        ("material_processing", "材料加工（AI・データセンター向けの半導体設備など）"),
+        ("material_processing", "材料加工"),
         ("energy_management", "電力インフラ・蓄電池"),
-        ("factory_automation", "工場の自動化（ロボット）"),
+        ("factory_automation", "工場の自動化"),
     ):
         s = seg[key]
         pillars.append(
