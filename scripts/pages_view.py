@@ -37,8 +37,15 @@ BASE = "Sado-Investment-Lab"
 BRANCH = "pages-previews"
 
 
+def base_for(namespace: str) -> str:
+    """配信するときの先頭の道。本番は /Sado-Investment-Lab/、PR の写しは作るときの baseurl に合わせる。"""
+    if namespace == "production":
+        return BASE
+    return f"sadouninc/{BASE}/{BRANCH}/{namespace}"
+
+
 def extract(namespace: str, dest: Path) -> Path:
-    """pages-previews/<namespace> を dest/Sado-Investment-Lab に取り出す。"""
+    """pages-previews/<namespace> を dest/<base_for(namespace)> に取り出す。"""
     subprocess.run(
         ["git", "fetch", "-q", "--depth=1", "origin", f"+refs/heads/{BRANCH}:refs/remotes/origin/{BRANCH}"],
         check=True,
@@ -47,9 +54,10 @@ def extract(namespace: str, dest: Path) -> Path:
     tmp.mkdir(parents=True, exist_ok=True)
     arc = subprocess.run(["git", "archive", f"origin/{BRANCH}", namespace], check=True, capture_output=True)
     subprocess.run(["tar", "-x", "-C", str(tmp)], input=arc.stdout, check=True)
-    root = dest / BASE
+    root = dest / base_for(namespace)
     if root.exists():
         shutil.rmtree(root)
+    root.parent.mkdir(parents=True, exist_ok=True)
     (tmp / namespace).rename(root)
     shutil.rmtree(tmp)
     return root
@@ -80,7 +88,7 @@ def find_chrome() -> str | None:
     return None
 
 
-def screenshots(port: int, routes: list[str], outdir: Path, width: int, full: bool) -> None:
+def screenshots(port: int, routes: list[str], outdir: Path, width: int, full: bool, base: str = BASE) -> None:
     from playwright.sync_api import sync_playwright  # 遅延 import（なければ ImportError）
 
     exe = find_chrome()
@@ -88,7 +96,8 @@ def screenshots(port: int, routes: list[str], outdir: Path, width: int, full: bo
         b = p.chromium.launch(executable_path=exe, args=["--no-sandbox"]) if exe else p.chromium.launch()
         pg = b.new_page(viewport={"width": width, "height": 844})
         for r in routes:
-            url = f"http://127.0.0.1:{port}/{BASE}/{r.strip('/')}/".replace(f"{BASE}//", f"{BASE}/")
+            route = r.strip("/")
+            url = f"http://127.0.0.1:{port}/{base}/" + (f"{route}/" if route else "")
             pg.goto(url, wait_until="load", timeout=30000)
             name = (r.strip("/").replace("/", "_") or "home")
             out = outdir / f"{name}.png"
@@ -126,7 +135,7 @@ def main(argv: list[str] | None = None) -> int:
         out.mkdir(parents=True, exist_ok=True)
         srv = serve(top, a.port)
         try:
-            screenshots(a.port, a.shot or ["/"], out, a.width, a.full)
+            screenshots(a.port, a.shot or ["/"], out, a.width, a.full, base_for(ns))
         except ImportError:
             print("Playwright がないのでスクリーンショットは撮れません。--text を使ってください。", file=sys.stderr)
             return 2
