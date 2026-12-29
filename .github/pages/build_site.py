@@ -1419,6 +1419,13 @@ def build_progress_dashboard() -> None:
     shutil.copy2(progress_source, output)
 
 
+def build_pilot_pages(generated_on: date) -> None:
+    """#1867 実証: Markdown で直接書いた2ページと、差し込む数字（全ページへは広げない）。"""
+    from build_pilot import build_pilot
+
+    build_pilot(generated_on, site=SITE)
+
+
 def main() -> None:
     # #1189: Pages の生成日（JST）はここで1回だけ決め、データの日付を出すページに渡す。
     from datetime import datetime, timedelta, timezone
@@ -1451,6 +1458,7 @@ def main() -> None:
     build_trade_analysis_v2(generated_on)
     build_market_compass_page(generated_on)
     build_progress_dashboard()
+    build_pilot_pages(generated_on)
 
 
 
