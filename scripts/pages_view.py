@@ -44,6 +44,11 @@ def base_for(namespace: str) -> str:
     return f"sadouninc/{BASE}/{BRANCH}/{namespace}"
 
 
+def serve_url(port: int, namespace: str) -> str:
+    """配信だけのときに案内する URL。取り出した先の道（base_for）に合わせる。"""
+    return f"http://127.0.0.1:{port}/{base_for(namespace)}/"
+
+
 def extract(namespace: str, dest: Path) -> Path:
     """pages-previews/<namespace> を dest/<base_for(namespace)> に取り出す。"""
     subprocess.run(
@@ -144,7 +149,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if a.text is None and a.shot is None:
         serve(top, a.port)
-        print(f"配信中: http://127.0.0.1:{a.port}/{BASE}/  （Ctrl+C で終了）")
+        print(f"配信中: {serve_url(a.port, ns)}  （Ctrl+C で終了）")
         try:
             threading.Event().wait()
         except KeyboardInterrupt:
