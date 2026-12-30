@@ -90,7 +90,7 @@
   },
   "research_feed_source": {
     "status": "OK",
-    "generated_at": "2026-12-30T08:57:23+00:00",
+    "generated_at": "2026-12-30T09:05:54+00:00",
     "reason": null,
     "skipped_tickers": 0
   },
@@ -4890,16 +4890,27 @@
           ],
           "revised_at": "2026-12-30",
           "evidence": {
-            "supporting": 0,
+            "supporting": 1,
             "contradicting": 0,
-            "evidence_state": "UNDETERMINED",
-            "latest_observation_date": null,
-            "evidence_age_days": null,
+            "evidence_state": "SUPPORTING_ONLY",
+            "latest_observation_date": "2026-11-05",
+            "evidence_age_days": 55,
             "next_check_date": null,
             "incomplete_fields": [
               "discovery.why_now"
             ],
-            "observations": []
+            "observations": [
+              {
+                "stance": "supporting",
+                "relations": [
+                  "SUPPORTS"
+                ],
+                "publisher": "株式会社ダイヘン",
+                "published_date": "2026-11-05",
+                "url": "https://www.daihen.co.jp/ir/summary_pdf/2026_1105_kessan.pdf",
+                "note": "一次。マテリアルプロセシングの中間期（2026年4〜9月）は受注 599億円（前年同期比 +61.6%）、売上 475億円（+32.1%）、営業利益 50億円（+54.4%）。高い受注が売上・利益の増加につながっている（続くかは第3四半期の決算で確かめる）。出典: 2027年3月期 第2四半期（中間期）決算短信 p.2、2026-11-05。"
+              }
+            ]
           },
           "owner_summary": {
             "conclusion": "AIデータセンター向けと電力インフラ・蓄電池、工場自動化の回復が、時期をずらして利益を押し上げる見方。",
