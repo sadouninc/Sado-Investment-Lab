@@ -22,10 +22,9 @@
       "coverage_confirmed": false
     },
     "events:earnings": {
-      "status": "STALE",
+      "status": "OK",
       "path": "data/events/sources/earnings.json",
-      "last_updated": "2026-12-11",
-      "note": "最終更新が 7 日より前",
+      "last_updated": "2026-12-30",
       "coverage_confirmed": false
     },
     "events:economic": {
@@ -90,7 +89,7 @@
   },
   "research_feed_source": {
     "status": "OK",
-    "generated_at": "2026-12-30T09:22:17+00:00",
+    "generated_at": "2026-12-30T10:59:41+00:00",
     "reason": null,
     "skipped_tickers": 0
   },
@@ -117,10 +116,9 @@
           "coverage_confirmed": false
         },
         "events:earnings": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/events/sources/earnings.json",
-          "last_updated": "2026-12-11",
-          "note": "最終更新が 7 日より前",
+          "last_updated": "2026-12-30",
           "coverage_confirmed": false,
           "security_confirmed": false
         },
@@ -180,7 +178,7 @@
           },
           "events:earnings": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:economic": {
             "count": 0,
@@ -243,10 +241,9 @@
           "coverage_confirmed": false
         },
         "events:earnings": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/events/sources/earnings.json",
-          "last_updated": "2026-12-11",
-          "note": "最終更新が 7 日より前",
+          "last_updated": "2026-12-30",
           "coverage_confirmed": false,
           "security_confirmed": false
         },
@@ -306,7 +303,7 @@
           },
           "events:earnings": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:economic": {
             "count": 0,
@@ -369,10 +366,9 @@
           "coverage_confirmed": false
         },
         "events:earnings": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/events/sources/earnings.json",
-          "last_updated": "2026-12-11",
-          "note": "最終更新が 7 日より前",
+          "last_updated": "2026-12-30",
           "coverage_confirmed": false,
           "security_confirmed": false
         },
@@ -432,7 +428,7 @@
           },
           "events:earnings": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:economic": {
             "count": 0,
@@ -540,10 +536,9 @@
           "coverage_confirmed": false
         },
         "events:earnings": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/events/sources/earnings.json",
-          "last_updated": "2026-12-11",
-          "note": "最終更新が 7 日より前",
+          "last_updated": "2026-12-30",
           "coverage_confirmed": false,
           "security_confirmed": false
         },
@@ -603,7 +598,7 @@
           },
           "events:earnings": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:economic": {
             "count": 0,
@@ -704,10 +699,9 @@
           "coverage_confirmed": false
         },
         "events:earnings": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/events/sources/earnings.json",
-          "last_updated": "2026-12-11",
-          "note": "最終更新が 7 日より前",
+          "last_updated": "2026-12-30",
           "coverage_confirmed": false,
           "security_confirmed": false
         },
@@ -767,7 +761,7 @@
           },
           "events:earnings": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:economic": {
             "count": 0,
@@ -968,10 +962,9 @@
           "coverage_confirmed": false
         },
         "events:earnings": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/events/sources/earnings.json",
-          "last_updated": "2026-12-11",
-          "note": "最終更新が 7 日より前",
+          "last_updated": "2026-12-30",
           "coverage_confirmed": false,
           "security_confirmed": false
         },
@@ -1031,7 +1024,7 @@
           },
           "events:earnings": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:economic": {
             "count": 0,
@@ -1086,10 +1079,9 @@
           "coverage_confirmed": false
         },
         "events:earnings": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/events/sources/earnings.json",
-          "last_updated": "2026-12-11",
-          "note": "最終更新が 7 日より前",
+          "last_updated": "2026-12-30",
           "coverage_confirmed": false,
           "security_confirmed": false
         },
@@ -1149,7 +1141,7 @@
           },
           "events:earnings": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:economic": {
             "count": 0,
@@ -1212,10 +1204,9 @@
           "coverage_confirmed": false
         },
         "events:earnings": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/events/sources/earnings.json",
-          "last_updated": "2026-12-11",
-          "note": "最終更新が 7 日より前",
+          "last_updated": "2026-12-30",
           "coverage_confirmed": false,
           "security_confirmed": false
         },
@@ -1275,7 +1266,7 @@
           },
           "events:earnings": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:economic": {
             "count": 0,
@@ -1358,10 +1349,9 @@
           "coverage_confirmed": false
         },
         "events:earnings": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/events/sources/earnings.json",
-          "last_updated": "2026-12-11",
-          "note": "最終更新が 7 日より前",
+          "last_updated": "2026-12-30",
           "coverage_confirmed": false,
           "security_confirmed": false
         },
@@ -1421,7 +1411,7 @@
           },
           "events:earnings": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:economic": {
             "count": 0,
@@ -1476,10 +1466,9 @@
           "coverage_confirmed": false
         },
         "events:earnings": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/events/sources/earnings.json",
-          "last_updated": "2026-12-11",
-          "note": "最終更新が 7 日より前",
+          "last_updated": "2026-12-30",
           "coverage_confirmed": false,
           "security_confirmed": false
         },
@@ -1539,7 +1528,7 @@
           },
           "events:earnings": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:economic": {
             "count": 0,
@@ -1670,10 +1659,9 @@
           "coverage_confirmed": false
         },
         "events:earnings": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/events/sources/earnings.json",
-          "last_updated": "2026-12-11",
-          "note": "最終更新が 7 日より前",
+          "last_updated": "2026-12-30",
           "coverage_confirmed": false,
           "security_confirmed": false
         },
@@ -1733,7 +1721,7 @@
           },
           "events:earnings": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:economic": {
             "count": 0,
@@ -1776,10 +1764,28 @@
     },
     "4063": {
       "security_code": "4063",
-      "name": null,
+      "name": "信越化学工業",
       "direct": [],
       "indirect": [],
-      "upcoming": [],
+      "upcoming": [
+        {
+          "kind": "EVENT",
+          "source": "events:earnings",
+          "summary": "信越化学工業 2027年3月期 第3四半期決算発表",
+          "source_url": "https://www.shinetsu.co.jp/en/ir-calendar/",
+          "source_urls": [
+            "https://www.shinetsu.co.jp/en/ir-calendar/"
+          ],
+          "source_ref": [],
+          "occurred_at": null,
+          "fetched_at": "2026-12-29T12:30:00Z",
+          "freshness": "FRESH",
+          "age_days": 1,
+          "confidence": "UNKNOWN",
+          "event_date": "2027-01-27",
+          "event_status": "CONFIRMED"
+        }
+      ],
       "relations": [],
       "coverage": {
         "developing_signals": {
@@ -1796,12 +1802,11 @@
           "coverage_confirmed": false
         },
         "events:earnings": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/events/sources/earnings.json",
-          "last_updated": "2026-12-11",
-          "note": "最終更新が 7 日より前",
+          "last_updated": "2026-12-30",
           "coverage_confirmed": false,
-          "security_confirmed": false
+          "security_confirmed": true
         },
         "events:economic": {
           "status": "NOT_APPLICABLE",
@@ -1858,8 +1863,8 @@
             "source_status": "STALE"
           },
           "events:earnings": {
-            "count": 0,
-            "source_status": "STALE"
+            "count": 1,
+            "source_status": "OK"
           },
           "events:economic": {
             "count": 0,
@@ -1886,7 +1891,7 @@
           "status": "NOT_LISTED",
           "count": 0
         },
-        "feed_only": true
+        "feed_only": false
       },
       "hypotheses": [],
       "discovery_records": [],
@@ -1935,7 +1940,25 @@
         }
       ],
       "indirect": [],
-      "upcoming": [],
+      "upcoming": [
+        {
+          "kind": "EVENT",
+          "source": "events:earnings",
+          "summary": "積水化学工業 2026年度 第3四半期決算発表",
+          "source_url": "https://www.sekisuichemical.com/ir/index.html",
+          "source_urls": [
+            "https://www.sekisuichemical.com/ir/index.html"
+          ],
+          "source_ref": [],
+          "occurred_at": null,
+          "fetched_at": "2026-12-30T08:40:00Z",
+          "freshness": "FRESH",
+          "age_days": 0,
+          "confidence": "UNKNOWN",
+          "event_date": "2027-01-29",
+          "event_status": "CONFIRMED"
+        }
+      ],
       "relations": [],
       "coverage": {
         "developing_signals": {
@@ -1952,12 +1975,11 @@
           "coverage_confirmed": false
         },
         "events:earnings": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/events/sources/earnings.json",
-          "last_updated": "2026-12-11",
-          "note": "最終更新が 7 日より前",
+          "last_updated": "2026-12-30",
           "coverage_confirmed": false,
-          "security_confirmed": false
+          "security_confirmed": true
         },
         "events:economic": {
           "status": "NOT_APPLICABLE",
@@ -2014,8 +2036,8 @@
             "source_status": "STALE"
           },
           "events:earnings": {
-            "count": 0,
-            "source_status": "STALE"
+            "count": 1,
+            "source_status": "OK"
           },
           "events:economic": {
             "count": 0,
@@ -2129,10 +2151,9 @@
           "coverage_confirmed": false
         },
         "events:earnings": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/events/sources/earnings.json",
-          "last_updated": "2026-12-11",
-          "note": "最終更新が 7 日より前",
+          "last_updated": "2026-12-30",
           "coverage_confirmed": false,
           "security_confirmed": false
         },
@@ -2192,7 +2213,7 @@
           },
           "events:earnings": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:economic": {
             "count": 0,
@@ -2301,10 +2322,9 @@
           "coverage_confirmed": false
         },
         "events:earnings": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/events/sources/earnings.json",
-          "last_updated": "2026-12-11",
-          "note": "最終更新が 7 日より前",
+          "last_updated": "2026-12-30",
           "coverage_confirmed": false,
           "security_confirmed": false
         },
@@ -2364,7 +2384,7 @@
           },
           "events:earnings": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:economic": {
             "count": 0,
@@ -2427,10 +2447,9 @@
           "coverage_confirmed": false
         },
         "events:earnings": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/events/sources/earnings.json",
-          "last_updated": "2026-12-11",
-          "note": "最終更新が 7 日より前",
+          "last_updated": "2026-12-30",
           "coverage_confirmed": false,
           "security_confirmed": false
         },
@@ -2490,7 +2509,7 @@
           },
           "events:earnings": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:economic": {
             "count": 0,
@@ -2553,10 +2572,9 @@
           "coverage_confirmed": false
         },
         "events:earnings": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/events/sources/earnings.json",
-          "last_updated": "2026-12-11",
-          "note": "最終更新が 7 日より前",
+          "last_updated": "2026-12-30",
           "coverage_confirmed": false,
           "security_confirmed": false
         },
@@ -2616,7 +2634,7 @@
           },
           "events:earnings": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:economic": {
             "count": 0,
@@ -2679,10 +2697,9 @@
           "coverage_confirmed": false
         },
         "events:earnings": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/events/sources/earnings.json",
-          "last_updated": "2026-12-11",
-          "note": "最終更新が 7 日より前",
+          "last_updated": "2026-12-30",
           "coverage_confirmed": false,
           "security_confirmed": false
         },
@@ -2742,7 +2759,7 @@
           },
           "events:earnings": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:economic": {
             "count": 0,
@@ -2805,10 +2822,9 @@
           "coverage_confirmed": false
         },
         "events:earnings": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/events/sources/earnings.json",
-          "last_updated": "2026-12-11",
-          "note": "最終更新が 7 日より前",
+          "last_updated": "2026-12-30",
           "coverage_confirmed": false,
           "security_confirmed": false
         },
@@ -2868,7 +2884,7 @@
           },
           "events:earnings": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:economic": {
             "count": 0,
@@ -2931,10 +2947,9 @@
           "coverage_confirmed": false
         },
         "events:earnings": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/events/sources/earnings.json",
-          "last_updated": "2026-12-11",
-          "note": "最終更新が 7 日より前",
+          "last_updated": "2026-12-30",
           "coverage_confirmed": false,
           "security_confirmed": false
         },
@@ -2994,7 +3009,7 @@
           },
           "events:earnings": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:economic": {
             "count": 0,
@@ -3057,10 +3072,9 @@
           "coverage_confirmed": false
         },
         "events:earnings": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/events/sources/earnings.json",
-          "last_updated": "2026-12-11",
-          "note": "最終更新が 7 日より前",
+          "last_updated": "2026-12-30",
           "coverage_confirmed": false,
           "security_confirmed": false
         },
@@ -3120,7 +3134,7 @@
           },
           "events:earnings": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:economic": {
             "count": 0,
@@ -3183,10 +3197,9 @@
           "coverage_confirmed": false
         },
         "events:earnings": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/events/sources/earnings.json",
-          "last_updated": "2026-12-11",
-          "note": "最終更新が 7 日より前",
+          "last_updated": "2026-12-30",
           "coverage_confirmed": false,
           "security_confirmed": false
         },
@@ -3246,7 +3259,7 @@
           },
           "events:earnings": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:economic": {
             "count": 0,
@@ -3309,10 +3322,9 @@
           "coverage_confirmed": false
         },
         "events:earnings": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/events/sources/earnings.json",
-          "last_updated": "2026-12-11",
-          "note": "最終更新が 7 日より前",
+          "last_updated": "2026-12-30",
           "coverage_confirmed": false,
           "security_confirmed": false
         },
@@ -3372,7 +3384,7 @@
           },
           "events:earnings": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:economic": {
             "count": 0,
@@ -3486,10 +3498,9 @@
           "coverage_confirmed": false
         },
         "events:earnings": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/events/sources/earnings.json",
-          "last_updated": "2026-12-11",
-          "note": "最終更新が 7 日より前",
+          "last_updated": "2026-12-30",
           "coverage_confirmed": false,
           "security_confirmed": false
         },
@@ -3549,7 +3560,7 @@
           },
           "events:earnings": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:economic": {
             "count": 0,
@@ -3707,9 +3718,9 @@
           ],
           "source_ref": [],
           "occurred_at": null,
-          "fetched_at": "2026-12-10T13:43:00Z",
+          "fetched_at": "2026-12-30T08:40:00Z",
           "freshness": "FRESH",
-          "age_days": 20,
+          "age_days": 0,
           "confidence": "UNKNOWN",
           "event_date": "2027-02-12",
           "event_status": "CONFIRMED"
@@ -3731,12 +3742,11 @@
           "coverage_confirmed": false
         },
         "events:earnings": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/events/sources/earnings.json",
-          "last_updated": "2026-12-11",
-          "note": "最終更新が 7 日より前",
+          "last_updated": "2026-12-30",
           "coverage_confirmed": false,
-          "security_confirmed": false
+          "security_confirmed": true
         },
         "events:economic": {
           "status": "NOT_APPLICABLE",
@@ -3794,7 +3804,7 @@
           },
           "events:earnings": {
             "count": 1,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:economic": {
             "count": 0,
@@ -3874,10 +3884,9 @@
           "coverage_confirmed": false
         },
         "events:earnings": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/events/sources/earnings.json",
-          "last_updated": "2026-12-11",
-          "note": "最終更新が 7 日より前",
+          "last_updated": "2026-12-30",
           "coverage_confirmed": false,
           "security_confirmed": false
         },
@@ -3937,7 +3946,7 @@
           },
           "events:earnings": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:economic": {
             "count": 0,
@@ -4016,10 +4025,9 @@
           "coverage_confirmed": false
         },
         "events:earnings": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/events/sources/earnings.json",
-          "last_updated": "2026-12-11",
-          "note": "最終更新が 7 日より前",
+          "last_updated": "2026-12-30",
           "coverage_confirmed": false,
           "security_confirmed": false
         },
@@ -4079,7 +4087,7 @@
           },
           "events:earnings": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:economic": {
             "count": 0,
@@ -4142,10 +4150,9 @@
           "coverage_confirmed": false
         },
         "events:earnings": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/events/sources/earnings.json",
-          "last_updated": "2026-12-11",
-          "note": "最終更新が 7 日より前",
+          "last_updated": "2026-12-30",
           "coverage_confirmed": false,
           "security_confirmed": false
         },
@@ -4205,7 +4212,7 @@
           },
           "events:earnings": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:economic": {
             "count": 0,
@@ -4268,10 +4275,9 @@
           "coverage_confirmed": false
         },
         "events:earnings": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/events/sources/earnings.json",
-          "last_updated": "2026-12-11",
-          "note": "最終更新が 7 日より前",
+          "last_updated": "2026-12-30",
           "coverage_confirmed": false,
           "security_confirmed": false
         },
@@ -4331,7 +4337,7 @@
           },
           "events:earnings": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:economic": {
             "count": 0,
@@ -4412,10 +4418,9 @@
           "coverage_confirmed": false
         },
         "events:earnings": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/events/sources/earnings.json",
-          "last_updated": "2026-12-11",
-          "note": "最終更新が 7 日より前",
+          "last_updated": "2026-12-30",
           "coverage_confirmed": false,
           "security_confirmed": false
         },
@@ -4475,7 +4480,7 @@
           },
           "events:earnings": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:economic": {
             "count": 0,
@@ -4624,10 +4629,9 @@
           "coverage_confirmed": false
         },
         "events:earnings": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/events/sources/earnings.json",
-          "last_updated": "2026-12-11",
-          "note": "最終更新が 7 日より前",
+          "last_updated": "2026-12-30",
           "coverage_confirmed": false,
           "security_confirmed": false
         },
@@ -4687,7 +4691,7 @@
           },
           "events:earnings": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:economic": {
             "count": 0,
@@ -4776,10 +4780,9 @@
           "coverage_confirmed": false
         },
         "events:earnings": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/events/sources/earnings.json",
-          "last_updated": "2026-12-11",
-          "note": "最終更新が 7 日より前",
+          "last_updated": "2026-12-30",
           "coverage_confirmed": false,
           "security_confirmed": false
         },
@@ -4839,7 +4842,7 @@
           },
           "events:earnings": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:economic": {
             "count": 0,
@@ -4971,10 +4974,9 @@
           "coverage_confirmed": false
         },
         "events:earnings": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/events/sources/earnings.json",
-          "last_updated": "2026-12-11",
-          "note": "最終更新が 7 日より前",
+          "last_updated": "2026-12-30",
           "coverage_confirmed": false,
           "security_confirmed": false
         },
@@ -5034,7 +5036,7 @@
           },
           "events:earnings": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:economic": {
             "count": 0,
@@ -5097,10 +5099,9 @@
           "coverage_confirmed": false
         },
         "events:earnings": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/events/sources/earnings.json",
-          "last_updated": "2026-12-11",
-          "note": "最終更新が 7 日より前",
+          "last_updated": "2026-12-30",
           "coverage_confirmed": false,
           "security_confirmed": false
         },
@@ -5160,7 +5161,7 @@
           },
           "events:earnings": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:economic": {
             "count": 0,
@@ -5223,10 +5224,9 @@
           "coverage_confirmed": false
         },
         "events:earnings": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/events/sources/earnings.json",
-          "last_updated": "2026-12-11",
-          "note": "最終更新が 7 日より前",
+          "last_updated": "2026-12-30",
           "coverage_confirmed": false,
           "security_confirmed": false
         },
@@ -5286,7 +5286,7 @@
           },
           "events:earnings": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:economic": {
             "count": 0,
@@ -5396,10 +5396,9 @@
           "coverage_confirmed": false
         },
         "events:earnings": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/events/sources/earnings.json",
-          "last_updated": "2026-12-11",
-          "note": "最終更新が 7 日より前",
+          "last_updated": "2026-12-30",
           "coverage_confirmed": false,
           "security_confirmed": false
         },
@@ -5459,7 +5458,7 @@
           },
           "events:earnings": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:economic": {
             "count": 0,
@@ -5522,10 +5521,9 @@
           "coverage_confirmed": false
         },
         "events:earnings": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/events/sources/earnings.json",
-          "last_updated": "2026-12-11",
-          "note": "最終更新が 7 日より前",
+          "last_updated": "2026-12-30",
           "coverage_confirmed": false,
           "security_confirmed": false
         },
@@ -5585,7 +5583,7 @@
           },
           "events:earnings": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:economic": {
             "count": 0,
@@ -5648,10 +5646,9 @@
           "coverage_confirmed": false
         },
         "events:earnings": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/events/sources/earnings.json",
-          "last_updated": "2026-12-11",
-          "note": "最終更新が 7 日より前",
+          "last_updated": "2026-12-30",
           "coverage_confirmed": false,
           "security_confirmed": false
         },
@@ -5711,7 +5708,7 @@
           },
           "events:earnings": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:economic": {
             "count": 0,
@@ -5774,10 +5771,9 @@
           "coverage_confirmed": false
         },
         "events:earnings": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/events/sources/earnings.json",
-          "last_updated": "2026-12-11",
-          "note": "最終更新が 7 日より前",
+          "last_updated": "2026-12-30",
           "coverage_confirmed": false,
           "security_confirmed": false
         },
@@ -5837,7 +5833,7 @@
           },
           "events:earnings": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:economic": {
             "count": 0,
@@ -5900,10 +5896,9 @@
           "coverage_confirmed": false
         },
         "events:earnings": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/events/sources/earnings.json",
-          "last_updated": "2026-12-11",
-          "note": "最終更新が 7 日より前",
+          "last_updated": "2026-12-30",
           "coverage_confirmed": false,
           "security_confirmed": false
         },
@@ -5963,7 +5958,7 @@
           },
           "events:earnings": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:economic": {
             "count": 0,
@@ -6026,10 +6021,9 @@
           "coverage_confirmed": false
         },
         "events:earnings": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/events/sources/earnings.json",
-          "last_updated": "2026-12-11",
-          "note": "最終更新が 7 日より前",
+          "last_updated": "2026-12-30",
           "coverage_confirmed": false,
           "security_confirmed": false
         },
@@ -6089,7 +6083,7 @@
           },
           "events:earnings": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:economic": {
             "count": 0,
@@ -6152,10 +6146,9 @@
           "coverage_confirmed": false
         },
         "events:earnings": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/events/sources/earnings.json",
-          "last_updated": "2026-12-11",
-          "note": "最終更新が 7 日より前",
+          "last_updated": "2026-12-30",
           "coverage_confirmed": false,
           "security_confirmed": false
         },
@@ -6215,7 +6208,7 @@
           },
           "events:earnings": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:economic": {
             "count": 0,
@@ -6278,10 +6271,9 @@
           "coverage_confirmed": false
         },
         "events:earnings": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/events/sources/earnings.json",
-          "last_updated": "2026-12-11",
-          "note": "最終更新が 7 日より前",
+          "last_updated": "2026-12-30",
           "coverage_confirmed": false,
           "security_confirmed": false
         },
@@ -6341,7 +6333,7 @@
           },
           "events:earnings": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:economic": {
             "count": 0,
@@ -6438,12 +6430,11 @@
           "coverage_confirmed": false
         },
         "events:earnings": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/events/sources/earnings.json",
-          "last_updated": "2026-12-11",
-          "note": "最終更新が 7 日より前",
+          "last_updated": "2026-12-30",
           "coverage_confirmed": false,
-          "security_confirmed": true
+          "security_confirmed": false
         },
         "events:economic": {
           "status": "NOT_APPLICABLE",
@@ -6501,7 +6492,7 @@
           },
           "events:earnings": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:economic": {
             "count": 0,
@@ -6724,10 +6715,9 @@
           "coverage_confirmed": false
         },
         "events:earnings": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/events/sources/earnings.json",
-          "last_updated": "2026-12-11",
-          "note": "最終更新が 7 日より前",
+          "last_updated": "2026-12-30",
           "coverage_confirmed": false,
           "security_confirmed": false
         },
@@ -6787,7 +6777,7 @@
           },
           "events:earnings": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:economic": {
             "count": 0,
@@ -6842,10 +6832,9 @@
           "coverage_confirmed": false
         },
         "events:earnings": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/events/sources/earnings.json",
-          "last_updated": "2026-12-11",
-          "note": "最終更新が 7 日より前",
+          "last_updated": "2026-12-30",
           "coverage_confirmed": false,
           "security_confirmed": false
         },
@@ -6905,7 +6894,7 @@
           },
           "events:earnings": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:economic": {
             "count": 0,
@@ -6986,10 +6975,9 @@
           "coverage_confirmed": false
         },
         "events:earnings": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/events/sources/earnings.json",
-          "last_updated": "2026-12-11",
-          "note": "最終更新が 7 日より前",
+          "last_updated": "2026-12-30",
           "coverage_confirmed": false,
           "security_confirmed": false
         },
@@ -7049,7 +7037,7 @@
           },
           "events:earnings": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:economic": {
             "count": 0,
@@ -7112,10 +7100,9 @@
           "coverage_confirmed": false
         },
         "events:earnings": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/events/sources/earnings.json",
-          "last_updated": "2026-12-11",
-          "note": "最終更新が 7 日より前",
+          "last_updated": "2026-12-30",
           "coverage_confirmed": false,
           "security_confirmed": false
         },
@@ -7175,7 +7162,7 @@
           },
           "events:earnings": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:economic": {
             "count": 0,
@@ -7238,10 +7225,9 @@
           "coverage_confirmed": false
         },
         "events:earnings": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/events/sources/earnings.json",
-          "last_updated": "2026-12-11",
-          "note": "最終更新が 7 日より前",
+          "last_updated": "2026-12-30",
           "coverage_confirmed": false,
           "security_confirmed": false
         },
@@ -7301,7 +7287,7 @@
           },
           "events:earnings": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:economic": {
             "count": 0,
@@ -7364,10 +7350,9 @@
           "coverage_confirmed": false
         },
         "events:earnings": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/events/sources/earnings.json",
-          "last_updated": "2026-12-11",
-          "note": "最終更新が 7 日より前",
+          "last_updated": "2026-12-30",
           "coverage_confirmed": false,
           "security_confirmed": false
         },
@@ -7427,7 +7412,7 @@
           },
           "events:earnings": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:economic": {
             "count": 0,
