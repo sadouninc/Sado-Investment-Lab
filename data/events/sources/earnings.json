@@ -1,23 +1,38 @@
 {
-  "as_of": "2026-12-11",
+  "as_of": "2026-12-30",
   "coverage_confirmed": false,
-  "coverage_note": "保有の信用建玉9銘柄（data/portfolio/margin-positions.json 2026-12-01観測）について会社IRカレンダーを確認した。次回決算発表日を会社が公表していたのは 278A のみ。4063・4204・6504・6622・7011 はIRカレンダーに次回（第3四半期）の日付が未掲載、7806 はカレンダーが画像のみで日付を文字として確認できず、6376 はサイトに到達できず、6524 は会社IRカレンダーを特定できなかった。前年同期からの推定や二次情報（株予報・株探等）では埋めない。注目候補（保有以外で銘柄コードのある上位）は 6232 ACSL のみで、同社IRスケジュールは画像のみのため日付を文字で確認できず未収録。coverage_confirmed=false。 2026-12-07 再確認: 278A は会社IRカレンダーで 12/15（火）第3四半期決算発表が引き続き掲載（変更なし）。6524 湖北工業は会社IRカレンダー（英語版 https://www.kohokukogyo.co.jp/en/ir/calendar/ ）に2026年12月期の決算発表が「2027年2月」とだけ掲載され日付がないため未収録。6622 ダイヘン・6504 富士電機の会社IRカレンダーは次回（第3四半期）の日付が未掲載のまま。7011・4204 のIRカレンダー、7806・6376・6232 の日程は本 run で取得できず未確認。 2026-12-09 再確認: 278A は会社IRカレンダー（https://terra-drone.net/ir/ir-calendar ）で 12/15（火）第3四半期決算発表が引き続き掲載（変更なし）。7011 三菱重工（https://www.mhi.com/jp/finance/calendar ）・6622 ダイヘン（https://www.daihen.co.jp/ir/library/calendar.html ）・6504 富士電機（https://www.fujielectric.co.jp/ir/other/index12.html ）の会社IRカレンダーは次回（第3四半期）の日付が未掲載のまま。6524 湖北工業は「2027年2月（予定）」のみで日付なし。4204 積水化学はIRカレンダーに日付の記載なし。7806 MTG・6232 ACSL のIRカレンダーは画像のみ、6376 日機装はサイトに到達できず未確認。 2026-12-10 再確認: as_of は情報源を確認した日（#1409）。対象は保有の信用建玉9銘柄（data/portfolio/margin-positions.json 2026-12-01観測）と注目候補 6232。278A は会社IRカレンダー（https://terra-drone.net/ir/ir-calendar 、取得できたのは 12/10 14:40 JST 時点の写し）で 12/15（火）第3四半期決算発表が引き続き掲載（変更なし）。7011 三菱重工（https://www.mhi.com/jp/finance/calendar ）・6622 ダイヘン（https://www.daihen.co.jp/ir/library/calendar.html ）・6504 富士電機（https://www.fujielectric.co.jp/ir/other/index12.html 、12/10 10:40 JST 時点の写し）は次回（第3四半期）の日付が未掲載。6524 湖北工業（https://www.kohokukogyo.co.jp/en/ir/calendar/ 、12/10 13:41 JST 時点の写し）は「2027年2月（予定）」のみで日付なし。未確認: 4063 信越化学（ニュース一覧は読めたが決算予定の掲載ページを確認していない）、4204 積水化学（IRカレンダーが別ホストへ転送され読めず）、7806 MTG・6232 ACSL（本 run で IRカレンダーを開いていない。従来は画像のみで日付を文字で確認できず）、6376 日機装（robots.txt を読めず取得不可）。未確認が残るため coverage_confirmed=false のまま。 2026-12-11 再確認: 278A は会社IRカレンダー（https://terra-drone.net/ir/ir-calendar ）で 12/15（火）第3四半期決算発表が引き続き掲載（変更なし）。重点監視銘柄 6247 日阪製作所（#831、保有・注目候補の外）を追加: 会社IRカレンダー https://www.hisaka.co.jp/ir_info/schedule.html に 2027-02-12（金）第3四半期決算発表（時刻なし）。4063 信越化学のIRカレンダー（https://www.shinetsu.co.jp/en/ir-calendar/ ）は第3四半期の発表日が未掲載。7011・6622 の会社IRカレンダーも次回日付は未掲載のまま（7011 は本日取得、6622 は 12/10 時点の写し）。未確認は従来どおり 4204・6504・7806・6232（本 run で日程ページを開いていない）、6376（取得不可）、6524（日付なし）。coverage_confirmed=false のまま。",
+  "coverage_note": "保有の信用建玉9銘柄（data/portfolio/margin-positions.json 2026-12-01観測）について会社IRカレンダーを確認した。次回決算発表日を会社が公表していたのは 278A のみ。4063・4204・6504・6622・7011 はIRカレンダーに次回（第3四半期）の日付が未掲載、7806 はカレンダーが画像のみで日付を文字として確認できず、6376 はサイトに到達できず、6524 は会社IRカレンダーを特定できなかった。前年同期からの推定や二次情報（株予報・株探等）では埋めない。注目候補（保有以外で銘柄コードのある上位）は 6232 ACSL のみで、同社IRスケジュールは画像のみのため日付を文字で確認できず未収録。coverage_confirmed=false。 2026-12-07 再確認: 278A は会社IRカレンダーで 12/15（火）第3四半期決算発表が引き続き掲載（変更なし）。6524 湖北工業は会社IRカレンダー（英語版 https://www.kohokukogyo.co.jp/en/ir/calendar/ ）に2026年12月期の決算発表が「2027年2月」とだけ掲載され日付がないため未収録。6622 ダイヘン・6504 富士電機の会社IRカレンダーは次回（第3四半期）の日付が未掲載のまま。7011・4204 のIRカレンダー、7806・6376・6232 の日程は本 run で取得できず未確認。 2026-12-09 再確認: 278A は会社IRカレンダー（https://terra-drone.net/ir/ir-calendar ）で 12/15（火）第3四半期決算発表が引き続き掲載（変更なし）。7011 三菱重工（https://www.mhi.com/jp/finance/calendar ）・6622 ダイヘン（https://www.daihen.co.jp/ir/library/calendar.html ）・6504 富士電機（https://www.fujielectric.co.jp/ir/other/index12.html ）の会社IRカレンダーは次回（第3四半期）の日付が未掲載のまま。6524 湖北工業は「2027年2月（予定）」のみで日付なし。4204 積水化学はIRカレンダーに日付の記載なし。7806 MTG・6232 ACSL のIRカレンダーは画像のみ、6376 日機装はサイトに到達できず未確認。 2026-12-10 再確認: as_of は情報源を確認した日（#1409）。対象は保有の信用建玉9銘柄（data/portfolio/margin-positions.json 2026-12-01観測）と注目候補 6232。278A は会社IRカレンダー（https://terra-drone.net/ir/ir-calendar 、取得できたのは 12/10 14:40 JST 時点の写し）で 12/15（火）第3四半期決算発表が引き続き掲載（変更なし）。7011 三菱重工（https://www.mhi.com/jp/finance/calendar ）・6622 ダイヘン（https://www.daihen.co.jp/ir/library/calendar.html ）・6504 富士電機（https://www.fujielectric.co.jp/ir/other/index12.html 、12/10 10:40 JST 時点の写し）は次回（第3四半期）の日付が未掲載。6524 湖北工業（https://www.kohokukogyo.co.jp/en/ir/calendar/ 、12/10 13:41 JST 時点の写し）は「2027年2月（予定）」のみで日付なし。未確認: 4063 信越化学（ニュース一覧は読めたが決算予定の掲載ページを確認していない）、4204 積水化学（IRカレンダーが別ホストへ転送され読めず）、7806 MTG・6232 ACSL（本 run で IRカレンダーを開いていない。従来は画像のみで日付を文字で確認できず）、6376 日機装（robots.txt を読めず取得不可）。未確認が残るため coverage_confirmed=false のまま。 2026-12-11 再確認: 278A は会社IRカレンダー（https://terra-drone.net/ir/ir-calendar ）で 12/15（火）第3四半期決算発表が引き続き掲載（変更なし）。重点監視銘柄 6247 日阪製作所（#831、保有・注目候補の外）を追加: 会社IRカレンダー https://www.hisaka.co.jp/ir_info/schedule.html に 2027-02-12（金）第3四半期決算発表（時刻なし）。4063 信越化学のIRカレンダー（https://www.shinetsu.co.jp/en/ir-calendar/ ）は第3四半期の発表日が未掲載。7011・6622 の会社IRカレンダーも次回日付は未掲載のまま（7011 は本日取得、6622 は 12/10 時点の写し）。未確認は従来どおり 4204・6504・7806・6232（本 run で日程ページを開いていない）、6376（取得不可）、6524（日付なし）。coverage_confirmed=false のまま。 2026-12-30 再確認（as_of を 12-30 に更新）: 278A の 12/15 は過去になったため削除（as_of 以降の予定だけを載せる）。4063 信越化学は会社IRカレンダー（英語版 https://www.shinetsu.co.jp/en/ir-calendar/ 、2026-12-29 12:30 UTC 時点の写し）に 2027-01-27 15:30 JST 第3四半期決算発表が掲載されたため追加。4204 積水化学は会社IRトップ（https://www.sekisuichemical.com/ir/index.html ）の「次回予告」に 2027-01-29 15:30予定 の第3四半期決算発表が掲載されたため追加。6247 日阪製作所は会社IRカレンダーで 2027-02-12 を再確認（変更なし）。confirmed_security_codes はこの日に一次資料で確かめた 4063・4204・6247 だけ。未確認: 7011・6622・6504・7806・278A・6524・6232（本 run は取得の許可確認が時間切れで開けず）、6376 日機装（会社IRカレンダー https://www.nikkiso.co.jp/ir/calendar.html が ROBOTS_UNREACHABLE で取得不可。2026-12-29 の別経路の試験で 2027-02-12 通期決算発表の掲載を見たが、本ファイルの取得手段で開き直せていないため未収録）。coverage_confirmed=false のまま。",
   "confirmed_security_codes": [
-    "7011"
+    "4063",
+    "4204",
+    "6247"
   ],
   "events": [
     {
-      "title": "Terra Drone 2027年1月期 第3四半期決算発表",
-      "security_code": "278A",
-      "company": "Terra Drone",
-      "fiscal_period": "2027年1月期 第3四半期",
-      "date": "2026-12-15",
+      "title": "信越化学工業 2027年3月期 第3四半期決算発表",
+      "security_code": "4063",
+      "company": "信越化学工業",
+      "fiscal_period": "2027年3月期 第3四半期",
+      "date": "2027-01-27",
       "timezone": "Asia/Tokyo",
       "country": "JP",
       "status": "CONFIRMED",
-      "source_url": "https://terra-drone.net/ir/ir-calendar/",
-      "source_checked_at": "2026-12-11T08:45:00Z",
-      "source_note": "会社IRカレンダーに「2026年12月15日（火） 2027年１月期 第3四半期決算発表」と掲載。時刻の記載なし。会社注記: 都合により予告なく変更する場合がある。"
+      "source_url": "https://www.shinetsu.co.jp/en/ir-calendar/",
+      "source_checked_at": "2026-12-29T12:30:00Z",
+      "source_note": "会社IRカレンダー（英語版）の「2027」欄に「January 27 Announcement of financial statements for the third quarter ＊Scheduled to be announced at 3:30 PM (JST)」と掲載（15:30 JST 発表予定）。読めたのは 2026-12-29 12:30 UTC 時点の写し（2026-12-30 に取得。ページの更新日 2026-12-18）。"
+    },
+    {
+      "title": "積水化学工業 2026年度 第3四半期決算発表",
+      "security_code": "4204",
+      "company": "積水化学工業",
+      "fiscal_period": "2026年度 第3四半期（2027年3月期）",
+      "date": "2027-01-29",
+      "timezone": "Asia/Tokyo",
+      "country": "JP",
+      "status": "CONFIRMED",
+      "source_url": "https://www.sekisuichemical.com/ir/index.html",
+      "source_checked_at": "2026-12-30T08:40:00Z",
+      "source_note": "会社IRトップの「次回予告」に「2026年度第3四半期決算発表 2027年1月29日(金) 15:30予定」と掲載（会社が公表した予定日。時刻は「予定」の表記）。2026-12-30 に取得（写しかどうかの表示なし）。"
     },
     {
       "title": "日阪製作所 2027年3月期 第3四半期決算発表",
@@ -29,8 +44,8 @@
       "country": "JP",
       "status": "CONFIRMED",
       "source_url": "https://www.hisaka.co.jp/ir_info/schedule.html",
-      "source_checked_at": "2026-12-10T13:43:00Z",
-      "source_note": "会社IRカレンダーの「2027予定」に「2月12日（金） 2027年3月期 第3四半期 決算発表」と掲載。時刻の記載なし。読めたのは 2026-12-10 13:43 UTC 時点の写し（2026-12-11 に取得）。重点監視銘柄（#831 7571097255）として収録。"
+      "source_checked_at": "2026-12-30T08:40:00Z",
+      "source_note": "会社IRカレンダーの「2027年予定」に「2月12日（金） 2027年3月期 第3四半期 決算発表」と掲載。時刻の記載なし。2026-12-30 に会社IRカレンダーを再取得して変更なしを確認。重点監視銘柄（#831 7571097255）として収録。"
     }
   ]
 }
