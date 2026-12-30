@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import textwrap
@@ -144,6 +145,29 @@ class Sandbox:
 
     def remote_tip(self) -> str:
         return git("rev-parse", "refs/heads/pages-previews", cwd=self.origin, check=False)
+
+    def install_flaky_git(self, *, failures: int) -> Path:
+        """Put a `git` on the publish PATH whose first `failures` fetches fail
+        like a broken transport (#1908); everything else is the real git.
+        Returns the counter file (one line per fetch attempted)."""
+        real = shutil.which("git")
+        assert real
+        counter = self.root / "fetch.count"
+        wrapper = self.bin / "git"
+        wrapper.write_text(textwrap.dedent(f"""\
+            #!/bin/sh
+            if [ "$1" = fetch ]; then
+              echo x >> "{counter}"
+              n=$(wc -l < "{counter}" | tr -d ' ')
+              if [ "$n" -le {failures} ]; then
+                echo "fatal: protocol error: bad pack header" >&2
+                exit 128
+              fi
+            fi
+            exec "{real}" "$@"
+            """))
+        wrapper.chmod(0o755)
+        return counter
 
     def remote_file(self, path: str, ref: str = "refs/heads/pages-previews") -> str | None:
         result = subprocess.run(["git", "show", f"{ref}:{path}"], cwd=self.origin,
@@ -290,6 +314,38 @@ class PreviewPublishConcurrencyTests(unittest.TestCase):
         self.assertIn("cannot read pages-previews from origin", log)
         self.assertNotIn("preview_ref", out)
         self.assertEqual(self.sb.remote_tip(), "refs/heads/pages-previews")  # branch never created
+
+    def test_transient_fetch_failure_is_retried(self):
+        # #1908: a transient `bad pack header` must not end the step.
+        self.sb.seed_namespace("pr-7", {"index.html": "PR 7"})
+        ws = self.sb.workspace("ws")
+        counter = self.sb.install_flaky_git(failures=1)
+        site = self.sb.site("site", {"index.html": "PR 8"})
+        rc, out, log = self.sb.run_publish(ws, site, pr=8)
+        self.assertEqual(rc, 0, log)
+        self.assertEqual(out["state"], "published")
+        self.assertEqual(out["attempts"], "2")
+        self.assertIn("preview fetch of pages-previews failed (exit 128, attempt 1/5)", log)
+        self.assertEqual(len(counter.read_text().splitlines()), 2)
+        self.assertEqual(out["preview_ref"], self.sb.remote_tip())
+        self.assertEqual(self.sb.remote_file("pr-7/index.html"), "PR 7")
+        self.assertEqual(self.sb.remote_file("pr-8/index.html"), "PR 8")
+
+    def test_fetch_failure_on_every_attempt_fails_closed(self):
+        self.sb.seed_namespace("pr-7", {"index.html": "PR 7"})
+        before = self.sb.remote_tip()
+        ws = self.sb.workspace("ws")
+        counter = self.sb.install_flaky_git(failures=99)
+        site = self.sb.site("site", {"index.html": "PR 8"})
+        rc, out, log = self.sb.run_publish(ws, site, pr=8, attempts=3)
+        self.assertNotEqual(rc, 0)
+        self.assertEqual(out.get("state"), "failed")
+        self.assertNotIn("preview_ref", out)
+        self.assertIn("failed after 3 attempts (no force push)", log)
+        self.assertEqual(len(counter.read_text().splitlines()), 3)
+        self.assertEqual(self.sb.remote_tip(), before)
+        self.assertIsNone(self.sb.remote_file("pr-8/index.html"))
+        self.assertEqual(self.sb.remote_file("pr-7/index.html"), "PR 7")
 
     def test_identical_content_still_publishes_a_commit_owned_by_this_run(self):
         site = self.sb.site("site", {"index.html": "same"})

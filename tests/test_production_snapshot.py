@@ -20,6 +20,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import tarfile
 import tempfile
@@ -126,6 +127,33 @@ def git(*args: str, cwd: Path, check: bool = True) -> str:
     return result.stdout.strip()
 
 
+def install_flaky_git(bin_dir: Path, *, failures: int) -> Path:
+    """A `git` on PATH whose first `failures` fetches die like a broken transport.
+
+    Every other command (and every later fetch) is the real git. Returns the
+    counter file: one line per fetch attempted.
+    """
+    bin_dir.mkdir(parents=True, exist_ok=True)
+    real = shutil.which("git")
+    assert real
+    counter = bin_dir / "fetch.count"
+    wrapper = bin_dir / "git"
+    wrapper.write_text(textwrap.dedent(f"""\
+        #!/bin/sh
+        if [ "$1" = fetch ]; then
+          echo x >> "{counter}"
+          n=$(wc -l < "{counter}" | tr -d ' ')
+          if [ "$n" -le {failures} ]; then
+            echo "fatal: protocol error: bad pack header" >&2
+            exit 128
+          fi
+        fi
+        exec "{real}" "$@"
+        """))
+    wrapper.chmod(0o755)
+    return counter
+
+
 SITE_FILES: dict[str, bytes] = {
     "index.html": (
         '<html><head><link rel="stylesheet" href="/Sado-Investment-Lab/assets/site.css">'
@@ -202,12 +230,15 @@ class Sandbox:
         })
         return rc, log
 
-    def publish(self, *, attempts: int = 5) -> tuple[int, dict, str]:
-        return self._run("Publish production snapshot", {
+    def publish(self, *, attempts: int = 5, path_prefix: Path | None = None) -> tuple[int, dict, str]:
+        env = {
             "SOURCE_SHA": SOURCE_SHA,
             "SNAPSHOT_MAX_ATTEMPTS": str(attempts),
             "SNAPSHOT_BACKOFF_SECONDS": "0",
-        })
+        }
+        if path_prefix is not None:
+            env["PATH"] = f"{path_prefix}{os.pathsep}{os.environ['PATH']}"
+        return self._run("Publish production snapshot", env)
 
     def remote_tip(self) -> str:
         return git("rev-parse", "refs/heads/pages-previews", cwd=self.origin, check=False)
@@ -330,6 +361,35 @@ class ProductionSnapshotPublishTest(unittest.TestCase):
         self.assertIsNone(self.sb.remote_bytes("production/index.html"))
         self.assertEqual(len(self.sb.remote_tree("pr-99/")), 3)
 
+
+    def test_transient_fetch_failure_is_retried(self) -> None:
+        # #1908: run 52646656696 died on `bad pack header` in the first fetch.
+        self.sb.seed_branch({"pr-7/index.html": "PR 7"})
+        counter = install_flaky_git(self.sb.root / "flaky-bin", failures=1)
+        rc, out, log = self.sb.publish(path_prefix=counter.parent)
+        self.assertEqual(rc, 0, log)
+        self.assertEqual(out["state"], "published")
+        self.assertEqual(out["attempts"], "2")
+        self.assertIn("production snapshot fetch of pages-previews failed (exit 128, attempt 1/5)", log)
+        self.assertEqual(len(counter.read_text().splitlines()), 2)
+        self.assertEqual(out["snapshot_ref"], self.sb.remote_tip())
+        self.assertEqual(self.sb.remote_bytes("production/index.html"), SITE_FILES["index.html"])
+        self.assertEqual(self.sb.remote_bytes("pr-7/index.html"), b"PR 7")
+
+    def test_fetch_failure_on_every_attempt_fails_closed(self) -> None:
+        self.sb.seed_branch({"pr-7/index.html": "PR 7"})
+        before = self.sb.remote_tip()
+        counter = install_flaky_git(self.sb.root / "flaky-bin", failures=99)
+        rc, out, log = self.sb.publish(attempts=3, path_prefix=counter.parent)
+        self.assertNotEqual(rc, 0)
+        self.assertEqual(out.get("state"), "failed")
+        self.assertNotIn("snapshot_ref", out)
+        self.assertIn("failed after 3 attempts (no force push)", log)
+        self.assertEqual(len(counter.read_text().splitlines()), 3)
+        # Nothing pushed, no fresh branch: the remote tip is untouched.
+        self.assertEqual(self.sb.remote_tip(), before)
+        self.assertIsNone(self.sb.remote_bytes("production/index.html"))
+        self.assertEqual(self.sb.remote_bytes("pr-7/index.html"), b"PR 7")
 
 if __name__ == "__main__":
     unittest.main()
