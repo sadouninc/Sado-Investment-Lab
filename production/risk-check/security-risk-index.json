@@ -51,7 +51,7 @@
     "news_theme": {
       "status": "OK",
       "path": "data/candidates/news-theme.json",
-      "last_updated": "2026-12-29"
+      "last_updated": "2026-12-30"
     },
     "relations": {
       "status": "STALE",
@@ -89,7 +89,7 @@
   },
   "research_feed_source": {
     "status": "OK",
-    "generated_at": "2026-12-30T10:59:41+00:00",
+    "generated_at": "2026-12-30T12:56:43+00:00",
     "reason": null,
     "skipped_tickers": 0
   },
@@ -146,7 +146,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-29"
+          "last_updated": "2026-12-30"
         },
         "relations": {
           "status": "STALE",
@@ -271,7 +271,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-29"
+          "last_updated": "2026-12-30"
         },
         "relations": {
           "status": "STALE",
@@ -396,7 +396,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-29"
+          "last_updated": "2026-12-30"
         },
         "relations": {
           "status": "STALE",
@@ -566,7 +566,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-29"
+          "last_updated": "2026-12-30"
         },
         "relations": {
           "status": "STALE",
@@ -671,7 +671,9 @@
             "https://www.mod.go.jp/j/budget/yosan_gaiyo/fy2027/yosan_20261225.pdf",
             "https://www.mod.go.jp/j/budget/yosan_gaiyo/fy2027/yosan_20260831.pdf",
             "https://www.mofa.go.jp/mofaj/fp/nsp/pageit_000001_03415.html",
-            "https://www.cas.go.jp/jp/seisaku/nipponseichosenryaku/pdf/jgs2026.pdf"
+            "https://www.cas.go.jp/jp/seisaku/nipponseichosenryaku/pdf/jgs2026.pdf",
+            "https://www5.cao.go.jp/keizai-shimon/kaigi/minutes/2026/1224shiryo_03.pdf",
+            "https://www.mod.go.jp/atla/soubiseisaku/boueisangyou_strategy/dibs_gaiyo_202612_jp.pdf"
           ],
           "source_ref": [],
           "occurred_at": "2026-11-26",
@@ -729,7 +731,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-29"
+          "last_updated": "2026-12-30"
         },
         "relations": {
           "status": "STALE",
@@ -992,7 +994,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-29"
+          "last_updated": "2026-12-30"
         },
         "relations": {
           "status": "STALE",
@@ -1109,7 +1111,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-29"
+          "last_updated": "2026-12-30"
         },
         "relations": {
           "status": "STALE",
@@ -1234,7 +1236,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-29"
+          "last_updated": "2026-12-30"
         },
         "relations": {
           "status": "STALE",
@@ -1379,7 +1381,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-29"
+          "last_updated": "2026-12-30"
         },
         "relations": {
           "status": "STALE",
@@ -1496,7 +1498,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-29"
+          "last_updated": "2026-12-30"
         },
         "relations": {
           "status": "STALE",
@@ -1689,7 +1691,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-29"
+          "last_updated": "2026-12-30"
         },
         "relations": {
           "status": "STALE",
@@ -1832,7 +1834,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-29"
+          "last_updated": "2026-12-30"
         },
         "relations": {
           "status": "STALE",
@@ -2005,7 +2007,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-29"
+          "last_updated": "2026-12-30"
         },
         "relations": {
           "status": "STALE",
@@ -2181,7 +2183,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-29"
+          "last_updated": "2026-12-30"
         },
         "relations": {
           "status": "STALE",
@@ -2352,7 +2354,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-29"
+          "last_updated": "2026-12-30"
         },
         "relations": {
           "status": "STALE",
@@ -2477,7 +2479,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-29"
+          "last_updated": "2026-12-30"
         },
         "relations": {
           "status": "STALE",
@@ -2602,7 +2604,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-29"
+          "last_updated": "2026-12-30"
         },
         "relations": {
           "status": "STALE",
@@ -2727,7 +2729,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-29"
+          "last_updated": "2026-12-30"
         },
         "relations": {
           "status": "STALE",
@@ -2852,7 +2854,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-29"
+          "last_updated": "2026-12-30"
         },
         "relations": {
           "status": "STALE",
@@ -2977,7 +2979,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-29"
+          "last_updated": "2026-12-30"
         },
         "relations": {
           "status": "STALE",
@@ -3102,7 +3104,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-29"
+          "last_updated": "2026-12-30"
         },
         "relations": {
           "status": "STALE",
@@ -3227,7 +3229,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-29"
+          "last_updated": "2026-12-30"
         },
         "relations": {
           "status": "STALE",
@@ -3352,7 +3354,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-29"
+          "last_updated": "2026-12-30"
         },
         "relations": {
           "status": "STALE",
@@ -3470,7 +3472,10 @@
             "https://www.mod.go.jp/j/budget/yosan_gaiyo/fy2027/yosan_20260831.pdf",
             "https://www.acsl.co.jp/en/news-release/press-release/4709/",
             "https://www.mofa.go.jp/mofaj/fp/nsp/pageit_000001_03415.html",
-            "https://www.cas.go.jp/jp/seisaku/nipponseichosenryaku/pdf/jgs2026.pdf"
+            "https://www.cas.go.jp/jp/seisaku/nipponseichosenryaku/pdf/jgs2026.pdf",
+            "https://www5.cao.go.jp/keizai-shimon/kaigi/minutes/2026/1224shiryo_03.pdf",
+            "https://www.mod.go.jp/atla/soubiseisaku/boueisangyou_strategy/dibs_gaiyo_202612_jp.pdf",
+            "https://www.acsl.co.jp/news-release/press-release/5034/"
           ],
           "source_ref": [],
           "occurred_at": "2026-11-13",
@@ -3528,7 +3533,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-29"
+          "last_updated": "2026-12-30"
         },
         "relations": {
           "status": "STALE",
@@ -3772,7 +3777,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-29"
+          "last_updated": "2026-12-30"
         },
         "relations": {
           "status": "STALE",
@@ -3914,7 +3919,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-29"
+          "last_updated": "2026-12-30"
         },
         "relations": {
           "status": "STALE",
@@ -4055,7 +4060,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-29"
+          "last_updated": "2026-12-30"
         },
         "relations": {
           "status": "STALE",
@@ -4180,7 +4185,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-29"
+          "last_updated": "2026-12-30"
         },
         "relations": {
           "status": "STALE",
@@ -4305,7 +4310,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-29"
+          "last_updated": "2026-12-30"
         },
         "relations": {
           "status": "STALE",
@@ -4448,7 +4453,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-29"
+          "last_updated": "2026-12-30"
         },
         "relations": {
           "status": "STALE",
@@ -4659,7 +4664,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-29"
+          "last_updated": "2026-12-30"
         },
         "relations": {
           "status": "STALE",
@@ -4810,7 +4815,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-29"
+          "last_updated": "2026-12-30"
         },
         "relations": {
           "status": "STALE",
@@ -5004,7 +5009,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-29"
+          "last_updated": "2026-12-30"
         },
         "relations": {
           "status": "STALE",
@@ -5129,7 +5134,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-29"
+          "last_updated": "2026-12-30"
         },
         "relations": {
           "status": "STALE",
@@ -5254,7 +5259,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-29"
+          "last_updated": "2026-12-30"
         },
         "relations": {
           "status": "STALE",
@@ -5426,7 +5431,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-29"
+          "last_updated": "2026-12-30"
         },
         "relations": {
           "status": "STALE",
@@ -5551,7 +5556,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-29"
+          "last_updated": "2026-12-30"
         },
         "relations": {
           "status": "STALE",
@@ -5676,7 +5681,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-29"
+          "last_updated": "2026-12-30"
         },
         "relations": {
           "status": "STALE",
@@ -5801,7 +5806,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-29"
+          "last_updated": "2026-12-30"
         },
         "relations": {
           "status": "STALE",
@@ -5926,7 +5931,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-29"
+          "last_updated": "2026-12-30"
         },
         "relations": {
           "status": "STALE",
@@ -6051,7 +6056,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-29"
+          "last_updated": "2026-12-30"
         },
         "relations": {
           "status": "STALE",
@@ -6176,7 +6181,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-29"
+          "last_updated": "2026-12-30"
         },
         "relations": {
           "status": "STALE",
@@ -6301,7 +6306,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-29"
+          "last_updated": "2026-12-30"
         },
         "relations": {
           "status": "STALE",
@@ -6402,7 +6407,10 @@
             "https://www.mhi.com/jp/finance/library/result/pdf/fy20262q/presentation.pdf",
             "https://www.mofa.go.jp/mofaj/fp/nsp/pageit_000001_03415.html",
             "https://www.mod.go.jp/atla/souhon/supply/jisseki/pdf/r07_chotatsu_jisseki.pdf",
-            "https://www.kantei.go.jp/jp/105/actions/202608/26gx.html"
+            "https://www.kantei.go.jp/jp/105/actions/202608/26gx.html",
+            "https://www.meti.go.jp/press/2026/12/20261225010.html",
+            "https://www5.cao.go.jp/keizai-shimon/kaigi/minutes/2026/1224shiryo_03.pdf",
+            "https://www.mod.go.jp/atla/soubiseisaku/boueisangyou_strategy/dibs_gaiyo_202612_jp.pdf"
           ],
           "source_ref": [],
           "occurred_at": "2026-11-06",
@@ -6460,7 +6468,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-29"
+          "last_updated": "2026-12-30"
         },
         "relations": {
           "status": "STALE",
@@ -6745,7 +6753,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-29"
+          "last_updated": "2026-12-30"
         },
         "relations": {
           "status": "STALE",
@@ -6862,7 +6870,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-29"
+          "last_updated": "2026-12-30"
         },
         "relations": {
           "status": "STALE",
@@ -7005,7 +7013,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-29"
+          "last_updated": "2026-12-30"
         },
         "relations": {
           "status": "STALE",
@@ -7130,7 +7138,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-29"
+          "last_updated": "2026-12-30"
         },
         "relations": {
           "status": "STALE",
@@ -7255,7 +7263,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-29"
+          "last_updated": "2026-12-30"
         },
         "relations": {
           "status": "STALE",
@@ -7380,7 +7388,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-29"
+          "last_updated": "2026-12-30"
         },
         "relations": {
           "status": "STALE",
