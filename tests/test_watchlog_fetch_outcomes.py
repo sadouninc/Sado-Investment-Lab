@@ -165,6 +165,13 @@ class CliTests(unittest.TestCase):
             self.assertEqual(self.run_cli("--log", f"ASAHI={obj}")[0], 2)
             self.assertEqual(self.run_cli("--log", f"ASAHI={Path(tmp) / 'missing.json'}")[0], 2)
             self.assertEqual(self.run_cli("--log", f"NAGI={obj}")[0], 2)
+            # Deep nesting (Amazon Q, PR #1926 5103170570): exit 2, not RecursionError.
+            deep = Path(tmp) / "deep.json"
+            deep.write_text("[" * 100000 + "]" * 100000, encoding="utf-8")
+            self.assertEqual(self.run_cli("--log", f"ASAHI={deep}")[0], 2)
+            nested = Path(tmp) / "nested.json"
+            nested.write_text("[[[]]]", encoding="utf-8")
+            self.assertEqual(self.run_cli("--log", f"ASAHI={nested}")[0], 2)
             self.assertEqual(self.run_cli("--log", f"ASAHI={obj}", "--since", "2026-12-31", "--until", "2026-12-30")[0], 2)
 
 

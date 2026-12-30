@@ -194,14 +194,19 @@ class DayWorker:
 
 
 def _flatten(data: Any, path: str) -> list[dict[str, Any]]:
+    """Accept one array of comments, or one array of page arrays (one level only)."""
+
     if not isinstance(data, list):
         raise InputError(f"{path}: コメントの配列ではない")
     out: list[dict[str, Any]] = []
     for item in data:
-        if isinstance(item, list):  # pages saved as an array of arrays
-            out.extend(_flatten(item, path))
-        elif isinstance(item, dict):
+        if isinstance(item, dict):
             out.append(item)
+        elif isinstance(item, list):  # pages saved as an array of arrays
+            for inner in item:
+                if not isinstance(inner, dict):
+                    raise InputError(f"{path}: ページの配列の中にコメントでない要素がある（入れ子は1段まで）")
+                out.append(inner)
         else:
             raise InputError(f"{path}: コメントでない要素がある")
     return out
@@ -212,8 +217,8 @@ def load_comments(path: Path) -> list[dict[str, Any]]:
         data = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError as exc:
         raise InputError(f"{path}: ファイルがない") from exc
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise InputError(f"{path}: JSON として読めない（{exc}）") from exc
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, RecursionError) as exc:
+        raise InputError(f"{path}: JSON として読めない（{type(exc).__name__}）") from exc
     comments = _flatten(data, str(path))
     for c in comments:
         if not isinstance(c.get("body"), str) or not isinstance(c.get("created_at"), str) or "id" not in c:
