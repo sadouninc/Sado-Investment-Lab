@@ -766,11 +766,14 @@ function riskCheckCore(config) {
         updated: updated ? fill(t.upcoming_source_updated, { date: updated }) : t.coverage_date_unknown
       });
       text += '。';
-      if (unconfirmed(row)) {
+      var confirmed = securityConfirmed(row);
+      if (confirmed === false) {
+        // #1919（🌙ルナ #1247 8220702578）: この銘柄が未確認なら、情報源全体の状態（「確認済み」など）より
+        // 先に書く。先頭の「確認済み」を見て、この銘柄も確かめ済みと読み違えないため。行の末尾は「。」1つ。
+        text = t.upcoming_source_security_unconfirmed + text;
+      } else if (unconfirmed(row)) {
         // #1828（⭐️ミナ P3-1・P3-2）: 枠の1行目と同じ注意をくり返さない。行の末尾は「。」。
-        var confirmed = securityConfirmed(row);
-        var note = confirmed === false ? t.upcoming_source_security_unconfirmed :
-          unconfirmedNote(row, key, false).replace(/（[^（）]*）$/, '');
+        var note = unconfirmedNote(row, key, false).replace(/（[^（）]*）$/, '');
         text += /。$/.test(note) ? note : note + '。';
       }
       notes.push(text);
