@@ -26,7 +26,9 @@ RIN_PREFIX = "From: 🎐リン"
 LIST_MARKER = "<!-- rin-inbox-list -->"
 HEAD_LINES = 6
 TO_RE = re.compile(r"^To:.*🎐リン", re.M)
-KEYWORD_RE = re.compile(r"依頼|お願い|承認|要求|request", re.I)
+# 「確認願います」「〜してほしい」も依頼に数える（🌙ルナ #1247 8204483147 の取りこぼし、12/30）
+KEYWORD_RE = re.compile(r"依頼|願い|ほしい|承認|要求|request", re.I)
+CC_RE = re.compile(r"[（(]\s*CC[:：][^）)]*[）)]")
 FROM_RE = re.compile(r"^From:\s*(\S+)")
 KIND_RE = re.compile(r"^種別:\s*(.+)$", re.M)
 
@@ -43,7 +45,9 @@ def is_request(comment: dict) -> bool:
     if is_rin(comment):
         return False
     head = _head(comment.get("body") or "")
-    return bool(TO_RE.search(head) and KEYWORD_RE.search(head))
+    # 「To: 🌸サクラ（CC: 🎐リン）」のように CC にだけいるものは🎐リン宛ての依頼に数えない（12/30）
+    to_part = CC_RE.sub("", head)
+    return bool(TO_RE.search(to_part) and KEYWORD_RE.search(head))
 
 
 def _issue_number(comment: dict) -> str:
