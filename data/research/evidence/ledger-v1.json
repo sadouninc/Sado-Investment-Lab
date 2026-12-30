@@ -1,6 +1,68 @@
 {
   "schema_version": 1,
-  "sources": [],
-  "facts": [],
-  "edges": []
+  "sources": [
+    {
+      "source_id": "source:df27835153ec2da097cc44cf",
+      "source_type": "IR",
+      "publisher": "株式会社ダイヘン",
+      "published_at": "2026-11-04T15:00:00+00:00",
+      "observed_at": "2026-12-30T08:35:00+00:00",
+      "canonical_ref": "https://www.daihen.co.jp/ir/summary_pdf/2026_1105_kessan.pdf",
+      "content_hash": null,
+      "authority": "PRIMARY",
+      "status": "CURRENT"
+    }
+  ],
+  "facts": [
+    {
+      "fact_id": "fact:15160b3da80cffda3f3b0db8",
+      "source_id": "source:df27835153ec2da097cc44cf",
+      "entity_type": "COMPANY",
+      "entity_id": "6622",
+      "field": "material_processing_orders_received",
+      "value": 59965,
+      "unit": "JPY_million",
+      "period": "FY2027-H1 (2026-04-01..2026-09-30)",
+      "as_of": "2026-09-30",
+      "locator": "p.2 （参考）セグメント別の状況 マテリアルプロセシング",
+      "confidence": "HIGH"
+    },
+    {
+      "fact_id": "fact:792b17a53abb23d36a627fb7",
+      "source_id": "source:df27835153ec2da097cc44cf",
+      "entity_type": "COMPANY",
+      "entity_id": "6622",
+      "field": "material_processing_net_sales",
+      "value": 47593,
+      "unit": "JPY_million",
+      "period": "FY2027-H1 (2026-04-01..2026-09-30)",
+      "as_of": "2026-09-30",
+      "locator": "p.2 （参考）セグメント別の状況 マテリアルプロセシング",
+      "confidence": "HIGH"
+    },
+    {
+      "fact_id": "fact:8d2e55f1ca0002cd7a213d83",
+      "source_id": "source:df27835153ec2da097cc44cf",
+      "entity_type": "COMPANY",
+      "entity_id": "6622",
+      "field": "material_processing_operating_income",
+      "value": 5011,
+      "unit": "JPY_million",
+      "period": "FY2027-H1 (2026-04-01..2026-09-30)",
+      "as_of": "2026-09-30",
+      "locator": "p.2 （参考）セグメント別の状況 マテリアルプロセシング",
+      "confidence": "HIGH"
+    }
+  ],
+  "edges": [
+    {
+      "edge_id": "edge:df8b9de7366655766412fc5b",
+      "relation": "SUPPORTS",
+      "created_at": "2026-12-30T08:35:00+00:00",
+      "actor": "REI",
+      "note": "一次。マテリアルプロセシングの中間期（2026年4〜9月）は受注 599億円（前年同期比 +61.6%）、売上 475億円（+32.1%）、営業利益 50億円（+54.4%）。高い受注が売上・利益の増加につながっている（続くかは第3四半期の決算で確かめる）。出典: 2027年3月期 第2四半期（中間期）決算短信 p.2、2026-11-05。",
+      "from": "source:df27835153ec2da097cc44cf",
+      "to": "hyp-6622-multi-driver-profit"
+    }
+  ]
 }
