@@ -90,7 +90,7 @@
   },
   "research_feed_source": {
     "status": "OK",
-    "generated_at": "2026-12-30T02:57:24+00:00",
+    "generated_at": "2026-12-30T03:15:13+00:00",
     "reason": null,
     "skipped_tickers": 0
   },
@@ -806,7 +806,26 @@
           "note": "#259（防衛ドローンのテーマ構成銘柄）の FOUNDING_CANDIDATE。#467 の比較研究の対象でもある。仮説ファイルは未作成。"
         }
       ],
-      "research_feed": []
+      "research_feed": [
+        {
+          "research_id": "kaede-20261230-01",
+          "revision": 1,
+          "status": "flash",
+          "importance": "high",
+          "summary": "一次。2026-12-18、防衛省・経済産業省が我が国初の「防衛産業基盤戦略」を共同で策定したと公表した。概要では、独立行政法人「防衛産業基盤整備機構（仮称）」の新設、無人アセットの国産化・国産化要件の規則制定、デュアルユース/ディフェンステックSUへの出資制度、KPI（装備品サプライチェーン国産化比率 約67%→約75%、防衛装備移転額 約550億円→約1兆円 2035）を示す。公表は12/18で、本記録は12/30 08:10 JST の見張り run で一次を読んで遅れて見つけたもので新着ではない（公表時刻は不明のため日付のみ）。企業名・予算額・機数の記載なし。",
+          "event_as_of": "2026-12-18T00:00:00+09:00",
+          "recorded_at": "2026-12-30T08:19:29+09:00",
+          "feed_published_at": "2026-12-30T03:12:41Z",
+          "source_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1815#issuecomment-8208314861",
+          "hypothesis_impact": "防衛ドローンの国産化テーマ（278A・6232）と防衛大手（7011）の事業環境の制度面の方針。予算・契約ではないため、news-theme.json の点数・change_signal を変える材料ではない（観測）。次の供給 run で theme_relevance への出典追記を判断する。",
+          "open_questions": [
+            "各社の受注・売上への寄与（未確認）",
+            "戦略本体（industrial_base.pdf）の記載は未読で、概要との差は未確認",
+            "出資制度・新法人の予算額と開始時期",
+            "公表は12/18で、本記録は遅れての検出（元の記録 https://github.com/sadouninc/Sado-Investment-Lab/issues/1277#issuecomment-8203152595 ）"
+          ]
+        }
+      ]
     },
     "285A": {
       "security_code": "285A",
@@ -3618,6 +3637,24 @@
         }
       ],
       "research_feed": [
+        {
+          "research_id": "kaede-20261230-01",
+          "revision": 1,
+          "status": "flash",
+          "importance": "high",
+          "summary": "一次。2026-12-18、防衛省・経済産業省が我が国初の「防衛産業基盤戦略」を共同で策定したと公表した。概要では、独立行政法人「防衛産業基盤整備機構（仮称）」の新設、無人アセットの国産化・国産化要件の規則制定、デュアルユース/ディフェンステックSUへの出資制度、KPI（装備品サプライチェーン国産化比率 約67%→約75%、防衛装備移転額 約550億円→約1兆円 2035）を示す。公表は12/18で、本記録は12/30 08:10 JST の見張り run で一次を読んで遅れて見つけたもので新着ではない（公表時刻は不明のため日付のみ）。企業名・予算額・機数の記載なし。",
+          "event_as_of": "2026-12-18T00:00:00+09:00",
+          "recorded_at": "2026-12-30T08:19:29+09:00",
+          "feed_published_at": "2026-12-30T03:12:41Z",
+          "source_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1815#issuecomment-8208314861",
+          "hypothesis_impact": "防衛ドローンの国産化テーマ（278A・6232）と防衛大手（7011）の事業環境の制度面の方針。予算・契約ではないため、news-theme.json の点数・change_signal を変える材料ではない（観測）。次の供給 run で theme_relevance への出典追記を判断する。",
+          "open_questions": [
+            "各社の受注・売上への寄与（未確認）",
+            "戦略本体（industrial_base.pdf）の記載は未読で、概要との差は未確認",
+            "出資制度・新法人の予算額と開始時期",
+            "公表は12/18で、本記録は遅れての検出（元の記録 https://github.com/sadouninc/Sado-Investment-Lab/issues/1277#issuecomment-8203152595 ）"
+          ]
+        },
         {
           "research_id": "rei-20261227-mod-fy2027-uav",
           "revision": 1,
@@ -6584,6 +6621,24 @@
         }
       ],
       "research_feed": [
+        {
+          "research_id": "kaede-20261230-01",
+          "revision": 1,
+          "status": "flash",
+          "importance": "high",
+          "summary": "一次。2026-12-18、防衛省・経済産業省が我が国初の「防衛産業基盤戦略」を共同で策定したと公表した。概要では、独立行政法人「防衛産業基盤整備機構（仮称）」の新設、無人アセットの国産化・国産化要件の規則制定、デュアルユース/ディフェンステックSUへの出資制度、KPI（装備品サプライチェーン国産化比率 約67%→約75%、防衛装備移転額 約550億円→約1兆円 2035）を示す。公表は12/18で、本記録は12/30 08:10 JST の見張り run で一次を読んで遅れて見つけたもので新着ではない（公表時刻は不明のため日付のみ）。企業名・予算額・機数の記載なし。",
+          "event_as_of": "2026-12-18T00:00:00+09:00",
+          "recorded_at": "2026-12-30T08:19:29+09:00",
+          "feed_published_at": "2026-12-30T03:12:41Z",
+          "source_url": "https://github.com/sadouninc/Sado-Investment-Lab/issues/1815#issuecomment-8208314861",
+          "hypothesis_impact": "防衛ドローンの国産化テーマ（278A・6232）と防衛大手（7011）の事業環境の制度面の方針。予算・契約ではないため、news-theme.json の点数・change_signal を変える材料ではない（観測）。次の供給 run で theme_relevance への出典追記を判断する。",
+          "open_questions": [
+            "各社の受注・売上への寄与（未確認）",
+            "戦略本体（industrial_base.pdf）の記載は未読で、概要との差は未確認",
+            "出資制度・新法人の予算額と開始時期",
+            "公表は12/18で、本記録は遅れての検出（元の記録 https://github.com/sadouninc/Sado-Investment-Lab/issues/1277#issuecomment-8203152595 ）"
+          ]
+        },
         {
           "research_id": "rei-20261228-mod-fy2027-total",
           "revision": 2,
