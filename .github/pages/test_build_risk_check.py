@@ -2626,6 +2626,29 @@ setTimeout(function () {
         self.assertFalse(notes[0].endswith("。。"), notes[0])
         self.assertNotIn("。。", notes[0])
 
+    # --- #1923（PR #1922 ❤️レイ P3-1）: status が無い行・status: null の行でも、銘柄が未確認なら注意文が先頭 ---
+
+    def test_1923_unconfirmed_security_without_status_key_comes_first(self):
+        # AC1: status キーが無い行（実装では UNKNOWN 扱い）でも先頭に書く。完全一致で固定する。
+        index = self._zero_upcoming({
+            "events:earnings": {"path": "x", "last_updated": "2026-12-26", "security_confirmed": False}})
+        notes = self.run_core(index, "285A")["emptyUpcomingSources"]
+        self.assertEqual(["この銘柄の日程は未確認です。決算の予定（🌅アサヒ）の情報源: 状態不明（UNKNOWN）・最終更新 2026-12-26。"],
+                         notes)
+
+    def test_1923_unconfirmed_security_with_null_status_and_date_comes_first_once(self):
+        # AC2: status: null・last_updated: null でも、注意文が先頭に1回だけ、末尾は「更新日不明。」。
+        index = self._zero_upcoming({
+            "events:earnings": {"status": None, "path": "x", "last_updated": None, "security_confirmed": False}})
+        notes = self.run_core(index, "285A")["emptyUpcomingSources"]
+        self.assertEqual(1, len(notes), notes)
+        head = brc.TEXT["upcoming_source_security_unconfirmed"]
+        self.assertEqual("この銘柄の日程は未確認です。", head)
+        self.assertTrue(notes[0].startswith(head), notes[0])
+        self.assertEqual(1, notes[0].count(head), notes[0])
+        self.assertTrue(notes[0].endswith("更新日不明。"), notes[0])
+        self.assertNotIn("。。", notes[0])
+
     # ------------------------------------------------------------ #1834 根拠カードの読み違いを減らす（⭐️ミナ P2-1・P3-1〜P3-3）
 
     def _direct_index(self, *direct: dict) -> dict:
