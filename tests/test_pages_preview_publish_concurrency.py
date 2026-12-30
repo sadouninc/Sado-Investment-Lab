@@ -146,21 +146,28 @@ class Sandbox:
     def remote_tip(self) -> str:
         return git("rev-parse", "refs/heads/pages-previews", cwd=self.origin, check=False)
 
-    def install_flaky_git(self, *, failures: int) -> Path:
-        """Put a `git` on the publish PATH whose first `failures` fetches fail
-        like a broken transport (#1908); everything else is the real git.
-        Returns the counter file (one line per fetch attempted)."""
+    def install_flaky_git(self, *, failures: int, command: str = "fetch") -> Path:
+        """Put a `git` on the publish PATH whose first `failures` runs of
+        `command` exit 128: "fetch" fails like a broken transport (#1908),
+        "worktree add" like a damaged checkout (#1916); everything else is the
+        real git. Returns the counter file (one line per `command` attempted)."""
         real = shutil.which("git")
         assert real
-        counter = self.root / "fetch.count"
+        match, counter_name, message = {
+            "fetch": ('[ "$1" = fetch ]', "fetch.count",
+                      "fatal: protocol error: bad pack header"),
+            "worktree add": ('[ "$1" = worktree ] && [ "$2" = add ]', "worktree-add.count",
+                             "fatal: could not open 'objects/pack': bad pack header"),
+        }[command]
+        counter = self.root / counter_name
         wrapper = self.bin / "git"
         wrapper.write_text(textwrap.dedent(f"""\
             #!/bin/sh
-            if [ "$1" = fetch ]; then
+            if {match}; then
               echo x >> "{counter}"
               n=$(wc -l < "{counter}" | tr -d ' ')
               if [ "$n" -le {failures} ]; then
-                echo "fatal: protocol error: bad pack header" >&2
+                echo "{message}" >&2
                 exit 128
               fi
             fi
@@ -336,6 +343,40 @@ class PreviewPublishConcurrencyTests(unittest.TestCase):
         before = self.sb.remote_tip()
         ws = self.sb.workspace("ws")
         counter = self.sb.install_flaky_git(failures=99)
+        site = self.sb.site("site", {"index.html": "PR 8"})
+        rc, out, log = self.sb.run_publish(ws, site, pr=8, attempts=3)
+        self.assertNotEqual(rc, 0)
+        self.assertEqual(out.get("state"), "failed")
+        self.assertNotIn("preview_ref", out)
+        self.assertIn("failed after 3 attempts (no force push)", log)
+        self.assertEqual(len(counter.read_text().splitlines()), 3)
+        self.assertEqual(self.sb.remote_tip(), before)
+        self.assertIsNone(self.sb.remote_file("pr-8/index.html"))
+        self.assertEqual(self.sb.remote_file("pr-7/index.html"), "PR 7")
+
+    def test_transient_worktree_add_failure_is_retried(self):
+        # #1916 (PR #1915 P3-1): the fetch succeeds but `git worktree add` of the
+        # fetched tip fails once; the next attempt must publish.
+        self.sb.seed_namespace("pr-7", {"index.html": "PR 7"})
+        ws = self.sb.workspace("ws")
+        counter = self.sb.install_flaky_git(failures=1, command="worktree add")
+        site = self.sb.site("site", {"index.html": "PR 8"})
+        rc, out, log = self.sb.run_publish(ws, site, pr=8)
+        self.assertEqual(rc, 0, log)
+        self.assertEqual(out["state"], "published")
+        self.assertEqual(out["attempts"], "2")
+        self.assertIn("preview worktree add of pages-previews failed (exit 128, attempt 1/5)", log)
+        self.assertNotIn("preview fetch of pages-previews failed", log)
+        self.assertEqual(len(counter.read_text().splitlines()), 2)
+        self.assertEqual(out["preview_ref"], self.sb.remote_tip())
+        self.assertEqual(self.sb.remote_file("pr-7/index.html"), "PR 7")
+        self.assertEqual(self.sb.remote_file("pr-8/index.html"), "PR 8")
+
+    def test_worktree_add_failure_on_every_attempt_fails_closed(self):
+        self.sb.seed_namespace("pr-7", {"index.html": "PR 7"})
+        before = self.sb.remote_tip()
+        ws = self.sb.workspace("ws")
+        counter = self.sb.install_flaky_git(failures=99, command="worktree add")
         site = self.sb.site("site", {"index.html": "PR 8"})
         rc, out, log = self.sb.run_publish(ws, site, pr=8, attempts=3)
         self.assertNotEqual(rc, 0)
