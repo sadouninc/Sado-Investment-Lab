@@ -90,7 +90,7 @@
   },
   "research_feed_source": {
     "status": "OK",
-    "generated_at": "2026-12-29T23:49:30+00:00",
+    "generated_at": "2026-12-30T02:57:24+00:00",
     "reason": null,
     "skipped_tickers": 0
   },
@@ -4834,7 +4834,7 @@
       "hypotheses": [
         {
           "hypothesis_id": "hyp-6622-multi-driver-profit",
-          "version": 2,
+          "version": 3,
           "status": "ACTIVE",
           "statement": "AI/DC向けMaterial Processingの成長に加え、Energy Managementの蓄電池・電力インフラ受注とFA回復が異なる時間軸で利益成長を重ねる可能性。",
           "must_happen": [
@@ -4848,9 +4848,10 @@
           ],
           "time_horizon": "FY2027-FY2028",
           "source_refs": [
-            "https://www.daihen.co.jp/ir/summary_pdf/2026_0804_kessan.pdf"
+            "https://www.daihen.co.jp/ir/summary_pdf/2026_0804_kessan.pdf",
+            "https://www.daihen.co.jp/ir/summary_pdf/2026_1105_kessan.pdf"
           ],
-          "revised_at": "2026-12-09",
+          "revised_at": "2026-12-30",
           "evidence": {
             "supporting": 0,
             "contradicting": 0,
@@ -4867,7 +4868,7 @@
             "conclusion": "AIデータセンター向けと電力インフラ・蓄電池、工場自動化の回復が、時期をずらして利益を押し上げる見方。",
             "tailwind": "AI・データセンター向けの材料加工と、電力インフラ・蓄電池の受注という複数の柱を想定。",
             "caution": "電力インフラの受注が売上・利益になるまで時間がかかりうる。AI投資が鈍れば柱の1つが揺らぐ。",
-            "next_check": "次の決算で、部門別の受注と、電力インフラの受注残が売上に変わり始めたか。"
+            "next_check": "第3四半期で、上方修正後の通期予想への進み具合と、電力インフラの受注が売上に変わる速さ。"
           }
         }
       ],
