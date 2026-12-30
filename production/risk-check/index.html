@@ -890,6 +890,7 @@ function riskCheckCore(config) {
     var st = known ? config.hypothesisStatuses[row.status] :
       { label: fill(t.hyp_status_unknown, { status: row.status == null ? t.hyp_not_set : row.status }), state: 'unknown' };
     var past = config.hypothesisPastStatuses.indexOf(row.status) !== -1;
+    var sources = hypothesisSources(row.source_refs);
     return {
       id: row.hypothesis_id || null,
       statement: row.statement || t.hyp_not_set,
@@ -903,10 +904,56 @@ function riskCheckCore(config) {
       revisedAt: formatJst(row.revised_at) || t.hyp_not_set,
       evidence: hypothesisEvidence(row, past),
       observations: observationsView(row),
-      links: (Array.isArray(row.source_refs) ? row.source_refs : []).filter(function (ref) {
-        return typeof ref === 'string' && /^https?:\/\//.test(ref);
-      })
+      sources: sources,
+      links: sources.reduce(function (all, src) {
+        return all.concat(src.parts.filter(function (p) { return p.href; }).map(function (p) { return p.href; }));
+      }, [])
     };
+  }
+
+  // #1911: 出典（source_refs）の各行を文として出し、行の中の https:// の URL だけをリンクにする。
+  // 仮説のデータは「一次: <資料名・ページ・数値> https://…」の形が多く、URL だけの行に限ると
+  // 出典があるのに「未設定」と出ていた。文中の URL をリンクにする一般的な linkify（例: linkify-it）と
+  // 同じ考え方で、外部ライブラリは使わず SAFE_HTTPS_RE と同じ基準で判定する。
+  // URL は ASCII の連なりだけを拾う（全角の括弧・読点で止まる）。末尾の . , ; : ! ? と、
+  // 対応の取れない ) は URL に含めず文に戻す。http:// やその他の書き方はリンクにせず文のまま出す。
+  var URL_IN_TEXT_RE = /https:\/\/[^\s"'<>`\\\u0000-\u001f\u007f-\uffff]+/g;
+  function trimUrlTail(url) {
+    var opened = (url.match(/\(/g) || []).length;
+    var closed = (url.match(/\)/g) || []).length;
+    while (url.length) {
+      var last = url.charAt(url.length - 1);
+      if ('.,;:!?'.indexOf(last) !== -1) { url = url.slice(0, -1); continue; }
+      if (last === ')' && closed > opened) { url = url.slice(0, -1); closed -= 1; continue; }
+      break;
+    }
+    return url;
+  }
+  function sourceParts(text) {
+    var parts = [];
+    var rest = 0;
+    function pushText(chunk) {
+      if (!chunk) { return; }
+      var prev = parts[parts.length - 1];
+      if (prev && prev.text != null) { prev.text += chunk; } else { parts.push({ text: chunk }); }
+    }
+    var re = new RegExp(URL_IN_TEXT_RE.source, 'g');
+    var m;
+    while ((m = re.exec(text)) !== null) {
+      var url = trimUrlTail(m[0]);
+      if (url.length <= 'https://'.length || !SAFE_HTTPS_RE.test(url)) { continue; }
+      pushText(text.slice(rest, m.index));
+      parts.push({ href: url });
+      rest = m.index + url.length;
+      re.lastIndex = rest;
+    }
+    pushText(text.slice(rest));
+    return parts;
+  }
+  function hypothesisSources(refs) {
+    return (Array.isArray(refs) ? refs : []).filter(function (ref) {
+      return typeof ref === 'string' && ref.trim() !== '';
+    }).map(function (ref) { return { parts: sourceParts(ref.trim()) }; });
   }
 
   // #1424: 先に情報源の状態を見る。OK でない・項目が無いときは「確認できません」とし、
@@ -1587,13 +1634,37 @@ if (typeof document !== 'undefined') {
       var meta = el('p', { 'class': 'codex-evidence__meta' }, '期間: ' + item.horizon + ' · 版: ' + item.version + ' · ');
       meta.appendChild(el('span', { 'class': 'risk-check-date' }, '改訂日: ' + item.revisedAt));
       card.appendChild(meta);
-      var links = el('p', { 'class': 'codex-evidence__meta' }, '出典: ' + (item.links.length ? '' : config.text.hyp_not_set));
-      item.links.forEach(function (href, i) {
-        if (i) { links.appendChild(document.createTextNode(' / ')); }
-        links.appendChild(link(href, href));
-      });
-      card.appendChild(links);
+      sourcesNode(card, item.sources);
       return card;
+    }
+
+    // #1911: 仮説の出典。本当に空のときだけ「未設定」。URL だけの行ばかりなら従来どおり1行に「 / 」で並べ、
+    // 説明のある行があれば、各行を文として並べて行の中の URL をリンクにする（長い URL は折り返す）。
+    function sourcesNode(card, sources) {
+      if (!sources.length) {
+        card.appendChild(el('p', { 'class': 'codex-evidence__meta' }, '出典: ' + config.text.hyp_not_set));
+        return;
+      }
+      var bare = sources.every(function (src) { return src.parts.length === 1 && src.parts[0].href; });
+      if (bare) {
+        var line = el('p', { 'class': 'codex-evidence__meta' }, '出典: ');
+        sources.forEach(function (src, i) {
+          if (i) { line.appendChild(document.createTextNode(' / ')); }
+          line.appendChild(link(src.parts[0].href, src.parts[0].href));
+        });
+        card.appendChild(line);
+        return;
+      }
+      card.appendChild(el('p', { 'class': 'codex-evidence__meta' }, '出典:'));
+      var list = el('ul', { 'class': 'codex-evidence__meta risk-check-conditions risk-check-sources' });
+      sources.forEach(function (src) {
+        var li = el('li');
+        src.parts.forEach(function (part) {
+          li.appendChild(part.href ? link(part.href, part.href) : document.createTextNode(part.text));
+        });
+        list.appendChild(li);
+      });
+      card.appendChild(list);
     }
 
     // #1424: 投資仮説と、崩れる条件（現在の仮説 → 過去の仮説）。
