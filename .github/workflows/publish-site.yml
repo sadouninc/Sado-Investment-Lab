@@ -401,12 +401,17 @@ jobs:
               # pack header", #1908) is retried like a rejected push instead of
               # ending the step; only exhausting every attempt fails closed.
               set +e
-              git fetch --no-tags --depth=1 origin "+refs/heads/${PREVIEW_BRANCH}:refs/remotes/origin/${PREVIEW_BRANCH}" \
-                && git worktree add --detach "${wt}" "refs/remotes/origin/${PREVIEW_BRANCH}" >/dev/null
+              checkout_step="fetch"
+              git fetch --no-tags --depth=1 origin "+refs/heads/${PREVIEW_BRANCH}:refs/remotes/origin/${PREVIEW_BRANCH}"
               fetch_rc=$?
+              if [ "${fetch_rc}" -eq 0 ]; then
+                checkout_step="worktree add"
+                git worktree add --detach "${wt}" "refs/remotes/origin/${PREVIEW_BRANCH}" >/dev/null
+                fetch_rc=$?
+              fi
               set -e
               if [ "${fetch_rc}" -ne 0 ]; then
-                echo "::warning::preview fetch of ${PREVIEW_BRANCH} failed (exit ${fetch_rc}, attempt ${attempt}/${PREVIEW_MAX_ATTEMPTS}); retrying."
+                echo "::warning::preview ${checkout_step} of ${PREVIEW_BRANCH} failed (exit ${fetch_rc}, attempt ${attempt}/${PREVIEW_MAX_ATTEMPTS}); retrying."
                 sleep $(( attempt * PREVIEW_BACKOFF_SECONDS + RANDOM % (PREVIEW_BACKOFF_SECONDS + 1) ))
                 continue
               fi
@@ -670,12 +675,17 @@ jobs:
               # pack header", #1908) is retried like a rejected push instead of
               # ending the step; only exhausting every attempt fails closed.
               set +e
-              git fetch --no-tags --depth=1 origin "+refs/heads/${PREVIEW_BRANCH}:refs/remotes/origin/${PREVIEW_BRANCH}" \
-                && git worktree add --detach "${wt}" "refs/remotes/origin/${PREVIEW_BRANCH}" >/dev/null
+              checkout_step="fetch"
+              git fetch --no-tags --depth=1 origin "+refs/heads/${PREVIEW_BRANCH}:refs/remotes/origin/${PREVIEW_BRANCH}"
               fetch_rc=$?
+              if [ "${fetch_rc}" -eq 0 ]; then
+                checkout_step="worktree add"
+                git worktree add --detach "${wt}" "refs/remotes/origin/${PREVIEW_BRANCH}" >/dev/null
+                fetch_rc=$?
+              fi
               set -e
               if [ "${fetch_rc}" -ne 0 ]; then
-                echo "::warning::production snapshot fetch of ${PREVIEW_BRANCH} failed (exit ${fetch_rc}, attempt ${attempt}/${SNAPSHOT_MAX_ATTEMPTS}); retrying."
+                echo "::warning::production snapshot ${checkout_step} of ${PREVIEW_BRANCH} failed (exit ${fetch_rc}, attempt ${attempt}/${SNAPSHOT_MAX_ATTEMPTS}); retrying."
                 sleep $(( attempt * SNAPSHOT_BACKOFF_SECONDS + RANDOM % (SNAPSHOT_BACKOFF_SECONDS + 1) ))
                 continue
               fi
