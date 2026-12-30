@@ -2600,6 +2600,32 @@ setTimeout(function () {
         self.assertEqual(["この銘柄の日程は未確認です。決算の予定（🌅アサヒ）の情報源: 古い（STALE）・最終更新 2026-12-11。"],
                          notes)
 
+    # --- #1921（PR #1920 ❤️レイ P3-1）: MISSING・UNKNOWN の行でも、銘柄が未確認なら注意文が先頭 ---
+
+    def test_1921_unconfirmed_security_on_a_missing_source_comes_first(self):
+        # AC1: 情報源が MISSING（更新日なし）でも、この銘柄が未確認なら先頭に書く。完全一致で固定する。
+        index = self._zero_upcoming({
+            "events:earnings": {"status": "MISSING", "path": "x", "last_updated": None,
+                                "security_confirmed": False}})
+        notes = self.run_core(index, "285A")["emptyUpcomingSources"]
+        self.assertEqual(["この銘柄の日程は未確認です。決算の予定（🌅アサヒ）の情報源: 見られなかった（MISSING）・更新日不明。"],
+                         notes)
+
+    def test_1921_unconfirmed_security_on_an_unknown_status_comes_first_once(self):
+        # AC2: status が未知の値でも、注意文が先頭に1回だけ、文末の「。」は1つ。
+        index = self._zero_upcoming({
+            "events:earnings": {"status": "WEIRD", "path": "x", "last_updated": "2026-12-26",
+                                "security_confirmed": False}})
+        notes = self.run_core(index, "285A")["emptyUpcomingSources"]
+        self.assertEqual(1, len(notes), notes)
+        head = brc.TEXT["upcoming_source_security_unconfirmed"]
+        self.assertEqual("この銘柄の日程は未確認です。", head)
+        self.assertTrue(notes[0].startswith(head), notes[0])
+        self.assertEqual(1, notes[0].count(head), notes[0])
+        self.assertTrue(notes[0].endswith("。"), notes[0])
+        self.assertFalse(notes[0].endswith("。。"), notes[0])
+        self.assertNotIn("。。", notes[0])
+
     # ------------------------------------------------------------ #1834 根拠カードの読み違いを減らす（⭐️ミナ P2-1・P3-1〜P3-3）
 
     def _direct_index(self, *direct: dict) -> dict:
