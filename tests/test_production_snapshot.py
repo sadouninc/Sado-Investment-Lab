@@ -127,24 +127,36 @@ def git(*args: str, cwd: Path, check: bool = True) -> str:
     return result.stdout.strip()
 
 
-def install_flaky_git(bin_dir: Path, *, failures: int) -> Path:
-    """A `git` on PATH whose first `failures` fetches die like a broken transport.
+# Which git invocation the flaky wrapper breaks: the shell test that matches
+# it, the counter file name and the error it prints (#1908, #1916).
+_FLAKY_COMMANDS: dict[str, tuple[str, str, str]] = {
+    "fetch": ('[ "$1" = fetch ]', "fetch.count",
+              "fatal: protocol error: bad pack header"),
+    "worktree add": ('[ "$1" = worktree ] && [ "$2" = add ]', "worktree-add.count",
+                     "fatal: could not open 'objects/pack': bad pack header"),
+}
 
-    Every other command (and every later fetch) is the real git. Returns the
-    counter file: one line per fetch attempted.
+
+def install_flaky_git(bin_dir: Path, *, failures: int, command: str = "fetch") -> Path:
+    """A `git` on PATH whose first `failures` runs of `command` die with exit 128.
+
+    `command` is "fetch" (a broken transport) or "worktree add" (#1916). Every
+    other command (and every later run of `command`) is the real git. Returns
+    the counter file: one line per `command` attempted.
     """
     bin_dir.mkdir(parents=True, exist_ok=True)
     real = shutil.which("git")
     assert real
-    counter = bin_dir / "fetch.count"
+    match, counter_name, message = _FLAKY_COMMANDS[command]
+    counter = bin_dir / counter_name
     wrapper = bin_dir / "git"
     wrapper.write_text(textwrap.dedent(f"""\
         #!/bin/sh
-        if [ "$1" = fetch ]; then
+        if {match}; then
           echo x >> "{counter}"
           n=$(wc -l < "{counter}" | tr -d ' ')
           if [ "$n" -le {failures} ]; then
-            echo "fatal: protocol error: bad pack header" >&2
+            echo "{message}" >&2
             exit 128
           fi
         fi
@@ -390,6 +402,39 @@ class ProductionSnapshotPublishTest(unittest.TestCase):
         self.assertEqual(self.sb.remote_tip(), before)
         self.assertIsNone(self.sb.remote_bytes("production/index.html"))
         self.assertEqual(self.sb.remote_bytes("pr-7/index.html"), b"PR 7")
+
+    def test_transient_worktree_add_failure_is_retried(self) -> None:
+        # #1916 (PR #1915 P3-1): the fetch succeeds but `git worktree add` of the
+        # fetched tip fails once; the next attempt must publish.
+        self.sb.seed_branch({"pr-7/index.html": "PR 7"})
+        counter = install_flaky_git(self.sb.root / "flaky-bin", failures=1, command="worktree add")
+        rc, out, log = self.sb.publish(path_prefix=counter.parent)
+        self.assertEqual(rc, 0, log)
+        self.assertEqual(out["state"], "published")
+        self.assertEqual(out["attempts"], "2")
+        self.assertIn(
+            "production snapshot worktree add of pages-previews failed (exit 128, attempt 1/5)", log)
+        self.assertNotIn("production snapshot fetch of pages-previews failed", log)
+        self.assertEqual(len(counter.read_text().splitlines()), 2)
+        self.assertEqual(out["snapshot_ref"], self.sb.remote_tip())
+        self.assertEqual(self.sb.remote_bytes("production/index.html"), SITE_FILES["index.html"])
+        self.assertEqual(self.sb.remote_bytes("pr-7/index.html"), b"PR 7")
+
+    def test_worktree_add_failure_on_every_attempt_fails_closed(self) -> None:
+        self.sb.seed_branch({"pr-7/index.html": "PR 7"})
+        before = self.sb.remote_tip()
+        counter = install_flaky_git(self.sb.root / "flaky-bin", failures=99, command="worktree add")
+        rc, out, log = self.sb.publish(attempts=3, path_prefix=counter.parent)
+        self.assertNotEqual(rc, 0)
+        self.assertEqual(out.get("state"), "failed")
+        self.assertNotIn("snapshot_ref", out)
+        self.assertIn("failed after 3 attempts (no force push)", log)
+        self.assertEqual(len(counter.read_text().splitlines()), 3)
+        # Nothing pushed: the remote tip is untouched.
+        self.assertEqual(self.sb.remote_tip(), before)
+        self.assertIsNone(self.sb.remote_bytes("production/index.html"))
+        self.assertEqual(self.sb.remote_bytes("pr-7/index.html"), b"PR 7")
+
 
 if __name__ == "__main__":
     unittest.main()
