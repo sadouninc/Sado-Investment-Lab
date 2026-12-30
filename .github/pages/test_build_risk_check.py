@@ -2407,9 +2407,10 @@ setTimeout(function () {
         self.assertIn("古い（STALE）", notes[0])
         self.assertIn("最終更新 2026-12-11", notes[0])
         # #1828: 枠の中では未確認の注意を短くし、末尾を「。」にする。
+        # #1919: この銘柄が未確認なことを、情報源全体の状態より先に書く。
         self.assertEqual(
-            "決算の予定（🌅アサヒ）の情報源: 古い（STALE）・最終更新 2026-12-11。"
-            "この銘柄の日程は未確認です。",
+            "この銘柄の日程は未確認です。"
+            "決算の予定（🌅アサヒ）の情報源: 古い（STALE）・最終更新 2026-12-11。",
             notes[0])
 
     def test_zero_upcoming_unconfirmed_security_gets_the_existing_note(self):
@@ -2427,7 +2428,12 @@ setTimeout(function () {
                 self.assertEqual(1, len(notes), notes)
                 self.assertIn("確認できた", notes[0])
                 self.assertIn("最終更新 2026-12-26", notes[0])
-                self.assertTrue(notes[0].endswith("。" + expected), notes[0])
+                if security_confirmed is False:
+                    # #1919: この銘柄が未確認なら先頭に置く。
+                    self.assertTrue(notes[0].startswith(expected), notes[0])
+                    self.assertEqual(1, notes[0].count(expected), notes[0])
+                else:
+                    self.assertTrue(notes[0].endswith("。" + expected), notes[0])
 
     def test_zero_upcoming_all_ok_and_confirmed_adds_nothing(self):
         # ③ 0件 + すべて OK・確認済み（NOT_APPLICABLE を含む）→ 追加の行なし。
@@ -2527,8 +2533,8 @@ setTimeout(function () {
         notes = self.run_core(self._zero_upcoming({"events:earnings": {
             "status": "STALE", "path": "x", "last_updated": "2026-12-11",
             "coverage_confirmed": False, "security_confirmed": False}}), "285A")["emptyUpcomingSources"]
-        self.assertEqual(["決算の予定（🌅アサヒ）の情報源: 古い（STALE）・最終更新 2026-12-11。"
-                          + brc.TEXT["upcoming_source_security_unconfirmed"]], notes)
+        self.assertEqual([brc.TEXT["upcoming_source_security_unconfirmed"]
+                          + "決算の予定（🌅アサヒ）の情報源: 古い（STALE）・最終更新 2026-12-11。"], notes)
         # ほかの場所（情報源の明細）の文は変えない。
         self.assertEqual("この銘柄はまだ日程を確認できていません（予定がないという意味ではありません）",
                          brc.TEXT["coverage_security_unconfirmed"])
@@ -2554,6 +2560,45 @@ setTimeout(function () {
                     self.assertTrue(note.endswith("。"), note)
                     self.assertNotIn("。。", note)
 
+
+    # --- #1919（🌙ルナ #1247 8220702578）: 銘柄が未確認なことを、情報源全体の状態より先に書く ---
+
+    def test_1919_unconfirmed_security_comes_first(self):
+        # 6376 相当: 情報源は「確認できた」だが、この銘柄の日程は未確認。
+        index = self._zero_upcoming({
+            "events:earnings": {"status": "OK", "path": "x", "last_updated": "2026-12-26",
+                                "coverage_confirmed": False, "security_confirmed": False},
+            "events:policy": self._na(),
+        })
+        notes = self.run_core(index, "285A")["emptyUpcomingSources"]
+        self.assertEqual(1, len(notes), notes)
+        head = brc.TEXT["upcoming_source_security_unconfirmed"]
+        self.assertTrue(notes[0].startswith(head), notes[0])
+        self.assertEqual(1, notes[0].count(head), notes[0])
+        self.assertLess(notes[0].index(head), notes[0].index("確認できた"))
+        self.assertTrue(notes[0].endswith("・最終更新 2026-12-26。"), notes[0])
+        self.assertNotIn("。。", notes[0])
+
+    def test_1919_true_or_missing_security_keeps_the_old_order(self):
+        # security_confirmed が true・未設定の行は今のまま（情報源の状態が先、注意が後）。
+        for security_confirmed in (True, None):
+            with self.subTest(security_confirmed=security_confirmed):
+                row = {"status": "OK", "path": "x", "last_updated": "2026-12-26", "coverage_confirmed": False}
+                if security_confirmed is not None:
+                    row["security_confirmed"] = security_confirmed
+                notes = self.run_core(self._zero_upcoming({"events:earnings": row}), "285A")["emptyUpcomingSources"]
+                self.assertEqual(1, len(notes), notes)
+                self.assertTrue(notes[0].startswith("決算の予定（🌅アサヒ）の情報源: "), notes[0])
+                self.assertNotIn(brc.TEXT["upcoming_source_security_unconfirmed"], notes[0])
+
+    def test_1919_unconfirmed_security_on_a_stale_confirmed_source_also_comes_first(self):
+        # 情報源が STALE（coverage_confirmed: true）でも、この銘柄が未確認なら先頭に書く（AC1 の文字どおり）。
+        index = self._zero_upcoming({
+            "events:earnings": {"status": "STALE", "path": "x", "last_updated": "2026-12-11",
+                                "coverage_confirmed": True, "security_confirmed": False}})
+        notes = self.run_core(index, "285A")["emptyUpcomingSources"]
+        self.assertEqual(["この銘柄の日程は未確認です。決算の予定（🌅アサヒ）の情報源: 古い（STALE）・最終更新 2026-12-11。"],
+                         notes)
 
     # ------------------------------------------------------------ #1834 根拠カードの読み違いを減らす（⭐️ミナ P2-1・P3-1〜P3-3）
 
