@@ -42,6 +42,18 @@ def test_not_request_without_to_rin_or_keyword():
     assert not is_request(c(1, "From: 🎐リン\nTo: 🎐リン\n種別: 依頼\n", "t"))
 
 
+def test_negau_and_hoshii_count_as_request():
+    luna = "From: 🌙ルナ [LUNA_CHATGPT_SCHEDULED]\nTo: 🎐リン・🍁カエデ\n12/30 独立検証。\n分母から漏れる例。除外なら理由を確認願います。"
+    assert is_request(c(1, luna, "t"))
+    assert is_request(c(1, "From: ❤️レイ\nTo: 🎐リン\n次の run で見てほしい\n", "t"))
+
+
+def test_cc_only_is_not_request():
+    body = "From: ❤️レイ\n種別: 回答\nTo: 🌸サクラ（CC: 🪷リャン、🎐リン、🌙ルナ）\n種を書いてほしいへの回答\n"
+    assert not is_request(c(1, body, "t"))
+    assert is_request(c(1, "From: ❤️レイ\nTo: 🎐リン（CC: 🌙ルナ）\n種別: 依頼\n", "t"))
+
+
 def test_keyword_only_in_head_lines():
     body = "From: 🪷リャン\nTo: 🎐リン\n研究ID: x\na\nb\nc\nd\n承認の引き継ぎ"
     assert not is_request(c(1, body, "t"))
