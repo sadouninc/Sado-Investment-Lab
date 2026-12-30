@@ -801,6 +801,92 @@ class CoreLogicTest(unittest.TestCase):
         self.assertEqual(("未設定", "未設定", "未設定"), (item["horizon"], item["version"], item["revisedAt"]))
         self.assertEqual([], item["links"])
 
+    # ------------------------------------------------------------ #1911 仮説の出典（説明つきの行）
+
+    def _sources(self, refs: object) -> list:
+        (item,) = self.run_core(self._with_hyp(self._hyp(source_refs=refs)), "9999")["hypotheses"]["current"]
+        return item
+
+    def test_source_with_description_keeps_text_and_links_url(self):
+        item = self._sources([
+            "一次: 合成社 決算短信（2026-11-13）p.4（防衛 252,073千円） https://example.com/disc/1.pdf",
+            "一次・官: 合成省 報道発表（制度の方針） https://example.com/press/2.html （#1277 で確認）",
+        ])
+        self.assertEqual([
+            {"parts": [{"text": "一次: 合成社 決算短信（2026-11-13）p.4（防衛 252,073千円） "},
+                       {"href": "https://example.com/disc/1.pdf"}]},
+            {"parts": [{"text": "一次・官: 合成省 報道発表（制度の方針） "}, {"href": "https://example.com/press/2.html"},
+                       {"text": " （#1277 で確認）"}]},
+        ], item["sources"])
+        self.assertEqual(["https://example.com/disc/1.pdf", "https://example.com/press/2.html"], item["links"])
+
+    def test_source_url_stops_at_fullwidth_and_trailing_punctuation(self):
+        item = self._sources([
+            "資料A（https://example.com/a.pdf）と資料B https://example.com/b.pdf、",
+            "注 https://example.com/c. と (https://example.com/d_(x)) を見る",
+        ])
+        self.assertEqual(["https://example.com/a.pdf", "https://example.com/b.pdf",
+                          "https://example.com/c", "https://example.com/d_(x)"], item["links"])
+        # 文字の欠落・重複はない（行の文字列＝各部分をつないだもの）。
+        joined = ["".join(p.get("text") or p.get("href") for p in src["parts"]) for src in item["sources"]]
+        self.assertEqual(["資料A（https://example.com/a.pdf）と資料B https://example.com/b.pdf、",
+                          "注 https://example.com/c. と (https://example.com/d_(x)) を見る"], joined)
+
+    def test_source_without_safe_https_stays_as_text(self):
+        item = self._sources([
+            "二次: 合成新聞（会員限定、URL なし）",
+            "古い資料 http://example.com/old.pdf",
+            "javascript:alert(1)",
+            "https://",
+        ])
+        self.assertEqual([], item["links"])
+        self.assertEqual([[{"text": "二次: 合成新聞（会員限定、URL なし）"}], [{"text": "古い資料 http://example.com/old.pdf"}],
+                          [{"text": "javascript:alert(1)"}], [{"text": "https://"}]],
+                         [src["parts"] for src in item["sources"]])
+
+    def test_source_empty_only_when_no_text(self):
+        for refs in ([], None, "https://example.com/not-a-list", [" ", None, 3, {"url": "https://example.com/x"}]):
+            with self.subTest(refs=refs):
+                self.assertEqual(([], []), (self._sources(refs)["sources"], self._sources(refs)["links"]))
+
+    def _source_nodes(self, refs: object) -> list[dict]:
+        drawn = self.render_texts(self._with_hyp(self._hyp(source_refs=refs)), "9999")
+        at = next(i for i, node in enumerate(drawn) if node["text"].startswith("出典:") and node["tag"] == "p"
+                  and "改訂日" not in node["text"])
+        return drawn[at:]
+
+    def test_render_described_sources_as_list_with_links(self):
+        nodes = self._source_nodes([
+            "一次: 合成社 決算短信 p.4 https://example.com/disc/1.pdf",
+            "二次: 合成新聞（URL なし）",
+        ])
+        self.assertEqual(("p", "出典:"), (nodes[0]["tag"], nodes[0]["text"]))
+        self.assertEqual(("ul", "codex-evidence__meta risk-check-conditions risk-check-sources"), (nodes[1]["tag"], nodes[1]["cls"]))
+        expected = ["一次: 合成社 決算短信 p.4 https://example.com/disc/1.pdf", "二次: 合成新聞（URL なし）"]
+        self.assertEqual("".join(expected), nodes[1]["text"])  # 一覧の中身はこの2行だけ
+        self.assertEqual(expected, [node["text"] for node in nodes if node["tag"] == "li"][:2])
+        anchors = [(node["href"], node["text"]) for node in nodes[:8] if node["tag"] == "a"]
+        self.assertEqual([("https://example.com/disc/1.pdf", "https://example.com/disc/1.pdf")], anchors)
+        self.assertNotIn("出典: 未設定", [node["text"] for node in nodes])
+
+    def test_render_bare_url_sources_unchanged(self):
+        # 6622 のような URL だけの行は、従来どおり1行に「 / 」で並べる。
+        nodes = self._source_nodes(["https://example.com/a.pdf", "https://example.com/b.pdf"])
+        self.assertEqual(("p", "出典: https://example.com/a.pdf / https://example.com/b.pdf"), (nodes[0]["tag"], nodes[0]["text"]))
+        self.assertEqual(["https://example.com/a.pdf", "https://example.com/b.pdf"],
+                         [node["href"] for node in nodes[:5] if node["tag"] == "a"])
+        self.assertFalse([node for node in nodes if "risk-check-sources" in node["cls"]])
+
+    def test_render_not_set_only_when_empty(self):
+        nodes = self._source_nodes([])
+        self.assertEqual("出典: 未設定", nodes[0]["text"])
+        self.assertEqual("出典:", self._source_nodes(["説明だけの行"])[0]["text"])
+
+    def test_source_list_wraps_long_urls(self):
+        # 390px で横スクロールを出さない: 出典の一覧は折り返しの規則を持つクラスに入る。
+        self.assertIn("#risk-check .codex-evidence__meta { margin: .15rem 0; overflow-wrap: anywhere; }", brc.STYLE)
+        self.assertIn(".risk-check-conditions { margin: .15rem 0 0 0; padding-left: 1.25rem; overflow-wrap: anywhere; }", brc.STYLE)
+
     def test_unreadable_hypotheses_are_never_shown_as_none(self):
         cases = [
             ({"status": "UNKNOWN", "reason": "仮説のディレクトリがない"}, "仮説のディレクトリがない"),
