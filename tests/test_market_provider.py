@@ -467,11 +467,11 @@ class FailureReasonTest(unittest.TestCase):
         reason = self.missing_for(ValueError(" " * 4096 + "secret-tail"))
         self.assertEqual("wti(CL=F): ValueError", reason)
 
-    def test_unicode_format_characters_become_spaces(self) -> None:
-        # #1941 (#1939 review P3-2): category Cf (RLO, zero width space, BOM, ...) is
-        # whitespace like the control characters: runs collapse and the ends are stripped.
+    def test_unicode_format_characters_are_removed(self) -> None:
+        # #1943 (#1942 review P3-1): category Cf (RLO, zero width space, BOM, ...) is removed,
+        # not turned into a space, so it never reaches the record and never splits a URL.
         reason = self.missing_for(ValueError("\ufeffbad\u202e\u200bvalue\u2066 end\u200d"))
-        self.assertEqual("wti(CL=F): ValueError: bad value end", reason)
+        self.assertEqual("wti(CL=F): ValueError: badvalue end", reason)
 
     def test_message_of_only_format_characters_keeps_type_only(self) -> None:
         self.assertEqual("wti(CL=F): ValueError", self.missing_for(ValueError("\u200b\u202e\ufeff")))
@@ -479,6 +479,19 @@ class FailureReasonTest(unittest.TestCase):
     def test_format_character_inside_a_url_does_not_let_the_query_through(self) -> None:
         reason = self.missing_for(OSError("see https://example.com/a?token=ab\u200bcd now"))
         self.assertEqual("wti(CL=F): OSError: see <url> now", reason)
+
+    def test_format_character_inside_the_scheme_does_not_let_the_query_through(self) -> None:
+        # #1943 (#1942 review P3-1): before, "ht\u200btps://" missed the URL pattern and the
+        # query came out as "ht tps://example.com/?token=SECRET".
+        for scheme in ("ht\u200btps", "h\ufefft\u200dtp", "https\u2060"):
+            with self.subTest(scheme=scheme):
+                reason = self.missing_for(OSError(f"see {scheme}://example.com/?token=SECRET now"))
+                self.assertEqual("wti(CL=F): OSError: see <url> now", reason)
+                self.assertNotIn("SECRET", reason)
+
+    def test_format_character_after_the_slashes_does_not_let_the_query_through(self) -> None:
+        reason = self.missing_for(OSError("https:/\u200b/example.com/a?token=SECRET"))
+        self.assertEqual("wti(CL=F): OSError: <url>", reason)
 
 
 if __name__ == "__main__":

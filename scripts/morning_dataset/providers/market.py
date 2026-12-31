@@ -281,7 +281,8 @@ def fetch_yahoo_chart(symbol: str, *, timeout: int = 15) -> dict[str, Any]:
 
 # #1933: ``coverage.missing`` is published under data/generated/public/, so the exception
 # message kept next to its type is trimmed first: URLs (with their queries) become
-# ``<url>`` (trailing punctuation stays), control characters and runs of whitespace become one space, and the message
+# ``<url>`` (trailing punctuation stays), Unicode format characters (Cf) are removed
+# before that, control characters and runs of whitespace become one space, and the message
 # is cut at FAILURE_MESSAGE_LIMIT characters with a trailing "…". Nothing is filled in.
 FAILURE_MESSAGE_LIMIT = 120
 # #1941: ``str(exc)`` is cut to this many characters before any regex sees it, so the work
@@ -301,11 +302,13 @@ def _failure_message(exc: BaseException) -> str:
         text = str(exc)
     except Exception:  # An exception that cannot render itself keeps the type only.
         return ""
-    text = _URL_RE.sub("<url>", text[:FAILURE_MESSAGE_INPUT_LIMIT])
-    # #1941 (#1939 review P3-2): Unicode format characters (category Cf: U+202E, U+200B,
-    # U+FEFF, ...) count as whitespace like the control characters, so none reaches the
-    # public record. URLs are replaced first, so one inside a query never ends the URL early.
-    text = "".join(" " if unicodedata.category(c) == "Cf" else c for c in text)
+    text = text[:FAILURE_MESSAGE_INPUT_LIMIT]
+    # #1943 (#1942 review P3-1): Unicode format characters (category Cf: U+202E, U+200B,
+    # U+FEFF, ...) are removed before URLs are replaced, so none reaches the public record
+    # and none can hide a URL: one inside the scheme ("ht\u200btps://") no longer keeps the
+    # pattern from matching, and one inside a query no longer ends the URL early.
+    text = "".join(c for c in text if unicodedata.category(c) != "Cf")
+    text = _URL_RE.sub("<url>", text)
     text = _SPACE_RE.sub(" ", text).strip()
     if len(text) > FAILURE_MESSAGE_LIMIT:
         text = text[:FAILURE_MESSAGE_LIMIT].rstrip() + "…"
