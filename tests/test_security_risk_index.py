@@ -730,7 +730,13 @@ HYPOTHESIS_FIXTURE = REPO / "tests" / "fixtures" / "investment_hypotheses"
 HYPOTHESIS_KEYS = {
     "hypothesis_id", "version", "status", "statement", "must_happen", "invalidation_conditions",
     "time_horizon", "source_refs", "revised_at", "evidence", "owner_summary",
+    "leading_indicators", "checkpoints",
 }
+# #1952: the keys as they were before leading_indicators / checkpoints, in order.
+KEYS_BEFORE_1952 = [
+    "hypothesis_id", "version", "status", "statement", "must_happen", "invalidation_conditions",
+    "time_horizon", "source_refs", "revised_at", "evidence", "owner_summary",
+]
 
 
 def _hypothesis(hid: str, codes: list[str], **overrides) -> dict:
@@ -1008,8 +1014,8 @@ def test_owner_summary_only_adds_to_the_existing_output(tmp_path: Path, index: d
     result = risk.build_index(root, AS_OF)
     assert json.dumps(_without_hypotheses(result)) == json.dumps(_without_hypotheses(index))
     (row,) = result["securities"]["1001"]["hypotheses"]
-    # owner_summary is the last key; every key before it keeps its place.
-    assert list(row)[-1] == "owner_summary"
+    # Every key up to owner_summary keeps its place; #1952 only appends after it.
+    assert list(row)[: len(KEYS_BEFORE_1952)] == KEYS_BEFORE_1952
 
 
 def test_real_hypotheses_reach_their_securities() -> None:
@@ -1029,7 +1035,73 @@ def test_real_hypotheses_reach_their_securities() -> None:
             for key in ("statement", "must_happen", "invalidation_conditions"):
                 assert row[key] == hyp[key]
             assert row["owner_summary"] == hyp.get("owner_summary")
+            assert row["leading_indicators"] == hyp["leading_indicators"]
+            assert row["checkpoints"] == hyp.get("checkpoints")
             assert row["evidence"] is not None
+
+
+# ---------------------------------------------------------------- #1952 leading_indicators / checkpoints
+
+INDICATORS = ["合成の先行指標その2。", "合成の先行指標その1。", "合成の先行指標その1。"]
+CHECKPOINTS = ["2027-02 合成の確認点。", "合成の確認点（日付なし）。"]
+
+
+def test_indicators_and_checkpoints_are_copied_unchanged(tmp_path: Path) -> None:
+    root = _hypothesis_root(
+        tmp_path,
+        _hypothesis("hyp-a", ["1001", "1002"], leading_indicators=INDICATORS, checkpoints=CHECKPOINTS),
+        _hypothesis("hyp-b", ["1001"], leading_indicators=[]),
+        _hypothesis("hyp-c", ["1002"], checkpoints=[]),
+    )
+    result = risk.build_index(root, AS_OF)
+    assert result["hypotheses_source"] == {"status": "OK"}
+    rows = {
+        (code, row["hypothesis_id"]): row
+        for code, security in result["securities"].items() for row in security["hypotheses"]
+    }
+    assert len(rows) == 4
+    assert all(set(row) == HYPOTHESIS_KEYS for row in rows.values())
+    # Same values, same order, duplicates kept: nothing trimmed, sorted or merged.
+    for code in ("1001", "1002"):
+        assert json.dumps(rows[(code, "hyp-a")]["leading_indicators"]) == json.dumps(INDICATORS)
+        assert json.dumps(rows[(code, "hyp-a")]["checkpoints"]) == json.dumps(CHECKPOINTS)
+    # Two rows of one hypothesis do not share list objects.
+    assert rows[("1001", "hyp-a")]["checkpoints"] is not rows[("1002", "hyp-a")]["checkpoints"]
+    # An empty leading_indicators stays an empty list ("not set yet"), never filled in.
+    assert rows[("1001", "hyp-b")]["leading_indicators"] == []
+    # No checkpoints in the file: the key is there with null; an empty list stays empty.
+    assert rows[("1001", "hyp-b")]["checkpoints"] is None
+    assert rows[("1002", "hyp-c")]["checkpoints"] == []
+    assert rows[("1002", "hyp-c")]["leading_indicators"] == ["synthetic indicator"]
+
+
+@pytest.mark.parametrize("field", ["leading_indicators", "checkpoints"])
+def test_unwritable_text_in_indicators_or_checkpoints_does_not_stop_the_index(
+    tmp_path: Path, index: dict, field: str
+) -> None:
+    root = _hypothesis_root(tmp_path, _hypothesis("hyp-good", ["1001"], checkpoints=CHECKPOINTS))
+    bad = _hypothesis("hyp-bad", ["1002"], **{field: ["ok", "x\ud800y"]})
+    (root / risk.HYPOTHESES_DIR / "hyp-bad.json").write_text(json.dumps(bad), encoding="utf-8")
+    out = tmp_path / "out.json"
+    assert risk.main(["--root", str(root), "--output", str(out), "--as-of", AS_OF.isoformat()]) == 0
+    result = json.loads(out.read_text(encoding="utf-8"))
+    assert result["hypotheses_source"]["status"] == "UNKNOWN"
+    assert "hyp-bad" in result["hypotheses_source"]["reason"]
+    assert all(row["hypotheses"] == [] for row in result["securities"].values())
+    assert _without_hypotheses(result) == _without_hypotheses(json.loads(json.dumps(index)))
+
+
+def test_indicators_and_checkpoints_only_add_to_the_existing_output(tmp_path: Path, index: dict) -> None:
+    root = _hypothesis_root(
+        tmp_path,
+        _hypothesis("hyp-a", ["1001"], checkpoints=CHECKPOINTS),
+        _hypothesis("hyp-b", ["1001", "1002"]),
+    )
+    result = risk.build_index(root, AS_OF)
+    assert json.dumps(_without_hypotheses(result)) == json.dumps(_without_hypotheses(index))
+    for security in result["securities"].values():
+        for row in security["hypotheses"]:
+            assert list(row) == KEYS_BEFORE_1952 + ["leading_indicators", "checkpoints"]
 
 
 # ---------------------------------------------------------------- #1431 observations
