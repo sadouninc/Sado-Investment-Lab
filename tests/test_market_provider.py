@@ -366,3 +366,88 @@ class MarketProviderTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FailureReasonTest(unittest.TestCase):
+    """#1933: ``coverage.missing`` keeps a safely trimmed exception message, not only the type."""
+
+    def missing_for(self, exc_or_payload) -> str:
+        wti = MARKET_SYMBOLS["wti"]["symbol"]
+
+        def fetcher(symbol: str) -> dict:
+            if symbol == wti:
+                if isinstance(exc_or_payload, BaseException):
+                    raise exc_or_payload
+                return exc_or_payload
+            return chart([100.0, 101.0])
+
+        result = MarketProvider(fetcher=fetcher, today=TODAY).collect()
+        self.assertEqual("PARTIAL", result.status)
+        self.assertEqual(len(MARKET_SYMBOLS) - 1, result.data["coverage"]["available"])
+        self.assertEqual(len(MARKET_SYMBOLS), result.data["coverage"]["requested"])
+        self.assertIn(f"1 of {len(MARKET_SYMBOLS)} market series unavailable", result.reason)
+        missing = result.data["coverage"]["missing"]
+        self.assertEqual(1, len(missing))
+        return missing[0]
+
+    def test_validation_message_is_kept(self) -> None:
+        base = int(datetime(2026, 8, 6, tzinfo=timezone.utc).timestamp())
+        payload = {"chart": {"result": [{"timestamp": [base, base + 86400],
+                                         "indicators": {"quote": [{"close": [None, None]}]}}], "error": None}}
+        self.assertEqual("wti(CL=F): ValueError: no close values for CL=F", self.missing_for(payload))
+
+    def test_unordered_timestamp_message_is_kept(self) -> None:
+        base = int(datetime(2026, 8, 6, tzinfo=timezone.utc).timestamp())
+        payload = {"chart": {"result": [{"timestamp": [base + 86400, base],
+                                         "indicators": {"quote": [{"close": [1.0, 2.0]}]}}], "error": None}}
+        self.assertEqual(
+            "wti(CL=F): ValueError: timestamps for CL=F are not strictly increasing", self.missing_for(payload)
+        )
+
+    def test_url_in_message_is_replaced(self) -> None:
+        exc = OSError("failed https://query1.finance.yahoo.com/v8/finance/chart/CL%3DF?range=5d&token=abc then HTTP://x.example/y")
+        reason = self.missing_for(exc)
+        self.assertEqual("wti(CL=F): OSError: failed <url> then <url>", reason)
+        self.assertNotIn("http://", reason.lower())
+        self.assertNotIn("https://", reason.lower())
+        self.assertNotIn("token", reason)
+
+    def test_trailing_punctuation_after_url_is_kept(self) -> None:
+        reason = self.missing_for(OSError("see https://example.com/a?b=c, retry (https://x.example/y). done"))
+        self.assertEqual("wti(CL=F): OSError: see <url>, retry (<url>). done", reason)
+
+    def test_punctuation_inside_url_does_not_leak_the_rest(self) -> None:
+        reason = self.missing_for(OSError("at https://example.com/a?b=1,token=abc'secret) end"))
+        self.assertEqual("wti(CL=F): OSError: at <url>) end", reason)
+        self.assertNotIn("token", reason)
+        self.assertNotIn("secret", reason)
+
+    def test_newlines_and_runs_of_whitespace_collapse(self) -> None:
+        reason = self.missing_for(ValueError("line one\n\tline\r\n  two\x00end"))
+        self.assertEqual("wti(CL=F): ValueError: line one line two end", reason)
+        self.assertNotIn("\n", reason)
+
+    def test_long_message_is_cut_at_120_characters(self) -> None:
+        reason = self.missing_for(ValueError("x" * 500))
+        prefix = "wti(CL=F): ValueError: "
+        self.assertTrue(reason.startswith(prefix))
+        message = reason[len(prefix):]
+        self.assertEqual("x" * 120 + "…", message)
+
+    def test_message_of_exactly_120_characters_is_not_marked(self) -> None:
+        reason = self.missing_for(ValueError("y" * 120))
+        self.assertEqual("wti(CL=F): ValueError: " + "y" * 120, reason)
+
+    def test_empty_message_keeps_type_only(self) -> None:
+        self.assertEqual("wti(CL=F): TimeoutError", self.missing_for(TimeoutError()))
+        self.assertEqual("wti(CL=F): ValueError", self.missing_for(ValueError("  \n ")))
+
+    def test_message_that_is_only_a_url(self) -> None:
+        self.assertEqual("wti(CL=F): OSError: <url>", self.missing_for(OSError("https://example.com/a?b=c")))
+
+    def test_unprintable_exception_keeps_type_only(self) -> None:
+        class Broken(Exception):
+            def __str__(self) -> str:
+                raise RuntimeError("cannot render")
+
+        self.assertEqual("wti(CL=F): Broken", self.missing_for(Broken()))
