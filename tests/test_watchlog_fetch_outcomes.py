@@ -52,6 +52,36 @@ class ParseTests(unittest.TestCase):
         self.assertEqual(wf.parse_fetch_line(quoted_then_own), wf.FetchLine(17, 4, 12, 1))
         self.assertEqual(wf.parse_fetch_line("　＞ " + fetch(2, 2, 0, 0)), None)
 
+    def test_quote_inside_list_item_not_counted(self) -> None:
+        # P3-1 (PR #1929 review 6567872542): "- > 取得: …" is a quote inside a
+        # list item (CommonMark allows it), not this run's record.
+        for bullet in ("- ", "+ ", "* ", "－ ", "＋ "):
+            quoted_only = "\n".join([KAEDE, "", bullet + "> " + fetch(3, 0, 3, 0), "- 今回は取得していない"])
+            self.assertIsNone(wf.parse_fetch_line(quoted_only), bullet)
+            quoted_then_own = "\n".join([KAEDE, "", bullet + "> 前回: " + fetch(3, 0, 3, 0), "- " + fetch(17, 4, 12, 1)])
+            self.assertEqual(wf.parse_fetch_line(quoted_then_own), wf.FetchLine(17, 4, 12, 1), bullet)
+        # A plain list item (no ">") is still the author's own line.
+        self.assertEqual(wf.parse_fetch_line("- " + fetch(5, 5, 0, 0)), wf.FetchLine(5, 5, 0, 0))
+
+    def test_lines_inside_code_fence_not_counted(self) -> None:
+        for fence in ("```", "~~~", "````", "```text"):
+            close = fence.rstrip("text")
+            inside_only = "\n".join([KAEDE, "", fence, fetch(3, 0, 3, 0), close, "今回は取得していない"])
+            self.assertIsNone(wf.parse_fetch_line(inside_only), fence)
+            inside_then_own = "\n".join([KAEDE, "", fence, fetch(3, 0, 3, 0), close, "", fetch(17, 4, 12, 1)])
+            self.assertEqual(wf.parse_fetch_line(inside_then_own), wf.FetchLine(17, 4, 12, 1), fence)
+        # A different fence character or a shorter run does not close the fence.
+        mixed = "\n".join(["````", "~~~", "```", fetch(3, 0, 3, 0), "````", fetch(9, 9, 0, 0)])
+        self.assertEqual(wf.parse_fetch_line(mixed), wf.FetchLine(9, 9, 0, 0))
+
+    def test_unclosed_code_fence_not_counted(self) -> None:
+        # An unclosed fence runs to the end of the comment (counted as not measured).
+        unclosed = "\n".join([KAEDE, "", "```", fetch(3, 0, 3, 0), "", fetch(17, 4, 12, 1)])
+        self.assertIsNone(wf.parse_fetch_line(unclosed))
+        logs = [("KAEDE", [comment(1, "2026-12-31T01:00:00Z", *unclosed.split("\n"))])]
+        day = wf.aggregate(logs)["days"][0]
+        self.assertEqual((day["measured_runs"], day["unmeasured_comments"], day["attempted"]), (0, 1, None))
+
     def test_no_line(self) -> None:
         self.assertIsNone(wf.parse_fetch_line("取得の制限で未確認。試行は書いていない"))
 
