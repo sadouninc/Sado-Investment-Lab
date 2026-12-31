@@ -367,3 +367,121 @@ def test_markdown_shows_routes_and_confirmed(tmp_path: Path):
     for line in text.splitlines():
         if line.startswith("| ") and line[2:6].isdigit():
             assert line.count(" | ") == header.count(" | "), line
+
+
+# ---------------------------------------------------------------- #1954 (#1247 D8)
+
+REPO = "https://github.com/sadouninc/Sado-Investment-Lab/issues"
+# Captured from main 46dd4a8 (before #1954) for ``_route_case(tmp_path, "OK")``.
+MAIN_ROUTE_JSON_SHA256 = "03a5212163b6a778dd724a45a5091a154ef9559e5eaaae81f6fd5e88071cb751"
+MAIN_ROUTE_MD_SHA256 = "67c0699035a84cf6fc5727201377f61708d9c84a636566041a31a5d6df2884c9"
+NEW_TOP_KEYS = ("routes_empty_by_origin", "routes_empty_unknown", "routes_empty_origin_unparsed")
+NEW_NOTE = audit_mod.NOTES[-1]
+
+
+def _origin_case(tmp_path: Path, feed_status: str = "OK") -> dict:
+    rows = [
+        # two discovery rows, both origins kept; the comment fragment gives the same Issue
+        _reg_row("1111", "甲", origin=f"{REPO}/350#issuecomment-1"),
+        _reg_row("1111", "甲", origin=f"{REPO}/467", discovered_at="2026-12-20"),
+        _reg_row("1111", "甲", origin=f"{REPO}/350#issuecomment-2", discovered_at="2026-12-21"),
+        _reg_row("2222", "乙", origin=f"{REPO}/350"),
+        # not readable as an Issue of this repository: counted, never given a number
+        _reg_row("3333", "丙", origin="https://example.com/research/12"),
+        _reg_row("3333", "丙", origin="https://github.com/other/repo/issues/9", discovered_at="2026-12-02"),
+        _reg_row("4444", "丁", origin=f"{REPO}/467"),  # has a route -> not empty
+        _reg_row("5555", "戊", origin=f"{REPO}/350"),  # not in the index -> routes_empty null
+    ]
+    registry, meta = audit_mod.load_registry(_registry(tmp_path, rows))
+    ok = feed_status == "OK"
+
+    def sec(code, feed=0):
+        out = _sec(code)
+        out["research_feed"] = [{"item_id": f"f{n}"} for n in range(feed)] if ok else None
+        return out
+
+    index = _index({"1111": sec("1111"), "2222": sec("2222"), "3333": sec("3333"), "4444": sec("4444", feed=1)})
+    index["research_feed_source"] = {"status": feed_status}
+    return audit_mod.build_audit(index, registry, meta)
+
+
+def test_every_origin_ref_of_a_code_is_kept(tmp_path: Path):
+    audit = _origin_case(tmp_path)
+    one = _row(audit, "1111")
+    assert one["origin_refs"] == sorted([f"{REPO}/350#issuecomment-1", f"{REPO}/350#issuecomment-2", f"{REPO}/467"])
+    # the newest row still decides name / research_state; the old keys come first
+    keys = list(one)
+    assert keys[-3:] == list(audit_mod.ORIGIN_FIELDS)
+    assert keys.index("reason") < keys.index("origin_refs")
+
+
+def test_comment_fragment_reads_as_the_same_issue(tmp_path: Path):
+    one = _row(_origin_case(tmp_path), "1111")
+    assert one["origin_issues"] == [350, 467]
+    assert one["origin_unparsed"] == 0
+    assert audit_mod.origin_issue(f"{REPO}/350#issuecomment-123") == 350
+    assert audit_mod.origin_issue("https://github.com/sadouninc/sado-investment-lab/issues/350") == 350
+
+
+def test_unparsed_ref_is_counted_and_no_number_is_made(tmp_path: Path):
+    audit = _origin_case(tmp_path)
+    three = _row(audit, "3333")
+    assert three["origin_issues"] == []
+    assert three["origin_unparsed"] == 2
+    for ref in ("https://example.com/research/12", "https://github.com/other/repo/issues/9",
+                f"{REPO}/0", f"{REPO}/abc", f"{REPO}/350x", None):
+        assert audit_mod.origin_issue(ref) is None, ref
+    # an empty security with no readable origin is shown apart, not dropped silently
+    assert audit["routes_empty_origin_unparsed"] == {"count": 1, "codes": ["3333"]}
+    assert all("3333" not in item["codes"] for item in audit["routes_empty_by_origin"].values())
+    assert _row(audit, "2222")["origin_unparsed"] == 0  # 0 is written too
+
+
+def test_routes_empty_by_origin_and_unknown(tmp_path: Path):
+    audit = _origin_case(tmp_path)
+    assert audit["routes_empty_by_origin"] == {
+        "350": {"count": 2, "codes": ["1111", "2222"]},
+        "467": {"count": 1, "codes": ["1111"]},
+    }
+    # 5555 is not in the index: its routes_empty is null, counted only as unknown
+    assert _row(audit, "5555")["routes_empty"] is None
+    assert _row(audit, "5555")["origin_issues"] == [350]
+    assert audit["routes_empty_unknown"] == 1
+    assert NEW_NOTE in audit["notes"]
+    text = audit_mod.render_markdown(audit)
+    assert "| #350 | 2 | 1111、2222 |" in text and "| #467 | 1 | 1111 |" in text
+    assert "3経路とも空かどうか UNKNOWN の銘柄: 1" in text
+    assert text.index("### 3経路とも空の銘柄（発掘元ごと）") < text.index("### 銘柄ごと")
+    # feed not read: nothing is grouped, every security is unknown (never 0 per origin)
+    (tmp_path / "unread").mkdir()
+    unread = _origin_case(tmp_path / "unread", "UNAVAILABLE")
+    assert unread["routes_empty_by_origin"] == {}
+    assert unread["routes_empty_unknown"] == 5
+    assert "| — | 0 | — |" in audit_mod.render_markdown(unread)
+
+
+def _strip_new(audit: dict) -> tuple[dict, str]:
+    import copy
+
+    text = audit_mod.render_markdown(audit)
+    old = copy.deepcopy(audit)
+    for key in NEW_TOP_KEYS:
+        old.pop(key)
+    old["notes"].remove(NEW_NOTE)
+    for row in old["securities"]:
+        for key in audit_mod.ORIGIN_FIELDS:
+            row.pop(key)
+    start = text.index("\n### 3経路とも空の銘柄（発掘元ごと）")
+    end = text.index("\n### 銘柄ごと")
+    text = text[:start] + text[end:]
+    text = text.replace(f"- {NEW_NOTE}\n", "")
+    return old, text
+
+
+def test_earlier_output_is_unchanged_without_the_new_keys(tmp_path: Path):
+    import hashlib
+
+    old, text = _strip_new(_route_case(tmp_path, "OK"))
+    digest = hashlib.sha256(json.dumps(old, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
+    assert digest == MAIN_ROUTE_JSON_SHA256
+    assert hashlib.sha256(text.encode()).hexdigest() == MAIN_ROUTE_MD_SHA256

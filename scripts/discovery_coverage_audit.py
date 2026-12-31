@@ -18,6 +18,13 @@ and ``research_feed`` counts, ``routes_empty`` (none of the three routes),
 and per source ``security_confirmed`` (#1636) copied only where the index has
 the key, so that the 12/31 hand count can be re-measured by this tool.
 
+#1954 (#1247 D8) adds, without changing any earlier item: per security every
+``origin_ref`` of its usable registry rows (``origin_refs``), the Issue numbers
+read from them (``origin_issues``, ``origin_unparsed``), and the securities
+with ``routes_empty`` grouped by those Issues (``routes_empty_by_origin``), so
+that the 1/8 re-measurement can be assigned per origin. Only the number in the
+URL is read; the Issue itself is not fetched.
+
 Read only, no network. Not an investment judgement or a trading recommendation.
 """
 
@@ -25,6 +32,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -49,6 +57,10 @@ FEED_OK = "OK"
 EARNINGS_CHANGE_SOURCE = "earnings_change"
 EARNINGS_SCHEDULE_SOURCE = "events:earnings"
 CONFIRMED_PREFIX = "security_confirmed:"
+# #1954: an Issue of this repository; ``#issuecomment-…`` and other fragments are ignored.
+# A ref to another repository or not to an Issue is "unparsed", never guessed.
+ORIGIN_ISSUE_RE = re.compile(
+    r"^https?://github\.com/sadouninc/sado-investment-lab/issues/([1-9][0-9]*)(?:[/?#].*)?$", re.IGNORECASE)
 
 # Per-security fields that are counts or states read from the index.
 INDEX_FIELDS = (
@@ -79,7 +91,11 @@ NOTES = (
     "購入前リスクチェックに届いた情報の有無であり、投資判断・売買推奨ではない。",
     "項目が無いこと、情報源が STALE / MISSING であることは「リスクなし」を意味しない。",
     "項目ごとの分子/分母だけを出し、合算スコアは作らない。",
+    "発掘元ごとの件数は、複数の発掘元を持つ銘柄を各発掘元に1回ずつ数えるため、合計が銘柄数を超えうる。",
 )
+
+# #1954: per-security keys appended after every earlier key (also on not_in_index rows).
+ORIGIN_FIELDS = ("origin_refs", "origin_issues", "origin_unparsed")
 
 
 # ---------------------------------------------------------------- registry
@@ -132,6 +148,8 @@ def load_registry(path: Path) -> tuple[dict[str, dict[str, Any]], dict[str, Any]
         items = sorted(items, key=lambda row: json.dumps(row, ensure_ascii=False, sort_keys=True))
         items.sort(key=lambda row: row["discovered_at"], reverse=True)
         chosen[code] = {"rows": len(items), **items[0]}
+        # #1954: every usable row's origin_ref, deduplicated, in a fixed order.
+        chosen[code]["origin_refs"] = sorted({row["origin_ref"].strip() for row in items})
     meta = {
         "rows": len(rows),
         "usable_rows": sum(len(items) for items in by_code.values()),
@@ -142,6 +160,22 @@ def load_registry(path: Path) -> tuple[dict[str, dict[str, Any]], dict[str, Any]
 
 
 # ---------------------------------------------------------------- per security
+
+def origin_issue(ref: str) -> int | None:
+    """The Issue number of an origin_ref of this repository, else ``None`` (#1954)."""
+    match = ORIGIN_ISSUE_RE.match(ref.strip()) if isinstance(ref, str) else None
+    return int(match.group(1)) if match else None
+
+
+def _origin_fields(reg: dict[str, Any]) -> dict[str, Any]:
+    refs = list(reg.get("origin_refs") or [])
+    numbers = [origin_issue(ref) for ref in refs]
+    return {
+        "origin_refs": refs,
+        "origin_issues": sorted({n for n in numbers if n is not None}),
+        "origin_unparsed": sum(1 for n in numbers if n is None),
+    }
+
 
 def _null_row(code: str, reg: dict[str, Any], reason: str) -> dict[str, Any]:
     row: dict[str, Any] = {
@@ -154,6 +188,7 @@ def _null_row(code: str, reg: dict[str, Any], reason: str) -> dict[str, Any]:
     row["missing"] = None
     row["unknown"] = sorted(INDEX_FIELDS)
     row["reason"] = reason
+    row.update(_origin_fields(reg))
     return row
 
 
@@ -242,6 +277,7 @@ def security_row(
     row["missing"] = missing
     row["unknown"] = sorted(unknown)
     row["reason"] = ",".join(reasons) or None
+    row.update(_origin_fields(reg))
     return row
 
 
@@ -313,6 +349,31 @@ def _both_confirmed(row: dict[str, Any]) -> bool | None:
     return None
 
 
+def routes_empty_by_origin(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """#1954: securities with ``routes_empty is True`` per origin Issue (string keys, ascending).
+
+    A security with several origins is counted once under each. ``routes_empty``
+    null is not counted anywhere and goes to ``routes_empty_unknown``; an empty
+    security whose refs gave no Issue number goes to ``routes_empty_origin_unparsed``.
+    """
+    groups: dict[int, list[str]] = {}
+    unparsed: list[str] = []
+    for row in rows:
+        if row["routes_empty"] is not True:
+            continue
+        if not row["origin_issues"]:
+            unparsed.append(row["code"])
+        for number in row["origin_issues"]:
+            groups.setdefault(number, []).append(row["code"])
+    return {
+        "routes_empty_by_origin": {
+            str(number): {"count": len(codes), "codes": sorted(codes)} for number, codes in sorted(groups.items())
+        },
+        "routes_empty_unknown": sum(1 for row in rows if row["routes_empty"] is None),
+        "routes_empty_origin_unparsed": {"count": len(unparsed), "codes": sorted(unparsed)},
+    }
+
+
 def build_audit(index: dict[str, Any], registry: dict[str, dict[str, Any]], registry_meta: dict[str, Any]) -> dict[str, Any]:
     securities = index.get("securities") if isinstance(index.get("securities"), dict) else {}
     hypotheses_status = (index.get("hypotheses_source") or {}).get("status")
@@ -349,6 +410,7 @@ def build_audit(index: dict[str, Any], registry: dict[str, dict[str, Any]], regi
         },
         "summary": summarize(rows),
         "securities": rows,
+        **routes_empty_by_origin(rows),
     }
 
 
@@ -374,6 +436,29 @@ def _confirmed_cell(value: dict[str, bool] | None) -> str:
     if not value:
         return "不明（キーなし）"
     return "、".join(f"{key}={'済' if ok else '未'}" for key, ok in value.items())
+
+
+def _origin_section(audit: dict[str, Any]) -> list[str]:
+    """#1954: the table of empty securities per origin Issue, before the per-security table."""
+    lines = [
+        "",
+        "### 3経路とも空の銘柄（発掘元ごと）",
+        "",
+        "| 発掘元 Issue | 件数 | code |",
+        "|---|---|---|",
+    ]
+    by_origin = audit["routes_empty_by_origin"]
+    for number, item in by_origin.items():
+        lines.append(f"| #{number} | {item['count']} | {_cell(item['codes'])} |")
+    if not by_origin:
+        lines.append("| — | 0 | — |")
+    unparsed = audit["routes_empty_origin_unparsed"]
+    lines += [
+        "",
+        (f"3経路とも空かどうか UNKNOWN の銘柄: {audit['routes_empty_unknown']}（上の表には数えない）。"
+         f"発掘元の Issue 番号を読み取れない空の銘柄: {unparsed['count']}（{_cell(unparsed['codes'])}）"),
+    ]
+    return lines
 
 
 def render_markdown(audit: dict[str, Any]) -> str:
@@ -404,6 +489,7 @@ def render_markdown(audit: dict[str, Any]) -> str:
     lines.append(f"| hypotheses（仮説の台帳） | {_cell(audit['hypotheses_source']['status'])} | — |")
     lines.append(f"| research_feed（研究速報の read model） | {_cell(audit['research_feed_source']['status'])} | — |")
 
+    lines += _origin_section(audit)
     rows = sorted(
         audit["securities"],
         key=lambda row: (row["missing"] is not None, -len(row["missing"] or []), row["code"]),
