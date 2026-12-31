@@ -1857,3 +1857,58 @@ def test_named_count_wraps_each_shown_name_and_keeps_the_hoka_rule():
         f"取得状況に欠けがあるもの: 5件（{_CN}a&lt;b、</span>{_CN}c、</span>{_CN}d</span> {_CN}ほか 2件）</span>"
     )
     assert module._named_count("取得状況に欠けがあるもの", []) == "取得状況に欠けがあるもの: 0件"
+
+
+# #1932: on a JST market holiday the morning generator still stamps the
+# calendar date, so the window [latest business day, today] is today's data.
+@pytest.mark.parametrize(
+    ("today", "as_of", "expected_freshness"),
+    [
+        (date(2026, 12, 31), "2026-12-31", "CURRENT"),
+        (date(2027, 1, 3), "2027-01-03", "CURRENT"),
+        (date(2027, 1, 3), "2026-12-30", "CURRENT"),
+        (date(2026, 12, 31), "2027-01-01", "DATASET_DATE_INVALID"),
+        (date(2027, 1, 4), "2026-12-31", "NOT_GENERATED_TODAY"),
+        (date(2027, 1, 4), "2027-01-05", "DATASET_DATE_INVALID"),
+        (date(2026, 12, 31), "2026-12-29", "NOT_GENERATED_TODAY"),
+        (date(2026, 12, 31), "not-a-date", "DATASET_DATE_INVALID"),
+    ],
+)
+def test_morning_freshness_accepts_calendar_date_on_market_holiday(today, as_of, expected_freshness):
+    expected = module.expected_jst_business_date(
+        datetime.combine(today, datetime.min.time()).replace(tzinfo=module.ZoneInfo("Asia/Tokyo"))
+    )
+    assert module.morning_freshness(as_of, expected_as_of=expected, today=today) == expected_freshness
+
+
+def test_morning_freshness_without_today_keeps_business_day_rule():
+    assert module.morning_freshness("2026-12-31", expected_as_of=date(2026, 12, 30)) == "DATASET_DATE_INVALID"
+
+
+def _year_end_payload(as_of: str) -> dict:
+    payload = dataset()
+    payload["as_of"] = as_of
+    payload["source_status"][0]["as_of"] = "2026-12-30"
+    payload["source_status"][1]["as_of"] = "2026-12-30"
+    payload["sector_rotation"]["as_of"] = "2026-12-30"
+    return payload
+
+
+def test_home_status_on_year_end_holiday_treats_calendar_date_as_current():
+    rendered = module.render_status_section(_year_end_payload("2026-12-31"), today=date(2026, 12, 31))
+    assert "DATASET_DATE_INVALID" not in rendered
+    assert "NOT_GENERATED_TODAY" not in rendered
+    assert "Morning Dataset: " in rendered
+    # Sector date check is unchanged: 12/30 is the prior business day of 12/31.
+    assert "WARMING 1件 / INFLOW 1件" in rendered
+
+
+def test_home_status_on_holiday_rejects_future_as_of():
+    rendered = module.render_status_section(_year_end_payload("2027-01-01"), today=date(2026, 12, 31))
+    assert "DATASET_DATE_INVALID" in rendered
+    assert "期待営業日: " in rendered
+
+
+def test_home_status_on_business_day_after_holiday_needs_new_dataset():
+    rendered = module.render_status_section(_year_end_payload("2026-12-31"), today=date(2027, 1, 4))
+    assert "NOT_GENERATED_TODAY" in rendered
