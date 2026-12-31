@@ -494,5 +494,43 @@ class FailureReasonTest(unittest.TestCase):
         self.assertEqual("wti(CL=F): OSError: <url>", reason)
 
 
+    def test_scheme_split_by_whitespace_or_control_does_not_let_the_query_through(self) -> None:
+        # #1946 (#1945 review P3-1): before, these came out as "ht tps://e.com/?token=SECRET".
+        cases = {
+            "ht\u3000tps://e.com/?token=SECRET": "ht <url>",
+            "ht\x00tps://e.com/?token=SECRET": "<url>",
+            "ht tps://e.com/?token=SECRET": "ht <url>",
+        }
+        for text, expected in cases.items():
+            with self.subTest(text=text):
+                reason = self.missing_for(OSError(f"see {text} now"))
+                self.assertEqual(f"wti(CL=F): OSError: see {expected} now", reason)
+                self.assertNotIn("SECRET", reason)
+
+    def test_any_scheme_is_replaced(self) -> None:
+        reason = self.missing_for(OSError("open ftp://u:p@h/x failed"))
+        self.assertEqual("wti(CL=F): OSError: open <url> failed", reason)
+        self.assertNotIn("u:p", reason)
+
+    def test_query_without_scheme_is_replaced(self) -> None:
+        reason = self.missing_for(OSError("see ?token=SECRET now"))
+        self.assertEqual("wti(CL=F): OSError: see <query> now", reason)
+        reason = self.missing_for(OSError("bad /v8/chart?range=5d&token=SECRET, retry"))
+        self.assertEqual("wti(CL=F): OSError: bad /v8/chart<query>, retry", reason)
+        self.assertNotIn("SECRET", reason)
+
+    def test_text_without_url_or_query_is_unchanged(self) -> None:
+        reason = self.missing_for(ValueError("why? a=b & c (d) e:f, done."))
+        self.assertEqual("wti(CL=F): ValueError: why? a=b & c (d) e:f, done.", reason)
+
+    def test_long_punctuation_without_scheme_stays_fast(self) -> None:
+        import time
+
+        for text in ("." * 20000, "x" + "?" * 20000 + "=", "a:" * 10000 + "//b", "&" * 20000):
+            with self.subTest(head=text[:8]):
+                started = time.perf_counter()
+                self.missing_for(ValueError(text))
+                self.assertLess(time.perf_counter() - started, 1.0)
+
 if __name__ == "__main__":
     unittest.main()
