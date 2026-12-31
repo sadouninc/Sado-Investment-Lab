@@ -493,7 +493,6 @@ class FailureReasonTest(unittest.TestCase):
         reason = self.missing_for(OSError("https:/\u200b/example.com/a?token=SECRET"))
         self.assertEqual("wti(CL=F): OSError: <url>", reason)
 
-
     def test_scheme_split_by_whitespace_or_control_does_not_let_the_query_through(self) -> None:
         # #1946 (#1945 review P3-1): before, these came out as "ht tps://e.com/?token=SECRET".
         cases = {
@@ -531,6 +530,33 @@ class FailureReasonTest(unittest.TestCase):
                 started = time.perf_counter()
                 self.missing_for(ValueError(text))
                 self.assertLess(time.perf_counter() - started, 1.0)
+
+    def test_redact_urls_stays_fast_on_input_past_the_limit(self) -> None:
+        # #1948 (#1947 review P3-2): the test above goes through _failure_message, whose 4096
+        # character cut runs first, so it never shows that _redact_urls itself is linear. Here
+        # _redact_urls is called directly with 200000 characters (far past the cut). A quadratic
+        # pass took about 2.5 s for 20000 characters (#1941), so it would need minutes here; a
+        # linear one takes a few milliseconds. The 2 s bound leaves room for a slow CI runner.
+        from scripts.morning_dataset.providers import market
+        import time
+
+        size = 200_000
+        cases = {
+            "scheme+dots": ("https://" + "." * size, "<url>" + "." * size),
+            "question marks": ("?" * size, "?" * size),
+            "a?": ("a?" * (size // 2), "a?" * (size // 2)),
+            "&a": ("&a" * (size // 2), "&a" * (size // 2)),
+            "x+?+=": ("x" + "?" * size + "=", "x" + "?" * (size - 1) + "<query>"),
+        }
+        for name, (text, expected) in cases.items():
+            with self.subTest(case=name):
+                self.assertGreater(len(text), market.FAILURE_MESSAGE_INPUT_LIMIT)
+                started = time.perf_counter()
+                result = market._redact_urls(text)
+                elapsed = time.perf_counter() - started
+                self.assertLess(elapsed, 2.0)
+                self.assertEqual(expected, result)
+
 
 if __name__ == "__main__":
     unittest.main()
