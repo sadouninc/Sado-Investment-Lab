@@ -286,13 +286,43 @@ def fetch_yahoo_chart(symbol: str, *, timeout: int = 15) -> dict[str, Any]:
 # is cut at FAILURE_MESSAGE_LIMIT characters with a trailing "…". Nothing is filled in.
 FAILURE_MESSAGE_LIMIT = 120
 # #1941: ``str(exc)`` is cut to this many characters before any regex sees it, so the work
-# per failure has a fixed upper bound however long the message is (the URL pattern below is
-# quadratic on "https://" followed by a long run of punctuation, #1939 review P3-1).
+# per failure has a fixed upper bound however long the message is (the former URL pattern was
+# quadratic on "https://" followed by a long run of punctuation, #1939 review P3-1; the word
+# check below is linear, and the cut stays as a second bound).
 FAILURE_MESSAGE_INPUT_LIMIT = 4096
-# A URL runs to the next whitespace; only the punctuation that ends it right before the
-# whitespace (or the end) is left outside, so "<url>," keeps the sentence while a comma or
-# quote inside a query never lets the rest of the query through (#1939 review).
-_URL_RE = re.compile(r"https?://\S*?(?=[.,;:!?)\]}>\"']*(?:\s|$))", re.IGNORECASE)
+# #1946 (#1945 review P3-1): URLs are found without relying on the scheme. The text is split
+# at whitespace and each word is checked on its own, so the work is linear in the input (no
+# regex scans past a word, #1939 review P3-1). In a word, the opening brackets/quotes before it
+# and the closing punctuation after it stay outside; the rest of the word becomes
+#   "<url>"   when it contains "://" (any scheme, even one split by whitespace or a control
+#             character: "ht tps://e.com/?token=x" -> "ht <url>"), or
+#   "<query>" from the first "?key=" / "&key=" to the end of the word, when there is no "://".
+# A comma or quote inside a query never ends the word, so it never lets the rest through.
+_URL_LEAD = "([{<\"'"
+_URL_TRAIL = ".,;:!?)]}>\"'"
+_WORD_SPLIT_RE = re.compile(r"(\s+)")
+_QUERY_RE = re.compile(r"[?&][^\s?&=]*=")
+
+
+def _redact_word(word: str) -> str:
+    core = word.lstrip(_URL_LEAD)
+    lead = word[: len(word) - len(core)]
+    stripped = core.rstrip(_URL_TRAIL)
+    trail = core[len(stripped):]
+    if "://" in stripped:
+        return f"{lead}<url>{trail}"
+    match = _QUERY_RE.search(stripped)
+    if match:
+        return f"{lead}{stripped[: match.start()]}<query>{trail}"
+    return word
+
+
+def _redact_urls(text: str) -> str:
+    return "".join(
+        part if index % 2 else _redact_word(part) for index, part in enumerate(_WORD_SPLIT_RE.split(text))
+    )
+
+
 _SPACE_RE = re.compile(r"[\s\x00-\x1f\x7f]+")
 
 
@@ -308,7 +338,7 @@ def _failure_message(exc: BaseException) -> str:
     # and none can hide a URL: one inside the scheme ("ht\u200btps://") no longer keeps the
     # pattern from matching, and one inside a query no longer ends the URL early.
     text = "".join(c for c in text if unicodedata.category(c) != "Cf")
-    text = _URL_RE.sub("<url>", text)
+    text = _redact_urls(text)
     text = _SPACE_RE.sub(" ", text).strip()
     if len(text) > FAILURE_MESSAGE_LIMIT:
         text = text[:FAILURE_MESSAGE_LIMIT].rstrip() + "…"
