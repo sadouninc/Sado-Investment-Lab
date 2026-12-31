@@ -412,6 +412,16 @@ class FailureReasonTest(unittest.TestCase):
         self.assertNotIn("https://", reason.lower())
         self.assertNotIn("token", reason)
 
+    def test_trailing_punctuation_after_url_is_kept(self) -> None:
+        reason = self.missing_for(OSError("see https://example.com/a?b=c, retry (https://x.example/y). done"))
+        self.assertEqual("wti(CL=F): OSError: see <url>, retry (<url>). done", reason)
+
+    def test_punctuation_inside_url_does_not_leak_the_rest(self) -> None:
+        reason = self.missing_for(OSError("at https://example.com/a?b=1,token=abc'secret) end"))
+        self.assertEqual("wti(CL=F): OSError: at <url>) end", reason)
+        self.assertNotIn("token", reason)
+        self.assertNotIn("secret", reason)
+
     def test_newlines_and_runs_of_whitespace_collapse(self) -> None:
         reason = self.missing_for(ValueError("line one\n\tline\r\n  two\x00end"))
         self.assertEqual("wti(CL=F): ValueError: line one line two end", reason)

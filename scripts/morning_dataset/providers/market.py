@@ -280,10 +280,13 @@ def fetch_yahoo_chart(symbol: str, *, timeout: int = 15) -> dict[str, Any]:
 
 # #1933: ``coverage.missing`` is published under data/generated/public/, so the exception
 # message kept next to its type is trimmed first: URLs (with their queries) become
-# ``<url>``, control characters and runs of whitespace become one space, and the message
+# ``<url>`` (trailing punctuation stays), control characters and runs of whitespace become one space, and the message
 # is cut at FAILURE_MESSAGE_LIMIT characters with a trailing "…". Nothing is filled in.
 FAILURE_MESSAGE_LIMIT = 120
-_URL_RE = re.compile(r"https?://\S*", re.IGNORECASE)
+# A URL runs to the next whitespace; only the punctuation that ends it right before the
+# whitespace (or the end) is left outside, so "<url>," keeps the sentence while a comma or
+# quote inside a query never lets the rest of the query through (#1939 review).
+_URL_RE = re.compile(r"https?://\S*?(?=[.,;:!?)\]}>\"']*(?:\s|$))", re.IGNORECASE)
 _SPACE_RE = re.compile(r"[\s\x00-\x1f\x7f]+")
 
 
