@@ -43,6 +43,15 @@ class ParseTests(unittest.TestCase):
         body = "\n".join([ASAHI, "", fetch(5, 5, 0, 0), fetch(9, 0, 9, 0)])
         self.assertEqual(wf.parse_fetch_line(body), wf.FetchLine(5, 5, 0, 0))
 
+    def test_quoted_line_not_counted(self) -> None:
+        # P3-3 (PR #1926 review 6566771496): a quoted line ("> 取得: …") is the
+        # previous run's value, so it is skipped; the author's own line counts.
+        quoted_only = "\n".join([ASAHI, "", "> " + fetch(3, 0, 3, 0), "今回は取得していない"])
+        self.assertIsNone(wf.parse_fetch_line(quoted_only))
+        quoted_then_own = "\n".join([ASAHI, "", "> 前回: " + fetch(3, 0, 3, 0), ">" + fetch(5, 5, 0, 0), "", fetch(17, 4, 12, 1)])
+        self.assertEqual(wf.parse_fetch_line(quoted_then_own), wf.FetchLine(17, 4, 12, 1))
+        self.assertEqual(wf.parse_fetch_line("　＞ " + fetch(2, 2, 0, 0)), None)
+
     def test_no_line(self) -> None:
         self.assertIsNone(wf.parse_fetch_line("取得の制限で未確認。試行は書いていない"))
 
@@ -125,6 +134,21 @@ class AggregateTests(unittest.TestCase):
         self.assertEqual([x["date"] for x in r["days"]], ["2026-12-29"])
         self.assertEqual(r["period"]["since"], "2026-12-29")
 
+    def test_quoted_only_comment_is_unmeasured(self) -> None:
+        r = wf.aggregate([("ASAHI", [comment(1, "2026-12-30T08:00:00Z", ASAHI, "", "> " + fetch(3, 0, 3, 0))])])
+        d = self.day(r, "2026-12-30")
+        self.assertEqual((d["measured_runs"], d["attempted"], d["unmeasured_comments"]), (0, None, 1))
+
+    def test_no_rows_table_is_not_zero(self) -> None:
+        # P3-1: no matching comment in the period -> one "no record" row, never 0.
+        r = wf.aggregate([("ASAHI", self.asahi)], since=date(2027, 1, 1))
+        self.assertEqual(r["days"], [])
+        table = wf.render_table(r)
+        self.assertIn("該当する記録なし（未計測）", table)
+        rows = [line for line in table.splitlines() if line.startswith("| ") and not line.startswith("| 日付")]
+        self.assertEqual(len(rows), 1, rows)
+        self.assertNotRegex(rows[0], r"\b0\b")
+
     def test_duplicate_ids_counted_once(self) -> None:
         r = wf.aggregate([("ASAHI", self.asahi[:1] + self.asahi[:1])])
         self.assertEqual(self.day(r, "2026-12-28")["attempted"], 3)
@@ -173,6 +197,26 @@ class CliTests(unittest.TestCase):
             nested.write_text("[[[]]]", encoding="utf-8")
             self.assertEqual(self.run_cli("--log", f"ASAHI={nested}")[0], 2)
             self.assertEqual(self.run_cli("--log", f"ASAHI={obj}", "--since", "2026-12-31", "--until", "2026-12-30")[0], 2)
+
+    def test_non_integer_id_or_bad_created_at_exit_2(self) -> None:
+        # P3-2 (PR #1926 review 6566771496): malformed input -> exit 2, not a traceback.
+        with tempfile.TemporaryDirectory() as tmp:
+            for c in (
+                {"id": "abc", "created_at": "2026-12-28T08:41:51Z", "body": ASAHI},
+                {"id": "1", "created_at": "2026-12-28T08:41:51Z", "body": ASAHI},
+                {"id": True, "created_at": "2026-12-28T08:41:51Z", "body": ASAHI},
+                {"id": 1.5, "created_at": "2026-12-28T08:41:51Z", "body": ASAHI},
+                {"id": 1, "created_at": 20261228, "body": ASAHI},
+            ):
+                p = Path(tmp) / "bad_field.json"
+                p.write_text(json.dumps([c], ensure_ascii=False), encoding="utf-8")
+                code, _, err = self.run_cli("--log", f"ASAHI={p}")
+                self.assertEqual(code, 2, c)
+                self.assertIn("入力エラー", err)
+
+    def test_aggregate_rejects_non_integer_id(self) -> None:
+        with self.assertRaises(wf.InputError):
+            wf.aggregate([("ASAHI", [{"id": "abc", "created_at": "2026-12-28T08:41:51Z", "body": ASAHI}])])
 
 
 if __name__ == "__main__":

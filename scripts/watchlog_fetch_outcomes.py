@@ -19,14 +19,20 @@ Rules:
   first blank line).  ``user.login`` is ignored because every member posts
   with the same GitHub account.
 * The first fetch line in a comment is used.  Bold markers, full-width /
-  half-width colons, slashes, digits and spaces may vary.
+  half-width colons, slashes, digits and spaces may vary.  A quoted line
+  (starting with ``>``, e.g. the previous run's line quoted again) is never
+  used; the author's own line after it is.
 * A worker comment with no fetch line is **not** counted as 0 attempts.  It
   is counted only as "記録の形式なし（未計測）".
 * A line where 試行 ≠ 開けた + 拒否 + エラー is kept as ``INCONSISTENT`` and
   left out of the totals (it is never dropped silently).
 * Rates are shown with numerator and denominator (開けた率 = 開けた / 試行,
   拒否率 = 拒否 / 試行).  With 試行 = 0 the rate is ``null``, never 0.  A day
-  with no usable fetch line has ``null`` counts ("未計測"), never 0.
+  with no usable fetch line has ``null`` counts ("未計測"), never 0.  When no
+  worker comment falls in the period, the table shows one "該当する記録なし
+  （未計測）" row, not a row of 0s (the JSON ``days`` stays ``[]``).
+* Each comment must have an integer ``id`` and string ``body`` /
+  ``created_at``; anything else is malformed input (exit 2).
 
 This is a tally of self-reported records, not a record from the fetch tool.
 
@@ -121,7 +127,10 @@ class FetchLine:
 
 def parse_fetch_line(body: str) -> FetchLine | None:
     for raw in body.splitlines():
-        m = FETCH_RE.search(_norm(raw))
+        line = _norm(raw)
+        if line.startswith(">"):
+            continue  # quoted text (e.g. the previous run's line), not this run's record
+        m = FETCH_RE.search(line)
         if m:
             return FetchLine(*(int(m.group(k)) for k in ("attempted", "opened", "rejected", "site_error")))
     return None
@@ -193,6 +202,14 @@ class DayWorker:
         }
 
 
+def _comment_id(c: dict[str, Any]) -> int:
+    cid = c.get("id")
+    # bool is a subclass of int; a GitHub comment id is a plain integer.
+    if not isinstance(cid, int) or isinstance(cid, bool):
+        raise InputError(f"id が整数でないコメントがある: {cid!r}")
+    return cid
+
+
 def _flatten(data: Any, path: str) -> list[dict[str, Any]]:
     """Accept one array of comments, or one array of page arrays (one level only)."""
 
@@ -223,6 +240,10 @@ def load_comments(path: Path) -> list[dict[str, Any]]:
     for c in comments:
         if not isinstance(c.get("body"), str) or not isinstance(c.get("created_at"), str) or "id" not in c:
             raise InputError(f"{path}: id / body / created_at のないコメントがある")
+        try:
+            _comment_id(c)
+        except InputError as exc:
+            raise InputError(f"{path}: {exc}") from exc
     return comments
 
 
@@ -238,9 +259,10 @@ def aggregate(
         seen: set[Any] = set()
         matched = 0
         for c in comments:
-            if c["id"] in seen:
+            cid = _comment_id(c)
+            if cid in seen:
                 continue  # the same page saved twice
-            seen.add(c["id"])
+            seen.add(cid)
             if not is_worker_comment(c["body"], label):
                 continue
             day = jst_date(c["created_at"])
@@ -248,7 +270,7 @@ def aggregate(
                 continue
             matched += 1
             key = (day, worker)
-            cells.setdefault(key, DayWorker(day, worker)).add(int(c["id"]), parse_fetch_line(c["body"]))
+            cells.setdefault(key, DayWorker(day, worker)).add(cid, parse_fetch_line(c["body"]))
         sources.append({"worker": worker, "label": label, "comments_read": len(seen), "worker_comments_in_period": matched})
     order = list(WORKERS)
     days = sorted(cells.values(), key=lambda d: (d.day, order.index(d.worker)))
@@ -292,7 +314,8 @@ def render_table(result: dict[str, Any]) -> str:
             f"{d['unmeasured_comments']} | {len(d['inconsistent'])} |"
         )
     if not result["days"]:
-        lines.append("| — | — | 0 | 0 | 0 | 0 | 0 | — | — | 0 | 0 |")
+        # No worker comment in the period: "not measured", never a row of 0s.
+        lines.append("| 該当する記録なし（未計測） | — | — | — | — | — | — | — | — | — | — |")
     bad = [(d["date"], i) for d in result["days"] for i in d["inconsistent"]]
     if bad:
         lines.append("")
