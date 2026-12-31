@@ -15,10 +15,9 @@
       "note": "最終更新が 7 日より前"
     },
     "earnings_change": {
-      "status": "STALE",
+      "status": "OK",
       "path": "data/candidates/earnings-change.json",
-      "last_updated": "2026-12-15",
-      "note": "最終更新が 7 日より前",
+      "last_updated": "2026-12-31",
       "coverage_confirmed": false
     },
     "events:earnings": {
@@ -51,7 +50,7 @@
     "news_theme": {
       "status": "OK",
       "path": "data/candidates/news-theme.json",
-      "last_updated": "2026-12-30"
+      "last_updated": "2026-12-31"
     },
     "relations": {
       "status": "STALE",
@@ -89,7 +88,7 @@
   },
   "research_feed_source": {
     "status": "OK",
-    "generated_at": "2026-12-31T12:38:31+00:00",
+    "generated_at": "2026-12-31T12:59:24+00:00",
     "reason": null,
     "skipped_tickers": 0
   },
@@ -109,11 +108,11 @@
           "note": "最終更新が 7 日より前"
         },
         "earnings_change": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/candidates/earnings-change.json",
-          "last_updated": "2026-12-15",
-          "note": "最終更新が 7 日より前",
-          "coverage_confirmed": false
+          "last_updated": "2026-12-31",
+          "coverage_confirmed": false,
+          "security_confirmed": false
         },
         "events:earnings": {
           "status": "OK",
@@ -146,7 +145,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-30"
+          "last_updated": "2026-12-31"
         },
         "relations": {
           "status": "STALE",
@@ -174,7 +173,7 @@
           },
           "earnings_change": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:earnings": {
             "count": 0,
@@ -234,11 +233,11 @@
           "note": "最終更新が 7 日より前"
         },
         "earnings_change": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/candidates/earnings-change.json",
-          "last_updated": "2026-12-15",
-          "note": "最終更新が 7 日より前",
-          "coverage_confirmed": false
+          "last_updated": "2026-12-31",
+          "coverage_confirmed": false,
+          "security_confirmed": false
         },
         "events:earnings": {
           "status": "OK",
@@ -271,7 +270,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-30"
+          "last_updated": "2026-12-31"
         },
         "relations": {
           "status": "STALE",
@@ -299,7 +298,7 @@
           },
           "earnings_change": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:earnings": {
             "count": 0,
@@ -359,11 +358,11 @@
           "note": "最終更新が 7 日より前"
         },
         "earnings_change": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/candidates/earnings-change.json",
-          "last_updated": "2026-12-15",
-          "note": "最終更新が 7 日より前",
-          "coverage_confirmed": false
+          "last_updated": "2026-12-31",
+          "coverage_confirmed": false,
+          "security_confirmed": false
         },
         "events:earnings": {
           "status": "OK",
@@ -396,7 +395,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-30"
+          "last_updated": "2026-12-31"
         },
         "relations": {
           "status": "STALE",
@@ -424,7 +423,7 @@
           },
           "earnings_change": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:earnings": {
             "count": 0,
@@ -529,11 +528,11 @@
           "note": "最終更新が 7 日より前"
         },
         "earnings_change": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/candidates/earnings-change.json",
-          "last_updated": "2026-12-15",
-          "note": "最終更新が 7 日より前",
-          "coverage_confirmed": false
+          "last_updated": "2026-12-31",
+          "coverage_confirmed": false,
+          "security_confirmed": false
         },
         "events:earnings": {
           "status": "OK",
@@ -566,7 +565,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-30"
+          "last_updated": "2026-12-31"
         },
         "relations": {
           "status": "STALE",
@@ -594,7 +593,7 @@
           },
           "earnings_change": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:earnings": {
             "count": 0,
@@ -694,11 +693,11 @@
           "note": "最終更新が 7 日より前"
         },
         "earnings_change": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/candidates/earnings-change.json",
-          "last_updated": "2026-12-15",
-          "note": "最終更新が 7 日より前",
-          "coverage_confirmed": false
+          "last_updated": "2026-12-31",
+          "coverage_confirmed": false,
+          "security_confirmed": false
         },
         "events:earnings": {
           "status": "OK",
@@ -731,7 +730,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-30"
+          "last_updated": "2026-12-31"
         },
         "relations": {
           "status": "STALE",
@@ -759,7 +758,7 @@
           },
           "earnings_change": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:earnings": {
             "count": 0,
@@ -957,11 +956,11 @@
           "note": "最終更新が 7 日より前"
         },
         "earnings_change": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/candidates/earnings-change.json",
-          "last_updated": "2026-12-15",
-          "note": "最終更新が 7 日より前",
-          "coverage_confirmed": false
+          "last_updated": "2026-12-31",
+          "coverage_confirmed": false,
+          "security_confirmed": false
         },
         "events:earnings": {
           "status": "OK",
@@ -994,7 +993,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-30"
+          "last_updated": "2026-12-31"
         },
         "relations": {
           "status": "STALE",
@@ -1022,7 +1021,7 @@
           },
           "earnings_change": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:earnings": {
             "count": 0,
@@ -1074,11 +1073,11 @@
           "note": "最終更新が 7 日より前"
         },
         "earnings_change": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/candidates/earnings-change.json",
-          "last_updated": "2026-12-15",
-          "note": "最終更新が 7 日より前",
-          "coverage_confirmed": false
+          "last_updated": "2026-12-31",
+          "coverage_confirmed": false,
+          "security_confirmed": false
         },
         "events:earnings": {
           "status": "OK",
@@ -1111,7 +1110,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-30"
+          "last_updated": "2026-12-31"
         },
         "relations": {
           "status": "STALE",
@@ -1139,7 +1138,7 @@
           },
           "earnings_change": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:earnings": {
             "count": 0,
@@ -1199,11 +1198,11 @@
           "note": "最終更新が 7 日より前"
         },
         "earnings_change": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/candidates/earnings-change.json",
-          "last_updated": "2026-12-15",
-          "note": "最終更新が 7 日より前",
-          "coverage_confirmed": false
+          "last_updated": "2026-12-31",
+          "coverage_confirmed": false,
+          "security_confirmed": false
         },
         "events:earnings": {
           "status": "OK",
@@ -1236,7 +1235,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-30"
+          "last_updated": "2026-12-31"
         },
         "relations": {
           "status": "STALE",
@@ -1264,7 +1263,7 @@
           },
           "earnings_change": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:earnings": {
             "count": 0,
@@ -1344,11 +1343,11 @@
           "note": "最終更新が 7 日より前"
         },
         "earnings_change": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/candidates/earnings-change.json",
-          "last_updated": "2026-12-15",
-          "note": "最終更新が 7 日より前",
-          "coverage_confirmed": false
+          "last_updated": "2026-12-31",
+          "coverage_confirmed": false,
+          "security_confirmed": false
         },
         "events:earnings": {
           "status": "OK",
@@ -1381,7 +1380,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-30"
+          "last_updated": "2026-12-31"
         },
         "relations": {
           "status": "STALE",
@@ -1409,7 +1408,7 @@
           },
           "earnings_change": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:earnings": {
             "count": 0,
@@ -1461,11 +1460,11 @@
           "note": "最終更新が 7 日より前"
         },
         "earnings_change": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/candidates/earnings-change.json",
-          "last_updated": "2026-12-15",
-          "note": "最終更新が 7 日より前",
-          "coverage_confirmed": false
+          "last_updated": "2026-12-31",
+          "coverage_confirmed": false,
+          "security_confirmed": false
         },
         "events:earnings": {
           "status": "OK",
@@ -1498,7 +1497,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-30"
+          "last_updated": "2026-12-31"
         },
         "relations": {
           "status": "STALE",
@@ -1526,7 +1525,7 @@
           },
           "earnings_change": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:earnings": {
             "count": 0,
@@ -1654,11 +1653,11 @@
           "note": "最終更新が 7 日より前"
         },
         "earnings_change": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/candidates/earnings-change.json",
-          "last_updated": "2026-12-15",
-          "note": "最終更新が 7 日より前",
-          "coverage_confirmed": false
+          "last_updated": "2026-12-31",
+          "coverage_confirmed": false,
+          "security_confirmed": false
         },
         "events:earnings": {
           "status": "OK",
@@ -1691,7 +1690,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-30"
+          "last_updated": "2026-12-31"
         },
         "relations": {
           "status": "STALE",
@@ -1719,7 +1718,7 @@
           },
           "earnings_change": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:earnings": {
             "count": 0,
@@ -1797,11 +1796,11 @@
           "note": "最終更新が 7 日より前"
         },
         "earnings_change": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/candidates/earnings-change.json",
-          "last_updated": "2026-12-15",
-          "note": "最終更新が 7 日より前",
-          "coverage_confirmed": false
+          "last_updated": "2026-12-31",
+          "coverage_confirmed": false,
+          "security_confirmed": true
         },
         "events:earnings": {
           "status": "OK",
@@ -1834,7 +1833,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-30"
+          "last_updated": "2026-12-31"
         },
         "relations": {
           "status": "STALE",
@@ -1862,7 +1861,7 @@
           },
           "earnings_change": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:earnings": {
             "count": 1,
@@ -1970,11 +1969,11 @@
           "note": "最終更新が 7 日より前"
         },
         "earnings_change": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/candidates/earnings-change.json",
-          "last_updated": "2026-12-15",
-          "note": "最終更新が 7 日より前",
-          "coverage_confirmed": false
+          "last_updated": "2026-12-31",
+          "coverage_confirmed": false,
+          "security_confirmed": false
         },
         "events:earnings": {
           "status": "OK",
@@ -2007,7 +2006,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-30"
+          "last_updated": "2026-12-31"
         },
         "relations": {
           "status": "STALE",
@@ -2035,7 +2034,7 @@
           },
           "earnings_change": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:earnings": {
             "count": 1,
@@ -2146,11 +2145,11 @@
           "note": "最終更新が 7 日より前"
         },
         "earnings_change": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/candidates/earnings-change.json",
-          "last_updated": "2026-12-15",
-          "note": "最終更新が 7 日より前",
-          "coverage_confirmed": false
+          "last_updated": "2026-12-31",
+          "coverage_confirmed": false,
+          "security_confirmed": false
         },
         "events:earnings": {
           "status": "OK",
@@ -2183,7 +2182,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-30"
+          "last_updated": "2026-12-31"
         },
         "relations": {
           "status": "STALE",
@@ -2211,7 +2210,7 @@
           },
           "earnings_change": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:earnings": {
             "count": 0,
@@ -2317,11 +2316,11 @@
           "note": "最終更新が 7 日より前"
         },
         "earnings_change": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/candidates/earnings-change.json",
-          "last_updated": "2026-12-15",
-          "note": "最終更新が 7 日より前",
-          "coverage_confirmed": false
+          "last_updated": "2026-12-31",
+          "coverage_confirmed": false,
+          "security_confirmed": false
         },
         "events:earnings": {
           "status": "OK",
@@ -2354,7 +2353,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-30"
+          "last_updated": "2026-12-31"
         },
         "relations": {
           "status": "STALE",
@@ -2382,7 +2381,7 @@
           },
           "earnings_change": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:earnings": {
             "count": 0,
@@ -2442,11 +2441,11 @@
           "note": "最終更新が 7 日より前"
         },
         "earnings_change": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/candidates/earnings-change.json",
-          "last_updated": "2026-12-15",
-          "note": "最終更新が 7 日より前",
-          "coverage_confirmed": false
+          "last_updated": "2026-12-31",
+          "coverage_confirmed": false,
+          "security_confirmed": false
         },
         "events:earnings": {
           "status": "OK",
@@ -2479,7 +2478,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-30"
+          "last_updated": "2026-12-31"
         },
         "relations": {
           "status": "STALE",
@@ -2507,7 +2506,7 @@
           },
           "earnings_change": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:earnings": {
             "count": 0,
@@ -2567,11 +2566,11 @@
           "note": "最終更新が 7 日より前"
         },
         "earnings_change": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/candidates/earnings-change.json",
-          "last_updated": "2026-12-15",
-          "note": "最終更新が 7 日より前",
-          "coverage_confirmed": false
+          "last_updated": "2026-12-31",
+          "coverage_confirmed": false,
+          "security_confirmed": false
         },
         "events:earnings": {
           "status": "OK",
@@ -2604,7 +2603,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-30"
+          "last_updated": "2026-12-31"
         },
         "relations": {
           "status": "STALE",
@@ -2632,7 +2631,7 @@
           },
           "earnings_change": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:earnings": {
             "count": 0,
@@ -2692,11 +2691,11 @@
           "note": "最終更新が 7 日より前"
         },
         "earnings_change": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/candidates/earnings-change.json",
-          "last_updated": "2026-12-15",
-          "note": "最終更新が 7 日より前",
-          "coverage_confirmed": false
+          "last_updated": "2026-12-31",
+          "coverage_confirmed": false,
+          "security_confirmed": false
         },
         "events:earnings": {
           "status": "OK",
@@ -2729,7 +2728,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-30"
+          "last_updated": "2026-12-31"
         },
         "relations": {
           "status": "STALE",
@@ -2757,7 +2756,7 @@
           },
           "earnings_change": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:earnings": {
             "count": 0,
@@ -2817,11 +2816,11 @@
           "note": "最終更新が 7 日より前"
         },
         "earnings_change": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/candidates/earnings-change.json",
-          "last_updated": "2026-12-15",
-          "note": "最終更新が 7 日より前",
-          "coverage_confirmed": false
+          "last_updated": "2026-12-31",
+          "coverage_confirmed": false,
+          "security_confirmed": false
         },
         "events:earnings": {
           "status": "OK",
@@ -2854,7 +2853,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-30"
+          "last_updated": "2026-12-31"
         },
         "relations": {
           "status": "STALE",
@@ -2882,7 +2881,7 @@
           },
           "earnings_change": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:earnings": {
             "count": 0,
@@ -2942,11 +2941,11 @@
           "note": "最終更新が 7 日より前"
         },
         "earnings_change": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/candidates/earnings-change.json",
-          "last_updated": "2026-12-15",
-          "note": "最終更新が 7 日より前",
-          "coverage_confirmed": false
+          "last_updated": "2026-12-31",
+          "coverage_confirmed": false,
+          "security_confirmed": false
         },
         "events:earnings": {
           "status": "OK",
@@ -2979,7 +2978,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-30"
+          "last_updated": "2026-12-31"
         },
         "relations": {
           "status": "STALE",
@@ -3007,7 +3006,7 @@
           },
           "earnings_change": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:earnings": {
             "count": 0,
@@ -3067,11 +3066,11 @@
           "note": "最終更新が 7 日より前"
         },
         "earnings_change": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/candidates/earnings-change.json",
-          "last_updated": "2026-12-15",
-          "note": "最終更新が 7 日より前",
-          "coverage_confirmed": false
+          "last_updated": "2026-12-31",
+          "coverage_confirmed": false,
+          "security_confirmed": false
         },
         "events:earnings": {
           "status": "OK",
@@ -3104,7 +3103,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-30"
+          "last_updated": "2026-12-31"
         },
         "relations": {
           "status": "STALE",
@@ -3132,7 +3131,7 @@
           },
           "earnings_change": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:earnings": {
             "count": 0,
@@ -3192,11 +3191,11 @@
           "note": "最終更新が 7 日より前"
         },
         "earnings_change": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/candidates/earnings-change.json",
-          "last_updated": "2026-12-15",
-          "note": "最終更新が 7 日より前",
-          "coverage_confirmed": false
+          "last_updated": "2026-12-31",
+          "coverage_confirmed": false,
+          "security_confirmed": false
         },
         "events:earnings": {
           "status": "OK",
@@ -3229,7 +3228,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-30"
+          "last_updated": "2026-12-31"
         },
         "relations": {
           "status": "STALE",
@@ -3257,7 +3256,7 @@
           },
           "earnings_change": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:earnings": {
             "count": 0,
@@ -3317,11 +3316,11 @@
           "note": "最終更新が 7 日より前"
         },
         "earnings_change": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/candidates/earnings-change.json",
-          "last_updated": "2026-12-15",
-          "note": "最終更新が 7 日より前",
-          "coverage_confirmed": false
+          "last_updated": "2026-12-31",
+          "coverage_confirmed": false,
+          "security_confirmed": false
         },
         "events:earnings": {
           "status": "OK",
@@ -3354,7 +3353,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-30"
+          "last_updated": "2026-12-31"
         },
         "relations": {
           "status": "STALE",
@@ -3382,7 +3381,7 @@
           },
           "earnings_change": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:earnings": {
             "count": 0,
@@ -3496,11 +3495,11 @@
           "note": "最終更新が 7 日より前"
         },
         "earnings_change": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/candidates/earnings-change.json",
-          "last_updated": "2026-12-15",
-          "note": "最終更新が 7 日より前",
-          "coverage_confirmed": false
+          "last_updated": "2026-12-31",
+          "coverage_confirmed": false,
+          "security_confirmed": false
         },
         "events:earnings": {
           "status": "OK",
@@ -3533,7 +3532,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-30"
+          "last_updated": "2026-12-31"
         },
         "relations": {
           "status": "STALE",
@@ -3561,7 +3560,7 @@
           },
           "earnings_change": {
             "count": 1,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:earnings": {
             "count": 0,
@@ -3741,11 +3740,11 @@
           "note": "最終更新が 7 日より前"
         },
         "earnings_change": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/candidates/earnings-change.json",
-          "last_updated": "2026-12-15",
-          "note": "最終更新が 7 日より前",
-          "coverage_confirmed": false
+          "last_updated": "2026-12-31",
+          "coverage_confirmed": false,
+          "security_confirmed": false
         },
         "events:earnings": {
           "status": "OK",
@@ -3778,7 +3777,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-30"
+          "last_updated": "2026-12-31"
         },
         "relations": {
           "status": "STALE",
@@ -3806,7 +3805,7 @@
           },
           "earnings_change": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:earnings": {
             "count": 1,
@@ -3883,11 +3882,11 @@
           "note": "最終更新が 7 日より前"
         },
         "earnings_change": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/candidates/earnings-change.json",
-          "last_updated": "2026-12-15",
-          "note": "最終更新が 7 日より前",
-          "coverage_confirmed": false
+          "last_updated": "2026-12-31",
+          "coverage_confirmed": false,
+          "security_confirmed": false
         },
         "events:earnings": {
           "status": "OK",
@@ -3920,7 +3919,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-30"
+          "last_updated": "2026-12-31"
         },
         "relations": {
           "status": "STALE",
@@ -3948,7 +3947,7 @@
           },
           "earnings_change": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:earnings": {
             "count": 0,
@@ -4024,11 +4023,11 @@
           "note": "最終更新が 7 日より前"
         },
         "earnings_change": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/candidates/earnings-change.json",
-          "last_updated": "2026-12-15",
-          "note": "最終更新が 7 日より前",
-          "coverage_confirmed": false
+          "last_updated": "2026-12-31",
+          "coverage_confirmed": false,
+          "security_confirmed": false
         },
         "events:earnings": {
           "status": "OK",
@@ -4061,7 +4060,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-30"
+          "last_updated": "2026-12-31"
         },
         "relations": {
           "status": "STALE",
@@ -4089,7 +4088,7 @@
           },
           "earnings_change": {
             "count": 1,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:earnings": {
             "count": 0,
@@ -4149,11 +4148,11 @@
           "note": "最終更新が 7 日より前"
         },
         "earnings_change": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/candidates/earnings-change.json",
-          "last_updated": "2026-12-15",
-          "note": "最終更新が 7 日より前",
-          "coverage_confirmed": false
+          "last_updated": "2026-12-31",
+          "coverage_confirmed": false,
+          "security_confirmed": false
         },
         "events:earnings": {
           "status": "OK",
@@ -4186,7 +4185,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-30"
+          "last_updated": "2026-12-31"
         },
         "relations": {
           "status": "STALE",
@@ -4214,7 +4213,7 @@
           },
           "earnings_change": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:earnings": {
             "count": 0,
@@ -4274,11 +4273,11 @@
           "note": "最終更新が 7 日より前"
         },
         "earnings_change": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/candidates/earnings-change.json",
-          "last_updated": "2026-12-15",
-          "note": "最終更新が 7 日より前",
-          "coverage_confirmed": false
+          "last_updated": "2026-12-31",
+          "coverage_confirmed": false,
+          "security_confirmed": false
         },
         "events:earnings": {
           "status": "OK",
@@ -4311,7 +4310,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-30"
+          "last_updated": "2026-12-31"
         },
         "relations": {
           "status": "STALE",
@@ -4339,7 +4338,7 @@
           },
           "earnings_change": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:earnings": {
             "count": 0,
@@ -4417,11 +4416,11 @@
           "note": "最終更新が 7 日より前"
         },
         "earnings_change": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/candidates/earnings-change.json",
-          "last_updated": "2026-12-15",
-          "note": "最終更新が 7 日より前",
-          "coverage_confirmed": false
+          "last_updated": "2026-12-31",
+          "coverage_confirmed": false,
+          "security_confirmed": true
         },
         "events:earnings": {
           "status": "OK",
@@ -4454,7 +4453,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-30"
+          "last_updated": "2026-12-31"
         },
         "relations": {
           "status": "STALE",
@@ -4482,7 +4481,7 @@
           },
           "earnings_change": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:earnings": {
             "count": 0,
@@ -4628,11 +4627,11 @@
           "note": "最終更新が 7 日より前"
         },
         "earnings_change": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/candidates/earnings-change.json",
-          "last_updated": "2026-12-15",
-          "note": "最終更新が 7 日より前",
-          "coverage_confirmed": false
+          "last_updated": "2026-12-31",
+          "coverage_confirmed": false,
+          "security_confirmed": false
         },
         "events:earnings": {
           "status": "OK",
@@ -4665,7 +4664,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-30"
+          "last_updated": "2026-12-31"
         },
         "relations": {
           "status": "STALE",
@@ -4693,7 +4692,7 @@
           },
           "earnings_change": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:earnings": {
             "count": 0,
@@ -4779,11 +4778,11 @@
           "note": "最終更新が 7 日より前"
         },
         "earnings_change": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/candidates/earnings-change.json",
-          "last_updated": "2026-12-15",
-          "note": "最終更新が 7 日より前",
-          "coverage_confirmed": false
+          "last_updated": "2026-12-31",
+          "coverage_confirmed": false,
+          "security_confirmed": false
         },
         "events:earnings": {
           "status": "OK",
@@ -4816,7 +4815,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-30"
+          "last_updated": "2026-12-31"
         },
         "relations": {
           "status": "STALE",
@@ -4844,7 +4843,7 @@
           },
           "earnings_change": {
             "count": 1,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:earnings": {
             "count": 0,
@@ -4973,11 +4972,11 @@
           "note": "最終更新が 7 日より前"
         },
         "earnings_change": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/candidates/earnings-change.json",
-          "last_updated": "2026-12-15",
-          "note": "最終更新が 7 日より前",
-          "coverage_confirmed": false
+          "last_updated": "2026-12-31",
+          "coverage_confirmed": false,
+          "security_confirmed": false
         },
         "events:earnings": {
           "status": "OK",
@@ -5010,7 +5009,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-30"
+          "last_updated": "2026-12-31"
         },
         "relations": {
           "status": "STALE",
@@ -5038,7 +5037,7 @@
           },
           "earnings_change": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:earnings": {
             "count": 0,
@@ -5098,11 +5097,11 @@
           "note": "最終更新が 7 日より前"
         },
         "earnings_change": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/candidates/earnings-change.json",
-          "last_updated": "2026-12-15",
-          "note": "最終更新が 7 日より前",
-          "coverage_confirmed": false
+          "last_updated": "2026-12-31",
+          "coverage_confirmed": false,
+          "security_confirmed": false
         },
         "events:earnings": {
           "status": "OK",
@@ -5135,7 +5134,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-30"
+          "last_updated": "2026-12-31"
         },
         "relations": {
           "status": "STALE",
@@ -5163,7 +5162,7 @@
           },
           "earnings_change": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:earnings": {
             "count": 0,
@@ -5223,11 +5222,11 @@
           "note": "最終更新が 7 日より前"
         },
         "earnings_change": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/candidates/earnings-change.json",
-          "last_updated": "2026-12-15",
-          "note": "最終更新が 7 日より前",
-          "coverage_confirmed": false
+          "last_updated": "2026-12-31",
+          "coverage_confirmed": false,
+          "security_confirmed": false
         },
         "events:earnings": {
           "status": "OK",
@@ -5260,7 +5259,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-30"
+          "last_updated": "2026-12-31"
         },
         "relations": {
           "status": "STALE",
@@ -5288,7 +5287,7 @@
           },
           "earnings_change": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:earnings": {
             "count": 0,
@@ -5395,11 +5394,11 @@
           "note": "最終更新が 7 日より前"
         },
         "earnings_change": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/candidates/earnings-change.json",
-          "last_updated": "2026-12-15",
-          "note": "最終更新が 7 日より前",
-          "coverage_confirmed": false
+          "last_updated": "2026-12-31",
+          "coverage_confirmed": false,
+          "security_confirmed": false
         },
         "events:earnings": {
           "status": "OK",
@@ -5432,7 +5431,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-30"
+          "last_updated": "2026-12-31"
         },
         "relations": {
           "status": "STALE",
@@ -5460,7 +5459,7 @@
           },
           "earnings_change": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:earnings": {
             "count": 0,
@@ -5520,11 +5519,11 @@
           "note": "最終更新が 7 日より前"
         },
         "earnings_change": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/candidates/earnings-change.json",
-          "last_updated": "2026-12-15",
-          "note": "最終更新が 7 日より前",
-          "coverage_confirmed": false
+          "last_updated": "2026-12-31",
+          "coverage_confirmed": false,
+          "security_confirmed": false
         },
         "events:earnings": {
           "status": "OK",
@@ -5557,7 +5556,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-30"
+          "last_updated": "2026-12-31"
         },
         "relations": {
           "status": "STALE",
@@ -5585,7 +5584,7 @@
           },
           "earnings_change": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:earnings": {
             "count": 0,
@@ -5645,11 +5644,11 @@
           "note": "最終更新が 7 日より前"
         },
         "earnings_change": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/candidates/earnings-change.json",
-          "last_updated": "2026-12-15",
-          "note": "最終更新が 7 日より前",
-          "coverage_confirmed": false
+          "last_updated": "2026-12-31",
+          "coverage_confirmed": false,
+          "security_confirmed": false
         },
         "events:earnings": {
           "status": "OK",
@@ -5682,7 +5681,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-30"
+          "last_updated": "2026-12-31"
         },
         "relations": {
           "status": "STALE",
@@ -5710,7 +5709,7 @@
           },
           "earnings_change": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:earnings": {
             "count": 0,
@@ -5770,11 +5769,11 @@
           "note": "最終更新が 7 日より前"
         },
         "earnings_change": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/candidates/earnings-change.json",
-          "last_updated": "2026-12-15",
-          "note": "最終更新が 7 日より前",
-          "coverage_confirmed": false
+          "last_updated": "2026-12-31",
+          "coverage_confirmed": false,
+          "security_confirmed": false
         },
         "events:earnings": {
           "status": "OK",
@@ -5807,7 +5806,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-30"
+          "last_updated": "2026-12-31"
         },
         "relations": {
           "status": "STALE",
@@ -5835,7 +5834,7 @@
           },
           "earnings_change": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:earnings": {
             "count": 0,
@@ -5895,11 +5894,11 @@
           "note": "最終更新が 7 日より前"
         },
         "earnings_change": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/candidates/earnings-change.json",
-          "last_updated": "2026-12-15",
-          "note": "最終更新が 7 日より前",
-          "coverage_confirmed": false
+          "last_updated": "2026-12-31",
+          "coverage_confirmed": false,
+          "security_confirmed": false
         },
         "events:earnings": {
           "status": "OK",
@@ -5932,7 +5931,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-30"
+          "last_updated": "2026-12-31"
         },
         "relations": {
           "status": "STALE",
@@ -5960,7 +5959,7 @@
           },
           "earnings_change": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:earnings": {
             "count": 0,
@@ -6020,11 +6019,11 @@
           "note": "最終更新が 7 日より前"
         },
         "earnings_change": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/candidates/earnings-change.json",
-          "last_updated": "2026-12-15",
-          "note": "最終更新が 7 日より前",
-          "coverage_confirmed": false
+          "last_updated": "2026-12-31",
+          "coverage_confirmed": false,
+          "security_confirmed": false
         },
         "events:earnings": {
           "status": "OK",
@@ -6057,7 +6056,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-30"
+          "last_updated": "2026-12-31"
         },
         "relations": {
           "status": "STALE",
@@ -6085,7 +6084,7 @@
           },
           "earnings_change": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:earnings": {
             "count": 0,
@@ -6145,11 +6144,11 @@
           "note": "最終更新が 7 日より前"
         },
         "earnings_change": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/candidates/earnings-change.json",
-          "last_updated": "2026-12-15",
-          "note": "最終更新が 7 日より前",
-          "coverage_confirmed": false
+          "last_updated": "2026-12-31",
+          "coverage_confirmed": false,
+          "security_confirmed": false
         },
         "events:earnings": {
           "status": "OK",
@@ -6182,7 +6181,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-30"
+          "last_updated": "2026-12-31"
         },
         "relations": {
           "status": "STALE",
@@ -6210,7 +6209,7 @@
           },
           "earnings_change": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:earnings": {
             "count": 0,
@@ -6270,11 +6269,11 @@
           "note": "最終更新が 7 日より前"
         },
         "earnings_change": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/candidates/earnings-change.json",
-          "last_updated": "2026-12-15",
-          "note": "最終更新が 7 日より前",
-          "coverage_confirmed": false
+          "last_updated": "2026-12-31",
+          "coverage_confirmed": false,
+          "security_confirmed": false
         },
         "events:earnings": {
           "status": "OK",
@@ -6307,7 +6306,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-30"
+          "last_updated": "2026-12-31"
         },
         "relations": {
           "status": "STALE",
@@ -6335,7 +6334,7 @@
           },
           "earnings_change": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:earnings": {
             "count": 0,
@@ -6432,11 +6431,11 @@
           "note": "最終更新が 7 日より前"
         },
         "earnings_change": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/candidates/earnings-change.json",
-          "last_updated": "2026-12-15",
-          "note": "最終更新が 7 日より前",
-          "coverage_confirmed": false
+          "last_updated": "2026-12-31",
+          "coverage_confirmed": false,
+          "security_confirmed": false
         },
         "events:earnings": {
           "status": "OK",
@@ -6469,7 +6468,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-30"
+          "last_updated": "2026-12-31"
         },
         "relations": {
           "status": "STALE",
@@ -6497,7 +6496,7 @@
           },
           "earnings_change": {
             "count": 1,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:earnings": {
             "count": 0,
@@ -6717,11 +6716,11 @@
           "note": "最終更新が 7 日より前"
         },
         "earnings_change": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/candidates/earnings-change.json",
-          "last_updated": "2026-12-15",
-          "note": "最終更新が 7 日より前",
-          "coverage_confirmed": false
+          "last_updated": "2026-12-31",
+          "coverage_confirmed": false,
+          "security_confirmed": false
         },
         "events:earnings": {
           "status": "OK",
@@ -6754,7 +6753,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-30"
+          "last_updated": "2026-12-31"
         },
         "relations": {
           "status": "STALE",
@@ -6782,7 +6781,7 @@
           },
           "earnings_change": {
             "count": 1,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:earnings": {
             "count": 0,
@@ -6834,11 +6833,11 @@
           "note": "最終更新が 7 日より前"
         },
         "earnings_change": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/candidates/earnings-change.json",
-          "last_updated": "2026-12-15",
-          "note": "最終更新が 7 日より前",
-          "coverage_confirmed": false
+          "last_updated": "2026-12-31",
+          "coverage_confirmed": false,
+          "security_confirmed": false
         },
         "events:earnings": {
           "status": "OK",
@@ -6871,7 +6870,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-30"
+          "last_updated": "2026-12-31"
         },
         "relations": {
           "status": "STALE",
@@ -6899,7 +6898,7 @@
           },
           "earnings_change": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:earnings": {
             "count": 0,
@@ -6977,11 +6976,11 @@
           "note": "最終更新が 7 日より前"
         },
         "earnings_change": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/candidates/earnings-change.json",
-          "last_updated": "2026-12-15",
-          "note": "最終更新が 7 日より前",
-          "coverage_confirmed": false
+          "last_updated": "2026-12-31",
+          "coverage_confirmed": false,
+          "security_confirmed": false
         },
         "events:earnings": {
           "status": "OK",
@@ -7014,7 +7013,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-30"
+          "last_updated": "2026-12-31"
         },
         "relations": {
           "status": "STALE",
@@ -7042,7 +7041,7 @@
           },
           "earnings_change": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:earnings": {
             "count": 0,
@@ -7102,11 +7101,11 @@
           "note": "最終更新が 7 日より前"
         },
         "earnings_change": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/candidates/earnings-change.json",
-          "last_updated": "2026-12-15",
-          "note": "最終更新が 7 日より前",
-          "coverage_confirmed": false
+          "last_updated": "2026-12-31",
+          "coverage_confirmed": false,
+          "security_confirmed": false
         },
         "events:earnings": {
           "status": "OK",
@@ -7139,7 +7138,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-30"
+          "last_updated": "2026-12-31"
         },
         "relations": {
           "status": "STALE",
@@ -7167,7 +7166,7 @@
           },
           "earnings_change": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:earnings": {
             "count": 0,
@@ -7227,11 +7226,11 @@
           "note": "最終更新が 7 日より前"
         },
         "earnings_change": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/candidates/earnings-change.json",
-          "last_updated": "2026-12-15",
-          "note": "最終更新が 7 日より前",
-          "coverage_confirmed": false
+          "last_updated": "2026-12-31",
+          "coverage_confirmed": false,
+          "security_confirmed": false
         },
         "events:earnings": {
           "status": "OK",
@@ -7264,7 +7263,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-30"
+          "last_updated": "2026-12-31"
         },
         "relations": {
           "status": "STALE",
@@ -7292,7 +7291,7 @@
           },
           "earnings_change": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:earnings": {
             "count": 0,
@@ -7352,11 +7351,11 @@
           "note": "最終更新が 7 日より前"
         },
         "earnings_change": {
-          "status": "STALE",
+          "status": "OK",
           "path": "data/candidates/earnings-change.json",
-          "last_updated": "2026-12-15",
-          "note": "最終更新が 7 日より前",
-          "coverage_confirmed": false
+          "last_updated": "2026-12-31",
+          "coverage_confirmed": false,
+          "security_confirmed": false
         },
         "events:earnings": {
           "status": "OK",
@@ -7389,7 +7388,7 @@
         "news_theme": {
           "status": "OK",
           "path": "data/candidates/news-theme.json",
-          "last_updated": "2026-12-30"
+          "last_updated": "2026-12-31"
         },
         "relations": {
           "status": "STALE",
@@ -7417,7 +7416,7 @@
           },
           "earnings_change": {
             "count": 0,
-            "source_status": "STALE"
+            "source_status": "OK"
           },
           "events:earnings": {
             "count": 0,
