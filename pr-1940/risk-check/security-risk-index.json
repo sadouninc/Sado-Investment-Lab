@@ -88,7 +88,7 @@
   },
   "research_feed_source": {
     "status": "OK",
-    "generated_at": "2026-12-31T08:45:42+00:00",
+    "generated_at": "2026-12-31T09:43:23+00:00",
     "reason": null,
     "skipped_tickers": 0
   },
@@ -1973,7 +1973,7 @@
           "path": "data/candidates/earnings-change.json",
           "last_updated": "2026-12-31",
           "coverage_confirmed": false,
-          "security_confirmed": true
+          "security_confirmed": false
         },
         "events:earnings": {
           "status": "OK",
@@ -4782,7 +4782,7 @@
           "path": "data/candidates/earnings-change.json",
           "last_updated": "2026-12-31",
           "coverage_confirmed": false,
-          "security_confirmed": true
+          "security_confirmed": false
         },
         "events:earnings": {
           "status": "OK",
@@ -6435,7 +6435,7 @@
           "path": "data/candidates/earnings-change.json",
           "last_updated": "2026-12-31",
           "coverage_confirmed": false,
-          "security_confirmed": true
+          "security_confirmed": false
         },
         "events:earnings": {
           "status": "OK",
@@ -6720,7 +6720,7 @@
           "path": "data/candidates/earnings-change.json",
           "last_updated": "2026-12-31",
           "coverage_confirmed": false,
-          "security_confirmed": true
+          "security_confirmed": false
         },
         "events:earnings": {
           "status": "OK",
