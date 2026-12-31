@@ -203,9 +203,9 @@
   <section class="home-os-section" aria-labelledby="status-title">
     <p class="eyebrow">STATUS</p>
     <h2 id="status-title">重要な変化・状態</h2>
-    <div class="codex-alert" data-state="unavailable">
-      <strong>Morning Datasetの日付を検証できません / DATASET_DATE_INVALID</strong>
-      <p>表示値: <span style="white-space:nowrap;">2026-12-31</span> / 期待営業日: <span style="white-space:nowrap;">2026-12-30</span></p>
+    <div class="codex-alert" data-state="challenging">
+      <strong>Morning Dataset: 一部情報不足 / PARTIAL</strong>
+      <p>データの時点: <span style="white-space:nowrap;">2026-12-31</span> / そろった情報源: 2 / 8</p>
     </div>
     <div class="codex-summary-grid home-today-grid home-freshness">
       <article class="codex-summary-card" aria-labelledby="home-freshness-title">
@@ -220,7 +220,7 @@
     </div>
     <div class="codex-summary-grid home-primary-grid">
 <article class="codex-summary-card"><span class="codex-status-chip" data-state="challenging">一部情報不足 / PARTIAL</span><h3>市場データ</h3><p>朝のデータのうち、市場の情報源の状態を表示します。</p><p class="codex-evidence__meta">as of: <span style="white-space:nowrap;">2026-12-30</span>T14:30:00+00:00</p><p class="codex-evidence__meta">1 of 11 market series unavailable</p></article>
-<article class="codex-summary-card"><span class="codex-status-chip" data-state="challenging">一部情報不足 / PARTIAL</span><h3>Sector Rotation</h3><p>朝のデータが今日の分としてまだ作られていないか日付が正しくないため、前のセクター状態の件数を今日の値として数えません。</p><p class="codex-evidence__meta">as of: <span style="white-space:nowrap;">2026-12-30</span></p><p class="codex-evidence__meta">ホームに出す確定日とデータの中身の検証が済んでいないため、前営業日の確定値として表示できません。</p></article>
+<article class="codex-summary-card"><span class="codex-status-chip" data-state="normal">確認可能 / OK</span><h3>Sector Rotation</h3><p>確定済みのセクター状態のうち WARMING 0件 / INFLOW 0件。ホームでは順位や推奨を出しません。</p><p class="codex-evidence__meta">as of: <span style="white-space:nowrap;">2026-12-30</span></p></article>
     </div>
 <div class="codex-alert" data-state="challenging"><strong>既存Dataset warning</strong><ul><li>market source is partial: 1 of 11 market series unavailable</li><li>portfolio source is stale: portfolio snapshot is 145 days old (freshness limit 3); 信用建玉：推定（基準日 <span style="white-space:nowrap;">2026-12-01</span>、STALE）</li><li>capital source is missing: capital_snapshots table not found in canonical history database</li><li>investor_dna source is stale: investor_dna source is 147 days old (freshness limit 7)</li><li>events source is partial: coverage is not explicitly complete（未確認の区分: earnings, economic, policy, market_calendar, company）</li></ul></div>
   </section>
@@ -228,10 +228,35 @@
   <section class="home-os-section home-heatmap" aria-labelledby="heatmap-title">
     <p class="eyebrow">MARKET HEATMAP</p>
     <h2 id="heatmap-title">市場・テーマの動き</h2>
-    <p>今日の判断に影響しそうな変化を、記録済みのデータだけで見渡します。</p>
-    <div class="codex-alert" data-state="unavailable">
-      <strong>Morning Datasetの日付を検証できないためSector Rotationを表示しません</strong>
-      <p>Morning Dataset全体の鮮度が確認できないため、過去のセクター状態を今日の状態として表示しません。</p>
+    <p>TOPIX-17業種の資金の流れ（セクターローテーション）は、朝のデータの基準日の前の営業日に確定した値です。当日のリアルタイムではありません。ホームでは独自の点数・順位付けや売買の判断は出しません。</p>
+    <p class="home-heatmap-note">静穏（COLD）は「資金流入のサインがまだ無い」状態です。TOPIXと同じくらいの動き（中立）の業種も、TOPIXより弱い業種も、同じ静穏に入ります。どちらかは各業種の「TOPIX比」で確認してください。各業種の「TOPIX比」は、TOPIXに対する騰落の差（元データの値をそのまま表示）です。</p>
+    <p class="home-heatmap-note home-heatmap-caveat">業種の状態は、いまの資金の動きを示す指標です。その後の値動きとの関係は検証中で、まだ判断できません（記録の集計と限界: <a href="https://github.com/sadouninc/Sado-Investment-Lab/issues/1466">#1466</a>）。</p>
+    <div class="codex-alert" data-state="normal">
+      <strong>Sector Rotation: 確認可能 / OK</strong>
+      <p>as of: <span style="white-space:nowrap;">2026-12-30</span> / source: canonical sector-history.jsonl</p>
+    </div>
+    <div class="home-heatmap-grid" aria-label="TOPIX-17 Sector Rotation HeatMap">
+<article class="home-heatmap-cell" data-sector-state="cold"><span class="home-heatmap-cell__state">静穏 / COLD</span><h3>自動車・輸送機</h3><p class="home-heatmap-cell__transition">COLD → COLD</p><p class="home-heatmap-cell__change">→ 継続</p><p class="home-heatmap-cell__relative">TOPIX比 <span style="white-space:nowrap;">5日 -0.47%</span> / <span style="white-space:nowrap;">20日 +4.39%</span></p></article>
+<article class="home-heatmap-cell" data-sector-state="cold"><span class="home-heatmap-cell__state">静穏 / COLD</span><h3>銀行</h3><p class="home-heatmap-cell__transition">COLD → COLD</p><p class="home-heatmap-cell__change">→ 継続</p><p class="home-heatmap-cell__relative">TOPIX比 <span style="white-space:nowrap;">5日 +0.11%</span> / <span style="white-space:nowrap;">20日 -7.59%</span></p></article>
+<article class="home-heatmap-cell" data-sector-state="cold"><span class="home-heatmap-cell__state">静穏 / COLD</span><h3>商社・卸売</h3><p class="home-heatmap-cell__transition">COLD → COLD</p><p class="home-heatmap-cell__change">→ 継続</p><p class="home-heatmap-cell__relative">TOPIX比 <span style="white-space:nowrap;">5日 +0.27%</span> / <span style="white-space:nowrap;">20日 +0.16%</span></p></article>
+<article class="home-heatmap-cell" data-sector-state="cold"><span class="home-heatmap-cell__state">静穏 / COLD</span><h3>建設・資材</h3><p class="home-heatmap-cell__transition">COLD → COLD</p><p class="home-heatmap-cell__change">→ 継続</p><p class="home-heatmap-cell__relative">TOPIX比 <span style="white-space:nowrap;">5日 +0.18%</span> / <span style="white-space:nowrap;">20日 +3.30%</span></p></article>
+<article class="home-heatmap-cell" data-sector-state="cold"><span class="home-heatmap-cell__state">静穏 / COLD</span><h3>電機・精密</h3><p class="home-heatmap-cell__transition">COLD → COLD</p><p class="home-heatmap-cell__change">→ 継続</p><p class="home-heatmap-cell__relative">TOPIX比 <span style="white-space:nowrap;">5日 -1.02%</span> / <span style="white-space:nowrap;">20日 +0.83%</span></p></article>
+<article class="home-heatmap-cell" data-sector-state="cold"><span class="home-heatmap-cell__state">静穏 / COLD</span><h3>電力・ガス</h3><p class="home-heatmap-cell__transition">COLD → COLD</p><p class="home-heatmap-cell__change">→ 継続</p><p class="home-heatmap-cell__relative">TOPIX比 <span style="white-space:nowrap;">5日 +0.17%</span> / <span style="white-space:nowrap;">20日 +2.83%</span></p></article>
+<article class="home-heatmap-cell" data-sector-state="cold"><span class="home-heatmap-cell__state">静穏 / COLD</span><h3>エネルギー資源</h3><p class="home-heatmap-cell__transition">COLD → COLD</p><p class="home-heatmap-cell__change">→ 継続</p><p class="home-heatmap-cell__relative">TOPIX比 <span style="white-space:nowrap;">5日 -0.92%</span> / <span style="white-space:nowrap;">20日 -3.45%</span></p></article>
+<article class="home-heatmap-cell" data-sector-state="cold"><span class="home-heatmap-cell__state">静穏 / COLD</span><h3>金融（除く銀行）</h3><p class="home-heatmap-cell__transition">COLD → COLD</p><p class="home-heatmap-cell__change">→ 継続</p><p class="home-heatmap-cell__relative">TOPIX比 <span style="white-space:nowrap;">5日 +0.87%</span> / <span style="white-space:nowrap;">20日 -2.29%</span></p></article>
+<article class="home-heatmap-cell" data-sector-state="cold"><span class="home-heatmap-cell__state">静穏 / COLD</span><h3>食品</h3><p class="home-heatmap-cell__transition">COLD → COLD</p><p class="home-heatmap-cell__change">→ 継続</p><p class="home-heatmap-cell__relative">TOPIX比 <span style="white-space:nowrap;">5日 -0.50%</span> / <span style="white-space:nowrap;">20日 -1.69%</span></p></article>
+<article class="home-heatmap-cell" data-sector-state="cold"><span class="home-heatmap-cell__state">静穏 / COLD</span><h3>情報通信・サービスその他</h3><p class="home-heatmap-cell__transition">COLD → COLD</p><p class="home-heatmap-cell__change">→ 継続</p><p class="home-heatmap-cell__relative">TOPIX比 <span style="white-space:nowrap;">5日 +0.61%</span> / <span style="white-space:nowrap;">20日 +4.38%</span></p></article>
+<article class="home-heatmap-cell" data-sector-state="cold"><span class="home-heatmap-cell__state">静穏 / COLD</span><h3>機械</h3><p class="home-heatmap-cell__transition">COLD → COLD</p><p class="home-heatmap-cell__change">→ 継続</p><p class="home-heatmap-cell__relative">TOPIX比 <span style="white-space:nowrap;">5日 -0.90%</span> / <span style="white-space:nowrap;">20日 +4.70%</span></p></article>
+<article class="home-heatmap-cell" data-sector-state="cold"><span class="home-heatmap-cell__state">静穏 / COLD</span><h3>医薬品</h3><p class="home-heatmap-cell__transition">COLD → COLD</p><p class="home-heatmap-cell__change">→ 継続</p><p class="home-heatmap-cell__relative">TOPIX比 <span style="white-space:nowrap;">5日 -1.86%</span> / <span style="white-space:nowrap;">20日 -4.39%</span></p></article>
+<article class="home-heatmap-cell" data-sector-state="cold"><span class="home-heatmap-cell__state">静穏 / COLD</span><h3>素材・化学</h3><p class="home-heatmap-cell__transition">COLD → COLD</p><p class="home-heatmap-cell__change">→ 継続</p><p class="home-heatmap-cell__relative">TOPIX比 <span style="white-space:nowrap;">5日 -0.14%</span> / <span style="white-space:nowrap;">20日 -2.03%</span></p></article>
+<article class="home-heatmap-cell" data-sector-state="cold"><span class="home-heatmap-cell__state">静穏 / COLD</span><h3>不動産</h3><p class="home-heatmap-cell__transition">COLD → COLD</p><p class="home-heatmap-cell__change">→ 継続</p><p class="home-heatmap-cell__relative">TOPIX比 <span style="white-space:nowrap;">5日 +0.18%</span> / <span style="white-space:nowrap;">20日 +5.38%</span></p></article>
+<article class="home-heatmap-cell" data-sector-state="cold"><span class="home-heatmap-cell__state">静穏 / COLD</span><h3>小売</h3><p class="home-heatmap-cell__transition">COLD → COLD</p><p class="home-heatmap-cell__change">→ 継続</p><p class="home-heatmap-cell__relative">TOPIX比 <span style="white-space:nowrap;">5日 -2.01%</span> / <span style="white-space:nowrap;">20日 -7.60%</span></p></article>
+<article class="home-heatmap-cell" data-sector-state="cold"><span class="home-heatmap-cell__state">静穏 / COLD</span><h3>鉄鋼・非鉄</h3><p class="home-heatmap-cell__transition">COLD → COLD</p><p class="home-heatmap-cell__change">→ 継続</p><p class="home-heatmap-cell__relative">TOPIX比 <span style="white-space:nowrap;">5日 +2.65%</span> / <span style="white-space:nowrap;">20日 +2.58%</span></p></article>
+<article class="home-heatmap-cell" data-sector-state="cold"><span class="home-heatmap-cell__state">静穏 / COLD</span><h3>運輸・物流</h3><p class="home-heatmap-cell__transition">COLD → COLD</p><p class="home-heatmap-cell__change">→ 継続</p><p class="home-heatmap-cell__relative">TOPIX比 <span style="white-space:nowrap;">5日 +1.15%</span> / <span style="white-space:nowrap;">20日 +3.14%</span></p></article>
+    </div>
+    <div class="codex-evidence home-heatmap-evidence">
+      <a href="/Sado-Investment-Lab/market-analysis/2026/sector-rotation/">Sector Rotationの詳細を見る</a>
+      <p class="codex-evidence__meta">state / previous_state / as_of は既存Canonical値をそのまま表示しています。</p>
     </div>
   </section>
 
