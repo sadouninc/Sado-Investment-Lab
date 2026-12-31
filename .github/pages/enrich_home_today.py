@@ -931,21 +931,43 @@ def _status(value: Any) -> tuple[str, str, str]:
     return status, token, label
 
 
-def expected_jst_business_date(now: datetime | None = None) -> date:
+def jst_today(now: datetime | None = None) -> date:
     current = now or datetime.now(ZoneInfo("Asia/Tokyo"))
-    day = current.astimezone(ZoneInfo("Asia/Tokyo")).date()
+    return current.astimezone(ZoneInfo("Asia/Tokyo")).date()
+
+
+def _business_day_on_or_before(day: date) -> date:
     while not is_japan_market_business_day(day):
         day -= timedelta(days=1)
     return day
 
 
-def morning_freshness(dataset_as_of: Any, *, expected_as_of: date) -> str:
+def expected_jst_business_date(now: datetime | None = None) -> date:
+    return _business_day_on_or_before(jst_today(now))
+
+
+def morning_freshness(
+    dataset_as_of: Any,
+    *,
+    expected_as_of: date,
+    today: date | None = None,
+) -> str:
+    """Classify the morning dataset date against the expected JP business day.
+
+    #1932: the morning generator stamps ``as_of`` with the calendar date even
+    on a market holiday. When ``today`` (JST) is a holiday, i.e. later than the
+    expected business day, any date in ``[expected_as_of, today]`` is today's
+    data. A date after ``today`` stays invalid. Without ``today`` the strict
+    business-day rule is kept.
+    """
     try:
         observed = date.fromisoformat(str(dataset_as_of or ""))
     except ValueError:
         return "DATASET_DATE_INVALID"
     if observed < expected_as_of:
         return "NOT_GENERATED_TODAY"
+    if today is not None and today > expected_as_of and observed <= today:
+        return "CURRENT"
     if observed > expected_as_of:
         return "DATASET_DATE_INVALID"
     return "CURRENT"
@@ -1179,6 +1201,7 @@ def render_status_section(
     *,
     expected_as_of: date | None = None,
     coverage_by_source: Mapping[str, Any] | None = None,
+    today: date | None = None,
 ) -> str:
     if not isinstance(dataset, Mapping):
         return f'''{STATUS_SECTION_START}
@@ -1211,8 +1234,12 @@ def render_status_section(
 
 '''
 
-    expected = expected_as_of or expected_jst_business_date()
-    freshness = morning_freshness(dataset.get("as_of"), expected_as_of=expected)
+    if expected_as_of is None:
+        today = today or jst_today()
+        expected = _business_day_on_or_before(today)
+    else:
+        expected = expected_as_of
+    freshness = morning_freshness(dataset.get("as_of"), expected_as_of=expected, today=today)
     quality = dataset.get("data_quality") if isinstance(dataset.get("data_quality"), Mapping) else {}
     quality_status, quality_token, quality_label = _status(quality.get("status"))
     market = _source_status(dataset, "market")
