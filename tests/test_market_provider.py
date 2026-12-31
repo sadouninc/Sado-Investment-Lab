@@ -364,10 +364,6 @@ class MarketProviderTest(unittest.TestCase):
         self.assertIsNone(result.data)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class FailureReasonTest(unittest.TestCase):
     """#1933: ``coverage.missing`` keeps a safely trimmed exception message, not only the type."""
 
@@ -451,3 +447,39 @@ class FailureReasonTest(unittest.TestCase):
                 raise RuntimeError("cannot render")
 
         self.assertEqual("wti(CL=F): Broken", self.missing_for(Broken()))
+
+    def test_input_is_cut_before_the_regex_so_long_punctuation_stays_fast(self) -> None:
+        # #1941 (#1939 review P3-1): "https://" + a long run of punctuation was quadratic
+        # (about 2.5 s for 20000 dots). The input is now cut first, so it stays bounded.
+        from scripts.morning_dataset.providers import market
+        import time
+
+        self.assertEqual(4096, market.FAILURE_MESSAGE_INPUT_LIMIT)
+        started = time.perf_counter()
+        reason = self.missing_for(ValueError("https://" + "." * 20000 + "x"))
+        elapsed = time.perf_counter() - started
+        self.assertLess(elapsed, 1.0)
+        message = reason[len("wti(CL=F): ValueError: "):]
+        self.assertTrue(message.startswith("<url>"))
+        self.assertLessEqual(len(message), market.FAILURE_MESSAGE_LIMIT + 1)
+
+    def test_text_past_the_input_limit_never_reaches_the_record(self) -> None:
+        reason = self.missing_for(ValueError(" " * 4096 + "secret-tail"))
+        self.assertEqual("wti(CL=F): ValueError", reason)
+
+    def test_unicode_format_characters_become_spaces(self) -> None:
+        # #1941 (#1939 review P3-2): category Cf (RLO, zero width space, BOM, ...) is
+        # whitespace like the control characters: runs collapse and the ends are stripped.
+        reason = self.missing_for(ValueError("\ufeffbad\u202e\u200bvalue\u2066 end\u200d"))
+        self.assertEqual("wti(CL=F): ValueError: bad value end", reason)
+
+    def test_message_of_only_format_characters_keeps_type_only(self) -> None:
+        self.assertEqual("wti(CL=F): ValueError", self.missing_for(ValueError("\u200b\u202e\ufeff")))
+
+    def test_format_character_inside_a_url_does_not_let_the_query_through(self) -> None:
+        reason = self.missing_for(OSError("see https://example.com/a?token=ab\u200bcd now"))
+        self.assertEqual("wti(CL=F): OSError: see <url> now", reason)
+
+
+if __name__ == "__main__":
+    unittest.main()
