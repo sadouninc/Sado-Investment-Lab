@@ -37,6 +37,10 @@ For every security code found in the already-supplied data, collect
   ``--as-of`` only ``evidence`` is point-in-time: the texts are always the
   CURRENT revision of the file (``revised_at`` may be later than ``as_of``).
   ``owner_summary`` (#1888) is the file's Owner-facing summary, copied unchanged, or ``null``.
+  ``leading_indicators`` and ``checkpoints`` (#1952) are the file's lists, copied
+  unchanged (never trimmed, reordered or filled in): ``leading_indicators`` is
+  always a list (empty = not set yet), ``checkpoints`` is ``null`` when the file
+  has none.
   The discovery registry is read the same way: its current revision is used,
   so rows whose ``discovered_at`` is later than ``as_of`` are listed too (#1690).
 * ``discovery_records`` - #1395 S-DR: the rows of the discovery registry
@@ -750,6 +754,13 @@ def _load_hypotheses(root: Path, as_of: date) -> tuple[dict[str, list[dict[str, 
                 # #1888: the Owner-facing summary exactly as validated by load_hypotheses;
                 # null (never omitted) when the file has none.
                 "owner_summary": hyp.get("owner_summary"),
+                # #1952: what to watch and when to check, exactly as validated by
+                # load_hypotheses. leading_indicators is required, so always a list
+                # (an empty list stays empty: "not set yet"); checkpoints is optional
+                # and null (never omitted) when the file has none, so "not written"
+                # stays apart from an empty list.
+                "leading_indicators": hyp["leading_indicators"],
+                "checkpoints": hyp.get("checkpoints"),
             }
             if evidence_reason:
                 row["evidence_reason"] = evidence_reason
