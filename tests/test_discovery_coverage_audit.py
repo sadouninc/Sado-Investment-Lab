@@ -258,3 +258,112 @@ def test_unwritable_row_is_judged_on_the_emitted_keys_like_the_index(tmp_path: P
     else:
         assert sorted(registry) == ["1111"]
         assert meta["excluded"]["invalid"] == 1
+
+
+# ---------------------------------------------------------------- #1950 (#1247 D7 / D8)
+
+def _route_case(tmp_path: Path, feed_status: str | None):
+    """Five registry codes: one per security_confirmed shape, one per route, one not in the index."""
+    registry, meta = audit_mod.load_registry(_registry(tmp_path, [
+        _reg_row(code, name) for code, name in
+        (("1111", "甲"), ("2222", "乙"), ("3333", "丙"), ("4444", "丁"), ("5555", "戊"))
+    ]))
+    feed_ok = feed_status == "OK"
+
+    def sec(code, *, direct=(), indirect=0, feed=0, confirmed=None):
+        out = _sec(code, direct=direct)
+        out["indirect"] = [{"freshness": "FRESH"}] * indirect
+        out["research_feed"] = [{"item_id": f"f{n}"} for n in range(feed)] if feed_ok else None
+        out["coverage"] = {
+            "earnings_change": {"status": "OK"},
+            "events:earnings": {"status": "OK"},
+            "news_theme": {"status": "OK"},
+        }
+        for key, value in (confirmed or {}).items():
+            out["coverage"][key]["security_confirmed"] = value
+        return out
+
+    index = _index({
+        # both true; a direct item
+        "1111": sec("1111", direct=[("FRESH", "2026-12-20")],
+                    confirmed={"earnings_change": True, "events:earnings": True}),
+        # one false, one key missing -> known false for "both"; only a research flash
+        "2222": sec("2222", feed=2, confirmed={"earnings_change": False}),
+        # no key at all -> unknown; only an indirect item
+        "3333": sec("3333", indirect=1),
+        # one true, one key missing -> unknown for "both"; nothing on any route
+        "4444": sec("4444", confirmed={"events:earnings": True}),
+    })
+    if feed_status is not None:
+        index["research_feed_source"] = {"status": feed_status, "reason": None if feed_ok else "x"}
+    return audit_mod.build_audit(index, registry, meta)
+
+
+def test_routes_and_confirmed_rows_when_the_feed_was_read(tmp_path: Path):
+    audit = _route_case(tmp_path, "OK")
+    assert audit["research_feed_source"] == {"status": "OK"}
+    one, two, three, four, five = (_row(audit, code) for code in ("1111", "2222", "3333", "4444", "5555"))
+    assert (one["direct"], one["indirect"], one["research_feed"], one["routes_empty"]) == (1, 0, 0, False)
+    assert (two["indirect"], two["research_feed"], two["routes_empty"]) == (0, 2, False)
+    assert (three["indirect"], three["research_feed"], three["routes_empty"]) == (1, 0, False)
+    assert (four["indirect"], four["research_feed"], four["routes_empty"]) == (0, 0, True)
+    assert "research_feed" not in four["unknown"]
+    # security_confirmed: true / false / no key are kept apart (no key is never false).
+    assert one["security_confirmed"] == {"earnings_change": True, "events:earnings": True}
+    assert two["security_confirmed"] == {"earnings_change": False}
+    assert three["security_confirmed"] == {}
+    assert "news_theme" not in four["security_confirmed"]
+    # not_in_index: the new items are null too, and the earlier unknown list is unchanged.
+    assert five["reason"] == "not_in_index"
+    for key in audit_mod.ROUTE_FIELDS:
+        assert five[key] is None, key
+    assert five["unknown"] == sorted(audit_mod.INDEX_FIELDS)
+
+    summary = audit["summary"]
+    assert summary["any_route"] == {"numerator": 3, "denominator": 5, "unknown": 1}
+    assert summary["security_confirmed:earnings_change"] == {"numerator": 1, "denominator": 5, "unknown": 3}
+    assert summary["security_confirmed:events:earnings"] == {"numerator": 2, "denominator": 5, "unknown": 3}
+    assert "security_confirmed:news_theme" not in summary
+    # both: 1111 true, 2222 false (one false decides), 3333 / 4444 / 5555 unknown.
+    assert summary["earnings_change_and_schedule_confirmed"] == {"numerator": 1, "denominator": 5, "unknown": 3}
+    for item in summary.values():
+        assert set(item) <= {"numerator", "denominator", "unknown", "denominator_with_hypotheses"}
+
+
+@pytest.mark.parametrize("feed_status", ["UNAVAILABLE", "NOT_PROVIDED", None])
+def test_feed_not_read_is_null_never_zero(tmp_path: Path, feed_status):
+    audit = _route_case(tmp_path, feed_status)
+    assert audit["research_feed_source"] == {"status": feed_status}
+    for code in ("1111", "2222", "3333", "4444"):
+        row = _row(audit, code)
+        assert row["research_feed"] is None and row["routes_empty"] is None
+        assert "research_feed" in row["unknown"]
+        assert "research_feed" not in row["missing"]
+    assert _row(audit, "3333")["indirect"] == 1  # indirect does not depend on the read model
+    assert audit["summary"]["any_route"] == {"numerator": 0, "denominator": 5, "unknown": 5}
+    # security_confirmed does not depend on the read model either.
+    assert audit["summary"]["security_confirmed:events:earnings"]["numerator"] == 2
+
+
+def test_feed_ok_but_security_without_a_list_is_unknown(tmp_path: Path):
+    registry, meta = audit_mod.load_registry(_registry(tmp_path, [_reg_row("1111", "甲")]))
+    index = _index({"1111": _sec("1111")})  # no research_feed key on the security
+    index["research_feed_source"] = {"status": "OK"}
+    row = _row(audit_mod.build_audit(index, registry, meta), "1111")
+    assert row["research_feed"] is None and row["routes_empty"] is None
+
+
+def test_markdown_shows_routes_and_confirmed(tmp_path: Path):
+    text = audit_mod.render_markdown(_route_case(tmp_path, "OK"))
+    assert "| 3経路（直接・間接・研究速報）のどれかあり | 3/5 | 1 |" in text
+    assert "| 銘柄の確認済み（events:earnings） | 2/5 | 3 |" in text
+    assert "| 業績変更 と 決算予定 の両方で銘柄の確認済み | 1/5 | 3 |" in text
+    assert "| research_feed（研究速報の read model） | OK | — |" in text
+    assert "| 間接 | 研究速報 | 3経路とも空 | 銘柄の確認済み | 不足 |" in text
+    assert "earnings_change=済、events:earnings=済" in text
+    assert "| 0 | 0 | 空 | events:earnings=済 |" in text
+    assert "| 1 | 0 | あり | 不明（キーなし） |" in text
+    header = next(line for line in text.splitlines() if line.startswith("| code |"))
+    for line in text.splitlines():
+        if line.startswith("| ") and line[2:6].isdigit():
+            assert line.count(" | ") == header.count(" | "), line

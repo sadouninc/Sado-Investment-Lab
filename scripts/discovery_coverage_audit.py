@@ -13,6 +13,11 @@ same procedure and the same denominator.
 * Each summary item is a numerator over a denominator. No combined score.
 * Same input -> same output (no generation time, deterministic order).
 
+#1950 (#1247 D7 / D8) adds, without changing any earlier item: the ``indirect``
+and ``research_feed`` counts, ``routes_empty`` (none of the three routes),
+and per source ``security_confirmed`` (#1636) copied only where the index has
+the key, so that the 12/31 hand count can be re-measured by this tool.
+
 Read only, no network. Not an investment judgement or a trading recommendation.
 """
 
@@ -39,12 +44,21 @@ NOT_IN_INDEX = "not_in_index"
 EVIDENCE_UNKNOWN = "hypothesis_evidence_unknown"
 HYPOTHESES_SOURCE_UNKNOWN = "hypotheses_source_unknown"
 REGISTRY_SCHEMA = "discovery-registry-v1"
+FEED_OK = "OK"
+# #1950: the earnings-schedule source of the index (``EVENT_PREFIX`` + "earnings").
+EARNINGS_CHANGE_SOURCE = "earnings_change"
+EARNINGS_SCHEDULE_SOURCE = "events:earnings"
+CONFIRMED_PREFIX = "security_confirmed:"
 
 # Per-security fields that are counts or states read from the index.
 INDEX_FIELDS = (
     "hypotheses", "hypotheses_with_observations", "evidence_states", "direct",
     "direct_fresh", "latest_direct_date", "upcoming", "relations_status",
 )
+
+# #1950: per-security fields added after #1844. Kept apart so that the earlier
+# ``unknown`` list of a ``not_in_index`` row stays exactly as it was.
+ROUTE_FIELDS = ("indirect", "research_feed", "routes_empty", "security_confirmed")
 
 # Summary items, in display order: (key, label).
 SUMMARY_ITEMS = (
@@ -55,7 +69,10 @@ SUMMARY_ITEMS = (
     ("upcoming", "予定あり"),
     ("relations", "関係あり（CURATED）"),
     ("hypotheses_and_direct_fresh", "仮説あり かつ 鮮度内の直接材料あり"),
+    ("any_route", "3経路（直接・間接・研究速報）のどれかあり"),
+    ("earnings_change_and_schedule_confirmed", "業績変更 と 決算予定 の両方で銘柄の確認済み"),
 )
+# ``security_confirmed:<source>`` items follow, one per source that carries the key.
 
 NOTES = (
     "研究記述の6項目充足（従来 20/45）は本スクリプトの対象外で未計測。",
@@ -133,6 +150,7 @@ def _null_row(code: str, reg: dict[str, Any], reason: str) -> dict[str, Any]:
         "research_state": reg["research_state"],
     }
     row.update({key: None for key in INDEX_FIELDS})
+    row.update({key: None for key in ROUTE_FIELDS})
     row["missing"] = None
     row["unknown"] = sorted(INDEX_FIELDS)
     row["reason"] = reason
@@ -140,7 +158,8 @@ def _null_row(code: str, reg: dict[str, Any], reason: str) -> dict[str, Any]:
 
 
 def security_row(
-    code: str, reg: dict[str, Any], sec: dict[str, Any] | None, hypotheses_known: bool = True
+    code: str, reg: dict[str, Any], sec: dict[str, Any] | None, hypotheses_known: bool = True,
+    feed_known: bool = False,
 ) -> dict[str, Any]:
     if sec is None:
         return _null_row(code, reg, NOT_IN_INDEX)
@@ -202,6 +221,24 @@ def security_row(
         missing.append("upcoming")
     if relations == "NOT_CURATED":
         missing.append("relations")
+    # #1950: the three routes. ``research_feed`` is null unless the index read the
+    # read model (never "0 flashes" for "could not read"); then routes_empty is null too.
+    row["indirect"] = len(sec.get("indirect") or [])
+    feed = sec.get("research_feed")
+    if feed_known and isinstance(feed, list):
+        row["research_feed"] = len(feed)
+        row["routes_empty"] = not (row["direct"] or row["indirect"] or row["research_feed"])
+    else:
+        row["research_feed"] = None
+        row["routes_empty"] = None
+        unknown.append("research_feed")
+    # #1636: only the sources that state it; no key = unknown, never false.
+    coverage = sec.get("coverage") if isinstance(sec.get("coverage"), dict) else {}
+    row["security_confirmed"] = {
+        key: value["security_confirmed"]
+        for key, value in sorted(coverage.items())
+        if isinstance(value, dict) and isinstance(value.get("security_confirmed"), bool)
+    }
     row["missing"] = missing
     row["unknown"] = sorted(unknown)
     row["reason"] = ",".join(reasons) or None
@@ -251,14 +288,38 @@ def summarize(rows: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
     out["relations"] = _ratio(hit, total, unk)
     hit, unk = count(lambda r: r["hypotheses"] > 0 and r["direct_fresh"] > 0, hyp_known)
     out["hypotheses_and_direct_fresh"] = _ratio(hit, total, unk)
+
+    # #1950: unknown when routes_empty is unknown (not in the index, or the read model was not read).
+    hit, unk = count(lambda r: r["routes_empty"] is False, lambda r: in_index(r) and r["routes_empty"] is not None)
+    out["any_route"] = _ratio(hit, total, unk)
+    hit, unk = count(_both_confirmed, lambda r: in_index(r) and _both_confirmed(r) is not None)
+    out["earnings_change_and_schedule_confirmed"] = _ratio(hit, total, unk)
+    sources = sorted({key for row in rows if in_index(row) for key in row["security_confirmed"]})
+    for source in sources:
+        hit, unk = count(lambda r: r["security_confirmed"][source] is True,
+                         lambda r: in_index(r) and source in r["security_confirmed"])
+        out[CONFIRMED_PREFIX + source] = _ratio(hit, total, unk)
     return out
+
+
+def _both_confirmed(row: dict[str, Any]) -> bool | None:
+    """True only when both sources say true; false when either says false; else unknown."""
+    values = [(row["security_confirmed"] or {}).get(key)
+              for key in (EARNINGS_CHANGE_SOURCE, EARNINGS_SCHEDULE_SOURCE)]
+    if False in values:
+        return False
+    if all(value is True for value in values):
+        return True
+    return None
 
 
 def build_audit(index: dict[str, Any], registry: dict[str, dict[str, Any]], registry_meta: dict[str, Any]) -> dict[str, Any]:
     securities = index.get("securities") if isinstance(index.get("securities"), dict) else {}
     hypotheses_status = (index.get("hypotheses_source") or {}).get("status")
+    feed_source = index.get("research_feed_source") if isinstance(index.get("research_feed_source"), dict) else {}
+    feed_status = feed_source.get("status")
     rows = [
-        security_row(code, registry[code], securities.get(code), hypotheses_status == "OK")
+        security_row(code, registry[code], securities.get(code), hypotheses_status == "OK", feed_status == FEED_OK)
         for code in sorted(registry)
     ]
     index_registry = index.get("discovery_registry") if isinstance(index.get("discovery_registry"), dict) else {}
@@ -279,6 +340,7 @@ def build_audit(index: dict[str, Any], registry: dict[str, dict[str, Any]], regi
             for key, value in sorted(coverage.items()) if isinstance(value, dict)
         },
         "hypotheses_source": {"status": hypotheses_status},
+        "research_feed_source": {"status": feed_status},
         # The index's own reading of the registry, to check the denominator matches.
         "index_discovery_registry": {
             "status": index_registry.get("status"),
@@ -300,6 +362,20 @@ def _cell(value: Any) -> str:
     return str(value).replace("|", "\\|")
 
 
+def _label(key: str) -> str:
+    if key.startswith(CONFIRMED_PREFIX):
+        return f"銘柄の確認済み（{key[len(CONFIRMED_PREFIX):]}）"
+    return dict(SUMMARY_ITEMS)[key]
+
+
+def _confirmed_cell(value: dict[str, bool] | None) -> str:
+    if value is None:
+        return "UNKNOWN"
+    if not value:
+        return "不明（キーなし）"
+    return "、".join(f"{key}={'済' if ok else '未'}" for key, ok in value.items())
+
+
 def render_markdown(audit: dict[str, Any]) -> str:
     den = audit["denominator"]
     lines = [
@@ -317,16 +393,16 @@ def render_markdown(audit: dict[str, Any]) -> str:
         "| 項目 | 分子/分母 | UNKNOWN |",
         "|---|---|---|",
     ]
-    labels = dict(SUMMARY_ITEMS)
     for key, item in audit["summary"].items():
         ratio = f"{item['numerator']}/{item['denominator']}"
         if "denominator_with_hypotheses" in item:
             ratio += f"（仮説ありの銘柄では {item['numerator']}/{item['denominator_with_hypotheses']}）"
-        lines.append(f"| {labels[key]} | {ratio} | {item['unknown']} |")
+        lines.append(f"| {_label(key)} | {ratio} | {item['unknown']} |")
     lines += ["", "情報源の状態（索引の source_coverage）:", "", "| 情報源 | 状態 | 最終更新 |", "|---|---|---|"]
     for key, value in audit["source_coverage"].items():
         lines.append(f"| {key} | {_cell(value['status'])} | {_cell(value['last_updated'])} |")
     lines.append(f"| hypotheses（仮説の台帳） | {_cell(audit['hypotheses_source']['status'])} | — |")
+    lines.append(f"| research_feed（研究速報の read model） | {_cell(audit['research_feed_source']['status'])} | — |")
 
     rows = sorted(
         audit["securities"],
@@ -336,8 +412,9 @@ def render_markdown(audit: dict[str, Any]) -> str:
         "",
         "### 銘柄ごと（不足の多い順。UNKNOWN の銘柄が先頭）",
         "",
-        "| code | 銘柄 | 研究状態 | 仮説 | 観測のある仮説 | 直接 | 鮮度内 | 最新の直接 | 予定 | 関係 | 不足 |",
-        "|---|---|---|---|---|---|---|---|---|---|---|",
+        "| code | 銘柄 | 研究状態 | 仮説 | 観測のある仮説 | 直接 | 鮮度内 | 最新の直接 | 予定 | 関係 "
+        "| 間接 | 研究速報 | 3経路とも空 | 銘柄の確認済み | 不足 |",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for row in rows:
         missing = _cell(row["missing"]) if row["missing"] is not None else f"UNKNOWN（{row['reason']}）"
@@ -348,7 +425,10 @@ def render_markdown(audit: dict[str, Any]) -> str:
                 row["code"], _cell(row["name"]), _cell(row["research_state"]), _cell(row["hypotheses"]),
                 _cell(row["hypotheses_with_observations"]), _cell(row["direct"]), _cell(row["direct_fresh"]),
                 "UNKNOWN" if row["reason"] == NOT_IN_INDEX else (row["latest_direct_date"] or "—"),
-                _cell(row["upcoming"]), _cell(row["relations_status"]), missing,
+                _cell(row["upcoming"]), _cell(row["relations_status"]),
+                _cell(row["indirect"]), _cell(row["research_feed"]),
+                _cell({True: "空", False: "あり"}.get(row["routes_empty"])),
+                _confirmed_cell(row["security_confirmed"]), missing,
             ]) + " |"
         )
     return "\n".join(lines) + "\n"
