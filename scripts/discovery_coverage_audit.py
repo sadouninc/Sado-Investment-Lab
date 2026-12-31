@@ -32,6 +32,14 @@ six on one hypothesis (``hypothesis_items``), and per item the securities with
 at least one such hypothesis (``hyp_*`` summary items), so that the 12/31 hand
 count of the index hypotheses can be re-measured by this tool on 1/8.
 
+#1958 (#1247 D8) adds, without changing any earlier item: the securities with
+no hypothesis (read, 0) and material on at least one route
+(``routes_empty is False``), grouped by the set of routes that carry it
+(``materials_without_hypothesis``), and the number that cannot be decided
+(``materials_without_hypothesis_unknown``). It is a list of candidates for the
+check of the existing material, not a judgement of the material or of a
+hypothesis.
+
 Read only, no network. Not an investment judgement or a trading recommendation.
 """
 
@@ -437,6 +445,47 @@ def routes_empty_by_origin(rows: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+# #1958: the routes in this order; a set of routes is written "direct+research_feed".
+MATERIAL_ROUTES = ("direct", "indirect", "research_feed")
+
+
+def _in_index(row: dict[str, Any]) -> bool:
+    return row["reason"] != NOT_IN_INDEX
+
+
+def materials_without_hypothesis(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """#1958: securities with ``hypotheses == 0`` and ``routes_empty is False``, per set of routes.
+
+    ``hypotheses`` null (not read) or ``routes_empty`` null (the research feed
+    not read) is never taken as 0 / "has material": a security of the index
+    that could be a candidate but cannot be decided goes to
+    ``materials_without_hypothesis_unknown``. A security not in the index is
+    not counted anywhere (its row already says ``not_in_index``).
+    """
+    groups: dict[str, list[str]] = {}
+    securities: list[dict[str, Any]] = []
+    unknown = 0
+    for row in sorted(rows, key=lambda item: item["code"]):
+        if not _in_index(row):
+            continue
+        hypotheses, empty = row["hypotheses"], row["routes_empty"]
+        if hypotheses == 0 and empty is False:
+            routes = [key for key in MATERIAL_ROUTES if row[key]]
+            groups.setdefault("+".join(routes), []).append(row["code"])
+            securities.append({"code": row["code"], "routes": routes})
+        elif hypotheses in (0, None) and empty in (False, None):
+            # Either side unread: it may or may not be a candidate.
+            unknown += 1
+    return {
+        "materials_without_hypothesis": {
+            "count": len(securities),
+            "by_routes": {key: {"count": len(codes), "codes": sorted(codes)} for key, codes in sorted(groups.items())},
+            "securities": securities,
+        },
+        "materials_without_hypothesis_unknown": unknown,
+    }
+
+
 def build_audit(index: dict[str, Any], registry: dict[str, dict[str, Any]], registry_meta: dict[str, Any]) -> dict[str, Any]:
     securities = index.get("securities") if isinstance(index.get("securities"), dict) else {}
     hypotheses_status = (index.get("hypotheses_source") or {}).get("status")
@@ -474,6 +523,7 @@ def build_audit(index: dict[str, Any], registry: dict[str, dict[str, Any]], regi
         "summary": summarize(rows),
         "securities": rows,
         **routes_empty_by_origin(rows),
+        **materials_without_hypothesis(rows),
     }
 
 
@@ -526,6 +576,24 @@ def _origin_section(audit: dict[str, Any]) -> list[str]:
     return lines
 
 
+def _materials_section(audit: dict[str, Any]) -> list[str]:
+    """#1958: securities with material but no hypothesis, per set of routes."""
+    found = audit["materials_without_hypothesis"]
+    lines = ["", "### 材料はあるが仮説のない銘柄（経路別）", ""]
+    if found["count"]:
+        lines += ["| 経路の組 | 銘柄数 | code |", "|---|---|---|"]
+        for key, item in found["by_routes"].items():
+            lines.append(f"| {key} | {item['count']} | {_cell(item['codes'])} |")
+    else:
+        lines.append("なし")
+    lines += [
+        "",
+        (f"仮説・研究速報のどちらかを読めず、材料はあるが仮説がないか決められない銘柄: "
+         f"{audit['materials_without_hypothesis_unknown']}（上の表には数えない。照合の候補で、材料の質は判定しない）"),
+    ]
+    return lines
+
+
 def render_markdown(audit: dict[str, Any]) -> str:
     den = audit["denominator"]
     lines = [
@@ -555,6 +623,7 @@ def render_markdown(audit: dict[str, Any]) -> str:
     lines.append(f"| research_feed（研究速報の read model） | {_cell(audit['research_feed_source']['status'])} | — |")
 
     lines += _origin_section(audit)
+    lines += _materials_section(audit)
     rows = sorted(
         audit["securities"],
         key=lambda row: (row["missing"] is not None, -len(row["missing"] or []), row["code"]),

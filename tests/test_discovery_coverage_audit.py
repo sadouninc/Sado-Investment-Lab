@@ -465,11 +465,11 @@ def test_routes_empty_by_origin_and_unknown(tmp_path: Path):
 
 
 def _strip_1956(audit: dict) -> tuple[dict, str]:
-    """The #1956 additions removed: hyp_* summary items / rows, hypothesis_items, the first note."""
-    import copy
+    """The #1956 additions removed: hyp_* summary items / rows, hypothesis_items, the first note.
 
-    text = audit_mod.render_markdown(audit)
-    old = copy.deepcopy(audit)
+    The later #1958 additions are removed first (``_strip_1958``, a deep copy).
+    """
+    old, text = _strip_1958(audit)
     for key in HYP_SUMMARY_KEYS:
         label = audit_mod._label(key)
         item = old["summary"].pop(key)
@@ -648,5 +648,161 @@ def test_output_before_1956_is_unchanged(tmp_path: Path, case_name: str, status:
     audit = (_items_case if case_name == "items" else _route_case)(tmp_path, status)
     old, text = _strip_1956(audit)
     json_sha, md_sha = MAIN_A9546F5[(case_name, status)]
+    assert hashlib.sha256(json.dumps(old, ensure_ascii=False, sort_keys=True).encode()).hexdigest() == json_sha
+    assert hashlib.sha256(text.encode()).hexdigest() == md_sha
+
+
+# ---------------------------------------------------------------- #1958 (#1247 D8)
+
+MATERIALS_KEYS = ("materials_without_hypothesis", "materials_without_hypothesis_unknown")
+MATERIALS_HEADING = "\n### 材料はあるが仮説のない銘柄（経路別）"
+
+
+def _materials_case(tmp_path: Path, feed_status: str = "OK", hypotheses_status: str = "OK") -> dict:
+    """Nine registry codes: one per route shape without a hypothesis, the excluded shapes, one not in the index."""
+    codes = ("1111", "278A", "2222", "3333", "4444", "5555", "6666", "7777", "8888")
+    registry, meta = audit_mod.load_registry(_registry(tmp_path, [_reg_row(code, f"名{code}") for code in codes]))
+    feed_ok = feed_status == "OK"
+
+    def sec(code, *, direct=0, indirect=0, feed=0, hypotheses=()):
+        out = _sec(code, hypotheses=hypotheses, direct=[("FRESH", "2026-12-20")] * direct)
+        out["indirect"] = [{"freshness": "FRESH"}] * indirect
+        out["research_feed"] = [{"item_id": f"f{n}"} for n in range(feed)] if feed_ok else None
+        return out
+
+    index = _index({
+        # deliberately not in code order: the output order must not follow the input
+        "278A": sec("278A", direct=1, feed=1),          # direct and research flash
+        "1111": sec("1111", direct=2, feed=3),          # direct and research flash
+        "2222": sec("2222", direct=1),                  # direct only
+        "3333": sec("3333", feed=1),                    # research flash only
+        "4444": sec("4444", indirect=1, feed=1),        # indirect and research flash
+        "5555": sec("5555", direct=1, indirect=2),      # direct and indirect
+        "6666": sec("6666", direct=1, hypotheses=[_hyp("h6", "SUPPORTED", 1)]),  # has a hypothesis
+        "7777": sec("7777"),                            # nothing on any route
+        # 8888 is not in the index
+    })
+    index["research_feed_source"] = {"status": feed_status}
+    index["hypotheses_source"] = {"status": hypotheses_status}
+    return audit_mod.build_audit(index, registry, meta)
+
+
+def _strip_1958(audit: dict) -> tuple[dict, str]:
+    """The #1958 additions removed: the two top keys and the section before the per-security table."""
+    import copy
+
+    text = audit_mod.render_markdown(audit)
+    old = copy.deepcopy(audit)
+    for key in MATERIALS_KEYS:
+        old.pop(key)
+    assert text.count(MATERIALS_HEADING) == 1
+    start = text.index(MATERIALS_HEADING)
+    end = text.index("\n### 銘柄ごと")
+    assert text.index("\n### 3経路とも空の銘柄（発掘元ごと）") < start
+    return old, text[:start] + text[end:]
+
+
+def test_materials_are_split_by_the_set_of_routes(tmp_path: Path):
+    """① direct+feed / direct only / feed only / sets with indirect are told apart, in route order."""
+    found = _materials_case(tmp_path)["materials_without_hypothesis"]
+    assert found["by_routes"] == {
+        "direct": {"count": 1, "codes": ["2222"]},
+        "direct+indirect": {"count": 1, "codes": ["5555"]},
+        "direct+research_feed": {"count": 2, "codes": ["1111", "278A"]},
+        "indirect+research_feed": {"count": 1, "codes": ["4444"]},
+        "research_feed": {"count": 1, "codes": ["3333"]},
+    }
+    assert found["count"] == 6
+    assert found["securities"] == [
+        {"code": "1111", "routes": ["direct", "research_feed"]},
+        {"code": "2222", "routes": ["direct"]},
+        {"code": "278A", "routes": ["direct", "research_feed"]},
+        {"code": "3333", "routes": ["research_feed"]},
+        {"code": "4444", "routes": ["indirect", "research_feed"]},
+        {"code": "5555", "routes": ["direct", "indirect"]},
+    ]
+    assert list(found) == ["count", "by_routes", "securities"]
+
+
+def test_a_hypothesis_or_no_route_or_not_in_index_is_not_a_candidate(tmp_path: Path):
+    """② a hypothesis (6666) or three empty routes (7777) and ④ not in the index (8888) are not counted."""
+    audit = _materials_case(tmp_path)
+    codes = [item["code"] for item in audit["materials_without_hypothesis"]["securities"]]
+    assert not {"6666", "7777", "8888"} & set(codes)
+    assert _row(audit, "7777")["routes_empty"] is True and _row(audit, "6666")["hypotheses"] == 1
+    assert _row(audit, "8888")["reason"] == "not_in_index"
+    assert audit["materials_without_hypothesis_unknown"] == 0
+
+
+@pytest.mark.parametrize(("feed", "hyps", "unknown"), [
+    # routes_empty null with hypotheses 0: every in-index code but 6666 (one hypothesis)
+    ("UNAVAILABLE", "OK", 7),
+    # hypotheses null with routes_empty False: every code with material (7777 is empty, so decided)
+    ("OK", "UNKNOWN", 7),
+    # both unread (boundary found here): undecidable too, never "not a candidate"; 8888 still not counted
+    ("UNAVAILABLE", "UNKNOWN", 8),
+])
+def test_unread_hypotheses_or_feed_is_unknown_never_a_candidate(tmp_path: Path, feed, hyps, unknown):
+    """③ the hypotheses or the research feed could not be read: no candidate, counted as unknown."""
+    audit = _materials_case(tmp_path, feed, hyps)
+    assert audit["materials_without_hypothesis"] == {"count": 0, "by_routes": {}, "securities": []}
+    assert audit["materials_without_hypothesis_unknown"] == unknown
+    text = audit_mod.render_markdown(audit)
+    section = text[text.index(MATERIALS_HEADING):text.index("\n### 銘柄ごと")]
+    assert "\nなし\n" in section and f"決められない銘柄: {unknown}（" in section
+    assert "| 経路の組 |" not in section
+
+
+def test_materials_output_is_deterministic(tmp_path: Path):
+    """⑤ the same input gives the same output, whatever the order of the index."""
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    first = _materials_case(tmp_path / "a")
+    second = _materials_case(tmp_path / "b")
+    assert json.dumps(first, ensure_ascii=False) == json.dumps(second, ensure_ascii=False)
+    assert audit_mod.render_markdown(first) == audit_mod.render_markdown(second)
+    assert list(first)[-2:] == list(MATERIALS_KEYS)
+
+
+def test_markdown_lists_the_materials_between_the_origin_and_the_security_tables(tmp_path: Path):
+    text = audit_mod.render_markdown(_materials_case(tmp_path))
+    assert text.index("### 3経路とも空の銘柄（発掘元ごと）") < text.index(MATERIALS_HEADING) < text.index("### 銘柄ごと")
+    assert "| 経路の組 | 銘柄数 | code |\n|---|---|---|\n" in text
+    assert "| direct+research_feed | 2 | 1111、278A |\n" in text
+    assert "| indirect+research_feed | 1 | 4444 |\n" in text
+    assert "決められない銘柄: 0（" in text
+
+
+# Captured from main a1843f1 (before #1958) for the cases below: (JSON sha256, Markdown sha256).
+MAIN_A1843F1 = {
+    ("materials", "OK", "OK"): ("199d3827a5b4a59bc43ebe011f92f9d04dc1557c312101823908263e86615bd5",
+                                "f36b081cf63c4e8602a0e206d34f62be108e33f3b5621e6e352062cb56958e1a"),
+    ("materials", "UNAVAILABLE", "OK"): ("a529d44c3521494680c599c5b29a6bb4b660e60e4d4f5b94178af09611979ac9",
+                                         "7d2a5ebd74f453753f4d905915861f2a2b95d09cbb525775c72fd9bc5e94510c"),
+    ("materials", "OK", "UNKNOWN"): ("5ce0b5c1081919d7bb5c2429a725c773bfb0b58b87c3a28e16b8d216b047802b",
+                                     "8cc0983468d9ee214a3f234e19a3503ea3ed0e8d6df8f1c325f8b9fd34e1dcd2"),
+    ("materials", "UNAVAILABLE", "UNKNOWN"): ("fc1ae9b20e949cdba1c1dc4472aef47c3925596ef59a181e7d316d1cd05b92fb",
+                                              "c901da56a1e3bf2e8dd6d6ae7b2debe9f3fe91d71018b93a5ed12eeb557a5176"),
+    ("route", "OK", "OK"): ("01194ece192604b19a37b32af0ad8b6ff8850a071bc480fa5a1aeff58e8b2018",
+                            "535d152e610de4fc01b0d317e495dada589594a556accbafc8a5f5f0468bc2c5"),
+    ("items", "OK", "OK"): ("473f7b003cbea8fddd8e2aa58b4ec4b1ed5f4fa58e6c079c5de2047ff6626c5b",
+                            "c803bb16f1f6f158bd541b512795ddd97fa1e09d7a04ab92fad2c4e752a80c5b"),
+}
+
+
+@pytest.mark.parametrize("key", list(MAIN_A1843F1))
+def test_output_before_1958_is_unchanged(tmp_path: Path, key):
+    """⑥ without the two new keys and the new section, JSON and Markdown equal main a1843f1."""
+    import hashlib
+
+    case_name, feed, hyps = key
+    if case_name == "materials":
+        audit = _materials_case(tmp_path, feed, hyps)
+    elif case_name == "route":
+        audit = _route_case(tmp_path, feed)
+    else:
+        audit = _items_case(tmp_path, hyps)
+    old, text = _strip_1958(audit)
+    json_sha, md_sha = MAIN_A1843F1[key]
     assert hashlib.sha256(json.dumps(old, ensure_ascii=False, sort_keys=True).encode()).hexdigest() == json_sha
     assert hashlib.sha256(text.encode()).hexdigest() == md_sha
