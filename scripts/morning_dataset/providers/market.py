@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta, timezone
 import json
 import math
+import re
 from typing import Any, Callable
 from urllib.parse import quote
 from urllib.request import Request, urlopen
@@ -277,6 +278,34 @@ def fetch_yahoo_chart(symbol: str, *, timeout: int = 15) -> dict[str, Any]:
         return json.loads(response.read().decode("utf-8"))
 
 
+# #1933: ``coverage.missing`` is published under data/generated/public/, so the exception
+# message kept next to its type is trimmed first: URLs (with their queries) become
+# ``<url>``, control characters and runs of whitespace become one space, and the message
+# is cut at FAILURE_MESSAGE_LIMIT characters with a trailing "…". Nothing is filled in.
+FAILURE_MESSAGE_LIMIT = 120
+_URL_RE = re.compile(r"https?://\S*", re.IGNORECASE)
+_SPACE_RE = re.compile(r"[\s\x00-\x1f\x7f]+")
+
+
+def _failure_message(exc: BaseException) -> str:
+    """Trimmed, single-line exception message for the public failure record ("" if none)."""
+    try:
+        text = str(exc)
+    except Exception:  # An exception that cannot render itself keeps the type only.
+        return ""
+    text = _SPACE_RE.sub(" ", _URL_RE.sub("<url>", text)).strip()
+    if len(text) > FAILURE_MESSAGE_LIMIT:
+        text = text[:FAILURE_MESSAGE_LIMIT].rstrip() + "…"
+    return text
+
+
+def failure_reason(key: str, symbol: str, exc: BaseException) -> str:
+    """``key(symbol): Type[: trimmed message]`` for ``coverage.missing``."""
+    reason = f"{key}({symbol}): {exc.__class__.__name__}"
+    message = _failure_message(exc)
+    return f"{reason}: {message}" if message else reason
+
+
 class MarketProvider:
     """Collect a compact public-market snapshot without AI inference."""
 
@@ -308,7 +337,7 @@ class MarketProvider:
                 items[key] = quote_data
                 newest_as_of = max(newest_as_of or quote_data["as_of"], quote_data["as_of"])
             except Exception as exc:  # Individual sources must not break the morning run.
-                failures.append(f"{key}({symbol}): {exc.__class__.__name__}")
+                failures.append(failure_reason(key, symbol, exc))
 
         if not items:
             return ProviderResult.unavailable(
