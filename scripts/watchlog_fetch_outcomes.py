@@ -21,7 +21,10 @@ Rules:
 * The first fetch line in a comment is used.  Bold markers, full-width /
   half-width colons, slashes, digits and spaces may vary.  A quoted line
   (starting with ``>``, e.g. the previous run's line quoted again) is never
-  used; the author's own line after it is.
+  used; the author's own line after it is.  A quote inside a list item
+  (``- > 取得: …``) is a quote too, and lines inside a code fence (from a line
+  starting with three or more backticks or ``~~~`` to its closing line; an unclosed
+  fence runs to the end of the comment) are never used (#1930).
 * A worker comment with no fetch line is **not** counted as 0 attempts.  It
   is counted only as "記録の形式なし（未計測）".
 * A line where 試行 ≠ 開けた + 拒否 + エラー is kept as ``INCONSISTENT`` and
@@ -125,10 +128,29 @@ class FetchLine:
         return self.attempted == self.opened + self.rejected + self.site_error
 
 
+# A quote, also inside a list item ("- > …", "+ > …"; "*" is already removed by
+# _norm).  CommonMark allows a block quote inside a list item (#1930).
+QUOTE_RE = re.compile(r"^(?:[-+]\s+)?>")
+# Opening / closing code fence: 3 or more "`" or "~" at the start of the line.
+FENCE_RE = re.compile(r"^(?P<fence>`{3,}|~{3,})(?P<rest>.*)$")
+
+
 def parse_fetch_line(body: str) -> FetchLine | None:
+    fence: str | None = None  # the opening fence run while inside a code fence
     for raw in body.splitlines():
         line = _norm(raw)
-        if line.startswith(">"):
+        f = FENCE_RE.match(line)
+        if fence is not None:
+            # Inside a fence: only a run of the same character, at least as long,
+            # with nothing after it, closes it.  An unclosed fence runs to the end
+            # of the comment (its lines are not counted).
+            if f and f.group("fence")[0] == fence[0] and len(f.group("fence")) >= len(fence) and not f.group("rest").strip():
+                fence = None
+            continue
+        if f:
+            fence = f.group("fence")
+            continue  # example / template text, not this run's record
+        if QUOTE_RE.match(line):
             continue  # quoted text (e.g. the previous run's line), not this run's record
         m = FETCH_RE.search(line)
         if m:
