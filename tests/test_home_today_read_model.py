@@ -1912,3 +1912,71 @@ def test_home_status_on_holiday_rejects_future_as_of():
 def test_home_status_on_business_day_after_holiday_needs_new_dataset():
     rendered = module.render_status_section(_year_end_payload("2026-12-31"), today=date(2027, 1, 4))
     assert "NOT_GENERATED_TODAY" in rendered
+
+
+# #1937: on a holiday / weekend the CURRENT card says so in one Japanese line,
+# with the prior business day, and states the morning data date when it is
+# older than today. Business days and strict calls (no ``today``) are unchanged.
+_HOLIDAY_NOTE = "今日は東証の休場日です。市場のデータは前の営業日（"
+
+
+def _weekend_payload(as_of: str) -> dict:
+    payload = dataset()
+    payload["as_of"] = as_of
+    payload["source_status"][0]["as_of"] = "2027-01-08"
+    payload["source_status"][1]["as_of"] = "2027-01-07"
+    payload["sector_rotation"]["as_of"] = "2027-01-07"
+    return payload
+
+
+def test_home_status_on_saturday_is_current_with_holiday_note():
+    rendered = module.render_status_section(_weekend_payload("2027-01-09"), today=date(2027, 1, 9))
+    visible = _visible(rendered)
+    assert "Morning Dataset: " in rendered
+    assert "DATASET_DATE_INVALID" not in rendered
+    assert "今日は東証の休場日です。市場のデータは前の営業日（2027-01-08）の確定値です。" in visible
+    assert f"前の営業日（{_DATE_UNIT}2027-01-08</span>）" in rendered
+    assert "時点のものです" not in visible
+    assert _bare_dates(rendered) == []
+
+
+def test_home_status_on_sunday_with_older_morning_data_states_its_date():
+    rendered = module.render_status_section(_weekend_payload("2027-01-08"), today=date(2027, 1, 10))
+    visible = _visible(rendered)
+    assert "Morning Dataset: " in rendered
+    assert "今日は東証の休場日です。市場のデータは前の営業日（2027-01-08）の確定値です。" in visible
+    assert "朝のデータは 2027-01-08 時点のものです。" in visible
+    assert _bare_dates(rendered) == []
+
+
+def test_home_status_on_year_end_holiday_has_note_and_keeps_state():
+    rendered = module.render_status_section(_year_end_payload("2026-12-31"), today=date(2026, 12, 31))
+    visible = _visible(rendered)
+    assert "今日は東証の休場日です。市場のデータは前の営業日（2026-12-30）の確定値です。" in visible
+    assert "時点のものです" not in visible
+    assert "WARMING 1件 / INFLOW 1件" in rendered
+
+
+def test_home_status_on_business_day_has_no_holiday_note():
+    rendered = module.render_status_section(_weekend_payload("2027-01-08"), today=date(2027, 1, 8))
+    assert "Morning Dataset: " in rendered
+    assert _HOLIDAY_NOTE not in _visible(rendered)
+    assert "時点のものです" not in _visible(rendered)
+
+
+def test_home_status_without_today_has_no_holiday_note():
+    rendered = module.render_status_section(dataset(), expected_as_of=date(2026, 8, 11))
+    assert "Morning Dataset: " in rendered
+    assert _HOLIDAY_NOTE not in _visible(rendered)
+
+
+def test_home_status_on_holiday_future_as_of_stays_invalid_without_note():
+    rendered = module.render_status_section(_weekend_payload("2027-01-10"), today=date(2027, 1, 9))
+    assert "DATASET_DATE_INVALID" in rendered
+    assert _HOLIDAY_NOTE not in _visible(rendered)
+
+
+def test_home_status_after_weekend_on_business_day_without_new_data_has_no_note():
+    rendered = module.render_status_section(_weekend_payload("2027-01-09"), today=date(2027, 1, 12))
+    assert "NOT_GENERATED_TODAY" in rendered
+    assert _HOLIDAY_NOTE not in _visible(rendered)

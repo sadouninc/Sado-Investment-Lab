@@ -973,6 +973,31 @@ def morning_freshness(
     return "CURRENT"
 
 
+def _holiday_note_html(dataset_as_of: Any, *, expected_as_of: date, today: date | None) -> str:
+    """#1937: one line for the holiday branch of ``morning_freshness``.
+
+    Only when ``today`` is later than the expected business day and the
+    dataset date lies in ``[expected_as_of, today]`` (the window that branch
+    accepts as CURRENT). When the dataset is older than today, its date is
+    stated so a stopped holiday run is visible. State and counts are unchanged.
+    """
+    if today is None or today <= expected_as_of:
+        return ""
+    try:
+        observed = date.fromisoformat(str(dataset_as_of or ""))
+    except ValueError:
+        return ""
+    if not expected_as_of <= observed <= today:
+        return ""
+    note = (
+        "\n      <p>今日は東証の休場日です。市場のデータは前の営業日（"
+        f"{_date_html(expected_as_of.isoformat())}）の確定値です。</p>"
+    )
+    if observed < today:
+        note += f"\n      <p>朝のデータは {_date_html(observed.isoformat())} 時点のものです。</p>"
+    return note
+
+
 def _source_status(dataset: Mapping[str, Any], name: str) -> Mapping[str, Any]:
     for row in dataset.get("source_status") or []:
         if isinstance(row, Mapping) and row.get("name") == name:
@@ -1321,7 +1346,7 @@ def render_status_section(
     else:
         dataset_alert = f'''<div class="codex-alert" data-state="{quality_token}">
       <strong>Morning Dataset: {_e(quality_label)} / {_e(quality_status)}</strong>
-      <p>データの時点: {_date_html(dataset.get('as_of') or '時点不明')} / そろった情報源: {_e(quality.get('completeness_label') or '不明')}</p>
+      <p>データの時点: {_date_html(dataset.get('as_of') or '時点不明')} / そろった情報源: {_e(quality.get('completeness_label') or '不明')}</p>{_holiday_note_html(dataset.get('as_of'), expected_as_of=expected, today=today)}
     </div>'''
 
     return f'''{STATUS_SECTION_START}
