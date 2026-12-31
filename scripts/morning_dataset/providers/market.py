@@ -5,6 +5,7 @@ import json
 import math
 import re
 from typing import Any, Callable
+import unicodedata
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
@@ -283,6 +284,10 @@ def fetch_yahoo_chart(symbol: str, *, timeout: int = 15) -> dict[str, Any]:
 # ``<url>`` (trailing punctuation stays), control characters and runs of whitespace become one space, and the message
 # is cut at FAILURE_MESSAGE_LIMIT characters with a trailing "…". Nothing is filled in.
 FAILURE_MESSAGE_LIMIT = 120
+# #1941: ``str(exc)`` is cut to this many characters before any regex sees it, so the work
+# per failure has a fixed upper bound however long the message is (the URL pattern below is
+# quadratic on "https://" followed by a long run of punctuation, #1939 review P3-1).
+FAILURE_MESSAGE_INPUT_LIMIT = 4096
 # A URL runs to the next whitespace; only the punctuation that ends it right before the
 # whitespace (or the end) is left outside, so "<url>," keeps the sentence while a comma or
 # quote inside a query never lets the rest of the query through (#1939 review).
@@ -296,7 +301,12 @@ def _failure_message(exc: BaseException) -> str:
         text = str(exc)
     except Exception:  # An exception that cannot render itself keeps the type only.
         return ""
-    text = _SPACE_RE.sub(" ", _URL_RE.sub("<url>", text)).strip()
+    text = _URL_RE.sub("<url>", text[:FAILURE_MESSAGE_INPUT_LIMIT])
+    # #1941 (#1939 review P3-2): Unicode format characters (category Cf: U+202E, U+200B,
+    # U+FEFF, ...) count as whitespace like the control characters, so none reaches the
+    # public record. URLs are replaced first, so one inside a query never ends the URL early.
+    text = "".join(" " if unicodedata.category(c) == "Cf" else c for c in text)
+    text = _SPACE_RE.sub(" ", text).strip()
     if len(text) > FAILURE_MESSAGE_LIMIT:
         text = text[:FAILURE_MESSAGE_LIMIT].rstrip() + "…"
     return text
