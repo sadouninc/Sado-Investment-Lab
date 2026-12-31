@@ -25,6 +25,13 @@ with ``routes_empty`` grouped by those Issues (``routes_empty_by_origin``), so
 that the 1/8 re-measurement can be assigned per origin. Only the number in the
 URL is read; the Issue itself is not fetched.
 
+#1956 (#1247 D8) adds, without changing any earlier item: per security the
+number of its index hypotheses that satisfy each of the six items (statement,
+leading indicators, must happen, invalidation, sources, observations) and all
+six on one hypothesis (``hypothesis_items``), and per item the securities with
+at least one such hypothesis (``hyp_*`` summary items), so that the 12/31 hand
+count of the index hypotheses can be re-measured by this tool on 1/8.
+
 Read only, no network. Not an investment judgement or a trading recommendation.
 """
 
@@ -87,7 +94,7 @@ SUMMARY_ITEMS = (
 # ``security_confirmed:<source>`` items follow, one per source that carries the key.
 
 NOTES = (
-    "研究記述の6項目充足（従来 20/45）は本スクリプトの対象外で未計測。",
+    "研究記述の6項目充足（従来 20/45）は、index の仮説の6項目（本スクリプトの「仮説の…あり」）とは別の指標で、本スクリプトでは未計測。",
     "購入前リスクチェックに届いた情報の有無であり、投資判断・売買推奨ではない。",
     "項目が無いこと、情報源が STALE / MISSING であることは「リスクなし」を意味しない。",
     "項目ごとの分子/分母だけを出し、合算スコアは作らない。",
@@ -96,6 +103,19 @@ NOTES = (
 
 # #1954: per-security keys appended after every earlier key (also on not_in_index rows).
 ORIGIN_FIELDS = ("origin_refs", "origin_issues", "origin_unparsed")
+
+# #1956: the six items of an index hypothesis, in display order: (key, summary label).
+# ``observations`` needs a readable ledger (``evidence`` is a dict); otherwise unknown.
+HYPOTHESIS_ITEMS = (
+    ("statement", "仮説の文あり"),
+    ("leading_indicators", "仮説の先行指標あり"),
+    ("must_happen", "仮説の成立条件あり"),
+    ("invalidation_conditions", "仮説の反証条件あり"),
+    ("source_refs", "仮説の出典あり"),
+    ("observations", "仮説の観測実績あり"),
+)
+ALL_SIX = ("all_six", "仮説の6項目すべてあり（1件の仮説で）")
+HYP_PREFIX = "hyp_"
 
 
 # ---------------------------------------------------------------- registry
@@ -189,7 +209,43 @@ def _null_row(code: str, reg: dict[str, Any], reason: str) -> dict[str, Any]:
     row["unknown"] = sorted(INDEX_FIELDS)
     row["reason"] = reason
     row.update(_origin_fields(reg))
+    row["hypothesis_items"] = None
     return row
+
+
+def _hypothesis_has(hyp: dict[str, Any], key: str) -> bool | None:
+    """#1956: whether one index hypothesis satisfies one item; ``None`` = unknown."""
+    if key == "statement":
+        value = hyp.get("statement")
+        return isinstance(value, str) and bool(value.strip())
+    if key == "observations":
+        evidence = hyp.get("evidence")
+        if not isinstance(evidence, dict):
+            return None
+        observations = evidence.get("observations")
+        return isinstance(observations, list) and bool(observations)
+    value = hyp.get(key)
+    return isinstance(value, list) and bool(value)
+
+
+def hypothesis_items(hypotheses: list[Any] | None) -> dict[str, int | None] | None:
+    """#1956: per item, the number of hypotheses that satisfy it, and all six on one.
+
+    ``None`` for the whole dict when the hypotheses could not be read; ``None``
+    for ``observations`` and ``all_six`` when any hypothesis's ledger could not
+    be read (the other five are still counted). Never 0 for "could not read".
+    """
+    if hypotheses is None:
+        return None
+    hyps = [hyp if isinstance(hyp, dict) else {} for hyp in hypotheses]
+    checks = [{key: _hypothesis_has(hyp, key) for key, _ in HYPOTHESIS_ITEMS} for hyp in hyps]
+    out: dict[str, int | None] = {}
+    for key, _ in HYPOTHESIS_ITEMS:
+        values = [check[key] for check in checks]
+        out[key] = None if None in values else sum(1 for value in values if value)
+    out["all_six"] = None if out["observations"] is None else sum(
+        1 for check in checks if all(check.values()))
+    return out
 
 
 def security_row(
@@ -278,6 +334,7 @@ def security_row(
     row["unknown"] = sorted(unknown)
     row["reason"] = ",".join(reasons) or None
     row.update(_origin_fields(reg))
+    row["hypothesis_items"] = hypothesis_items(hypotheses if hypotheses_known else None)
     return row
 
 
@@ -335,6 +392,12 @@ def summarize(rows: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
         hit, unk = count(lambda r: r["security_confirmed"][source] is True,
                          lambda r: in_index(r) and source in r["security_confirmed"])
         out[CONFIRMED_PREFIX + source] = _ratio(hit, total, unk)
+    # #1956: securities with at least one hypothesis satisfying the item; a null
+    # count (not in the index, hypotheses or ledger unreadable) is unknown.
+    for key, _ in (*HYPOTHESIS_ITEMS, ALL_SIX):
+        hit, unk = count(lambda r: r["hypothesis_items"][key] > 0,
+                         lambda r: r["hypothesis_items"] is not None and r["hypothesis_items"][key] is not None)
+        out[HYP_PREFIX + key] = _ratio(hit, total, unk)
     return out
 
 
@@ -427,6 +490,8 @@ def _cell(value: Any) -> str:
 def _label(key: str) -> str:
     if key.startswith(CONFIRMED_PREFIX):
         return f"銘柄の確認済み（{key[len(CONFIRMED_PREFIX):]}）"
+    if key.startswith(HYP_PREFIX):
+        return dict((*HYPOTHESIS_ITEMS, ALL_SIX))[key[len(HYP_PREFIX):]]
     return dict(SUMMARY_ITEMS)[key]
 
 

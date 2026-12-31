@@ -125,7 +125,8 @@ def test_fresh_and_stale_and_observations(case):
 
 def test_summary_is_ratios_without_a_combined_score(case):
     summary = case["summary"]
-    assert list(summary) == [key for key, _ in audit_mod.SUMMARY_ITEMS]
+    # #1956: the hyp_* items follow every earlier item.
+    assert list(summary) == [key for key, _ in audit_mod.SUMMARY_ITEMS] + list(HYP_SUMMARY_KEYS)
     for item in summary.values():
         assert set(item) <= {"numerator", "denominator", "unknown", "denominator_with_hypotheses"}
         assert item["denominator"] == 3
@@ -175,7 +176,7 @@ def test_output_is_deterministic(tmp_path: Path, case):
 
 def test_markdown_states_scope_and_unknown(case):
     text = audit_mod.render_markdown(case)
-    assert "研究記述の6項目充足（従来 20/45）は本スクリプトの対象外で未計測" in text
+    assert "研究記述の6項目充足（従来 20/45）は、index の仮説の6項目（本スクリプトの「仮説の…あり」）とは別の指標" in text
     assert "投資判断・売買推奨ではない" in text
     assert "| 3333 | 丙 |" in text and "UNKNOWN（not_in_index）" in text
     # Unknown rows first, then the most missing.
@@ -377,6 +378,8 @@ MAIN_ROUTE_JSON_SHA256 = "03a5212163b6a778dd724a45a5091a154ef9559e5eaaae81f6fd5e
 MAIN_ROUTE_MD_SHA256 = "67c0699035a84cf6fc5727201377f61708d9c84a636566041a31a5d6df2884c9"
 NEW_TOP_KEYS = ("routes_empty_by_origin", "routes_empty_unknown", "routes_empty_origin_unparsed")
 NEW_NOTE = audit_mod.NOTES[-1]
+# #1956 rewrote only the first note; this is its text on main a9546f5 and earlier.
+OLD_FIRST_NOTE = "研究記述の6項目充足（従来 20/45）は本スクリプトの対象外で未計測。"
 
 
 def _origin_case(tmp_path: Path, feed_status: str = "OK") -> dict:
@@ -411,7 +414,8 @@ def test_every_origin_ref_of_a_code_is_kept(tmp_path: Path):
     assert one["origin_refs"] == sorted([f"{REPO}/350#issuecomment-1", f"{REPO}/350#issuecomment-2", f"{REPO}/467"])
     # the newest row still decides name / research_state; the old keys come first
     keys = list(one)
-    assert keys[-3:] == list(audit_mod.ORIGIN_FIELDS)
+    assert keys[-4:-1] == list(audit_mod.ORIGIN_FIELDS)
+    assert keys[-1] == "hypothesis_items"  # #1956 comes after every earlier key
     assert keys.index("reason") < keys.index("origin_refs")
 
 
@@ -460,11 +464,32 @@ def test_routes_empty_by_origin_and_unknown(tmp_path: Path):
     assert "| — | 0 | — |" in audit_mod.render_markdown(unread)
 
 
-def _strip_new(audit: dict) -> tuple[dict, str]:
+def _strip_1956(audit: dict) -> tuple[dict, str]:
+    """The #1956 additions removed: hyp_* summary items / rows, hypothesis_items, the first note."""
     import copy
 
     text = audit_mod.render_markdown(audit)
     old = copy.deepcopy(audit)
+    for key in HYP_SUMMARY_KEYS:
+        label = audit_mod._label(key)
+        item = old["summary"].pop(key)
+        line = f"| {label} | {item['numerator']}/{item['denominator']} | {item['unknown']} |\n"
+        assert text.count(line) == 1, line
+        text = text.replace(line, "")
+    for row in old["securities"]:
+        row.pop("hypothesis_items")
+    new_first = audit_mod.NOTES[0]
+    assert old["notes"][0] == new_first
+    old["notes"][0] = OLD_FIRST_NOTE
+    text = text.replace(f"- {new_first}\n", f"- {OLD_FIRST_NOTE}\n")
+    return old, text
+
+
+def _strip_new(audit: dict) -> tuple[dict, str]:
+    import copy
+
+    old, text = _strip_1956(audit)
+    old = copy.deepcopy(old)
     for key in NEW_TOP_KEYS:
         old.pop(key)
     old["notes"].remove(NEW_NOTE)
@@ -485,3 +510,143 @@ def test_earlier_output_is_unchanged_without_the_new_keys(tmp_path: Path):
     digest = hashlib.sha256(json.dumps(old, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
     assert digest == MAIN_ROUTE_JSON_SHA256
     assert hashlib.sha256(text.encode()).hexdigest() == MAIN_ROUTE_MD_SHA256
+
+
+# ---------------------------------------------------------------- #1956 (#1247 D8)
+
+ITEM_KEYS = ("statement", "leading_indicators", "must_happen", "invalidation_conditions", "source_refs",
+             "observations", "all_six")
+HYP_SUMMARY_KEYS = tuple(f"hyp_{key}" for key in ITEM_KEYS)
+
+
+def _full_hyp(hid: str, **override) -> dict:
+    hyp = {
+        "hypothesis_id": hid,
+        "statement": "受注が伸びる",
+        "leading_indicators": ["受注残"],
+        "must_happen": ["受注の増加"],
+        "invalidation_conditions": ["受注の減少"],
+        "source_refs": ["https://example.com/src"],
+        "evidence": {"evidence_state": "SUPPORTED", "observations": [{"stance": "supporting"}]},
+    }
+    hyp.update(override)
+    return hyp
+
+
+def _items_case(tmp_path: Path, hypotheses_status: str = "OK") -> dict:
+    registry, meta = audit_mod.load_registry(_registry(tmp_path, [
+        _reg_row(code, name) for code, name in
+        (("1111", "甲"), ("2222", "乙"), ("3333", "丙"), ("4444", "丁"), ("5555", "戊"), ("6666", "己"))
+    ]))
+    index = _index({
+        # all six on one hypothesis
+        "1111": _sec("1111", hypotheses=[_full_hyp("h1")]),
+        # only the leading indicators are an empty list
+        "2222": _sec("2222", hypotheses=[_full_hyp("h2", leading_indicators=[])]),
+        # two hypotheses share the items between them: never all six
+        "3333": _sec("3333", hypotheses=[_full_hyp("h3a", source_refs=[]), _full_hyp("h3b", leading_indicators=[])]),
+        # one hypothesis whose ledger could not be read: observations / all_six unknown
+        "4444": _sec("4444", hypotheses=[_full_hyp("h4a"), _full_hyp("h4b", evidence=None)]),
+        # no hypothesis at all: 0, not unknown
+        "5555": _sec("5555"),
+        # 6666 is not in the index
+    })
+    index["hypotheses_source"] = {"status": hypotheses_status}
+    return audit_mod.build_audit(index, registry, meta)
+
+
+def _item_row(audit: dict, code: str) -> dict | None:
+    return _row(audit, code)["hypothesis_items"]
+
+
+def test_all_six_on_one_hypothesis(tmp_path: Path):
+    """① all six items on one hypothesis -> all_six 1."""
+    assert _item_row(_items_case(tmp_path), "1111") == dict.fromkeys(ITEM_KEYS, 1)
+
+
+def test_empty_leading_indicators_is_zero_and_not_all_six(tmp_path: Path):
+    """② only the leading indicators are an empty list."""
+    items = _item_row(_items_case(tmp_path), "2222")
+    assert items["leading_indicators"] == 0 and items["all_six"] == 0
+    assert all(items[key] == 1 for key in ("statement", "must_happen", "invalidation_conditions", "source_refs",
+                                          "observations"))
+
+
+def test_unreadable_evidence_is_unknown_never_zero(tmp_path: Path):
+    """③ evidence null on one hypothesis: observations / all_six null, the other five counted."""
+    audit = _items_case(tmp_path)
+    items = _item_row(audit, "4444")
+    assert items["observations"] is None and items["all_six"] is None
+    assert all(items[key] == 2 for key in ("statement", "leading_indicators", "must_happen",
+                                          "invalidation_conditions", "source_refs"))
+    summary = audit["summary"]
+    # 1111 / 2222 / 3333 have observations; 4444 unknown; 5555 none; 6666 not in the index (unknown).
+    assert summary["hyp_observations"] == {"numerator": 3, "denominator": 6, "unknown": 2}
+    assert summary["hyp_all_six"] == {"numerator": 1, "denominator": 6, "unknown": 2}
+    assert summary["hyp_statement"] == {"numerator": 4, "denominator": 6, "unknown": 1}
+    # 2222 has none; 3333 has one (h3a); 4444 has two
+    assert summary["hyp_leading_indicators"] == {"numerator": 3, "denominator": 6, "unknown": 1}
+    assert summary["hyp_source_refs"] == {"numerator": 4, "denominator": 6, "unknown": 1}
+
+
+def test_unreadable_hypotheses_and_not_in_index_are_null(tmp_path: Path):
+    """④ the hypotheses could not be read; a security not in the index is null too."""
+    audit = _items_case(tmp_path, "UNKNOWN")
+    for code in ("1111", "2222", "3333", "4444", "5555", "6666"):
+        assert _item_row(audit, code) is None, code
+    for key in HYP_SUMMARY_KEYS:
+        assert audit["summary"][key] == {"numerator": 0, "denominator": 6, "unknown": 6}, key
+    (tmp_path / "ok").mkdir()
+    ok = _items_case(tmp_path / "ok")
+    assert _row(ok, "6666")["reason"] == "not_in_index" and _item_row(ok, "6666") is None
+
+
+def test_items_split_over_two_hypotheses_are_not_all_six(tmp_path: Path):
+    """⑤ h3a lacks sources and h3b lacks leading indicators: together all six, but none alone."""
+    items = _item_row(_items_case(tmp_path), "3333")
+    assert items == {"statement": 2, "leading_indicators": 1, "must_happen": 2, "invalidation_conditions": 2,
+                     "source_refs": 1, "observations": 2, "all_six": 0}
+
+
+def test_no_hypothesis_is_zero_and_boundaries(tmp_path: Path):
+    """No hypothesis is 0 (known), not unknown; a blank statement and a non-list item do not count."""
+    assert _item_row(_items_case(tmp_path), "5555") == dict.fromkeys(ITEM_KEYS, 0)
+    assert audit_mod.hypothesis_items([_full_hyp("a", statement="  ")])["statement"] == 0
+    assert audit_mod.hypothesis_items([_full_hyp("a", must_happen="受注")])["must_happen"] == 0
+    # a readable ledger without observations is 0, not unknown
+    assert audit_mod.hypothesis_items([_full_hyp("a", evidence={"evidence_state": "UNDETERMINED"})])[
+        "observations"] == 0
+    assert audit_mod.hypothesis_items([_full_hyp("a", evidence={"observations": []})])["all_six"] == 0
+
+
+def test_markdown_lists_the_hyp_rows_after_the_earlier_rows(tmp_path: Path):
+    text = audit_mod.render_markdown(_items_case(tmp_path))
+    assert "| 仮説の先行指標あり | 3/6 | 1 |" in text
+    assert "| 仮説の6項目すべてあり（1件の仮説で） | 1/6 | 2 |" in text
+    assert text.index("| 仮説あり |") < text.index("| 仮説の文あり |") < text.index("| 仮説の観測実績あり |")
+    assert text.index("| 仮説の6項目すべてあり（1件の仮説で） |") < text.index("情報源の状態")
+    # the per-security table is unchanged (no new column)
+    assert "| 間接 | 研究速報 | 3経路とも空 | 銘柄の確認済み | 不足 |\n" in text
+
+
+# Captured from main a9546f5 (before #1956) for the cases below.
+MAIN_A9546F5 = {
+    ("items", "OK"): ("24c8bbb242b70f46b5a418397217763f46afa0b271422b04b6e7e44dc4c73be7",
+                      "d8824c92ca624f42d9e37e0d0a880f462ed6d4383d537a6bb4fef4822bdb2f70"),
+    ("items", "UNKNOWN"): ("ff0f15b96600d506be42ae90327fb502bbb3267a37860b6074ec4c594639567c",
+                           "d940ae4971142f0e7b5355c4b2f5e662a17920e3f4f94af03d69e6cfa142fbe7"),
+    ("route", "OK"): ("6eb307d4a21529e22120664d715264ec7a6c4538a248dd297d2d3a8e9768ec21",
+                      "c237ea10ff59549fa504bfe702f6bfd10ca5364eba698d02afa7e9a6298619ee"),
+}
+
+
+@pytest.mark.parametrize(("case_name", "status"), list(MAIN_A9546F5))
+def test_output_before_1956_is_unchanged(tmp_path: Path, case_name: str, status: str):
+    """⑥ without the new keys, the new summary rows and the rewritten note, the output equals main a9546f5."""
+    import hashlib
+
+    audit = (_items_case if case_name == "items" else _route_case)(tmp_path, status)
+    old, text = _strip_1956(audit)
+    json_sha, md_sha = MAIN_A9546F5[(case_name, status)]
+    assert hashlib.sha256(json.dumps(old, ensure_ascii=False, sort_keys=True).encode()).hexdigest() == json_sha
+    assert hashlib.sha256(text.encode()).hexdigest() == md_sha
