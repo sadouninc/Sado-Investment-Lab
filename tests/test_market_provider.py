@@ -364,10 +364,6 @@ class MarketProviderTest(unittest.TestCase):
         self.assertIsNone(result.data)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class FailureReasonTest(unittest.TestCase):
     """#1933: ``coverage.missing`` keeps a safely trimmed exception message, not only the type."""
 
@@ -483,3 +479,7 @@ class FailureReasonTest(unittest.TestCase):
     def test_format_character_inside_a_url_does_not_let_the_query_through(self) -> None:
         reason = self.missing_for(OSError("see https://example.com/a?token=ab\u200bcd now"))
         self.assertEqual("wti(CL=F): OSError: see <url> now", reason)
+
+
+if __name__ == "__main__":
+    unittest.main()
