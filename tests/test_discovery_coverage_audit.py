@@ -1011,3 +1011,104 @@ def test_output_before_1960_is_unchanged(tmp_path: Path, key):
     json_sha, md_sha = MAIN_140D013[key]
     assert hashlib.sha256(json.dumps(old, ensure_ascii=False, sort_keys=True).encode()).hexdigest() == json_sha
     assert hashlib.sha256(text.encode()).hexdigest() == md_sha
+
+
+# #1963: a broken direct / indirect of the index is UNKNOWN, never "no material".
+def _not_listed(direct, indirect, feed=()):
+    return {"name": "壊", "direct": direct, "indirect": indirect, "research_feed": list(feed), "hypotheses": [],
+            "research_scope": {"discovery_status": {"status": "NOT_LISTED"}, "relations": {"count": 0}}}
+
+
+def _one(sec, feed_known=True) -> dict:
+    found = audit_mod.index_not_in_registry({"9999": sec}, {}, True, feed_known)["index_not_in_registry"]
+    assert found["count"] == 1
+    return found
+
+
+def test_broken_direct_is_null_with_a_flag_and_the_set_is_unknown():
+    """① direct not a list -> null, direct_unknown, the set ``unknown`` (never ``none``)."""
+    found = _one(_not_listed({"x": 1}, []))
+    item = found["securities"][0]
+    assert item["direct"] is None and item["direct_unknown"] is True and "indirect_unknown" not in item
+    assert item["routes"] == [] and found["by_routes"] == {"unknown": {"count": 1, "codes": ["9999"]}}
+    # the new key comes after the existing keys
+    assert list(item)[-1] == "direct_unknown"
+
+
+def test_broken_indirect_is_null_with_a_flag_and_the_set_is_unknown():
+    """② the same for indirect."""
+    found = _one(_not_listed([], "broken"))
+    item = found["securities"][0]
+    assert item["indirect"] is None and item["indirect_unknown"] is True and "direct_unknown" not in item
+    assert found["by_routes"] == {"unknown": {"count": 1, "codes": ["9999"]}}
+
+
+def test_broken_direct_with_indirect_items_keeps_the_read_set():
+    """③ direct null but indirect has items -> the set is ``indirect`` and direct_unknown is set."""
+    found = _one(_not_listed({"x": 1}, [{"freshness": "FRESH"}]))
+    item = found["securities"][0]
+    assert item["routes"] == ["indirect"] and item["direct_unknown"] is True
+    assert found["by_routes"] == {"indirect": {"count": 1, "codes": ["9999"]}}
+
+
+def test_feed_alone_unread_keeps_the_1960_rule():
+    """④ only the research feed null: the set of the read routes, ``none`` when they are 0, no new flag."""
+    found = _one(_not_listed([], []), feed_known=False)
+    item = found["securities"][0]
+    assert item["research_feed_unknown"] is True and not {"direct_unknown", "indirect_unknown"} & set(item)
+    assert found["by_routes"] == {"none": {"count": 1, "codes": ["9999"]}}
+    found = _one(_not_listed({"x": 1}, []), feed_known=False)
+    item = found["securities"][0]
+    assert list(item)[-2:] == ["research_feed_unknown", "direct_unknown"]
+    assert found["by_routes"] == {"unknown": {"count": 1, "codes": ["9999"]}}
+
+
+def test_markdown_marks_the_broken_routes():
+    audit = {"index_not_in_registry": _one(_not_listed({"x": 1}, "broken"), feed_known=False),
+             "index_not_in_registry_unknown": 0, "index_registry_mismatch": []}
+    lines = audit_mod._index_only_section(audit)
+    assert "| 9999 | 壊 | unknown（直接 UNKNOWN）（間接 UNKNOWN）（研究速報 UNKNOWN） | 0 | 0 |" in lines
+    audit["index_not_in_registry"] = _one(_not_listed({"x": 1}, [{"freshness": "FRESH"}]))
+    assert "| 9999 | 壊 | indirect（直接 UNKNOWN） | 0 | 0 |" in audit_mod._index_only_section(audit)
+
+
+# Captured from main ca7248a (before #1963) for the cases below: (JSON sha256, Markdown sha256), full output.
+MAIN_CA7248A = {
+    ('materials', 'OK', 'OK'): ('e0c33c475af335bae6a9dd4cf67709e7c9aa95ebc4b3632520c6516fba5486cb',
+        'ddf0e21838ab13c4c0b05fe305e638ac1b582c0429ef6fc5eee41d2b8cf1a78e'),
+    ('materials', 'UNAVAILABLE', 'OK'): ('b15469fab67589f2d74609d08a12cb9e757dd8a13052945288a48e343f0c2606',
+        '880974e6ecbebe7433db3b58feac05436347098d1b9c410e52652816478c4015'),
+    ('materials', 'OK', 'UNKNOWN'): ('c4d1fd444188329e255b91cb2b8ccd6fab1fa86b94bebdd54e316083cbaea8c4',
+        '78a730b8f9b79124dd17d8e0d5fe1f453b8fdc9b784cf320a015b6ae9712c054'),
+    ('materials', 'UNAVAILABLE', 'UNKNOWN'): ('27e0b60334e39682b4a2ab89c2a53b8da250f1ae8f1f9829e2c845f55d054e45',
+        '54c15a076e3036c2b02ba20ac582311aff444ddad9319f268b77bedde992a274'),
+    ('route', 'OK', 'OK'): ('f34832b778cab0217d563d83f6331aa63f957f15376afeebce287e5535546481',
+        '980a93a7c9d04534563d1f4cecf4546016f2e126a69a63ecc3be1c21cdfd8a2e'),
+    ('items', 'OK', 'OK'): ('c58a007d4d1061e1048cec266cba4e3f20b48842574c25a1292b6ce2469b17c1',
+        '8311065e213c017bfc6ba4bd21bfe1b8e67f28ff9d456759423aa9ac95416bab'),
+    ('index_only', 'OK', 'OK'): ('359e9f066d499e69c745c3b41fe6d7f9bbaa32b262edd0295aada9d87257d29d',
+        '4b5c8b80d304be4d2647a320152b93c9a56735ae0e1f87c1f15d82b26e3c43d4'),
+    ('index_only', 'UNAVAILABLE', 'OK'): ('4728804369da88c1e3bffa3b02783e2282d16c2a8db3704aed24b0d670f76e89',
+        'e288f35e1ae2ab721162dd7f897f9af88eace99b5d907d6c5cf8fd9de30e5191'),
+    ('index_only', 'OK', 'UNKNOWN'): ('909d0223bed8075cbbd4f10e3dac35b4d4c35f81c8d5a8bca6f206c44b199544',
+        'e491ae28b7e95583b72748c389e5d4b0b7d79071c421fd75287ee1452a8b4181'),
+}
+
+
+@pytest.mark.parametrize("key", list(MAIN_CA7248A))
+def test_output_before_1963_is_unchanged(tmp_path: Path, key):
+    """⑤ with only list routes, the full JSON and Markdown equal main ca7248a."""
+    import hashlib
+
+    case_name, feed, hyps = key
+    if case_name == "materials":
+        audit = _materials_case(tmp_path, feed, hyps)
+    elif case_name == "route":
+        audit = _route_case(tmp_path, feed)
+    elif case_name == "items":
+        audit = _items_case(tmp_path, hyps)
+    else:
+        audit = _index_only_case(tmp_path, feed, hyps)
+    json_sha, md_sha = MAIN_CA7248A[key]
+    assert hashlib.sha256(json.dumps(audit, ensure_ascii=False, sort_keys=True).encode()).hexdigest() == json_sha
+    assert hashlib.sha256(audit_mod.render_markdown(audit).encode()).hexdigest() == md_sha
