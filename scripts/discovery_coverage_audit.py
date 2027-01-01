@@ -40,6 +40,16 @@ no hypothesis (read, 0) and material on at least one route
 check of the existing material, not a judgement of the material or of a
 hypothesis.
 
+#1960 (#1247 D8) adds, without changing any earlier item or the denominator:
+the securities of the index whose ``research_scope.discovery_status`` is
+``NOT_LISTED`` (in the pre-purchase risk check, not in the discovery registry),
+grouped by the same sets of routes as #1958 (``index_not_in_registry``), the
+number of index securities whose status cannot be read
+(``index_not_in_registry_unknown``), and the codes where the index and the
+registry read here disagree (``index_registry_mismatch``). It is a list of
+candidates for registration, not a judgement of the security or of a reason to
+register it; nothing is added to the registry or the denominator.
+
 Read only, no network. Not an investment judgement or a trading recommendation.
 """
 
@@ -486,6 +496,81 @@ def materials_without_hypothesis(rows: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+# #1960: the statuses of ``research_scope.discovery_status`` that say the registry was read.
+LISTED_STATUSES = ("LISTED", "DISCOVERED_ONLY")
+NOT_LISTED = "NOT_LISTED"
+NO_ROUTE = "none"
+
+
+def _count_or_none(value: Any) -> int | None:
+    return len(value) if isinstance(value, list) else None
+
+
+def index_not_in_registry(
+    securities: dict[str, Any], registry: dict[str, dict[str, Any]], hypotheses_known: bool, feed_known: bool,
+) -> dict[str, Any]:
+    """#1960: index securities that the index itself marks ``NOT_LISTED``, per set of routes.
+
+    The routes follow #1958 (direct -> indirect -> research_feed, joined by
+    ``+``, only those with at least one item); none of them gives ``none``. When
+    the research feed was not read, ``research_feed`` is null, the set is made of
+    the routes that were read, and the security carries ``research_feed_unknown``
+    (never "0 flashes"). A missing / ``UNKNOWN`` / unexpected status is not a
+    target and goes to ``index_not_in_registry_unknown`` (never "not listed").
+    ``index_registry_mismatch`` lists the codes where the index and the registry
+    read by this audit disagree, in both directions.
+    """
+    groups: dict[str, list[str]] = {}
+    found: list[dict[str, Any]] = []
+    unknown = 0
+    mismatch: list[str] = []
+    for code in sorted(securities):
+        sec = securities[code]
+        scope = (sec.get("research_scope") if isinstance(sec, dict) else None) or {}
+        discovery = scope.get("discovery_status") if isinstance(scope, dict) else None
+        status = discovery.get("status") if isinstance(discovery, dict) else None
+        if status == NOT_LISTED:
+            if code in registry:
+                mismatch.append(code)
+        elif status in LISTED_STATUSES:
+            if code not in registry:
+                mismatch.append(code)
+            continue
+        else:
+            unknown += 1
+            continue
+        counts = {
+            "direct": _count_or_none(sec.get("direct") or []),
+            "indirect": _count_or_none(sec.get("indirect") or []),
+            "research_feed": _count_or_none(sec.get("research_feed")) if feed_known else None,
+        }
+        routes = [key for key in MATERIAL_ROUTES if counts[key]]
+        relations = scope.get("relations") if isinstance(scope.get("relations"), dict) else {}
+        relation_count = relations.get("count")
+        item: dict[str, Any] = {
+            "code": code,
+            "name": sec.get("name").strip() if isinstance(sec.get("name"), str) else None,
+            "routes": routes,
+            **counts,
+            "relations": relation_count if isinstance(relation_count, int) and not isinstance(relation_count, bool)
+            else None,
+            "hypotheses": _count_or_none(sec.get("hypotheses") or []) if hypotheses_known else None,
+        }
+        if counts["research_feed"] is None:
+            item["research_feed_unknown"] = True
+        found.append(item)
+        groups.setdefault("+".join(routes) or NO_ROUTE, []).append(code)
+    return {
+        "index_not_in_registry": {
+            "count": len(found),
+            "by_routes": {key: {"count": len(codes), "codes": sorted(codes)} for key, codes in sorted(groups.items())},
+            "securities": found,
+        },
+        "index_not_in_registry_unknown": unknown,
+        "index_registry_mismatch": sorted(mismatch),
+    }
+
+
 def build_audit(index: dict[str, Any], registry: dict[str, dict[str, Any]], registry_meta: dict[str, Any]) -> dict[str, Any]:
     securities = index.get("securities") if isinstance(index.get("securities"), dict) else {}
     hypotheses_status = (index.get("hypotheses_source") or {}).get("status")
@@ -524,6 +609,7 @@ def build_audit(index: dict[str, Any], registry: dict[str, dict[str, Any]], regi
         "securities": rows,
         **routes_empty_by_origin(rows),
         **materials_without_hypothesis(rows),
+        **index_not_in_registry(securities, registry, hypotheses_status == "OK", feed_status == FEED_OK),
     }
 
 
@@ -594,6 +680,29 @@ def _materials_section(audit: dict[str, Any]) -> list[str]:
     return lines
 
 
+def _index_only_section(audit: dict[str, Any]) -> list[str]:
+    """#1960: index securities not in the discovery registry, after the #1958 section."""
+    found = audit["index_not_in_registry"]
+    lines = ["", "### 索引にあるが発掘台帳にない銘柄", ""]
+    if found["count"]:
+        lines += ["| code | 名前 | 経路の組 | 関係 | 仮説 |", "|---|---|---|---|---|"]
+        for item in found["securities"]:
+            routes = "+".join(item["routes"]) or NO_ROUTE
+            if item.get("research_feed_unknown"):
+                routes += "（研究速報 UNKNOWN）"
+            lines.append(f"| {item['code']} | {_cell(item['name'])} | {routes} | {_cell(item['relations'])} "
+                         f"| {_cell(item['hypotheses'])} |")
+    else:
+        lines.append("なし")
+    lines += [
+        "",
+        (f"発掘台帳に載っているか索引が決められない銘柄: {audit['index_not_in_registry_unknown']}（上の表には数えない）。"
+         f"索引と発掘台帳の食い違い: {len(audit['index_registry_mismatch'])}（{_cell(audit['index_registry_mismatch'])}）。"
+         "登録の候補で、銘柄の良し悪しや登録の要否は判定しない"),
+    ]
+    return lines
+
+
 def render_markdown(audit: dict[str, Any]) -> str:
     den = audit["denominator"]
     lines = [
@@ -624,6 +733,7 @@ def render_markdown(audit: dict[str, Any]) -> str:
 
     lines += _origin_section(audit)
     lines += _materials_section(audit)
+    lines += _index_only_section(audit)
     rows = sorted(
         audit["securities"],
         key=lambda row: (row["missing"] is not None, -len(row["missing"] or []), row["code"]),
