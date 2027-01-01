@@ -45,6 +45,27 @@ The aggregator never converts a missing source into confirmed empty coverage. If
 - 形式が `YYYY-MM-DD` でない値（`"2027-3-31"`、数値、`null` など）は `null` として扱い、理由を `collector_diagnostics[].period_end_error` に残す。収集は止めない。
 - 収集器の `--as-of` を基準に、`period_end` が過ぎていれば `PERIOD_ENDED`（この日より後の予定はファイルに無い）、30日以内なら `PERIOD_ENDING_SOON`（`days_left` に残り日数）を `period_end_warnings` に出す。朝のデータの events はこれをそのまま載せ、`reason` に日本語で1文足す。events の status（OK / PARTIAL / MISSING / STALE）は変えない。
 
+## 銘柄ごとの確認結果 `security_checks`（任意・#1967）
+
+各ファイルの最上位に任意キー `security_checks`（リスト）を置ける。「この銘柄の次の日付を、いつ・どこで確かめ、何が分かったか」を1銘柄1行で残す。まずは `earnings.json`（決算発表の予定）で使う。
+
+```json
+"security_checks": [
+  {"code": "6622", "result": "DATE_NOT_POSTED", "checked_at": "2027-01-01T06:42:00+09:00",
+   "source_url": "https://www.daihen.co.jp/ir/library/calendar.html", "note": "任意の短い文"}
+]
+```
+
+- `result` は次の3つだけ。
+  - `DATE_POSTED` — 次の日付が掲載されていた。**日付そのものは従来どおり `events` に書く**（ここには書かない）。
+  - `DATE_NOT_POSTED` — ページは読めたが、次の日付はまだ載っていなかった。**「決算が無い」「予定なしと確定」ではない。**
+  - `UNREACHABLE` — 開こうとしたが読めなかった（`source_url` には試した URL を書く）。
+- **載っていない銘柄は「この回は見ていない」＝不明。** 「未掲載」とも「取得不能」とも読まない。
+- `checked_at` はタイムゾーン付きの ISO 8601（`+09:00` や `Z`）。`source_url` は `https`。`note` は任意の文字列。
+- 日付を推定で埋めない。確かめた事実だけを書く。
+- 購入前リスクチェックの索引（`scripts/risk_check/build_security_risk_index.py`）は、銘柄ごとの `coverage["events:<名前>"]` に `security_check`（`result`・`checked_at`・`source_url`・`note`）を足す。同じ銘柄が複数行あれば `checked_at` が最も新しい行（同時刻ならファイルで後の行）。形式に合わない行は捨て、情報源の行に `security_checks_valid`／`security_checks_invalid`（件数）を出す。リストでなければ、どの銘柄にも付けず `security_checks_error` を出す。索引に元から無い銘柄は、この行だけでは索引に足されない。
+- `security_checks` は `security_confirmed`（`confirmed_security_codes`、#1636）・`upcoming`・情報源の status（OK/STALE/…）・`coverage_confirmed` を変えない。
+
 ## Source policy
 
 Prefer official exchange/regulator/central-bank/government calendars and official company IR sources. Structured public data or human-reviewed imports may be used when stable official automation is unavailable. Preserve provenance (`source_url`, source identifier, timezone, security/company metadata) rather than copying article prose.

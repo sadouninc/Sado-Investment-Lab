@@ -18,7 +18,15 @@ For every security code found in the already-supplied data, collect
   source's last date (the same for every security: it describes the source).
   #1636: ``security_confirmed`` is added per security only when a readable
   source states a valid ``confirmed_security_codes`` list (true = the supplier
-  checked this security in primary sources). No key means unknown, never false,
+  checked this security in primary sources). No key means unknown, never false.
+  #1967: an ``events:*`` source may list ``security_checks`` (what the supplier
+  found when it looked for the security's next date: ``DATE_POSTED`` /
+  ``DATE_NOT_POSTED`` / ``UNREACHABLE``, with ``checked_at`` and ``source_url``);
+  the newest valid row per code is added as ``security_check`` on that
+  security's row, and the source row counts ``security_checks_valid`` /
+  ``security_checks_invalid`` (or ``security_checks_error``). No key means
+  "not checked this time". It never changes ``security_confirmed``,
+  ``upcoming`` or the source status,
 * ``research_scope`` - #1411 (#1395 S3b): how far THIS security has been
   researched, kept apart from the source status. ``relations`` counts the
   valid relation rows naming the security (``CURATED`` / ``NOT_CURATED``, or
@@ -131,6 +139,9 @@ SCHEMA_VERSION = 1
 JST = timezone(timedelta(hours=9))
 SECURITY_CODE_RE = re.compile(r"^[0-9][0-9A-Z]{3}$")
 HTTP_URL_RE = re.compile(r"^https?://\S+$")
+HTTPS_URL_RE = re.compile(r"^https://\S+$")
+# #1967: what a supplier found when it checked one security's next date.
+SECURITY_CHECK_RESULTS = ("DATE_POSTED", "DATE_NOT_POSTED", "UNREACHABLE")
 
 # Evidence older than this (days before as_of) is shown as STALE.
 ITEM_STALE_AFTER_DAYS = 30
@@ -310,6 +321,34 @@ def _has_evidence(row: dict[str, Any]) -> bool:
     return bool(row.get("source_urls")) or bool(row.get("source_ref"))
 
 
+def _security_check(raw: Any) -> tuple[str, datetime, dict[str, Any]] | None:
+    """#1967: one ``security_checks`` row -> (code, checked instant, emitted row), or None if invalid."""
+    if not isinstance(raw, dict):
+        return None
+    code, result, checked_at, url = (raw.get(key) for key in ("code", "result", "checked_at", "source_url"))
+    if not isinstance(code, str) or not SECURITY_CODE_RE.match(code):
+        return None
+    if result not in SECURITY_CHECK_RESULTS:
+        return None
+    if not isinstance(url, str) or not HTTPS_URL_RE.match(url):
+        return None
+    if not isinstance(checked_at, str) or "T" not in checked_at:
+        return None
+    try:
+        at = datetime.fromisoformat(checked_at.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if at.tzinfo is None:
+        return None
+    note = raw.get("note")
+    return code, at, {
+        "result": result,
+        "checked_at": checked_at,
+        "source_url": url,
+        "note": note if isinstance(note, str) else None,
+    }
+
+
 class _Collector:
     def __init__(self, as_of: date) -> None:
         self.as_of = as_of
@@ -323,6 +362,8 @@ class _Collector:
         self.security_linked_sources: set[str] = set()
         # #1636: source -> codes its supplier states it checked in primary sources.
         self.confirmed_codes: dict[str, set[str]] = {}
+        # #1967: source -> code -> the newest valid ``security_checks`` row.
+        self.security_checks: dict[str, dict[str, dict[str, Any]]] = {}
 
     def drop(self, source: str) -> None:
         self.dropped[source] = self.dropped.get(source, 0) + 1
@@ -344,6 +385,35 @@ class _Collector:
         if not all(isinstance(code, str) and SECURITY_CODE_RE.match(code) for code in value):
             return
         self.confirmed_codes[source] = set(value)
+
+    def checks(self, source: str, data: dict[str, Any]) -> dict[str, Any]:
+        """#1967: keep a readable event source's per-security ``security_checks``.
+
+        Returns the keys to add to the source's coverage row: nothing when the
+        key is absent (the output stays exactly as before), ``security_checks_error``
+        when it is not a list (no security gets a check from it), otherwise the
+        valid / invalid row counts. Per code the newest ``checked_at`` wins (a
+        tie goes to the later row). A check never changes ``security_confirmed``,
+        ``upcoming`` or the source status: ``DATE_NOT_POSTED`` is not "no event".
+        """
+        if "security_checks" not in data:
+            return {}
+        value = data["security_checks"]
+        if not isinstance(value, list):
+            return {"security_checks_error": "security_checks がリストではない"}
+        newest: dict[str, tuple[datetime, dict[str, Any]]] = {}
+        valid = invalid = 0
+        for raw in value:
+            parsed = _security_check(raw)
+            if parsed is None:
+                invalid += 1
+                continue
+            valid += 1
+            code, at, row = parsed
+            if code not in newest or at >= newest[code][0]:
+                newest[code] = (at, row)
+        self.security_checks[source] = {code: row for code, (_, row) in newest.items()}
+        return {"security_checks_valid": valid, "security_checks_invalid": invalid}
 
     def add(self, bucket: dict[str, list[dict[str, Any]]], key: str, row: dict[str, Any]) -> None:
         if not _has_evidence(row):
@@ -443,6 +513,7 @@ def _load_events(root: Path, col: _Collector) -> None:
         extra = {}
         if isinstance(data.get("coverage_confirmed"), bool):
             extra["coverage_confirmed"] = data["coverage_confirmed"]
+        extra.update(col.checks(source, data))
         if linked:
             col.security_linked_sources.add(source)
             status, note = _source_status(last, col.as_of)
@@ -1078,6 +1149,10 @@ def build_index(root: Path, as_of: date, research_feed: Path | None = None) -> d
             # #1636: only on the security's row; the source row stays as it is.
             if key in col.confirmed_codes:
                 per_security[key]["security_confirmed"] = code in col.confirmed_codes[key]
+            # #1967: only for a security the source's checks name; no key = not checked this time.
+            check = col.security_checks.get(key, {}).get(code)
+            if check is not None:
+                per_security[key]["security_check"] = dict(check)
         securities[code] = {
             "security_code": code,
             "name": col.names.get(code),
