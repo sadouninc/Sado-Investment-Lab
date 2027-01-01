@@ -50,6 +50,15 @@ registry read here disagree (``index_registry_mismatch``). It is a list of
 candidates for registration, not a judgement of the security or of a reason to
 register it; nothing is added to the registry or the denominator.
 
+#1965 (#1247 D8) adds, only when ``--origin-codes`` is given and without
+changing any earlier item or the denominator: the codes of a given list of
+discovery origins (``discovery_origin_codes_v1``) that are in neither the
+registry (any row of the file read, excluded rows included) nor the index's
+``securities`` (``origin_not_in_registry_or_index``). The list is made by a
+person; this tool does not extract codes from comments. Without the argument
+the output is byte-identical to main ``26e4128``. It is a list of candidates for
+registration, not a judgement of the security or of a reason to register it.
+
 Read only, no network. Not an investment judgement or a trading recommendation.
 """
 
@@ -585,6 +594,78 @@ def index_not_in_registry(
     }
 
 
+# #1965: the input list of origin codes, given by a person (never extracted here).
+ORIGIN_CODES_SCHEMA = "discovery_origin_codes_v1"
+ORIGIN_KEY = "origin_not_in_registry_or_index"
+
+
+class OriginCodesError(ValueError):
+    """The origin-codes file cannot be used at all: never read as "0 codes"."""
+
+
+def _clean_str(value: Any) -> str | None:
+    return (value.strip() or None) if isinstance(value, str) else None
+
+
+def registry_all_codes(path: Path) -> set[str]:
+    """#1965: every ``discoveries[].code`` of the registry file, excluded rows included.
+
+    Only called after ``load_registry`` accepted the file's format.
+    """
+    data = json.loads(path.read_text(encoding="utf-8"))
+    return {code for raw in data["discoveries"] if isinstance(raw, dict)
+            for code in [_clean_str(raw.get("code"))] if code}
+
+
+def load_origin_codes(path: Path) -> dict[str, Any]:
+    """#1965: the origin-codes file; raises ``OriginCodesError`` when it cannot be used.
+
+    A row is valid when it is an object whose ``code`` and ``origin_ref`` are
+    non-empty strings; other rows are only counted in ``invalid_rows``. Every
+    ``origin_ref`` of a code is kept in the input order (duplicates included).
+    """
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise OriginCodesError(f"発掘元の銘柄コードの一覧を読めない: {path}: {exc}") from exc
+    if not isinstance(data, dict) or data.get("schema") != ORIGIN_CODES_SCHEMA or not isinstance(data.get("codes"), list):
+        raise OriginCodesError(f"発掘元の銘柄コードの一覧の形式が契約と違う（schema={ORIGIN_CODES_SCHEMA} / codes）: {path}")
+    refs: dict[str, list[str]] = {}
+    invalid = 0
+    for row in data["codes"]:
+        code = _clean_str(row.get("code")) if isinstance(row, dict) else None
+        ref = _clean_str(row.get("origin_ref")) if isinstance(row, dict) else None
+        if not code or not ref:
+            invalid += 1
+            continue
+        refs.setdefault(code, []).append(ref)
+    note = data.get("note")
+    return {"note": note if isinstance(note, str) else None, "refs": refs, "invalid_rows": invalid}
+
+
+def origin_not_in_registry_or_index(
+    origin: dict[str, Any], registry_codes: set[str], index_codes: set[str],
+) -> dict[str, Any]:
+    """#1965: input codes in neither the registry nor the index, with the split of the rest."""
+    refs = origin["refs"]
+    in_registry = [code for code in refs if code in registry_codes]
+    index_only = [code for code in refs if code not in registry_codes and code in index_codes]
+    outside = sorted(code for code in refs if code not in registry_codes and code not in index_codes)
+    return {
+        "input_note": origin["note"],
+        "input_codes": len(refs),
+        "input_in_registry": len(in_registry),
+        "input_index_only": len(index_only),
+        "invalid_rows": origin["invalid_rows"],
+        "count": len(outside),
+        "codes": outside,
+        "securities": [
+            {"code": code, "origin_refs": list(refs[code]), "in_registry": False, "in_index": False}
+            for code in outside
+        ],
+    }
+
+
 def build_audit(index: dict[str, Any], registry: dict[str, dict[str, Any]], registry_meta: dict[str, Any]) -> dict[str, Any]:
     securities = index.get("securities") if isinstance(index.get("securities"), dict) else {}
     hypotheses_status = (index.get("hypotheses_source") or {}).get("status")
@@ -721,6 +802,26 @@ def _index_only_section(audit: dict[str, Any]) -> list[str]:
     return lines
 
 
+def _origin_outside_section(audit: dict[str, Any]) -> list[str]:
+    """#1965: origin codes in neither the registry nor the index, after the #1960 section."""
+    found = audit[ORIGIN_KEY]
+    lines = ["", "### 発掘元にあるが台帳にも索引にもない銘柄", ""]
+    if found["count"]:
+        lines += ["| code | 発掘元の数 | 発掘元 |", "|---|---|---|"]
+        for item in found["securities"]:
+            lines.append(f"| {item['code']} | {len(item['origin_refs'])} | {_cell(item['origin_refs'])} |")
+    else:
+        lines.append("なし")
+    lines += [
+        "",
+        (f"入力の銘柄コード: {found['input_codes']}（台帳にある {found['input_in_registry']}、"
+         f"索引だけにある {found['input_index_only']}、どちらにもない {found['count']}）。"
+         f"形式に合わず数えなかった行: {found['invalid_rows']}。"
+         "入力は人が用意した一覧で全発掘数ではない。登録の候補で、銘柄の良し悪しや登録の要否は判定しない"),
+    ]
+    return lines
+
+
 def render_markdown(audit: dict[str, Any]) -> str:
     den = audit["denominator"]
     lines = [
@@ -752,6 +853,8 @@ def render_markdown(audit: dict[str, Any]) -> str:
     lines += _origin_section(audit)
     lines += _materials_section(audit)
     lines += _index_only_section(audit)
+    if ORIGIN_KEY in audit:
+        lines += _origin_outside_section(audit)
     rows = sorted(
         audit["securities"],
         key=lambda row: (row["missing"] is not None, -len(row["missing"] or []), row["code"]),
@@ -790,10 +893,22 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--registry", type=Path, default=Path(DISCOVERY_REGISTRY_PATH))
     parser.add_argument("--output", type=Path, help="JSON output path")
     parser.add_argument("--markdown", type=Path, help="Markdown output path")
+    parser.add_argument("--origin-codes", type=Path,
+                        help=f"#1965: {ORIGIN_CODES_SCHEMA} JSON of discovery-origin codes (made by a person)")
     args = parser.parse_args(argv)
     index = json.loads(args.index.read_text(encoding="utf-8"))
     registry, meta = load_registry(args.registry)
+    origin = None
+    if args.origin_codes is not None:
+        try:
+            origin = load_origin_codes(args.origin_codes)
+        except OriginCodesError as exc:
+            sys.stderr.write(f"error: {exc}\n")
+            return 2
     audit = build_audit(index, registry, meta)
+    if origin is not None:
+        securities = index.get("securities") if isinstance(index.get("securities"), dict) else {}
+        audit[ORIGIN_KEY] = origin_not_in_registry_or_index(origin, registry_all_codes(args.registry), set(securities))
     text = json.dumps(audit, ensure_ascii=False, indent=2) + "\n"
     if args.output:
         args.output.parent.mkdir(parents=True, exist_ok=True)

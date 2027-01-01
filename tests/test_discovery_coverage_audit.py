@@ -1112,3 +1112,163 @@ def test_output_before_1963_is_unchanged(tmp_path: Path, key):
     json_sha, md_sha = MAIN_CA7248A[key]
     assert hashlib.sha256(json.dumps(audit, ensure_ascii=False, sort_keys=True).encode()).hexdigest() == json_sha
     assert hashlib.sha256(audit_mod.render_markdown(audit).encode()).hexdigest() == md_sha
+
+
+# ---------------------------------------------------------------- #1965
+ORIGIN_KEY = "origin_not_in_registry_or_index"
+ORIGIN_HEADING = "\n### 発掘元にあるが台帳にも索引にもない銘柄"
+R861 = f"{REPO}/861#issuecomment-7080101060"
+R459 = f"{REPO}/459"
+
+
+def _origin_files(tmp_path: Path, feed_status: str = "OK", hypotheses_status: str = "OK") -> tuple[Path, Path]:
+    """Registry 1111 / 2222 usable, 3333 excluded (no origin_ref); the index has 2222 (LISTED) and 5555 (NOT_LISTED)."""
+    registry = _registry(tmp_path, [
+        _reg_row("1111", "名1111"), _reg_row("2222", "名2222"), _reg_row("3333", "名3333", origin=None),
+    ])
+
+    def sec(code, status):
+        out = _sec(code, direct=[("FRESH", "2026-12-20")])
+        out["name"] = f"索{code}"
+        out["indirect"] = []
+        out["research_feed"] = [] if feed_status == "OK" else None
+        out["research_scope"]["discovery_status"] = {"status": status}
+        return out
+
+    index = _index({"5555": sec("5555", "NOT_LISTED"), "2222": sec("2222", "LISTED")})
+    index["research_feed_source"] = {"status": feed_status}
+    index["hypotheses_source"] = {"status": hypotheses_status}
+    index_path = tmp_path / "index.json"
+    index_path.write_text(json.dumps(index, ensure_ascii=False), encoding="utf-8")
+    return index_path, registry
+
+
+def _run_cli(tmp_path: Path, index_path: Path, registry: Path, *extra: str) -> tuple[int, bytes, bytes]:
+    out, md = tmp_path / "out.json", tmp_path / "out.md"
+    code = audit_mod.main(["--index", str(index_path), "--registry", str(registry),
+                           "--output", str(out), "--markdown", str(md), *extra])
+    return code, out.read_bytes(), md.read_bytes()
+
+
+def _origin_input(tmp_path: Path, codes, schema: str = "discovery_origin_codes_v1") -> Path:
+    path = tmp_path / "origin.json"
+    path.write_text(json.dumps({"schema": schema, "note": "手で抜き出した例", "codes": codes}, ensure_ascii=False),
+                    encoding="utf-8")
+    return path
+
+
+def _origin_audit(tmp_path: Path, codes) -> tuple[dict, str]:
+    index_path, registry = _origin_files(tmp_path)
+    code, out, md = _run_cli(tmp_path, index_path, registry, "--origin-codes", str(_origin_input(tmp_path, codes)))
+    assert code == 0
+    return json.loads(out), md.decode("utf-8")
+
+
+def test_origin_code_in_neither_is_listed(tmp_path: Path):
+    """① in neither the registry nor the index -> listed, with its ref; the key comes last."""
+    audit, _ = _origin_audit(tmp_path, [{"code": "7013", "origin_ref": R861}])
+    found = audit[ORIGIN_KEY]
+    assert list(audit)[-1] == ORIGIN_KEY
+    assert found["count"] == 1 and found["codes"] == ["7013"]
+    assert found["securities"] == [{"code": "7013", "origin_refs": [R861], "in_registry": False, "in_index": False}]
+    assert (found["input_codes"], found["input_in_registry"], found["input_index_only"]) == (1, 0, 0)
+
+
+def test_origin_code_in_registry_or_index_is_not_listed(tmp_path: Path):
+    """② registry only (1111), index only (5555), both (2222) -> not listed, counted apart."""
+    audit, _ = _origin_audit(tmp_path, [{"code": c, "origin_ref": R861} for c in ("1111", "5555", "2222")])
+    found = audit[ORIGIN_KEY]
+    assert found["count"] == 0 and found["codes"] == [] and found["securities"] == []
+    assert (found["input_codes"], found["input_in_registry"], found["input_index_only"]) == (3, 2, 1)
+    assert found["input_in_registry"] + found["input_index_only"] + found["count"] == found["input_codes"]
+
+
+def test_origin_code_only_on_an_excluded_registry_row_is_in_the_registry(tmp_path: Path):
+    """③ 3333 is only on an excluded row (no origin_ref): still "in the registry"; the denominator is unchanged."""
+    audit, _ = _origin_audit(tmp_path, [{"code": "3333", "origin_ref": R861}])
+    found = audit[ORIGIN_KEY]
+    assert found["count"] == 0 and found["input_in_registry"] == 1
+    assert audit["denominator"]["unique_codes"] == 2 and audit["denominator"]["excluded_rows"]["missing_origin_ref"] == 1
+
+
+def test_one_code_with_two_origins_keeps_both_refs(tmp_path: Path):
+    """④ one code, two backgrounds -> two refs in the input order, counted once; codes ascending."""
+    audit, md = _origin_audit(tmp_path, [
+        {"code": "7013", "origin_ref": R861}, {"code": "285A", "origin_ref": R861}, {"code": "7013", "origin_ref": R459},
+    ])
+    found = audit[ORIGIN_KEY]
+    assert found["count"] == 2 and found["codes"] == ["285A", "7013"] and found["input_codes"] == 2
+    assert found["securities"][1]["origin_refs"] == [R861, R459]
+    assert f"| 7013 | 2 | {R861}、{R459} |" in md
+
+
+def test_invalid_rows_are_counted_never_listed(tmp_path: Path):
+    """⑤ non-string / empty code, missing ref, not an object -> invalid_rows only."""
+    audit, _ = _origin_audit(tmp_path, [
+        {"code": 7013, "origin_ref": R861}, {"code": "  ", "origin_ref": R861}, {"code": "7013"},
+        {"code": "7013", "origin_ref": ""}, "7013", {"code": " 285A ", "origin_ref": R459},
+    ])
+    found = audit[ORIGIN_KEY]
+    assert found["invalid_rows"] == 5 and found["input_codes"] == 1 and found["codes"] == ["285A"]
+
+
+@pytest.mark.parametrize("content", [
+    json.dumps({"schema": "discovery_origin_codes_v2", "codes": []}),
+    json.dumps({"codes": [{"code": "7013", "origin_ref": "x"}]}),
+    json.dumps({"schema": "discovery_origin_codes_v1", "codes": {"7013": "x"}}),
+    json.dumps([{"code": "7013", "origin_ref": "x"}]),
+    "{not json",
+    None,  # the file does not exist
+])
+def test_unusable_origin_file_exits_non_zero_and_writes_nothing(tmp_path: Path, content):
+    """⑥ a wrong schema or an unreadable file is an error (exit != 0), never "0 codes"."""
+    index_path, registry = _origin_files(tmp_path)
+    origin = tmp_path / "origin.json"
+    if content is not None:
+        origin.write_text(content, encoding="utf-8")
+    out, md = tmp_path / "out.json", tmp_path / "out.md"
+    code = audit_mod.main(["--index", str(index_path), "--registry", str(registry), "--output", str(out),
+                           "--markdown", str(md), "--origin-codes", str(origin)])
+    assert code != 0 and not out.exists() and not md.exists()
+
+
+def test_markdown_section_after_the_index_only_section(tmp_path: Path):
+    audit, md = _origin_audit(tmp_path, [{"code": "7013", "origin_ref": R861}, {"code": "1111", "origin_ref": R459}])
+    assert md.count(ORIGIN_HEADING) == 1
+    assert md.index(INDEX_ONLY_HEADING) < md.index(ORIGIN_HEADING) < md.index("\n### 銘柄ごと")
+    assert f"| 7013 | 1 | {R861} |" in md
+    assert "入力の銘柄コード: 2（台帳にある 1、索引だけにある 0、どちらにもない 1）。形式に合わず数えなかった行: 0。" in md
+    empty, md = _origin_audit(tmp_path, [{"code": "1111", "origin_ref": R459}])
+    assert md[md.index(ORIGIN_HEADING):].split("\n")[3] == "なし"
+
+
+def test_origin_output_is_deterministic(tmp_path: Path):
+    codes = [{"code": "7013", "origin_ref": R861}, {"code": "285A", "origin_ref": R459}]
+    index_path, registry = _origin_files(tmp_path)
+    origin = _origin_input(tmp_path, codes)
+    first = _run_cli(tmp_path, index_path, registry, "--origin-codes", str(origin))
+    assert _run_cli(tmp_path, index_path, registry, "--origin-codes", str(origin)) == first
+
+
+# Captured from main 26e4128 (before #1965) through the CLI: (JSON file sha256, Markdown file sha256), bytes.
+MAIN_26E4128 = {
+    ('OK', 'OK'): ('d5c48b6468b80d179255c8960521b027430163dd9856e25da0c76db426f05894',
+        'b265897971ffaca31d4d1e65a41b2874684397e69903d5bb12d6c20921e06d15'),
+    ('OK', 'UNKNOWN'): ('76ff462154eff8f9137fff79b699a7db5cfbe65b055fc87adb8bdb687c02019a',
+        '579932ca8a3b0c5af0be3cea989a1636cf9f19e47a0d3e366f516d4c8ec0e3c9'),
+    ('UNAVAILABLE', 'OK'): ('6b8a089884ed80d48e2296bdcc1c2ae2c47191560e9906b59c01fdbe7bffc93f',
+        'ac7673aaa245f353cb7bd73dbdb1b899cd0d067f24df3469ec741884dab07d64'),
+    ('UNAVAILABLE', 'UNKNOWN'): ('bac7a3f586d5f71702ccddc45e54308f0850524eea317b7cbfb43fc37c6ddf3e',
+        'd123ae40f1d07c8445dc51d14761dc912d6172f95c01204cc73dc0124909813a'),
+}
+
+
+@pytest.mark.parametrize("key", list(MAIN_26E4128))
+def test_output_without_origin_codes_is_unchanged(tmp_path: Path, key):
+    """⑦ without --origin-codes, the JSON and Markdown files are byte-identical to main 26e4128."""
+    import hashlib
+
+    index_path, registry = _origin_files(tmp_path, *key)
+    code, out, md = _run_cli(tmp_path, index_path, registry)
+    assert code == 0 and ORIGIN_KEY.encode() not in out and ORIGIN_HEADING.encode() not in md
+    assert (hashlib.sha256(out).hexdigest(), hashlib.sha256(md).hexdigest()) == MAIN_26E4128[key]
