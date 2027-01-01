@@ -29,6 +29,11 @@ For every security code found in the already-supplied data, collect
   of the ``as_of`` day (JST) or whose ``source_url`` is not exactly one
   ``https://`` URL (no trailing newline) is invalid. It never changes ``security_confirmed``,
   ``upcoming`` or the source status,
+  #1971: an ``upcoming`` event whose row has ``scheduled_at`` (a datetime with
+  a time zone, on the row's ``date`` if it has one) also carries
+  ``event_scheduled_at`` in JST - the time the company stated as planned,
+  never guessed. Other ``scheduled_at`` values keep the event without a time
+  and are counted as ``scheduled_at_invalid`` on the source row,
 * ``research_scope`` - #1411 (#1395 S3b): how far THIS security has been
   researched, kept apart from the source status. ``relations`` counts the
   valid relation rows naming the security (``CURATED`` / ``NOT_CURATED``, or
@@ -357,6 +362,32 @@ def _security_check(raw: Any, as_of: date) -> tuple[str, datetime, dict[str, Any
     }
 
 
+def _event_scheduled_at(raw: dict[str, Any]) -> tuple[str | None, bool]:
+    """#1971: an event row's ``scheduled_at`` -> (JST ISO 8601 or None, invalid).
+
+    Only a string that reads as a datetime WITH a time zone is kept, converted to
+    JST. When the row also has ``date``, the JST day of ``scheduled_at`` must be
+    that day. A row without the key gives (None, False); any other value that
+    fails (``null``, date only, no time zone, another day, not a string) gives
+    (None, True). The time is never guessed or filled in.
+    """
+    if "scheduled_at" not in raw:
+        return None, False
+    value = raw["scheduled_at"]
+    if not isinstance(value, str) or "T" not in value:
+        return None, True
+    try:
+        at = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+    except ValueError:
+        return None, True
+    if at.tzinfo is None:
+        return None, True
+    at = at.astimezone(JST)
+    if raw.get("date") and _parse_day(raw.get("date")) != at.date():
+        return None, True
+    return at.isoformat(), False
+
+
 class _Collector:
     def __init__(self, as_of: date) -> None:
         self.as_of = as_of
@@ -487,6 +518,7 @@ def _load_events(root: Path, col: _Collector) -> None:
         last = _parse_day(data.get("as_of"))
         col.confirmed(source, data)
         linked = 0
+        scheduled_invalid = 0
         for raw in data["events"]:
             if not isinstance(raw, dict):
                 continue
@@ -505,6 +537,11 @@ def _load_events(root: Path, col: _Collector) -> None:
                 continue
             col.name(code, raw.get("company"))
             urls = _http_urls(raw.get("source_url"))
+            # Counted only for rows that reach ``upcoming`` (a row without a URL is dropped by col.add).
+            scheduled_at, scheduled_bad = _event_scheduled_at(raw) if urls else (None, False)
+            scheduled_invalid += scheduled_bad
+            # #1971: only a time the company stated; no key when there is none.
+            scheduled = {"event_scheduled_at": scheduled_at} if scheduled_at else {}
             col.add(col.upcoming, code, _item(
                 kind="EVENT",
                 source=source,
@@ -517,11 +554,14 @@ def _load_events(root: Path, col: _Collector) -> None:
                 freshness_basis="fetched_at",
                 event_date=day.isoformat(),
                 event_status=raw.get("status") if isinstance(raw.get("status"), str) else None,
+                **scheduled,
             ))
         extra = {}
         if isinstance(data.get("coverage_confirmed"), bool):
             extra["coverage_confirmed"] = data["coverage_confirmed"]
         extra.update(col.checks(source, data))
+        if scheduled_invalid:
+            extra["scheduled_at_invalid"] = scheduled_invalid
         if linked:
             col.security_linked_sources.add(source)
             status, note = _source_status(last, col.as_of)

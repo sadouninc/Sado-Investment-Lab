@@ -1935,3 +1935,135 @@ def test_without_checks_fullmatch_is_byte_identical_to_the_old_match(
     old = json.dumps(risk.build_index(root, as_of), ensure_ascii=False, indent=2, sort_keys=False)
     assert "security_check" not in new
     assert new == old
+
+
+# ---------------------------------------------------------------- #1971 event_scheduled_at
+
+def _scheduled_index(tmp_path: Path, **fields: object) -> dict:
+    """The fixture with 1001's 2026-12-15 earnings row changed by ``fields`` (None removes a key)."""
+    root = tmp_path / "root"
+    shutil.copytree(FIXTURE, root)
+    path = root / risk.EVENTS_DIR / "earnings.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    row = data["events"][0]
+    assert row["date"] == "2026-12-15" and "scheduled_at" not in row
+    for key, value in fields.items():
+        if value is None:
+            row.pop(key)
+        else:
+            row[key] = value
+    path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    return risk.build_index(root, AS_OF)
+
+
+def _own_event(result: dict) -> dict:
+    (row,) = result["securities"]["1001"]["upcoming"]
+    return row
+
+
+def test_scheduled_at_with_date_reaches_upcoming(tmp_path: Path) -> None:
+    # ① date + scheduled_at (+09:00): the company's stated time is carried, in JST.
+    result = _scheduled_index(tmp_path, scheduled_at="2026-12-15T15:30:00+09:00")
+    event = _own_event(result)
+    assert event["event_scheduled_at"] == "2026-12-15T15:30:00+09:00"
+    assert event["event_date"] == "2026-12-15"
+    # The fetch time stays its own key and is not replaced.
+    assert event["fetched_at"] == "2026-12-08T03:00:00Z"
+    assert "scheduled_at_invalid" not in result["source_coverage"]["events:earnings"]
+
+
+def test_scheduled_at_in_utc_is_converted_to_jst(tmp_path: Path) -> None:
+    # ② 06:30Z = 15:30 JST on the same day.
+    event = _own_event(_scheduled_index(tmp_path, scheduled_at="2026-12-15T06:30:00Z"))
+    assert event["event_scheduled_at"] == "2026-12-15T15:30:00+09:00"
+    assert event["event_date"] == "2026-12-15"
+
+
+def test_scheduled_at_without_date_reaches_upcoming(tmp_path: Path) -> None:
+    # ③ Only scheduled_at: the day comes from it (as before) and the time is carried.
+    event = _own_event(_scheduled_index(tmp_path, date=None, scheduled_at="2026-12-15T15:30:00+09:00"))
+    assert event["event_date"] == "2026-12-15"
+    assert event["event_scheduled_at"] == "2026-12-15T15:30:00+09:00"
+
+
+@pytest.mark.parametrize("value", [
+    "2026-12-15T15:30:00",        # no time zone
+    "2026-12-15",                 # date only
+    "2026-12-16T15:30:00+09:00",  # another day than ``date``
+    "2026-12-15T16:00:00Z",       # 01:00 JST on the 16th: another day once in JST
+    "15:30",                      # not a datetime
+    "2026-12-15T25:00:00+09:00",  # not a valid time
+    1765780200,                   # not a string
+    None,                         # JSON null
+], ids=["no_tz", "date_only", "other_day", "other_day_in_jst", "time_only", "bad_time", "number", "null"])
+def test_invalid_scheduled_at_keeps_the_event_without_a_time(tmp_path: Path, value: object) -> None:
+    # ④ The event is listed as before; only the time is left out, and the row is counted.
+    root = tmp_path / "root"
+    shutil.copytree(FIXTURE, root)
+    path = root / risk.EVENTS_DIR / "earnings.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["events"][0]["scheduled_at"] = value
+    path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    result = risk.build_index(root, AS_OF)
+    baseline = risk.build_index(FIXTURE, AS_OF)
+    event = _own_event(result)
+    assert "event_scheduled_at" not in event
+    assert event == _own_event(baseline)
+    coverage = result["source_coverage"]["events:earnings"]
+    assert coverage["scheduled_at_invalid"] == 1
+    assert coverage["status"] == baseline["source_coverage"]["events:earnings"]["status"]
+
+
+def test_invalid_scheduled_at_without_date_keeps_a_date_only_event(tmp_path: Path) -> None:
+    # ④ Only scheduled_at, date only: listed by its day as before, no time, counted.
+    result = _scheduled_index(tmp_path, date=None, scheduled_at="2026-12-15")
+    event = _own_event(result)
+    assert event["event_date"] == "2026-12-15"
+    assert "event_scheduled_at" not in event
+    assert result["source_coverage"]["events:earnings"]["scheduled_at_invalid"] == 1
+
+
+def test_date_only_row_has_no_scheduled_key(index: dict) -> None:
+    # ⑤ Rows with only ``date`` get neither key.
+    text = json.dumps(index, ensure_ascii=False)
+    assert "event_scheduled_at" not in text
+    assert "scheduled_at_invalid" not in text
+
+
+def test_scheduled_at_reaches_upcoming_through_a_relation(tmp_path: Path) -> None:
+    # ⑥ 1002 sees 1001's event through the CUSTOMER relation; the time comes along.
+    result = _scheduled_index(tmp_path, scheduled_at="2026-12-15T15:30:00+09:00")
+    (via,) = result["securities"]["1002"]["upcoming"]
+    assert via["via"]["from"] == "1002"
+    assert via["origin"] == {"type": "SECURITY", "id": "1001"}
+    assert via["event_scheduled_at"] == "2026-12-15T15:30:00+09:00"
+
+
+def test_scheduled_at_changes_nothing_else(tmp_path: Path, index: dict) -> None:
+    # Taking the new key back out gives the index without scheduled_at.
+    result = _scheduled_index(tmp_path, scheduled_at="2026-12-15T15:30:00+09:00")
+    for security in result["securities"].values():
+        for row in security["upcoming"]:
+            row.pop("event_scheduled_at", None)
+    assert json.dumps(result, ensure_ascii=False) == json.dumps(index, ensure_ascii=False)
+
+
+@pytest.mark.parametrize("as_of", [date(2027, 1, 1), AS_OF], ids=["2027-01-01", "2026-12-09"])
+@pytest.mark.parametrize("root", [FIXTURE, REPO], ids=["fixture", "repository"])
+def test_without_scheduled_at_rows_output_is_byte_identical_to_main(
+    monkeypatch: pytest.MonkeyPatch, root: Path, as_of: date
+) -> None:
+    # ⑦ With no security-linked ``scheduled_at`` row (economic.json's rows are market-wide), the index is
+    # byte-identical to main ``ed296c7``, which never read ``scheduled_at`` beyond the day.
+    new = json.dumps(risk.build_index(root, as_of), ensure_ascii=False, indent=2)
+    monkeypatch.setattr(risk, "_event_scheduled_at", lambda raw: (None, False))
+    old = json.dumps(risk.build_index(root, as_of), ensure_ascii=False, indent=2)
+    assert "scheduled_at_invalid" not in new and "event_scheduled_at" not in new
+    assert new == old
+
+
+def test_invalid_scheduled_at_on_a_dropped_row_is_not_counted(tmp_path: Path) -> None:
+    # A row without source_url never reaches ``upcoming``, so its scheduled_at is not counted (review 5116230866).
+    result = _scheduled_index(tmp_path, source_url=None, scheduled_at="2026-12-15")
+    assert result["securities"].get("1001", {}).get("upcoming", []) == []
+    assert "scheduled_at_invalid" not in result["source_coverage"]["events:earnings"]
