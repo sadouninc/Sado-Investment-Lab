@@ -28,7 +28,7 @@ For every security code found in the already-supplied data, collect
   "not checked this time". #1969: a row whose ``checked_at`` is after the end
   of the ``as_of`` day (JST) or whose ``source_url`` is not exactly one
   ``https://`` URL (no trailing newline) is invalid. It never changes ``security_confirmed``,
-  ``upcoming`` or the source status,
+  ``upcoming`` or the source status.
   #1971: an ``upcoming`` event whose row has ``scheduled_at`` (a datetime with
   a time zone, on the row's ``date`` if it has one) also carries
   ``event_scheduled_at`` in JST - the time the company stated as planned,
