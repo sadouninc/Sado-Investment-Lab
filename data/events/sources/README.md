@@ -66,6 +66,16 @@ The aggregator never converts a missing source into confirmed empty coverage. If
 - 購入前リスクチェックの索引（`scripts/risk_check/build_security_risk_index.py`）は、銘柄ごとの `coverage["events:<名前>"]` に `security_check`（`result`・`checked_at`・`source_url`・`note`）を足す。同じ銘柄が複数行あれば `checked_at` が最も新しい行（同時刻ならファイルで後の行）。形式に合わない行は捨て、情報源の行に `security_checks_valid`／`security_checks_invalid`（件数）を出す。リストでなければ、どの銘柄にも付けず `security_checks_error` を出す。索引に元から無い銘柄は、この行だけでは索引に足されない。
 - `security_checks` は `security_confirmed`（`confirmed_security_codes`、#1636）・`upcoming`・情報源の status（OK/STALE/…）・`coverage_confirmed` を変えない。
 
+## 発表予定時刻 `scheduled_at`（任意・#1971）
+
+銘柄に結び付くイベント（まずは `earnings.json` の決算発表）の行には、`date` に加えて `scheduled_at` を書ける。
+
+- **会社が時刻まで示した場合だけ**書く（例: 会社IR の「15:30 発表予定」→ `"scheduled_at": "2027-01-29T15:30:00+09:00"`）。「15:30予定」などの元の表記は `source_note` に残す。
+- 時刻が示されていなければ `date` だけにする。**推定や慣例の時刻で埋めない。**
+- タイムゾーン付きの ISO 8601（`+09:00` や `Z`）で書く。`date` と両方書くときは、`scheduled_at` の日本時間の日付を `date` と同じ日にする。
+- 購入前リスクチェックの索引（`scripts/risk_check/build_security_risk_index.py`）では、`upcoming` の項目に **`event_scheduled_at`**（日本時間に直した値）として届く。会社の「予定」の時刻であり、確定した発表時刻ではない。取得日時（`fetched_at`）とは別のキー。
+- 形式に合わない値（タイムゾーンなし・日付だけ・`date` と日が違う・文字列でない・`null`）は、イベントは従来どおり載せて時刻だけを付けず、情報源の行に `scheduled_at_invalid`（件数）を出す。
+
 ## Source policy
 
 Prefer official exchange/regulator/central-bank/government calendars and official company IR sources. Structured public data or human-reviewed imports may be used when stable official automation is unavailable. Preserve provenance (`source_url`, source identifier, timezone, security/company metadata) rather than copying article prose.
