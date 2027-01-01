@@ -1662,3 +1662,211 @@ def test_feed_only_keeps_every_existing_security_exactly_the_same(tmp_path: Path
     result = _feed_only_index(tmp_path)
     assert _without_research_feed(_without_feed_only(result)) == _without_research_feed(index)
     assert len(_without_feed_only(result)["securities"]) == len(index["securities"])
+
+
+# ---------------------------------------------------------------- #1967 security_checks
+
+def _check(code: str, result: str, checked_at: str = "2026-12-08T10:00:00+09:00", **extra) -> dict:
+    return {"code": code, "result": result, "checked_at": checked_at,
+            "source_url": f"https://example.com/{code}-ir-calendar", **extra}
+
+
+def _checks_index(tmp_path: Path, checks: object, as_of: date = AS_OF) -> dict:
+    root = tmp_path / "root"
+    shutil.copytree(FIXTURE, root)
+    path = root / risk.EVENTS_DIR / "earnings.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    assert "security_checks" not in data
+    data["security_checks"] = checks
+    path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    return risk.build_index(root, as_of)
+
+
+_CHECK_KEYS = ("security_checks_valid", "security_checks_invalid", "security_checks_error")
+
+
+def _without_checks(result: dict) -> dict:
+    """The index with every #1967 key taken back out (nothing else touched)."""
+    result = json.loads(json.dumps(result))
+    for row in result["source_coverage"].values():
+        for key in _CHECK_KEYS:
+            row.pop(key, None)
+    for security in result["securities"].values():
+        for row in security["coverage"].values():
+            row.pop("security_check", None)
+            for key in _CHECK_KEYS:
+                row.pop(key, None)
+    return result
+
+
+def test_each_check_result_reaches_the_security_row(tmp_path: Path) -> None:
+    checks = [
+        _check("1001", "DATE_POSTED"),
+        _check("1002", "DATE_NOT_POSTED", note="IR カレンダーに Q3 の日付なし"),
+        _check("1003", "UNREACHABLE", checked_at="2026-12-08T01:00:00Z"),
+    ]
+    result = _checks_index(tmp_path, checks)
+    source = "events:earnings"
+    for code, expected in (("1001", "DATE_POSTED"), ("1002", "DATE_NOT_POSTED"), ("1003", "UNREACHABLE")):
+        check = result["securities"][code]["coverage"][source]["security_check"]
+        assert check["result"] == expected
+        assert check["source_url"] == f"https://example.com/{code}-ir-calendar"
+    assert result["securities"]["1002"]["coverage"][source]["security_check"] == {
+        "result": "DATE_NOT_POSTED", "checked_at": "2026-12-08T10:00:00+09:00",
+        "source_url": "https://example.com/1002-ir-calendar", "note": "IR カレンダーに Q3 の日付なし",
+    }
+    # note is null when not given; checked_at is copied as written.
+    assert result["securities"]["1001"]["coverage"][source]["security_check"]["note"] is None
+    assert result["securities"]["1003"]["coverage"][source]["security_check"]["checked_at"] == "2026-12-08T01:00:00Z"
+    # The source row counts and never carries a per-security check.
+    assert result["source_coverage"][source]["security_checks_valid"] == 3
+    assert result["source_coverage"][source]["security_checks_invalid"] == 0
+    assert "security_check" not in result["source_coverage"][source]
+    # Only the source that lists checks gets them.
+    assert all("security_check" not in row["coverage"]["events:policy"] for row in result["securities"].values())
+
+
+def test_security_not_listed_has_no_check_key(tmp_path: Path) -> None:
+    result = _checks_index(tmp_path, [_check("1001", "DATE_NOT_POSTED")])
+    for code, security in result["securities"].items():
+        if code != "1001":
+            assert "security_check" not in security["coverage"]["events:earnings"], code
+    # An empty list is valid: counts are 0 and no security gets a check.
+    empty = _checks_index(tmp_path / "empty", [])
+    assert empty["source_coverage"]["events:earnings"]["security_checks_valid"] == 0
+    assert all("security_check" not in s["coverage"]["events:earnings"] for s in empty["securities"].values())
+
+
+def test_check_does_not_add_a_security(tmp_path: Path, index: dict) -> None:
+    result = _checks_index(tmp_path, [_check("7777", "DATE_NOT_POSTED")])
+    assert set(result["securities"]) == set(index["securities"])
+    assert result["source_coverage"]["events:earnings"]["security_checks_valid"] == 1
+
+
+def test_newest_check_of_the_same_code_wins(tmp_path: Path) -> None:
+    checks = [
+        _check("1001", "UNREACHABLE", "2026-12-08T09:00:00+09:00"),
+        # 2026-12-08T01:30Z = 10:30 JST: newest, although written as UTC.
+        _check("1001", "DATE_NOT_POSTED", "2026-12-08T01:30:00Z"),
+        _check("1001", "DATE_POSTED", "2026-12-08T10:00:00+09:00"),
+        # Same instant, later row wins.
+        _check("1002", "UNREACHABLE", "2026-12-08T10:00:00+09:00"),
+        _check("1002", "DATE_NOT_POSTED", "2026-12-08T01:00:00Z"),
+    ]
+    result = _checks_index(tmp_path, checks)
+    assert result["securities"]["1001"]["coverage"]["events:earnings"]["security_check"]["result"] == "DATE_NOT_POSTED"
+    assert result["securities"]["1002"]["coverage"]["events:earnings"]["security_check"]["result"] == "DATE_NOT_POSTED"
+    assert result["source_coverage"]["events:earnings"]["security_checks_valid"] == 5
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        "1001",
+        ["1001", "DATE_NOT_POSTED"],
+        {**_check("1001", "DATE_NOT_POSTED"), "code": "285a"},
+        {**_check("1001", "DATE_NOT_POSTED"), "code": 1001},
+        {**_check("1001", "NO_EVENT")},
+        {**_check("1001", "date_not_posted")},
+        {**_check("1001", "DATE_NOT_POSTED"), "checked_at": "2026-12-08T10:00:00"},
+        {**_check("1001", "DATE_NOT_POSTED"), "checked_at": "2026-12-08"},
+        {**_check("1001", "DATE_NOT_POSTED"), "checked_at": "昨日"},
+        {**_check("1001", "DATE_NOT_POSTED"), "source_url": "http://example.com/ir"},
+        {**_check("1001", "DATE_NOT_POSTED"), "source_url": ""},
+        {key: value for key, value in _check("1001", "DATE_NOT_POSTED").items() if key != "source_url"},
+        {key: value for key, value in _check("1001", "DATE_NOT_POSTED").items() if key != "checked_at"},
+    ],
+    ids=["str", "list", "lower_code", "int_code", "unknown_result", "lower_result", "no_tz", "date_only",
+         "unparsable", "http", "blank_url", "no_url", "no_checked_at"],
+)
+def test_invalid_check_rows_are_dropped_and_counted(tmp_path: Path, bad: object) -> None:
+    result = _checks_index(tmp_path, [bad, _check("1002", "DATE_NOT_POSTED")])
+    coverage = result["source_coverage"]["events:earnings"]
+    assert coverage["security_checks_valid"] == 1
+    assert coverage["security_checks_invalid"] == 1
+    assert "security_check" not in result["securities"]["1001"]["coverage"]["events:earnings"]
+    assert result["securities"]["1002"]["coverage"]["events:earnings"]["security_check"]["result"] == "DATE_NOT_POSTED"
+
+
+def test_invalid_newer_row_does_not_replace_a_valid_one(tmp_path: Path) -> None:
+    checks = [_check("1001", "DATE_NOT_POSTED", "2026-12-08T09:00:00+09:00"),
+              {**_check("1001", "DATE_POSTED", "2026-12-08T11:00:00+09:00"), "source_url": "http://x"}]
+    result = _checks_index(tmp_path, checks)
+    assert result["securities"]["1001"]["coverage"]["events:earnings"]["security_check"]["result"] == "DATE_NOT_POSTED"
+
+
+@pytest.mark.parametrize("value", [None, {"1001": "DATE_NOT_POSTED"}, "DATE_NOT_POSTED", 3],
+                         ids=["null", "dict", "str", "int"])
+def test_checks_that_are_not_a_list_give_an_error_and_no_check(tmp_path: Path, value: object) -> None:
+    result = _checks_index(tmp_path, value)
+    coverage = result["source_coverage"]["events:earnings"]
+    assert coverage["security_checks_error"]
+    assert "security_checks_valid" not in coverage and "security_checks_invalid" not in coverage
+    assert all("security_check" not in s["coverage"]["events:earnings"] for s in result["securities"].values())
+
+
+def test_date_not_posted_changes_nothing_else(tmp_path: Path, index: dict) -> None:
+    # 1001 has an upcoming event and is confirmed; 1002 is not confirmed. Neither may move.
+    root = tmp_path / "root"
+    shutil.copytree(FIXTURE, root)
+    path = root / risk.EVENTS_DIR / "earnings.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["confirmed_security_codes"] = ["1001"]
+    path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    confirmed = risk.build_index(root, AS_OF)
+    data["security_checks"] = [_check(code, "DATE_NOT_POSTED") for code in ("1001", "1002", "1004")]
+    path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    result = risk.build_index(root, AS_OF)
+    for code in ("1001", "1002", "1004"):
+        before, after = confirmed["securities"][code], result["securities"][code]
+        assert after["upcoming"] == before["upcoming"], code
+        assert after["coverage"]["events:earnings"]["status"] == before["coverage"]["events:earnings"]["status"]
+        assert (after["coverage"]["events:earnings"]["security_confirmed"]
+                is before["coverage"]["events:earnings"]["security_confirmed"]), code
+        assert after["research_scope"] == before["research_scope"], code
+    assert result["securities"]["1001"]["upcoming"]  # still there
+    assert result["source_coverage"]["events:earnings"]["status"] == confirmed["source_coverage"]["events:earnings"]["status"]
+    # Taking the #1967 keys back out gives exactly the output without checks (as text: key order too).
+    assert json.dumps(_without_checks(result), ensure_ascii=False) == json.dumps(confirmed, ensure_ascii=False)
+
+
+def test_checks_on_an_unreadable_source_are_ignored(tmp_path: Path) -> None:
+    root = tmp_path / "root"
+    shutil.copytree(FIXTURE, root)
+    (root / risk.EVENTS_DIR / "earnings.json").write_text(
+        json.dumps({"security_checks": [_check("1001", "DATE_NOT_POSTED")]}), encoding="utf-8")
+    result = risk.build_index(root, AS_OF)
+    assert result["source_coverage"]["events:earnings"]["status"] == "MISSING"
+    assert "security_checks_valid" not in result["source_coverage"]["events:earnings"]
+    assert all("security_check" not in s["coverage"]["events:earnings"] for s in result["securities"].values())
+
+
+def test_without_checks_the_output_has_no_new_key(index: dict) -> None:
+    # Synthetic data and the real repository: no #1967 key appears at all without security_checks.
+    for result in (index, risk.build_index(REPO, AS_OF)):
+        text = json.dumps(result, ensure_ascii=False)
+        assert "security_check" not in text
+        assert _without_checks(result) == json.loads(text)
+
+
+def test_real_data_with_checks_only_adds_the_new_keys(tmp_path: Path) -> None:
+    # Real repository inputs: adding checks and taking the keys back out is byte-identical to no checks.
+    root = tmp_path / "repo"
+    for rel in list(risk.SOURCE_PATHS.values()) + [risk.EVENTS_DIR, risk.HYPOTHESES_DIR,
+                                                   risk.HYPOTHESIS_LEDGER_PATH, risk.DISCOVERY_REGISTRY_PATH]:
+        src = REPO / rel
+        if src.is_dir():
+            shutil.copytree(src, root / rel)
+        elif src.is_file():
+            (root / rel).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src, root / rel)
+    before = risk.build_index(root, AS_OF)
+    path = root / risk.EVENTS_DIR / "earnings.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    assert "security_checks" not in data
+    code = sorted(before["securities"])[0]
+    data["security_checks"] = [_check(code, "DATE_NOT_POSTED")]
+    path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    after = risk.build_index(root, AS_OF)
+    assert after["securities"][code]["coverage"]["events:earnings"]["security_check"]["result"] == "DATE_NOT_POSTED"
+    assert json.dumps(_without_checks(after), ensure_ascii=False) == json.dumps(before, ensure_ascii=False)
