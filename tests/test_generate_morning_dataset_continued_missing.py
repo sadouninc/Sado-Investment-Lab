@@ -206,14 +206,15 @@ class ContinuedMissingTest(unittest.TestCase):
 
     # #1981 (c): missing_series keeps the first occurrence of each series, in order
     def test_missing_series_dedupes_in_first_seen_order(self) -> None:
+        # wti comes first on purpose: the expected order is not alphabetical.
         lines = [
-            SOX,
             WTI,
-            "sox(^SOX): ValueError: no close values for ^SOX",
-            "wti(CL=F): KeyError: 'close'",
             SOX,
+            "wti(CL=F): KeyError: 'close'",
+            "sox(^SOX): ValueError: no close values for ^SOX",
+            WTI,
         ]
-        self.assertEqual(gen.missing_series(lines), [("sox", "^SOX"), ("wti", "CL=F")])
+        self.assertEqual(gen.missing_series(lines), [("wti", "CL=F"), ("sox", "^SOX")])
 
     # 4. / (g)
     def test_existing_output_is_unchanged(self) -> None:
