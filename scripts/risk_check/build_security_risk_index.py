@@ -25,7 +25,9 @@ For every security code found in the already-supplied data, collect
   the newest valid row per code is added as ``security_check`` on that
   security's row, and the source row counts ``security_checks_valid`` /
   ``security_checks_invalid`` (or ``security_checks_error``). No key means
-  "not checked this time". It never changes ``security_confirmed``,
+  "not checked this time". #1969: a row whose ``checked_at`` is after the end
+  of the ``as_of`` day (JST) or whose ``source_url`` is not exactly one
+  ``https://`` URL (no trailing newline) is invalid. It never changes ``security_confirmed``,
   ``upcoming`` or the source status,
 * ``research_scope`` - #1411 (#1395 S3b): how far THIS security has been
   researched, kept apart from the source status. ``relations`` counts the
@@ -270,7 +272,7 @@ def _http_urls(*values: Any) -> list[str]:
     for value in values:
         items = value if isinstance(value, list) else [value]
         for item in items:
-            if isinstance(item, str) and HTTP_URL_RE.match(item.strip()) and item.strip() not in urls:
+            if isinstance(item, str) and HTTP_URL_RE.fullmatch(item.strip()) and item.strip() not in urls:
                 urls.append(item.strip())
     return urls
 
@@ -321,8 +323,12 @@ def _has_evidence(row: dict[str, Any]) -> bool:
     return bool(row.get("source_urls")) or bool(row.get("source_ref"))
 
 
-def _security_check(raw: Any) -> tuple[str, datetime, dict[str, Any]] | None:
-    """#1967: one ``security_checks`` row -> (code, checked instant, emitted row), or None if invalid."""
+def _security_check(raw: Any, as_of: date) -> tuple[str, datetime, dict[str, Any]] | None:
+    """#1967: one ``security_checks`` row -> (code, checked instant, emitted row), or None if invalid.
+
+    #1969: a ``checked_at`` after the end of the ``as_of`` day in JST is invalid, so a
+    mistyped future time cannot hide every later correct check ("newest wins").
+    """
     if not isinstance(raw, dict):
         return None
     code, result, checked_at, url = (raw.get(key) for key in ("code", "result", "checked_at", "source_url"))
@@ -330,7 +336,7 @@ def _security_check(raw: Any) -> tuple[str, datetime, dict[str, Any]] | None:
         return None
     if result not in SECURITY_CHECK_RESULTS:
         return None
-    if not isinstance(url, str) or not HTTPS_URL_RE.match(url):
+    if not isinstance(url, str) or not HTTPS_URL_RE.fullmatch(url):
         return None
     if not isinstance(checked_at, str) or "T" not in checked_at:
         return None
@@ -339,6 +345,8 @@ def _security_check(raw: Any) -> tuple[str, datetime, dict[str, Any]] | None:
     except ValueError:
         return None
     if at.tzinfo is None:
+        return None
+    if at > datetime.combine(as_of, time.max, tzinfo=JST):
         return None
     note = raw.get("note")
     return code, at, {
@@ -404,7 +412,7 @@ class _Collector:
         newest: dict[str, tuple[datetime, dict[str, Any]]] = {}
         valid = invalid = 0
         for raw in value:
-            parsed = _security_check(raw)
+            parsed = _security_check(raw, self.as_of)
             if parsed is None:
                 invalid += 1
                 continue
@@ -635,7 +643,7 @@ def _validate_relation(raw: Any) -> str | None:
     if not isinstance(raw, dict):
         return "invalid"
     url = raw.get("source_url")
-    if not isinstance(url, str) or not HTTP_URL_RE.match(url.strip()):
+    if not isinstance(url, str) or not HTTP_URL_RE.fullmatch(url.strip()):
         return "missing_source_url"
     target = raw.get("to")
     if not (
@@ -854,7 +862,7 @@ def _validate_discovery(raw: Any) -> str | None:
     if not isinstance(raw, dict):
         return "invalid"
     ref = raw.get("origin_ref")
-    if not isinstance(ref, str) or not HTTP_URL_RE.match(ref.strip()):
+    if not isinstance(ref, str) or not HTTP_URL_RE.fullmatch(ref.strip()):
         return "missing_origin_ref"
     discovered_at = raw.get("discovered_at")
     note = raw.get("note")
