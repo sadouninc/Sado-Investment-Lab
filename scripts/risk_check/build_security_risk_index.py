@@ -537,7 +537,8 @@ def _load_events(root: Path, col: _Collector) -> None:
                 continue
             col.name(code, raw.get("company"))
             urls = _http_urls(raw.get("source_url"))
-            scheduled_at, scheduled_bad = _event_scheduled_at(raw)
+            # Counted only for rows that reach ``upcoming`` (a row without a URL is dropped by col.add).
+            scheduled_at, scheduled_bad = _event_scheduled_at(raw) if urls else (None, False)
             scheduled_invalid += scheduled_bad
             # #1971: only a time the company stated; no key when there is none.
             scheduled = {"event_scheduled_at": scheduled_at} if scheduled_at else {}

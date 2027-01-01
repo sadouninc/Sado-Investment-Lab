@@ -2060,3 +2060,10 @@ def test_without_scheduled_at_rows_output_is_byte_identical_to_main(
     old = json.dumps(risk.build_index(root, as_of), ensure_ascii=False, indent=2)
     assert "scheduled_at_invalid" not in new and "event_scheduled_at" not in new
     assert new == old
+
+
+def test_invalid_scheduled_at_on_a_dropped_row_is_not_counted(tmp_path: Path) -> None:
+    # A row without source_url never reaches ``upcoming``, so its scheduled_at is not counted (review 5116230866).
+    result = _scheduled_index(tmp_path, source_url=None, scheduled_at="2026-12-15")
+    assert result["securities"].get("1001", {}).get("upcoming", []) == []
+    assert "scheduled_at_invalid" not in result["source_coverage"]["events:earnings"]
