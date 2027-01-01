@@ -30,6 +30,7 @@ from scripts.morning_dataset.providers import (
     SectorRotationProvider,
 )
 from scripts.morning_dataset.providers.base import ProviderResult
+from scripts.morning_dataset.providers.market import MARKET_SYMBOLS
 from scripts.morning_dataset.providers.watchlist import DerivedWatchlistProvider
 from scripts.morning_dataset.schema import REASON_CODE_AGE_EXCEEDS_LIMIT
 from scripts.morning_dataset.session_coverage_inputs import (
@@ -252,6 +253,95 @@ def attach_previous_snapshot(dataset: dict[str, Any], output: Path, *, target_da
     return dataset
 
 
+# #1979 (#1962 B): market series missing in this dataset AND in the one about to be
+# overwritten. Compared with the previous dataset only (no counter kept anywhere), so a
+# one-off gap and a continuing one can be told apart. Unknown is ``null`` with a status,
+# never an empty list.
+CONTINUED_MISSING_OK = "OK"
+CONTINUED_MISSING_PREVIOUS_MISSING = "PREVIOUS_MISSING"
+CONTINUED_MISSING_PREVIOUS_INVALID = "PREVIOUS_INVALID"
+CONTINUED_MISSING_PREVIOUS_SAME_DAY = "PREVIOUS_SAME_DAY"
+CONTINUED_MISSING_PREVIOUS_MARKET_UNAVAILABLE = "PREVIOUS_MARKET_UNAVAILABLE"
+# ``key(symbol):`` at the start of a ``coverage.missing`` line (market.failure_reason).
+_MISSING_HEAD = re.compile(r"([A-Za-z0-9_]+)\(([^()\s]+)\):")
+
+
+def missing_series(lines: list[Any]) -> list[tuple[str, str]]:
+    """``(key, symbol)`` pairs read from ``coverage.missing``, in order, known series only.
+
+    A line whose head is not ``key(symbol):``, whose key is not in ``MARKET_SYMBOLS``,
+    or whose symbol is not that key's symbol is not counted.
+    """
+    pairs: list[tuple[str, str]] = []
+    for line in lines:
+        if not isinstance(line, str):
+            continue
+        match = _MISSING_HEAD.match(line)
+        if not match:
+            continue
+        key, symbol = match.group(1), match.group(2)
+        spec = MARKET_SYMBOLS.get(key)
+        if spec is None or str(spec["symbol"]) != symbol or (key, symbol) in pairs:
+            continue
+        pairs.append((key, symbol))
+    return pairs
+
+
+def _previous_market_missing(existing: Any, *, target_date: date) -> tuple[list[Any] | None, str | None, str]:
+    """``(previous coverage.missing, previous as_of, status)`` from the previous dataset."""
+    if not isinstance(existing, dict):
+        return None, None, CONTINUED_MISSING_PREVIOUS_INVALID
+    raw_as_of = existing.get("as_of")
+    if not isinstance(raw_as_of, str) or not _ISO_DATE.fullmatch(raw_as_of):
+        return None, None, CONTINUED_MISSING_PREVIOUS_INVALID
+    try:
+        previous_date = date.fromisoformat(raw_as_of)
+    except ValueError:
+        return None, None, CONTINUED_MISSING_PREVIOUS_INVALID
+    if previous_date == target_date:
+        return None, None, CONTINUED_MISSING_PREVIOUS_SAME_DAY
+    if previous_date > target_date:
+        return None, None, CONTINUED_MISSING_PREVIOUS_INVALID
+    market = existing.get("market")
+    coverage = market.get("coverage") if isinstance(market, dict) else None
+    missing = coverage.get("missing") if isinstance(coverage, dict) else None
+    if not isinstance(missing, list):
+        return None, None, CONTINUED_MISSING_PREVIOUS_MARKET_UNAVAILABLE
+    return missing, previous_date.isoformat(), CONTINUED_MISSING_OK
+
+
+def attach_continued_missing(dataset: dict[str, Any], output: Path, *, target_date: date) -> dict[str, Any]:
+    """Add ``market.coverage.continued_missing`` / ``continued_missing_status``.
+
+    Nothing is added when this dataset has no market coverage (all series failed).
+    """
+    market = dataset.get("market")
+    coverage = market.get("coverage") if isinstance(market, dict) else None
+    if not isinstance(coverage, dict) or not isinstance(coverage.get("missing"), list):
+        return dataset
+    existing, failure = load_previous_dataset(output)
+    if failure is not None:
+        status = (
+            CONTINUED_MISSING_PREVIOUS_MISSING
+            if failure == PREVIOUS_SNAPSHOT_MISSING
+            else CONTINUED_MISSING_PREVIOUS_INVALID
+        )
+        previous, previous_as_of = None, None
+    else:
+        previous, previous_as_of, status = _previous_market_missing(existing, target_date=target_date)
+    if previous is None:
+        coverage["continued_missing"] = None
+    else:
+        before = set(missing_series(previous))
+        coverage["continued_missing"] = [
+            {"key": key, "symbol": symbol, "previous_as_of": previous_as_of}
+            for key, symbol in missing_series(coverage["missing"])
+            if (key, symbol) in before
+        ]
+    coverage["continued_missing_status"] = status
+    return dataset
+
+
 def attach_coverage_by_source(
     dataset: dict[str, Any],
     *,
@@ -423,6 +513,7 @@ def main() -> None:
     attach_coverage_by_source(dataset, target_date=target_date, include_sector=args.repo_sector_rotation)
     attach_theme_coverage_by_id(dataset, target_date=target_date, include_sector=args.repo_sector_rotation)
     attach_previous_snapshot(dataset, Path(args.output), target_date=target_date)
+    attach_continued_missing(dataset, Path(args.output), target_date=target_date)
     path = write_dataset(dataset, Path(args.output))
     print(f"Morning Dataset: {path}")
     quality = dataset.get("data_quality") or {}
