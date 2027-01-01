@@ -182,6 +182,40 @@ class ContinuedMissingTest(unittest.TestCase):
         for forbidden in ("http", "71.23", "HTTPError", "ValueError", "503"):
             self.assertNotIn(forbidden, text)
 
+    # #1981 (a): two lines for the same series now -> counted once
+    def test_same_series_twice_now_is_listed_once(self) -> None:
+        wti_key_error = "wti(CL=F): KeyError: 'close'"
+        self.previous(dataset([WTI], as_of="2027-01-01"))
+        coverage = self.attach(dataset([WTI, wti_key_error]))["market"]["coverage"]
+        self.assertEqual(coverage["continued_missing_status"], "OK")
+        self.assertEqual(
+            coverage["continued_missing"],
+            [{"key": "wti", "symbol": "CL=F", "previous_as_of": "2027-01-01"}],
+        )
+
+    # #1981 (b): two lines for the same series before -> still counted once
+    def test_same_series_twice_before_is_listed_once(self) -> None:
+        wti_key_error = "wti(CL=F): KeyError: 'close'"
+        self.previous(dataset([WTI, wti_key_error], as_of="2027-01-01"))
+        coverage = self.attach(dataset([WTI]))["market"]["coverage"]
+        self.assertEqual(coverage["continued_missing_status"], "OK")
+        self.assertEqual(
+            coverage["continued_missing"],
+            [{"key": "wti", "symbol": "CL=F", "previous_as_of": "2027-01-01"}],
+        )
+
+    # #1981 (c): missing_series keeps the first occurrence of each series, in order
+    def test_missing_series_dedupes_in_first_seen_order(self) -> None:
+        # wti comes first on purpose: the expected order is not alphabetical.
+        lines = [
+            WTI,
+            SOX,
+            "wti(CL=F): KeyError: 'close'",
+            "sox(^SOX): ValueError: no close values for ^SOX",
+            WTI,
+        ]
+        self.assertEqual(gen.missing_series(lines), [("wti", "CL=F"), ("sox", "^SOX")])
+
     # 4. / (g)
     def test_existing_output_is_unchanged(self) -> None:
         previous = dataset([WTI], as_of="2027-01-01")
