@@ -56,6 +56,21 @@ def _pick(source: dict[str, Any] | None, keys: tuple[str, ...]) -> dict[str, Any
     return result or None
 
 
+# market.coverage keys forwarded to the AI input (#1983). failure_details (#1976) stays in the
+# Morning Dataset: it is a diagnostic payload and would eat the context budget.
+MARKET_COVERAGE_KEYS = ("available", "requested", "missing", "continued_missing", "continued_missing_status")
+
+
+def _market_with_coverage(market: dict[str, Any] | None, picked: dict[str, Any] | None) -> dict[str, Any] | None:
+    """Add the forwarded market.coverage keys. No coverage (or not a dict) adds no key; nothing is filled in."""
+    coverage = _pick(market.get("coverage") if isinstance(market, dict) else None, MARKET_COVERAGE_KEYS)
+    if coverage is None:
+        return picked
+    result = dict(picked or {})
+    result["coverage"] = coverage
+    return result
+
+
 def _holdings_are_current(dataset: dict[str, Any]) -> bool:
     """True only when every portfolio row of source_status says OK.
 
@@ -302,7 +317,7 @@ def optimize_dataset(dataset: dict[str, Any], *, max_chars: int = DEFAULT_MAX_CH
         "data_quality": deepcopy(dataset.get("data_quality")),
         "warnings": _compact(dataset.get("warnings") or [], list_limit=10),
         "source_status": _compact(dataset.get("source_status") or [], list_limit=20),
-        "market": _pick(
+        "market": _market_with_coverage(dataset.get("market"), _pick(
             dataset.get("market"),
             (
                 "generated_at",
@@ -318,7 +333,7 @@ def optimize_dataset(dataset: dict[str, Any], *, max_chars: int = DEFAULT_MAX_CH
                 "data_quality",
                 "universe",
             ),
-        ),
+        )),
         "portfolio": portfolio,
         "capital": _pick(
             dataset.get("capital"),

@@ -562,5 +562,45 @@ class EventSelectionTest(unittest.TestCase):
                 self.assertEqual(expected, optimize_dataset(_dataset("OK", events=events))[0]["events"])
 
 
+class MarketCoverageTest(unittest.TestCase):
+    """#1983: the AI input names which market series are missing and whether they stay missing."""
+
+    FORWARDED = {
+        "available": 10,
+        "requested": 11,
+        "missing": ["wti(CL=F): ValueError: no close values for CL=F"],
+        "continued_missing": ["wti(CL=F)"],
+        "continued_missing_status": "OK",
+    }
+
+    def test_forwards_only_the_five_keys_with_the_same_values(self) -> None:
+        coverage = {**deepcopy(self.FORWARDED), "failure_details": [{"series": "wti(CL=F)", "rows": 3}]}
+        market = {"phase": "AI_BULL", "coverage": coverage}
+        optimized, diagnostics = optimize_dataset(_dataset("OK", market=market))
+        self.assertEqual(self.FORWARDED, optimized["market"]["coverage"])
+        self.assertNotIn("failure_details", optimized["market"]["coverage"])
+        self.assertEqual("AI_BULL", optimized["market"]["phase"])
+        self.assertEqual("OK", diagnostics["status"])
+
+    def test_no_coverage_adds_no_key(self) -> None:
+        for market in ({"phase": "AI_BULL"}, {"phase": "AI_BULL", "coverage": "broken"}, {"phase": "AI_BULL", "coverage": {}}):
+            with self.subTest(market=market):
+                optimized, _ = optimize_dataset(_dataset("OK", market=market))
+                self.assertNotIn("coverage", optimized["market"])
+
+    def test_no_market_stays_none(self) -> None:
+        self.assertIsNone(optimize_dataset(_dataset("OK", market=None))[0]["market"])
+
+    def test_continued_missing_none_stays_none(self) -> None:
+        coverage = {"available": 11, "requested": 11, "missing": [], "continued_missing": None}
+        optimized, _ = optimize_dataset(_dataset("OK", market={"phase": "AI_BULL", "coverage": coverage}))
+        self.assertIsNone(optimized["market"]["coverage"]["continued_missing"])
+        self.assertEqual(coverage, optimized["market"]["coverage"])
+
+    def test_absent_keys_are_not_filled_in(self) -> None:
+        optimized, _ = optimize_dataset(_dataset("OK", market={"coverage": {"available": 10}}))
+        self.assertEqual({"coverage": {"available": 10}}, optimized["market"])
+
+
 if __name__ == "__main__":
     unittest.main()
