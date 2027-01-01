@@ -249,5 +249,119 @@ class ContinuedMissingTest(unittest.TestCase):
         self.assertEqual(coverage["missing"], [WTI])
 
 
+MARKET_LINE = "market source is partial: 1 of 11 market series unavailable"
+OTHER_WARNINGS = [
+    "portfolio source is stale: portfolio snapshot is 146 days old (freshness limit 3)",
+    "capital source is missing: capital_snapshots table not found in canonical history database",
+    "investor_dna source is stale: investor_dna source is 148 days old (freshness limit 7)",
+    "events source is partial: coverage is not explicitly complete",
+    "watchlist source is stale: watchlist input is 146 days old (freshness limit 3)",
+]
+
+
+class ContinuedMissingWarningTest(unittest.TestCase):
+    """#1987 (#1962 B): the market warning line carries the continuing series; no line is added."""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.output = Path(self.tmp.name) / "morning.json"
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def run_with(self, previous_missing: list, current_missing: list, warnings: list) -> list:
+        previous = dataset(previous_missing, as_of="2026-12-31")
+        self.output.write_text(json.dumps(previous, ensure_ascii=False), encoding="utf-8")
+        current = dataset(current_missing)
+        current["warnings"] = list(warnings)
+        return gen.attach_continued_missing(current, self.output, target_date=TODAY)["warnings"]
+
+    # (a)
+    def test_one_continuing_series_is_written_after_the_market_line(self) -> None:
+        warnings = self.run_with([WTI], [WTI], [MARKET_LINE] + OTHER_WARNINGS)
+        self.assertEqual(
+            warnings[0],
+            MARKET_LINE + "（前回の朝データ 2026-12-31 から続けて欠け: wti(CL=F)）",
+        )
+
+    # (b)
+    def test_two_continuing_series_are_joined(self) -> None:
+        line = "market source is partial: 2 of 11 market series unavailable"
+        warnings = self.run_with([WTI, SOX], [SOX, WTI], [line])
+        self.assertEqual(
+            warnings,
+            [line + "（前回の朝データ 2026-12-31 から続けて欠け: sox(^SOX)、wti(CL=F)）"],
+        )
+
+    def test_different_previous_dates_do_not_break(self) -> None:
+        rows = [
+            {"key": "wti", "symbol": "CL=F", "previous_as_of": "2026-12-31"},
+            {"key": "sox", "symbol": "^SOX", "previous_as_of": "2026-12-30"},
+            {"key": "vix", "symbol": "^VIX", "previous_as_of": "2026-12-31"},
+        ]
+        self.assertEqual(
+            gen.continued_missing_note(rows),
+            "（前回の朝データ 2026-12-31 から続けて欠け: wti(CL=F)、vix(^VIX)；"
+            "前回の朝データ 2026-12-30 から続けて欠け: sox(^SOX)）",
+        )
+
+    # (c)
+    def test_null_or_empty_continued_missing_leaves_warnings(self) -> None:
+        base = [MARKET_LINE] + OTHER_WARNINGS
+        # empty: nothing continues
+        self.assertEqual(self.run_with([], [WTI], base), base)
+        # null: previous dataset missing
+        self.output.unlink()
+        current = dataset([WTI])
+        current["warnings"] = list(base)
+        result = gen.attach_continued_missing(current, self.output, target_date=TODAY)
+        self.assertIsNone(result["market"]["coverage"]["continued_missing"])
+        self.assertEqual(result["warnings"], base)
+        # direct calls
+        for rows in (None, [], "wti", [{"key": None, "symbol": "CL=F"}]):
+            with self.subTest(rows=rows):
+                payload = {"market": {"coverage": {"continued_missing": rows}}, "warnings": list(base)}
+                self.assertEqual(gen.append_continued_missing_to_warning(payload)["warnings"], base)
+
+    # (d)
+    def test_no_market_line_or_two_market_lines_leave_warnings(self) -> None:
+        for name, base in {
+            "no market line": list(OTHER_WARNINGS),
+            "two market lines": [MARKET_LINE, MARKET_LINE + " again"] + OTHER_WARNINGS,
+            "market line not at the start": ["note: market source is partial"] + OTHER_WARNINGS,
+        }.items():
+            with self.subTest(name):
+                self.assertEqual(self.run_with([WTI], [WTI], base), base)
+
+    # (e)
+    def test_count_and_order_of_other_lines_are_kept(self) -> None:
+        base = [OTHER_WARNINGS[0], MARKET_LINE] + OTHER_WARNINGS[1:]
+        warnings = self.run_with([WTI], [WTI], base)
+        self.assertEqual(len(warnings), len(base))
+        self.assertEqual(warnings[0], base[0])
+        self.assertEqual(warnings[2:], base[2:])
+        self.assertTrue(warnings[1].startswith(MARKET_LINE + "（"))
+
+    def test_warning_built_by_build_dataset_gets_the_note(self) -> None:
+        # Same order as main(): build_dataset makes the warnings, then attach_continued_missing.
+        from scripts.morning_dataset.generator import build_dataset
+
+        self.output.write_text(json.dumps(dataset([WTI], as_of="2027-01-01")), encoding="utf-8")
+        built = build_dataset(
+            as_of=TODAY,
+            market=market([WTI]),
+            source_metadata={"market": {"status": "PARTIAL", "reason": "1 of 11 market series unavailable"}},
+        )
+        before = list(built["warnings"])
+        result = gen.attach_continued_missing(built, self.output, target_date=TODAY)
+        self.assertEqual(len(result["warnings"]), len(before))
+        index = before.index(MARKET_LINE)
+        self.assertEqual(
+            result["warnings"][index],
+            MARKET_LINE + "（前回の朝データ 2027-01-01 から続けて欠け: wti(CL=F)）",
+        )
+        self.assertEqual(result["warnings"][:index] + result["warnings"][index + 1:], before[:index] + before[index + 1:])
+
+
 if __name__ == "__main__":
     unittest.main()
