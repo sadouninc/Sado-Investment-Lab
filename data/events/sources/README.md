@@ -74,6 +74,7 @@ The aggregator never converts a missing source into confirmed empty coverage. If
 - 時刻が示されていなければ `date` だけにする。**推定や慣例の時刻で埋めない。**
 - タイムゾーン付きの ISO 8601（`+09:00` や `Z`）で書く。`date` と両方書くときは、`scheduled_at` の日本時間の日付を `date` と同じ日にする。
 - 購入前リスクチェックの索引（`scripts/risk_check/build_security_risk_index.py`）では、`upcoming` の項目に **`event_scheduled_at`**（日本時間に直した値）として届く。会社の「予定」の時刻であり、確定した発表時刻ではない。取得日時（`fetched_at`）とは別のキー。
+- 書き方は **`YYYY-MM-DDTHH:MM:SS+09:00`**（秒まで。オフセットは `+09:00` か `Z`）に揃える。`earnings.json` は CI の契約テスト（`tests/test_event_sources_earnings.py`、#1974）でこの形式・`date` との日の一致・`null` や空文字でないことを確かめるので、外れると PR が落ちる。時刻が無ければキー自体を書かない。
 - 形式に合わない値（タイムゾーンなし・日付だけ・`date` と日が違う・文字列でない・`null`）は、イベントは従来どおり載せて時刻だけを付けず、情報源の行に `scheduled_at_invalid`（件数）を出す。
 
 ## Source policy
