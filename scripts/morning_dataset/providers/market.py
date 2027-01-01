@@ -215,6 +215,24 @@ def _meta_regular_market(chart: dict[str, Any], market: str | None) -> tuple[int
     return (price if _is_finite_number(price) else None), _timestamp_session(market, meta.get("regularMarketTime"))
 
 
+class NoCloseValuesError(ValueError):
+    """#1976: a fetched series had no non-null close, with the shape of what was fetched.
+
+    ``detail`` holds counts, a flag and dates only (no URL, no response body, no price),
+    because it is published in ``coverage.failure_details`` under data/generated/public/.
+    The message and the type name shown in ``coverage.missing`` stay as before ("ValueError").
+    """
+
+    def __init__(self, symbol: str, *, series_points: int, non_null_closes: int,
+                 latest_bar: dict[str, Any] | None) -> None:
+        super().__init__(f"no close values for {symbol}")
+        self.detail: dict[str, Any] = {
+            "series_points": series_points,
+            "non_null_closes": non_null_closes,
+            "latest_bar": dict(latest_bar) if latest_bar is not None else None,
+        }
+
+
 def _latest_quote(payload: dict[str, Any], symbol: str) -> dict[str, Any]:
     result = ((payload.get("chart") or {}).get("result") or [])
     if not result:
@@ -252,7 +270,9 @@ def _latest_quote(payload: dict[str, Any], symbol: str) -> dict[str, Any]:
         value_source = "meta.regularMarketPrice"
     else:
         if not pairs:
-            raise ValueError(f"no close values for {symbol}")
+            raise NoCloseValuesError(
+                symbol, series_points=len(series), non_null_closes=len(pairs), latest_bar=latest_bar
+            )
         ts, close = pairs[-1]
         previous = pairs[-2][1] if len(pairs) > 1 else None
         value_source = "chart.close"
@@ -347,7 +367,10 @@ def _failure_message(exc: BaseException) -> str:
 
 def failure_reason(key: str, symbol: str, exc: BaseException) -> str:
     """``key(symbol): Type[: trimmed message]`` for ``coverage.missing``."""
-    reason = f"{key}({symbol}): {exc.__class__.__name__}"
+    # #1976: NoCloseValuesError keeps the name it had before it existed, so the record of the
+    # same input does not change by one character.
+    type_name = "ValueError" if isinstance(exc, NoCloseValuesError) else exc.__class__.__name__
+    reason = f"{key}({symbol}): {type_name}"
     message = _failure_message(exc)
     return f"{reason}: {message}" if message else reason
 
@@ -365,6 +388,8 @@ class MarketProvider:
     def collect(self) -> ProviderResult:
         items: dict[str, Any] = {}
         failures: list[str] = []
+        # #1976: the shape of what was fetched, for failures that carry one (same order as missing).
+        failure_details: list[dict[str, Any]] = []
         newest_as_of: str | None = None
 
         for key, spec in MARKET_SYMBOLS.items():
@@ -384,6 +409,8 @@ class MarketProvider:
                 newest_as_of = max(newest_as_of or quote_data["as_of"], quote_data["as_of"])
             except Exception as exc:  # Individual sources must not break the morning run.
                 failures.append(failure_reason(key, symbol, exc))
+                if isinstance(exc, NoCloseValuesError):
+                    failure_details.append({"key": key, "symbol": symbol, **exc.detail})
 
         if not items:
             return ProviderResult.unavailable(
@@ -403,6 +430,7 @@ class MarketProvider:
                 "available": len(items),
                 "requested": len(MARKET_SYMBOLS),
                 "missing": failures,
+                "failure_details": failure_details,
             },
         }
         source_reference = "https://query1.finance.yahoo.com/v8/finance/chart/"
