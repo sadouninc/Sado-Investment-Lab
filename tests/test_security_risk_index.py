@@ -13,6 +13,7 @@ Fixture codes (all synthetic):
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -1870,3 +1871,67 @@ def test_real_data_with_checks_only_adds_the_new_keys(tmp_path: Path) -> None:
     after = risk.build_index(root, AS_OF)
     assert after["securities"][code]["coverage"]["events:earnings"]["security_check"]["result"] == "DATE_NOT_POSTED"
     assert json.dumps(_without_checks(after), ensure_ascii=False) == json.dumps(before, ensure_ascii=False)
+
+
+# ---------------------------------------------------------------- #1969 future checked_at / fullmatch
+
+def test_checked_at_until_the_end_of_the_as_of_day_in_jst_is_valid(tmp_path: Path) -> None:
+    # ① as_of 2026-12-09: 23:59 JST that day is valid; 00:00 JST the next day (= 15:00 UTC on the 9th) is not.
+    for checked_at, valid in (("2026-12-09T23:59:00+09:00", True), ("2026-12-09T14:59:59Z", True),
+                              ("2026-12-10T00:00:00+09:00", False), ("2026-12-09T15:00:00Z", False)):
+        result = _checks_index(tmp_path / checked_at.replace(":", ""), [_check("1001", "DATE_NOT_POSTED", checked_at)])
+        coverage = result["source_coverage"]["events:earnings"]
+        assert coverage["security_checks_valid"] == int(valid), checked_at
+        assert coverage["security_checks_invalid"] == int(not valid), checked_at
+        assert ("security_check" in result["securities"]["1001"]["coverage"]["events:earnings"]) is valid, checked_at
+
+
+def test_future_check_does_not_hide_the_past_correct_one(tmp_path: Path) -> None:
+    # ② A mistyped year (2027 instead of 2026) is dropped; the past valid row of the same code is used.
+    checks = [_check("1001", "DATE_NOT_POSTED", "2026-12-08T10:00:00+09:00"),
+              _check("1001", "UNREACHABLE", "2027-06-01T10:00:00+09:00"),
+              _check("1001", "DATE_POSTED", "2026-12-09T09:00:00+09:00")]
+    result = _checks_index(tmp_path, checks)
+    check = result["securities"]["1001"]["coverage"]["events:earnings"]["security_check"]
+    assert check["result"] == "DATE_POSTED"
+    assert check["checked_at"] == "2026-12-09T09:00:00+09:00"
+    coverage = result["source_coverage"]["events:earnings"]
+    assert (coverage["security_checks_valid"], coverage["security_checks_invalid"]) == (2, 1)
+    assert "security_checks_future" not in coverage  # no new key: counted as invalid
+
+
+@pytest.mark.parametrize("suffix", ["\n", "\r\n", " ", "\t", "\n\n"], ids=["lf", "crlf", "space", "tab", "two_lf"])
+def test_source_url_with_trailing_whitespace_is_invalid(tmp_path: Path, suffix: str) -> None:
+    # ③ ``$`` also matched before a final newline; fullmatch does not.
+    bad = {**_check("1001", "DATE_NOT_POSTED"), "source_url": "https://example.com/1001-ir-calendar" + suffix}
+    result = _checks_index(tmp_path, [bad, _check("1002", "DATE_NOT_POSTED")])
+    coverage = result["source_coverage"]["events:earnings"]
+    assert (coverage["security_checks_valid"], coverage["security_checks_invalid"]) == (1, 1)
+    assert "security_check" not in result["securities"]["1001"]["coverage"]["events:earnings"]
+    assert "\n" not in json.dumps(result["securities"]["1002"]["coverage"]["events:earnings"]["security_check"])
+
+
+class _MatchSemantics:
+    """The regexes as main ``ad9f327`` used them: ``.match`` with ``$`` (fullmatch is routed to match)."""
+
+    def __init__(self, pattern: "re.Pattern[str]") -> None:
+        self._pattern = pattern
+
+    def match(self, value: str):
+        return self._pattern.match(value)
+
+    fullmatch = match
+
+
+@pytest.mark.parametrize("as_of", [date(2027, 1, 1), AS_OF], ids=["2027-01-01", "2026-12-09"])
+@pytest.mark.parametrize("root", [FIXTURE, REPO], ids=["fixture", "repository"])
+def test_without_checks_fullmatch_is_byte_identical_to_the_old_match(
+    monkeypatch: pytest.MonkeyPatch, root: Path, as_of: date
+) -> None:
+    # ④ Without security_checks, the index is byte-identical to the one built with the old ``.match``.
+    new = json.dumps(risk.build_index(root, as_of), ensure_ascii=False, indent=2, sort_keys=False)
+    monkeypatch.setattr(risk, "HTTP_URL_RE", _MatchSemantics(risk.HTTP_URL_RE))
+    monkeypatch.setattr(risk, "HTTPS_URL_RE", _MatchSemantics(risk.HTTPS_URL_RE))
+    old = json.dumps(risk.build_index(root, as_of), ensure_ascii=False, indent=2, sort_keys=False)
+    assert "security_check" not in new
+    assert new == old
