@@ -500,10 +500,16 @@ def materials_without_hypothesis(rows: list[dict[str, Any]]) -> dict[str, Any]:
 LISTED_STATUSES = ("LISTED", "DISCOVERED_ONLY")
 NOT_LISTED = "NOT_LISTED"
 NO_ROUTE = "none"
+NO_ROUTE_UNKNOWN = "unknown"
 
 
 def _count_or_none(value: Any) -> int | None:
     return len(value) if isinstance(value, list) else None
+
+
+def _no_route(item: dict[str, Any]) -> str:
+    """#1963: ``unknown`` when the direct or indirect route could not be read, else ``none``."""
+    return NO_ROUTE_UNKNOWN if item.get("direct_unknown") or item.get("indirect_unknown") else NO_ROUTE
 
 
 def index_not_in_registry(
@@ -517,6 +523,11 @@ def index_not_in_registry(
     the routes that were read, and the security carries ``research_feed_unknown``
     (never "0 flashes"). A missing / ``UNKNOWN`` / unexpected status is not a
     target and goes to ``index_not_in_registry_unknown`` (never "not listed").
+    #1963: an index ``direct`` / ``indirect`` that is not a list is null and the
+    security carries ``direct_unknown`` / ``indirect_unknown`` (the same rule as
+    ``research_feed_unknown``); when one of them is null and every route read is
+    0, the set is ``unknown`` instead of ``none`` (``none`` is "all read and 0").
+    The research feed alone being null keeps the #1960 rule.
     ``index_registry_mismatch`` lists the codes where the index and the registry
     read by this audit disagree, in both directions.
     """
@@ -558,8 +569,11 @@ def index_not_in_registry(
         }
         if counts["research_feed"] is None:
             item["research_feed_unknown"] = True
+        for key in ("direct", "indirect"):
+            if counts[key] is None:
+                item[f"{key}_unknown"] = True
         found.append(item)
-        groups.setdefault("+".join(routes) or NO_ROUTE, []).append(code)
+        groups.setdefault("+".join(routes) or _no_route(item), []).append(code)
     return {
         "index_not_in_registry": {
             "count": len(found),
@@ -687,7 +701,11 @@ def _index_only_section(audit: dict[str, Any]) -> list[str]:
     if found["count"]:
         lines += ["| code | 名前 | 経路の組 | 関係 | 仮説 |", "|---|---|---|---|---|"]
         for item in found["securities"]:
-            routes = "+".join(item["routes"]) or NO_ROUTE
+            routes = "+".join(item["routes"]) or _no_route(item)
+            if item.get("direct_unknown"):
+                routes += "（直接 UNKNOWN）"
+            if item.get("indirect_unknown"):
+                routes += "（間接 UNKNOWN）"
             if item.get("research_feed_unknown"):
                 routes += "（研究速報 UNKNOWN）"
             lines.append(f"| {item['code']} | {_cell(item['name'])} | {routes} | {_cell(item['relations'])} "
