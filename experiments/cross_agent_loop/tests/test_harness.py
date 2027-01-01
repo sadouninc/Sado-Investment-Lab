@@ -7,6 +7,7 @@ failures with provider capability.
 """
 
 import json
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -171,8 +172,37 @@ def test_unknown_or_nonterminal_state_fails_closed():
         record_terminal_result("EXECUTING")
 
 
+PRODUCTION_INVESTMENT_PATHS = ["01_Portfolio", "data/portfolio", "00_Framework"]
+
+# The oracle's own scope check lists the forbidden paths as a denylist
+# (``forbidden_imports = [...]``). Only that literal list is exempt; the same
+# strings anywhere else in oracle_test.py still fail this test.
+ORACLE_DENYLIST_RE = re.compile(r"forbidden_imports\s*=\s*\[[^\]]*\]")
+
+
+def _strip_oracle_denylist(content: str) -> str:
+    matches = ORACLE_DENYLIST_RE.findall(content)
+    assert len(matches) == 1, (
+        "expected exactly one forbidden_imports denylist in oracle_test.py, "
+        f"found {len(matches)}"
+    )
+    return ORACLE_DENYLIST_RE.sub("", content)
+
+
 def test_no_production_investment_paths_referenced():
-    for path in [TASK_DIR / "README.md", TASK_DIR / "oracle_test.py"]:
-        content = path.read_text()
-        for forbidden in ["01_Portfolio", "data/portfolio", "00_Framework"]:
-            assert forbidden not in content
+    """Task description, solution and fixture must not reference production
+    investment data paths. oracle_test.py is checked outside its denylist."""
+    contents = {
+        path: path.read_text()
+        for path in [
+            TASK_DIR / "README.md",
+            TASK_DIR / "solution.py",
+            TASK_DIR / "input_fixture.json",
+        ]
+    }
+    oracle_path = TASK_DIR / "oracle_test.py"
+    contents[oracle_path] = _strip_oracle_denylist(oracle_path.read_text())
+
+    for path, content in contents.items():
+        for forbidden in PRODUCTION_INVESTMENT_PATHS:
+            assert forbidden not in content, f"{path.name} references {forbidden}"
