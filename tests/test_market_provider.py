@@ -558,5 +558,125 @@ class FailureReasonTest(unittest.TestCase):
                 self.assertEqual(expected, result)
 
 
+class FailureDetailsTest(unittest.TestCase):
+    """#1976: ``coverage.failure_details`` keeps the shape of a series that had no close."""
+
+    KEYS = {"key", "symbol", "series_points", "non_null_closes", "latest_bar"}
+
+    def collect_with_wti(self, exc_or_payload):
+        wti = MARKET_SYMBOLS["wti"]["symbol"]
+
+        def fetcher(symbol: str) -> dict:
+            if symbol == wti:
+                if isinstance(exc_or_payload, BaseException):
+                    raise exc_or_payload
+                return exc_or_payload
+            return chart([100.0, 101.0])
+
+        result = MarketProvider(fetcher=fetcher, today=TODAY).collect()
+        self.assertEqual("PARTIAL", result.status)
+        return result.data["coverage"]
+
+    def test_all_null_closes_record_the_fetched_shape(self) -> None:  # (a)
+        coverage = self.collect_with_wti(chart([None, None, None]))
+        self.assertEqual(["wti(CL=F): ValueError: no close values for CL=F"], coverage["missing"])
+        self.assertEqual(
+            [{
+                "key": "wti",
+                "symbol": "CL=F",
+                "series_points": 3,
+                "non_null_closes": 0,
+                # chart() bars are 00:00 UTC on 08-06..08-08, i.e. the previous New York day.
+                "latest_bar": {"session_date": "2026-08-07", "close_missing": True, "meta_session_date": None},
+            }],
+            coverage["failure_details"],
+        )
+
+    def test_meta_session_date_is_recorded_when_meta_cannot_fill(self) -> None:  # (a)
+        payload = chart([None, None])
+        # A meta from another session does not fill the bar, so the symbol still fails.
+        payload["chart"]["result"][0]["meta"] = {
+            "regularMarketPrice": 70.0,
+            "regularMarketTime": int(datetime(2026, 8, 1, 20, tzinfo=timezone.utc).timestamp()),
+        }
+        coverage = self.collect_with_wti(payload)
+        self.assertEqual(["wti(CL=F): ValueError: no close values for CL=F"], coverage["missing"])
+        self.assertEqual(
+            {"session_date": "2026-08-06", "close_missing": True, "meta_session_date": "2026-08-01"},
+            coverage["failure_details"][0]["latest_bar"],
+        )
+
+    def test_empty_series_has_zero_points_and_no_latest_bar(self) -> None:  # (b)
+        payload = {"chart": {"result": [{"timestamp": [], "indicators": {"quote": [{"close": []}]}}], "error": None}}
+        coverage = self.collect_with_wti(payload)
+        self.assertEqual(["wti(CL=F): ValueError: no close values for CL=F"], coverage["missing"])
+        self.assertEqual(
+            [{"key": "wti", "symbol": "CL=F", "series_points": 0, "non_null_closes": 0, "latest_bar": None}],
+            coverage["failure_details"],
+        )
+
+    def test_missing_timestamp_key_has_zero_points(self) -> None:  # (b)
+        payload = {"chart": {"result": [{"indicators": {"quote": [{}]}}], "error": None}}
+        coverage = self.collect_with_wti(payload)
+        self.assertEqual(0, coverage["failure_details"][0]["series_points"])
+        self.assertIsNone(coverage["failure_details"][0]["latest_bar"])
+
+    def test_complete_snapshot_has_empty_failure_details(self) -> None:  # (c)
+        result = MarketProvider(fetcher=lambda symbol: chart([100.0, 102.0]), today=TODAY).collect()
+        self.assertEqual("OK", result.status)
+        self.assertEqual([], result.data["coverage"]["missing"])
+        self.assertEqual([], result.data["coverage"]["failure_details"])
+
+    def test_failures_without_detail_are_not_listed(self) -> None:  # (d)
+        base = int(datetime(2026, 8, 6, tzinfo=timezone.utc).timestamp())
+        cases = {
+            "network": TimeoutError("simulated"),
+            "no chart result": {"chart": {"result": [], "error": {"code": "Not Found"}}},
+            "length mismatch": {"chart": {"result": [{"timestamp": [base],
+                                                      "indicators": {"quote": [{"close": [1.0, 2.0]}]}}]}},
+            "non-finite close": chart([100.0, float("nan")]),
+        }
+        for name, case in cases.items():
+            with self.subTest(case=name):
+                coverage = self.collect_with_wti(case)
+                self.assertEqual(1, len(coverage["missing"]))
+                self.assertTrue(coverage["missing"][0].startswith("wti(CL=F): "))
+                self.assertEqual([], coverage["failure_details"])
+
+    def test_detail_holds_only_counts_flags_and_dates(self) -> None:  # (e)
+        payload = chart([None, None])
+        payload["chart"]["result"][0]["meta"] = {
+            "regularMarketPrice": 71.234,
+            "regularMarketTime": int(datetime(2026, 8, 1, 20, tzinfo=timezone.utc).timestamp()),
+        }
+        coverage = self.collect_with_wti(payload)
+        detail = coverage["failure_details"][0]
+        self.assertEqual(self.KEYS, set(detail))
+        self.assertEqual({"session_date", "close_missing", "meta_session_date"}, set(detail["latest_bar"]))
+        self.assertIsInstance(detail["series_points"], int)
+        self.assertIsInstance(detail["non_null_closes"], int)
+        self.assertIsInstance(detail["latest_bar"]["close_missing"], bool)
+        text = repr(detail)
+        self.assertNotIn("://", text)
+        self.assertNotIn("yahoo", text.lower())
+        self.assertNotIn("71.234", text)
+
+    def test_details_follow_the_order_of_missing(self) -> None:
+        failing = {MARKET_SYMBOLS["sox"]["symbol"]: TimeoutError("simulated"),
+                   MARKET_SYMBOLS["vix"]["symbol"]: chart([None]),
+                   MARKET_SYMBOLS["wti"]["symbol"]: chart([None, None])}
+
+        def fetcher(symbol: str) -> dict:
+            case = failing.get(symbol)
+            if isinstance(case, BaseException):
+                raise case
+            return case if case is not None else chart([100.0, 101.0])
+
+        coverage = MarketProvider(fetcher=fetcher, today=TODAY).collect().data["coverage"]
+        self.assertEqual(["sox", "vix", "wti"], [m.split("(")[0] for m in coverage["missing"]])
+        self.assertEqual(["vix", "wti"], [d["key"] for d in coverage["failure_details"]])
+        self.assertEqual([1, 2], [d["series_points"] for d in coverage["failure_details"]])
+
+
 if __name__ == "__main__":
     unittest.main()
