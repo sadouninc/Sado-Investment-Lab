@@ -38,7 +38,8 @@ class MarketProviderTest(unittest.TestCase):
         self.assertEqual("etf_proxy", result.data["indices"]["topix"]["kind"])
         self.assertIn("usdjpy", result.data["macro"])
         self.assertAlmostEqual(2.0, result.data["indices"]["nikkei_225"]["change_pct"])
-        # #1993: chart ^TNX is the percentage yield itself; it is recorded unscaled.
+        # #1993/#1999: 102.0 is the shared index-style fixture value passed through unscaled,
+        # not a realistic yield. The yield-like check is test_us_10y_keeps_the_chart_percent_value.
         self.assertAlmostEqual(102.0, result.data["macro"]["us_10y"]["value"])
         self.assertTrue(result.as_of)
         self.assertTrue(result.source_reference)
