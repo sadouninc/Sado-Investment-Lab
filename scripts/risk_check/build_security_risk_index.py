@@ -117,6 +117,15 @@ buy/sell wording or composite scores. Fail-closed rules:
   index stay exactly the same. Tickers that are not security codes are not
   added; ``research_feed_source.skipped_tickers`` counts them (distinct).
   ``NOT_PROVIDED`` / ``UNAVAILABLE`` add nothing.
+* ``research_scope.check_only`` - #1995: a code in a valid ``security_checks``
+  row (#1967) of a readable ``events:*`` source is added to the index last, so
+  that it can be looked up even when no other source (the research flashes
+  included) names it. Such a security has ``check_only: true`` (every other
+  security ``false``), empty ``direct`` / ``indirect`` / ``upcoming`` /
+  ``relations`` / ``hypotheses`` / ``discovery_records``, ``name: null`` and the
+  usual ``coverage`` (the ``events:*`` row carries its ``security_check``). An
+  invalid row, or a source that could not be read, adds nothing; the values of
+  every other security stay exactly the same.
 
 CLI::
 
@@ -1187,6 +1196,12 @@ def build_index(root: Path, as_of: date, research_feed: Path | None = None) -> d
     # was read), so that they can be looked up; nothing else about them is filled in.
     feed_only = set(flashes) - codes if research_feed_source["status"] == "OK" else set()
     codes |= feed_only
+    # #1995: securities named only by a valid ``security_checks`` row of a readable ``events:*``
+    # source are added after everything else, so that "the supplier checked the company IR" can be
+    # looked up; nothing else about them is filled in (the name stays unknown).
+    checked = {code for rows in col.security_checks.values() for code in rows}
+    check_only = checked - codes
+    codes |= check_only
 
     coverage = {key: col.coverage[key] for key in sorted(col.coverage)}
     securities: dict[str, Any] = {}
@@ -1218,6 +1233,8 @@ def build_index(root: Path, as_of: date, research_feed: Path | None = None) -> d
                 ),
                 # #1877: true only for a security that is in the index because of a research flash alone.
                 "feed_only": code in feed_only,
+                # #1995: true only for a security that is in the index because of a security check alone.
+                "check_only": code in check_only,
             },
             "hypotheses": hypotheses.get(code, []),
             "discovery_records": deepcopy(discoveries.get(code, [])),
