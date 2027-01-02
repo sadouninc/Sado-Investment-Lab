@@ -375,10 +375,15 @@ def optimize_dataset(dataset: dict[str, Any], *, max_chars: int = DEFAULT_MAX_CH
                 continue
             section = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
             if len(section) > 5_000:
-                optimized[key] = {
+                truncated = {
                     "status": "TRUNCATED_BY_CONTEXT_OPTIMIZER",
                     "preview": _clip_string(section, 5_000),
                 }
+                # market.coverage is the last key of market and would be cut off in the preview (#1991):
+                # which series are missing must reach the AI even on a truncated day. Nothing is filled in.
+                if key == "market" and isinstance(value, dict) and "coverage" in value:
+                    truncated["coverage"] = value["coverage"]
+                optimized[key] = truncated
             optimized_text = json.dumps(optimized, ensure_ascii=False, separators=(",", ":"))
             if len(optimized_text) <= max_chars:
                 break
