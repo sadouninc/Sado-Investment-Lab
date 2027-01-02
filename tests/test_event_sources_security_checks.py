@@ -138,11 +138,21 @@ def test_non_list_and_absent_key(tmp_path: Path) -> None:
     assert security_check_errors(path, AS_OF) == []
 
 
+def test_null_security_checks_fails(tmp_path: Path) -> None:
+    # #2005: the key is there but empty (null) -> not "no key", one error.
+    path = tmp_path / "earnings.json"
+    path.write_text(json.dumps({"security_checks": None}), encoding="utf-8")
+    assert security_check_errors(path, AS_OF) == ["earnings.json: security_checks がリストではない（NoneType）"]
+
+
 @pytest.mark.parametrize(
     ("content", "type_name"),
     [
         ([{"security_checks": []}], "list"),
         ("security_checks", "str"),
+        # #2005: null and a number are the commonest other broken tops.
+        (None, "NoneType"),
+        (42, "int"),
     ],
 )
 def test_top_level_not_a_dict_fails(tmp_path: Path, content: Any, type_name: str) -> None:
