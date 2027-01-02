@@ -12,7 +12,7 @@
 | 🔮シオン | Scientific Researcher（独立数理研究者、🪷リャン・🌸サクラと対等） | [shion.md](shion.md) | [#1824](https://github.com/sadouninc/Sado-Investment-Lab/issues/1824) | Perplexity（対話。`SHION_PERPLEXITY_INTERACTIVE`。書き込みは #1824・#1311 への新規コメント、2026-12-27 実証済み。定期実行は試験1回のみ承認） |
 | ⚡️ヒカリ | Scientific Researcher（独立数理研究者、🪷リャン・🌸サクラ・🔮シオンと対等） | [hikari.md](hikari.md) | [#1826](https://github.com/sadouninc/Sado-Investment-Lab/issues/1826) | Genspark（対話 `HIKARI_GENSPARK_INTERACTIVE`・定期 `HIKARI_GENSPARK_SCHEDULED`（8時間ごと）。書き込みは #1826・#1311 への新規コメント、2026-12-27 実証済み） |
 | 💰ユメ | AI Trader / Product User（仮想運用） | [yume.md](yume.md) | [#1530](https://github.com/sadouninc/Sado-Investment-Lab/issues/1530) | ChatGPT Work（定期実行。`YUME_CHATGPT_SCHEDULED`、実行・書き込みの実証は #1531 の最初の記録で行う） |
-| 🐧ペコ | Data Explorer（データ取得経路の開拓） | [peco.md](peco.md) | [#1784](https://github.com/sadouninc/Sado-Investment-Lab/issues/1784) | Muse（対話。`PECO_MUSE_INTERACTIVE`、権限・機能は未検証。現在は読み取りのみ） |
+| 🐧ペコ | Data Explorer（データ取得経路の開拓） | [peco.md](peco.md) | [#1784](https://github.com/sadouninc/Sado-Investment-Lab/issues/1784) | Muse（対話。`PECO_MUSE_INTERACTIVE`、段階1は 2026-12-27 に実証済み。現在は段階2＝関係 Issue への新規コメント） |
 | ❤️レイ | 独立技術レビュー・Research | [rei.md](rei.md) | rei.md / #99 comment 7293517169 | Claude（定期実行＝公開repoのレビューとResearch、対話セッション＝非公開repoとOwner個別指示） |
 | 🪐/♦️ソラ | Main Executor（データ接続・統合・実装） | [sora.md](sora.md) | #738 SORA_* | Claude |
 | 🤖カイ | 実装・データ基盤・照合 | [kai.md](kai.md) | #738 KAI | Codex |
