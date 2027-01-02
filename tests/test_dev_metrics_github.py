@@ -536,6 +536,21 @@ class AccuracyFixTest(unittest.TestCase):
             self.assertTrue(dm._VERDICT_RE.search(body), body)
         self.assertIsNone(dm._VERDICT_RE.search("## 技術判定: `PASS_WITH_SCOPE`"))
 
+    def test_q2_verdict_line_with_qualifier(self):
+        # #2006: ⭐️ミナ's Design Gate verdict was not counted in Q2.
+        for body in (
+            "## Design / UX 判定: CHANGES_REQUIRED",
+            "Design / UX 判定：**CHANGES_REQUIRED**",
+            "レビュー本文\n\n## Design / UX 判定: CHANGES_REQUIRED\n\n- P1 ...",
+        ):
+            self.assertTrue(dm._VERDICT_RE.search(body), body)
+        for body in (
+            "本判定が CHANGES_REQUIRED の間は Design Gate 未通過。",
+            "## Design / UX 判定: PASS_WITH_SCOPE",
+            "前回の判定は CHANGES_REQUIRED だった。",
+        ):
+            self.assertIsNone(dm._VERDICT_RE.search(body), body)
+
     def test_q3_created_filter_same_result_fewer_calls(self):
         def with_old_runs():
             fx = load_fixture()
