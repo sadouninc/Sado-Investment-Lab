@@ -38,8 +38,8 @@ class MarketProviderTest(unittest.TestCase):
         self.assertEqual("etf_proxy", result.data["indices"]["topix"]["kind"])
         self.assertIn("usdjpy", result.data["macro"])
         self.assertAlmostEqual(2.0, result.data["indices"]["nikkei_225"]["change_pct"])
-        # Yahoo ^TNX is ten times the percentage yield; provider normalizes it.
-        self.assertAlmostEqual(10.2, result.data["macro"]["us_10y"]["value"])
+        # #1993: chart ^TNX is the percentage yield itself; it is recorded unscaled.
+        self.assertAlmostEqual(102.0, result.data["macro"]["us_10y"]["value"])
         self.assertTrue(result.as_of)
         self.assertTrue(result.source_reference)
 
@@ -184,9 +184,9 @@ class MarketProviderTest(unittest.TestCase):
         self.assertEqual(0.0, quote["change"])
         self.assertEqual(0.0, quote["change_pct"])
 
-    def test_yield_scaling_and_proxy_labels_are_preserved_with_validation(self) -> None:
+    def test_yield_value_and_proxy_labels_are_preserved_with_validation(self) -> None:
         def fetcher(symbol: str) -> dict:
-            return chart([40.0, 41.0])
+            return chart([4.0, 4.1])
 
         result = MarketProvider(fetcher=fetcher, today=TODAY).collect()
         us_10y = result.data["macro"]["us_10y"]
@@ -332,14 +332,24 @@ class MarketProviderTest(unittest.TestCase):
             nikkei["latest_bar"],
         )
 
-    def test_filled_value_is_scaled_and_checked_like_a_chart_close(self) -> None:
+    def test_us_10y_keeps_the_chart_percent_value(self) -> None:
+        # #1993: chart ^TNX closes are already percent yields (about 5.05 in late 2026).
+        def fetcher(symbol: str) -> dict:
+            return chart([5.0056, 5.054]) if symbol == "^TNX" else chart([100.0, 101.0])
+
+        us_10y = MarketProvider(fetcher=fetcher, today=TODAY).collect().data["macro"]["us_10y"]
+        self.assertAlmostEqual(5.054, us_10y["value"], delta=1e-9)
+        self.assertAlmostEqual(5.0056, us_10y["previous_close"], delta=1e-9)
+        self.assertNotIn("scale", us_10y)
+
+    def test_filled_value_is_checked_like_a_chart_close(self) -> None:
         # ^TNX: US session 2026-08-06 (bar at 00:00 UTC on 08-07 is 08-06 in New York).
         tnx_bar = int(datetime(2026, 8, 6, 4, tzinfo=timezone.utc).timestamp())
         tnx_close_time = int(datetime(2026, 8, 6, 20, tzinfo=timezone.utc).timestamp())
         payload = {"chart": {"result": [{
             "timestamp": [tnx_bar - 86400, tnx_bar],
-            "indicators": {"quote": [{"close": [40.0, None]}]},
-            "meta": {"regularMarketPrice": 42.0, "regularMarketTime": tnx_close_time},
+            "indicators": {"quote": [{"close": [4.0, None]}]},
+            "meta": {"regularMarketPrice": 4.2, "regularMarketTime": tnx_close_time},
         }], "error": None}}
 
         def fetcher(symbol: str) -> dict:

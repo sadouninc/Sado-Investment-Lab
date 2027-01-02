@@ -33,7 +33,7 @@ MARKET_SYMBOLS: dict[str, dict[str, Any]] = {
     "sox": {"symbol": "^SOX", "kind": "index"},
     "vix": {"symbol": "^VIX", "kind": "index"},
     "usdjpy": {"symbol": "JPY=X", "kind": "fx"},
-    "us_10y": {"symbol": "^TNX", "kind": "yield", "scale": 0.1},
+    "us_10y": {"symbol": "^TNX", "kind": "yield"},  # #1993: chart ^TNX close is already a percent (5.05 = 5.05%)
     "wti": {"symbol": "CL=F", "kind": "commodity"},
 }
 
