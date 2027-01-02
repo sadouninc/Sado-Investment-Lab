@@ -1513,13 +1513,19 @@ function riskCheckCore(config) {
     var template = fill(t[SECURITY_CHECK_TEXT[check.result]], { at: formatJst(check.checked_at) || t.sc_time_unknown });
     var url = typeof check.source_url === 'string' && SAFE_HTTPS_RE.test(check.source_url) ? check.source_url : null;
     var at = template.indexOf('{source}');
-    var parts = [{ text: template.slice(0, at) }];
-    if (url) {
-      parts.push({ text: check.result === 'UNREACHABLE' ? t.sc_source_tried : t.sc_source, href: url });
+    var parts;
+    if (at < 0) {
+      // 文言に {source} が無い（差し替えた文言など）: 確認の事実は隠さず、文言をそのまま文字で出す（リンクなし）。
+      parts = [{ text: template }];
     } else {
-      parts.push({ text: t.sc_source_none });
+      parts = [{ text: template.slice(0, at) }];
+      if (url) {
+        parts.push({ text: check.result === 'UNREACHABLE' ? t.sc_source_tried : t.sc_source, href: url });
+      } else {
+        parts.push({ text: t.sc_source_none });
+      }
+      parts.push({ text: template.slice(at + '{source}'.length) });
     }
-    parts.push({ text: template.slice(at + '{source}'.length) });
     if (typeof check.note === 'string' && check.note.trim()) {
       parts.push({ text: fill(t.sc_note, { note: check.note.trim() }) });
     }

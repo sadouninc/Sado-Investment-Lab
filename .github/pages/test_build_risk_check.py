@@ -4170,6 +4170,12 @@ class SecurityCheckDisplayTest(unittest.TestCase):
                 line = next(n for n in nodes if n["cls"] == "risk-check-security-check")
                 self.assertIn("に確認・出典不明）", line["text"])
                 self.assertFalse([n for n in nodes if n["tag"] == "a" and n["text"] in ("出典", "出典不明")])
+        # 文言に {source} が無いとき（差し替え）も文字が欠けず、文言そのまま（リンクなし）で出る（Amazon Q 5121272926）。
+        view = self.run_core(_zero_with_check(_sc("DATE_NOT_POSTED", note="2月予定")), "285A",
+                             text={"sc_date_not_posted": "会社 IR に未掲載（{at} に確認）。"})
+        line = view["emptyUpcomingCheck"]
+        self.assertEqual("会社 IR に未掲載（2027-01-04 17:34 JST に確認）。補足: 2月予定", line["text"])
+        self.assertFalse([part for part in line["parts"] if part.get("href")])
         # 時刻が読めないときは書かれたまま、無いときは「時刻不明」。
         view = self.run_core(_zero_with_check(_sc("UNREACHABLE", checked_at="")), "285A")
         self.assertIn("（時刻不明 に試行・", view["emptyUpcomingCheck"]["text"])
