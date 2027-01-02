@@ -33,7 +33,10 @@ def _today_jst() -> date:
 def security_check_errors(path: Path, as_of: date) -> list[str]:
     """Return one message per problem (file name, row number, code); [] if fine."""
     data = json.loads(path.read_text(encoding="utf-8"))
-    if not isinstance(data, dict) or "security_checks" not in data:
+    if not isinstance(data, dict):
+        # A broken file must not pass as "no security_checks" (#2003).
+        return [f"{path.name}: 最上位が dict ではない（{type(data).__name__}）"]
+    if "security_checks" not in data:
         return []
     rows = data["security_checks"]
     if not isinstance(rows, list):
@@ -101,6 +104,9 @@ def test_judge_accepts_valid_rows(row: dict[str, Any]) -> None:
         _row(checked_at="2027-01-02T15:00:00Z"),  # = 2027-01-03 00:00 JST
         _row(code=None),
         _row(source_url=None),
+        _row(result=None),  # result missing (#2003)
+        {**VALID, "checked_at": 1798851600},  # number, not a string (#2003)
+        {**VALID, "checked_at": None},  # null, not a string (#2003)
         "6622",
     ],
 )
@@ -130,3 +136,17 @@ def test_non_list_and_absent_key(tmp_path: Path) -> None:
     assert security_check_errors(path, AS_OF) == ["policy.json: security_checks がリストではない（dict）"]
     path.write_text(json.dumps({"events": []}), encoding="utf-8")
     assert security_check_errors(path, AS_OF) == []
+
+
+@pytest.mark.parametrize(
+    ("content", "type_name"),
+    [
+        ([{"security_checks": []}], "list"),
+        ("security_checks", "str"),
+    ],
+)
+def test_top_level_not_a_dict_fails(tmp_path: Path, content: Any, type_name: str) -> None:
+    # #2003: a file whose top level is not an object used to pass as "no key".
+    path = tmp_path / "economic.json"
+    path.write_text(json.dumps(content, ensure_ascii=False), encoding="utf-8")
+    assert security_check_errors(path, AS_OF) == [f"economic.json: 最上位が dict ではない（{type_name}）"]
