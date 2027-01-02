@@ -129,13 +129,15 @@ _PR_REFS_RE = re.compile(
 _PR_REF_NUM_RE = re.compile(r"[#＃](\d+)")
 # Q4 (#2009): 🌊ナギ's anomaly registrations.  The first non-empty body line
 # starts with the marker; the first ``種別:`` says what the Issue is; the
-# proposed priority follows ``優先度の提案:`` (plain or bold).  A heading such
+# proposed priority follows ``優先度の提案:`` (plain or bold, ``**優先度の提案**:``
+# too; ``高い`` is not read as ``高``).  ``in:body`` keeps comments that
+# merely mention the worker out of the search (1000-result cap, #2010 P3-2).  A heading such
 # as ``## 優先度の提案`` with the value on a later line is not read (UNKNOWN).
 Q4_MARKER_WORKER = "NAGI_SCHEDULED"
 Q4_MARKER = f"From: 🌊ナギ [{Q4_MARKER_WORKER}]"
 Q4_PRIORITIES = ("P0", "P1", "P2", "P3", "高", UNKNOWN)
 _Q4_KIND_RE = re.compile(r"種別[ \t]*[:：][ \t]*([^\n]+)")
-_Q4_PRIORITY_RE = re.compile(r"優先度の提案[ \t]*[:：][ \t]*[*`]*[ \t]*(P[0-3](?![0-9])|高)")
+_Q4_PRIORITY_RE = re.compile(r"優先度の提案[*`]*[ \t]*[:：][ \t]*[*`]*[ \t]*(P[0-3](?![0-9])|高(?![いくかさ]))")
 
 
 # --------------------------------------------------------------------------
@@ -1433,7 +1435,7 @@ def _fetch_q4_issues(reader: Reader) -> tuple[list[Mapping[str, Any]] | None, st
     """Search-API issues mentioning NAGI_SCHEDULED; ``(None, reason)`` if incomplete."""
 
     path = "/search/issues"
-    params = {"q": f'repo:{reader.repo} is:issue "{Q4_MARKER_WORKER}"', "sort": "created", "order": "asc"}
+    params = {"q": f'repo:{reader.repo} is:issue in:body "{Q4_MARKER_WORKER}"', "sort": "created", "order": "asc"}
     items: dict[int, Mapping[str, Any]] = {}
     total: int | None = None
     for page in range(1, reader.max_pages + 1):
@@ -1509,9 +1511,10 @@ def metric_q4(reader: Reader, start: datetime, end: datetime, as_of: datetime) -
         priority = _proposed_priority(body)
         if closed is None or closed > as_of:
             open_at_cutoff.append({"number": number, "priority": priority, "open_hours": hours(as_of - created)})
-        if start <= created <= day_end and created < end:
+        # The JST day is [start, end); a provisional run stops at as_of.
+        if start <= created < end and created <= day_end:
             opened_on_day.append({"number": number, "priority": priority})
-        if closed is not None and start <= closed <= day_end and closed < end:
+        if closed is not None and start <= closed < end and closed <= day_end:
             closed_on_day.append(
                 {"number": number, "priority": priority, "hours_to_close": hours(closed - created)}
             )

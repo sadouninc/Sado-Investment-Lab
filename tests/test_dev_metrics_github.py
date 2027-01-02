@@ -1591,6 +1591,8 @@ class Q4NagiAnomalyTest(unittest.TestCase):
         pages = [p["page"] for m, path, p in transport.calls if path == SEARCH_PATH]
         self.assertEqual([1, 2, 3, 4, 5], pages)
         self.assertTrue(all(m == "GET" for m, _, _ in transport.calls))
+        query = next(p["q"] for m, path, p in transport.calls if path == SEARCH_PATH)
+        self.assertEqual('repo:example/lab is:issue in:body "NAGI_SCHEDULED"', query)
         self.assertEqual("complete", report["sources"][0]["coverage"])
 
     def test_close_after_as_of_is_open_not_closed(self):
@@ -1613,6 +1615,11 @@ class Q4NagiAnomalyTest(unittest.TestCase):
         self.assertEqual("UNKNOWN", dm._proposed_priority("優先度案 P3"))
         self.assertEqual("UNKNOWN", dm._proposed_priority("優先度の提案: P30"))
         self.assertEqual("UNKNOWN", dm._proposed_priority(""))
+        # Bold closed before the colon; ``高い`` is prose, not the value (#2010 P3-1).
+        self.assertEqual("P2", dm._proposed_priority("**優先度の提案**: P2"))
+        self.assertEqual("P1", dm._proposed_priority("優先度の提案:** P1"))
+        self.assertEqual("高", dm._proposed_priority("優先度の提案: 高（確定は🎐リン）"))
+        self.assertEqual("UNKNOWN", dm._proposed_priority("優先度の提案: 高いとは言えない"))
 
     def test_incomplete_results_is_unknown(self):
         report, _ = run_q4(incomplete_page=2)
