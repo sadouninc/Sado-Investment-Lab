@@ -339,6 +339,65 @@ def attach_continued_missing(dataset: dict[str, Any], output: Path, *, target_da
             if (key, symbol) in before
         ]
     coverage["continued_missing_status"] = status
+    append_continued_missing_to_warning(dataset)
+    return dataset
+
+
+# #1987 (#1962 B): the Home shows ``warnings[:5]`` only, so no line is added. The one
+# ``market source is …`` line gets the continuing series written after it instead.
+_MARKET_WARNING_PREFIX = "market source is "
+
+
+def continued_missing_note(rows: Any) -> str | None:
+    """``（前回の朝データ D から続けて欠け: key(symbol)、…）`` or ``None`` when nothing continues.
+
+    Series are grouped by ``previous_as_of`` in first-seen order; groups (only when the
+    dates differ) are joined with ``；``. Rows without a readable key/symbol are skipped.
+    """
+    if not isinstance(rows, list):
+        return None
+    groups: dict[str, list[str]] = {}
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        key, symbol = row.get("key"), row.get("symbol")
+        if not isinstance(key, str) or not isinstance(symbol, str) or not key or not symbol:
+            continue
+        previous_as_of = row.get("previous_as_of")
+        label = previous_as_of if isinstance(previous_as_of, str) and previous_as_of else "?"
+        names = groups.setdefault(label, [])
+        name = f"{key}({symbol})"
+        if name not in names:
+            names.append(name)
+    if not groups:
+        return None
+    parts = [f"前回の朝データ {label} から続けて欠け: {'、'.join(names)}" for label, names in groups.items()]
+    return f"（{'；'.join(parts)}）"
+
+
+def append_continued_missing_to_warning(dataset: dict[str, Any]) -> dict[str, Any]:
+    """Write ``market.coverage.continued_missing`` after the single market warning line.
+
+    ``warnings`` is left as is (no line added, count and order kept) when nothing
+    continues, or when there is not exactly one ``market source is `` line.
+    """
+    market = dataset.get("market")
+    coverage = market.get("coverage") if isinstance(market, dict) else None
+    if not isinstance(coverage, dict):
+        return dataset
+    note = continued_missing_note(coverage.get("continued_missing"))
+    warnings = dataset.get("warnings")
+    if note is None or not isinstance(warnings, list):
+        return dataset
+    indexes = [
+        index
+        for index, line in enumerate(warnings)
+        if isinstance(line, str) and line.startswith(_MARKET_WARNING_PREFIX)
+    ]
+    if len(indexes) != 1:
+        return dataset
+    index = indexes[0]
+    warnings[index] = f"{warnings[index]}{note}"
     return dataset
 
 
