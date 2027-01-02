@@ -152,6 +152,14 @@ S1 の read model（``scripts/risk_check/build_security_risk_index.py`` が作�
   すぐ下に「次に決まること」の欄を続ける。名前が ``null`` なら「銘柄コード 6524（名前は未登録）」。
   「調べられる銘柄」では「根拠あり」に混ぜず、「予定の確認のみ・根拠未収録（N件）」の閉じた入れ子に分ける。
 * 確認結果は根拠ではないので、件数の要約・内訳・情報源の状態は変えない。``check_only`` の無い古い index では何もしない。
+
+#1997（⭐️ミナ Design Gate D-P2-1・D-P3-1・D-P3-2）:
+
+* 決算以外の予定の情報源（``coverage["events:economic"]`` など）の ``security_check`` も、「次に決まること」0件の枠で
+  決算の1行の後に1行ずつ出す（情報源・確認日時・結果・出典）。決算の1行の文言・判定は変えない。
+* 確認の1行は枠の定型文（淡い色）と分けて、既存の本文色（``--codex-text-primary``）で出す。新しいトークンは作らない。
+* 確認の1行があるとき、情報源の行の先頭の「この銘柄の日程は未確認です。」を、何が無いのかを言う文
+  （「この画面の予定には、この銘柄の日程がまだ入っていません。」）に替える。確認の1行が無いときは従来どおり。
 """
 
 from __future__ import annotations
@@ -399,6 +407,8 @@ TEXT = {
     # #1828（⭐️ミナ P3-1）: 0件の枠の1行目に「予定がないという意味ではありません」があるので、
     # 枠の中の情報源の行では未確認の注意を短くする（ほかの場所の coverage_security_unconfirmed は変えない）。
     "upcoming_source_security_unconfirmed": "この銘柄の日程は未確認です。",
+    # #1997（⭐️ミナ D-P3-2）: 同じ枠に確認の1行があるときは「未確認」と言わず、何が無いのかを言う。
+    "upcoming_source_security_missing": "この画面の予定には、この銘柄の日程がまだ入っていません。",
     "scope_not_applicable": "この情報源は銘柄に結び付く項目を持ちません",
     "scope_source_status": "情報源の状態: {status}",
     "scope_zero_summary": "（根拠が0件の情報源: {count}）",
@@ -500,6 +510,10 @@ TEXT = {
     "sc_date_not_posted": "決算の次の日付は、会社 IR にまだ載っていません（{at} に確認・{source}）。",
     "sc_unreachable": "決算の次の日付は、会社 IR を開けず確かめられていません（{at} に試行・{source}）。",
     "sc_date_posted": "会社 IR には日付が載っています（{at} に確認・{source}）が、この画面の予定にはまだ届いていません。",
+    # #1997（⭐️ミナ D-P2-1）: 決算以外の予定の情報源（events:*）の確認結果。{label} は情報源の名前。
+    "sc_other_date_not_posted": "{label}: この銘柄の次の日付は、確認先にまだ載っていません（{at} に確認・{source}）。",
+    "sc_other_unreachable": "{label}: この銘柄の次の日付は、確認先を開けず確かめられていません（{at} に試行・{source}）。",
+    "sc_other_date_posted": "{label}: 確認先には日付が載っています（{at} に確認・{source}）が、この画面の予定にはまだ届いていません。",
     "sc_source": "出典",
     "sc_source_tried": "開こうとしたページ",
     "sc_source_none": "出典不明",
@@ -763,7 +777,8 @@ function riskCheckCore(config) {
   // 対象は events:* の情報源（銘柄の coverage にあればそれ、無ければ全体の source_coverage）のうち、
   // 状態が OK でないもの、または OK でも coverage_confirmed: false のもの。NOT_APPLICABLE（銘柄に
   // 結び付く予定を持たない情報源）は 0 件の理由にならないので出さない。行が無いときは推測せず状態不明。
-  function upcomingSourceNotes(secCoverage, globalCoverage) {
+  // checked: 同じ枠に確認の1行（#1995・#1997）があるか。あるときは「未確認」の代わりに何が無いのかを言う（D-P3-2）。
+  function upcomingSourceNotes(secCoverage, globalCoverage, checked) {
     var t = config.text;
     function eventKeys(coverage) {
       return Object.keys(coverage || {}).filter(function (key) { return key.indexOf('events:') === 0; }).sort();
@@ -797,7 +812,7 @@ function riskCheckCore(config) {
       if (confirmed === false) {
         // #1919（🌙ルナ #1247 8220702578）: この銘柄が未確認なら、情報源全体の状態（「確認済み」など）より
         // 先に書く。先頭の「確認済み」を見て、この銘柄も確かめ済みと読み違えないため。行の末尾は「。」1つ。
-        text = t.upcoming_source_security_unconfirmed + text;
+        text = (checked ? t.upcoming_source_security_missing : t.upcoming_source_security_unconfirmed) + text;
       } else if (unconfirmed(row)) {
         // #1828（⭐️ミナ P3-1・P3-2）: 枠の1行目と同じ注意をくり返さない。行の末尾は「。」。
         var note = unconfirmedNote(row, key, false).replace(/（[^（）]*）$/, '');
@@ -1509,13 +1524,30 @@ function riskCheckCore(config) {
   // parts は文字（text）とリンク（href）の並び。text は parts をつないだ文（テスト・読み上げと同じ文字）。
   var SECURITY_CHECK_TEXT = { DATE_NOT_POSTED: 'sc_date_not_posted', UNREACHABLE: 'sc_unreachable',
     DATE_POSTED: 'sc_date_posted' };
+  // #1997: 決算以外の events:* の確認結果の文言（先頭に情報源の名前）。
+  var SECURITY_CHECK_OTHER_TEXT = { DATE_NOT_POSTED: 'sc_other_date_not_posted', UNREACHABLE: 'sc_other_unreachable',
+    DATE_POSTED: 'sc_other_date_posted' };
   function securityCheckLine(sec) {
-    var row = sec && sec.coverage ? sec.coverage['events:earnings'] : null;
+    return securityCheckLineFor(sec, 'events:earnings');
+  }
+  // #1997（⭐️ミナ D-P2-1）: 「次に決まること」0件の枠に出す確認の1行の並び。決算が先、その後に決算以外の
+  // events:* を名前順（結果が3つのどれでもない行は出さない）。無ければ空の並び（今までどおり）。
+  function securityCheckLines(sec) {
+    var keys = Object.keys((sec && sec.coverage) || {}).filter(function (key) {
+      return key.indexOf('events:') === 0 && key !== 'events:earnings';
+    }).sort();
+    return ['events:earnings'].concat(keys).map(function (key) { return securityCheckLineFor(sec, key); })
+      .filter(function (line) { return !!line; });
+  }
+  function securityCheckLineFor(sec, key) {
+    var row = sec && sec.coverage ? sec.coverage[key] : null;
     var check = row && typeof row === 'object' ? row.security_check : null;
+    var texts = key === 'events:earnings' ? SECURITY_CHECK_TEXT : SECURITY_CHECK_OTHER_TEXT;
     if (!check || typeof check !== 'object' ||
-        !Object.prototype.hasOwnProperty.call(SECURITY_CHECK_TEXT, check.result)) { return null; }
+        !Object.prototype.hasOwnProperty.call(texts, check.result)) { return null; }
     var t = config.text;
-    var template = fill(t[SECURITY_CHECK_TEXT[check.result]], { at: formatJst(check.checked_at) || t.sc_time_unknown });
+    var template = fill(t[texts[check.result]], { at: formatJst(check.checked_at) || t.sc_time_unknown,
+      label: label(config.sourceLabels, key) });
     var url = typeof check.source_url === 'string' && SAFE_HTTPS_RE.test(check.source_url) ? check.source_url : null;
     var at = template.indexOf('{source}');
     var parts;
@@ -1712,6 +1744,7 @@ function riskCheckCore(config) {
     var onlyFeed = feedOnly(index, sec);
     var onlyCheck = !onlyFeed && checkOnly(index, sec);
     var checkLine = objectItems(sec.upcoming).length ? null : securityCheckLine(sec);
+    var checkLines = objectItems(sec.upcoming).length ? [] : securityCheckLines(sec);
     var checkText = securityCheckLine(sec) ? config.text.sc_only_title : config.text.sc_only_title_other;
     return {
       status: 'found',
@@ -1720,6 +1753,8 @@ function riskCheckCore(config) {
       checkOnlyHeading: onlyCheck && !sec.name ? fill(config.text.rf_only_heading, { code: code }) : null,
       // #1995: 「次に決まること」0件の枠で、情報源の行より先に出す会社 IR の確認結果（無ければ null）。
       emptyUpcomingCheck: checkLine,
+      // #1997: 同じ枠に出す確認の1行の並び（決算が先、その後に決算以外の events:*。無ければ空）。
+      emptyUpcomingChecks: checkLines,
       // #1877: 研究速報だけがある銘柄。先頭の1行と、名前が無いときの見出し（名前があれば null＝今までどおり）。
       feedOnlyNotice: onlyFeed ? fill(config.text.rf_only_title, { count: objectItems(sec.research_feed).length }) : null,
       feedOnlyHeading: onlyFeed && !sec.name ? fill(config.text.rf_only_heading, { code: code }) : null,
@@ -1749,7 +1784,7 @@ function riskCheckCore(config) {
       upcoming: objectItems(sec.upcoming).map(toView),
       // #1822: 0件のときだけ。1件以上なら空（今と同じ表示）。
       emptyUpcomingSources: objectItems(sec.upcoming).length ? [] :
-        upcomingSourceNotes(sec.coverage, index && index.source_coverage),
+        upcomingSourceNotes(sec.coverage, index && index.source_coverage, checkLines.length > 0),
       emptyDirect: onlyDiscovered ? config.text.no_direct_discovered : config.text.no_direct,
       emptyIndirect: emptyIndirectText(scope, relations),
       emptyUpcoming: config.text.no_upcoming,
@@ -1945,19 +1980,23 @@ if (typeof document !== 'undefined') {
     }
 
     // emptyNotes: 0件のとき、同じ枠の中に足す行（#1822、「次に決まること」の日程の情報源）。
-    // emptyLead: 0件のとき、枠の「0件」の直下（ほかの行より先）に出す1行（#1995、会社 IR の確認結果。parts の並び）。
+    // emptyLead: 0件のとき、枠の「0件」の直下（ほかの行より先）に出す行の並び（#1995・#1997、予定の情報源の確認結果。
+    // 1行ずつ parts の並び）。
     function section(title, items, emptyText, rel, emptyNotes, emptyLead) {
+      emptyLead = (emptyLead || []).filter(function (line) { return line && line.parts; });
       var sec = el('section', { 'class': 'risk-check-section' });
       sec.appendChild(el('h3', null, title + '（' + items.length + '件）'));
       if (rel) { relationsNode(sec, rel, items.length); }
       if (!items.length) {
-        var box = alertBox('unknown', '0件', emptyLead ? null : emptyText);
-        if (emptyLead) {
-          var lead = el('p', { 'class': 'risk-check-security-check' });
-          emptyLead.parts.forEach(function (part) {
-            lead.appendChild(part.href ? link(part.href, part.text) : document.createTextNode(part.text));
+        var box = alertBox('unknown', '0件', emptyLead.length ? null : emptyText);
+        if (emptyLead.length) {
+          emptyLead.forEach(function (line) {
+            var lead = el('p', { 'class': 'risk-check-security-check' });
+            line.parts.forEach(function (part) {
+              lead.appendChild(part.href ? link(part.href, part.text) : document.createTextNode(part.text));
+            });
+            box.appendChild(lead);
           });
-          box.appendChild(lead);
           if (emptyText) { box.appendChild(el('p', null, emptyText)); }
         }
         (emptyNotes || []).forEach(function (text) { box.appendChild(el('p', { 'class': 'risk-check-note' }, text)); });
@@ -2342,7 +2381,7 @@ if (typeof document !== 'undefined') {
       if (v.discovery) { result.appendChild(discoveryNode(v.discovery)); }
       if (!v.checkOnlyNotice) {
         result.appendChild(section('次に決まること', v.upcoming, v.emptyUpcoming, null, v.emptyUpcomingSources,
-          v.emptyUpcomingCheck));
+          v.emptyUpcomingChecks));
       }
       if (v.researchFeed && !v.feedOnlyNotice) { result.appendChild(researchFeedNode(v.researchFeed)); }
       var priced = el('section', { 'class': 'risk-check-section' });
@@ -2410,7 +2449,7 @@ if (typeof document !== 'undefined') {
 
     // #1995: 決算予定の確認だけがある銘柄の「次に決まること」（ふつうの銘柄と同じ欄を、見出しのカードの直下に置く）。
     function checkOnlyUpcoming(v) {
-      return section('次に決まること', v.upcoming, v.emptyUpcoming, null, v.emptyUpcomingSources, v.emptyUpcomingCheck);
+      return section('次に決まること', v.upcoming, v.emptyUpcoming, null, v.emptyUpcomingSources, v.emptyUpcomingChecks);
     }
 
     form.addEventListener('submit', function (event) {
@@ -2472,6 +2511,8 @@ STYLE = """
 .risk-check-observations { margin: var(--codex-space-1) 0; }
 .risk-check-observations > li { min-width: 0; padding-left: var(--codex-space-2); border-left: 2px solid var(--codex-border-emphasis); }
 .risk-check-note { margin: .15rem 0 0 0; color: var(--codex-text-primary); white-space: pre-line; overflow-wrap: anywhere; }
+/* Issue 1997（⭐️ミナ D-P3-1）: 「0件」の枠の確認の1行は、枠の定型文（.codex-alert p の淡い色）より濃い既存の本文色。 */
+.codex-alert .risk-check-security-check { margin: .15rem 0 0 0; color: var(--codex-text-primary); overflow-wrap: anywhere; }
 #risk-check .codex-evidence__meta { margin: .15rem 0; overflow-wrap: anywhere; }
 #risk-check-known .codex-action, #risk-check-known-discovered .codex-action, #risk-check-known-feed .codex-action,
 #risk-check-known-check .codex-action { min-height: 2.4rem; font-size: .85rem; }
