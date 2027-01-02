@@ -4076,6 +4076,12 @@ def _sc(result: str, note=None, url: str = "https://example.com/ir/calendar",
     return {"result": result, "checked_at": checked_at, "source_url": url, "note": note}
 
 
+def _earnings_check(view: dict) -> dict | None:
+    """#1997（❤️レイ P3-2）: 確認の1行の並び（emptyUpcomingChecks）のうち、決算（events:earnings）の1行（無ければ None）。"""
+    lines = [line for line in view.get("emptyUpcomingChecks", []) if line.get("key") == "events:earnings"]
+    return lines[0] if lines else None
+
+
 def _zero_with_check(check: dict | None) -> dict:
     index = copy.deepcopy(INDEX)
     sec = index["securities"]["285A"]
@@ -4119,7 +4125,7 @@ class SecurityCheckDisplayTest(unittest.TestCase):
         for result, (line, link_text) in self.EXPECTED.items():
             with self.subTest(result):
                 index = _zero_with_check(_sc(result))
-                self.assertEqual(line, self.run_core(index, "285A")["emptyUpcomingCheck"]["text"])
+                self.assertEqual(line, _earnings_check(self.run_core(index, "285A"))["text"])
                 nodes = self.render_texts(index, "285A")
                 start = next(i for i, n in enumerate(nodes) if n["tag"] == "h3" and n["text"].startswith("次に決まること"))
                 box = next(i for i in range(start, len(nodes)) if nodes[i]["cls"] == "codex-alert")
@@ -4144,7 +4150,7 @@ class SecurityCheckDisplayTest(unittest.TestCase):
         base["securities"]["285A"]["coverage"]["events:earnings"] = _earnings_row()
         without = self.render_texts(base, "285A")
         self.assertEqual(without, self.render_texts(_zero_with_check(None), "285A"))
-        self.assertIsNone(self.run_core(base, "285A")["emptyUpcomingCheck"])
+        self.assertIsNone(_earnings_check(self.run_core(base, "285A")))
         self.assertFalse([n for n in without if n["cls"] == "risk-check-security-check"])
         # 結果が3つのどれでもない・形が違うときも今までどおり（行を出さない）。
         for bad in (_sc("NO_EVENT"), "DATE_NOT_POSTED", {"result": None}):
@@ -4153,12 +4159,12 @@ class SecurityCheckDisplayTest(unittest.TestCase):
         # 既存の index（INDEX そのもの）の全銘柄の表示は変わらない。
         for code in INDEX["securities"]:
             with self.subTest(code=code):
-                self.assertIsNone(self.run_core(INDEX, code).get("emptyUpcomingCheck"))
+                self.assertIsNone(_earnings_check(self.run_core(INDEX, code)))
 
     def test_one_or_more_upcoming_shows_no_check_line(self):
         index = copy.deepcopy(INDEX)
         index["securities"]["9999"]["coverage"]["events:earnings"] = _earnings_row(_sc("DATE_NOT_POSTED"))
-        self.assertIsNone(self.run_core(index, "9999")["emptyUpcomingCheck"])
+        self.assertIsNone(_earnings_check(self.run_core(index, "9999")))
         self.assertFalse([n for n in self.render_texts(index, "9999") if n["cls"] == "risk-check-security-check"])
 
     def test_note_and_url_are_text_and_only_https_is_a_link(self):
@@ -4176,12 +4182,12 @@ class SecurityCheckDisplayTest(unittest.TestCase):
         # 文言に {source} が無いとき（差し替え）も文字が欠けず、文言そのまま（リンクなし）で出る（Amazon Q 5121272926）。
         view = self.run_core(_zero_with_check(_sc("DATE_NOT_POSTED", note="2月予定")), "285A",
                              text={"sc_date_not_posted": "会社 IR に未掲載（{at} に確認）。"})
-        line = view["emptyUpcomingCheck"]
+        line = _earnings_check(view)
         self.assertEqual("会社 IR に未掲載（2027-01-04 17:34 JST に確認）。補足: 2月予定", line["text"])
         self.assertFalse([part for part in line["parts"] if part.get("href")])
         # 時刻が読めないときは書かれたまま、無いときは「時刻不明」。
         view = self.run_core(_zero_with_check(_sc("UNREACHABLE", checked_at="")), "285A")
-        self.assertIn("（時刻不明 に試行・", view["emptyUpcomingCheck"]["text"])
+        self.assertIn("（時刻不明 に試行・", _earnings_check(view)["text"])
 
     def test_check_only_first_line_heading_and_upcoming_right_below(self):
         view = self.run_core(_check_only_index(), "6524")
@@ -4273,7 +4279,7 @@ class SecurityCheckDisplayTest(unittest.TestCase):
         view = self.run_core(index, "6524")
         self.assertEqual(brc.TEXT["sc_only_title_other"], view["checkOnlyNotice"])
         self.assertEqual("銘柄コード 6524（名前は未登録）", view["checkOnlyHeading"])
-        self.assertIsNone(view["emptyUpcomingCheck"])  # 決算の確認結果の1行は無い（#1997 で決算以外は別の並びに出す）
+        self.assertIsNone(_earnings_check(view))  # 決算の確認結果の1行は無い（#1997 で決算以外は別の並びに出す）
         groups = self.run_js("core.knownGroups(" + json.dumps(index, ensure_ascii=False) + ")")
         self.assertEqual([], groups["evidence"])
         self.assertEqual(["6524"], [row["code"] for row in groups["checked"]])
@@ -4306,7 +4312,7 @@ class SecurityCheckDisplayTest(unittest.TestCase):
         self.assertEqual(brc.TEXT["sc_only_title"], view["checkOnlyNotice"])
         self.assertEqual("銘柄コード 6524（名前は未登録）", view["checkOnlyHeading"])
         self.assertEqual("決算の次の日付は、会社 IR にまだ載っていません（2026-12-09 17:34 JST に確認・出典）。補足: 2月予定・日は未掲載",
-                         view["emptyUpcomingCheck"]["text"])
+                         _earnings_check(view)["text"])
 
 
 def _other_check_index(check: dict | None, key: str = "events:economic", *, earnings=None) -> dict:
@@ -4354,7 +4360,7 @@ class OtherSourceCheckDisplayTest(unittest.TestCase):
                 index = _other_check_index(_sc(result, url="https://example.com/9984/ir"))
                 view = self.run_core(index, "9984")
                 self.assertEqual(brc.TEXT["sc_only_title_other"], view["checkOnlyNotice"])
-                self.assertIsNone(view["emptyUpcomingCheck"])
+                self.assertIsNone(_earnings_check(view))
                 self.assertEqual([line], [c["text"] for c in view["emptyUpcomingChecks"]])
                 nodes = self.render_texts(index, "9984")
                 # 先頭の1行の「↓」のすぐ下（カードの直後の最初の section）が「次に決まること」で、答えの1行を持つ。
@@ -4374,26 +4380,44 @@ class OtherSourceCheckDisplayTest(unittest.TestCase):
         index = _other_check_index(_sc("DATE_NOT_POSTED"), earnings=_sc("UNREACHABLE"))
         view = self.run_core(index, "9984")
         earnings = SecurityCheckDisplayTest.EXPECTED["UNREACHABLE"][0]
-        self.assertEqual(earnings, view["emptyUpcomingCheck"]["text"])
+        self.assertEqual(earnings, _earnings_check(view)["text"])
         self.assertEqual([earnings, self.EXPECTED["DATE_NOT_POSTED"]], [c["text"] for c in view["emptyUpcomingChecks"]])
         self.assertEqual(brc.TEXT["sc_only_title"], view["checkOnlyNotice"])
         paragraphs = [n for n in self._box(self.render_texts(index, "9984")) if n["tag"] == "p"]
         self.assertEqual([earnings, self.EXPECTED["DATE_NOT_POSTED"]], [p["text"] for p in paragraphs[:2]])
         self.assertEqual(["risk-check-security-check"] * 2, [p["cls"] for p in paragraphs[:2]])
 
-    def test_unconfirmed_sentence_says_what_is_missing_only_when_a_check_line_exists(self):
-        with_check = [n for n in self._box(self.render_texts(_other_check_index(_sc("DATE_NOT_POSTED")), "9984"))
-                      if n["cls"] == "risk-check-note"]
-        self.assertTrue(with_check)
-        self.assertTrue(with_check[0]["text"].startswith("この画面の予定には、この銘柄の日程がまだ入っていません。決算の予定（🌅アサヒ）の情報源: "),
-                        with_check[0]["text"])
-        self.assertFalse([n for n in with_check if "未確認" in n["text"]])
+    def _notes(self, index):
+        return [n["text"] for n in self._box(self.render_texts(index, "9984")) if n["cls"] == "risk-check-note"]
+
+    def test_only_a_source_with_its_own_check_line_drops_unconfirmed(self):
+        """⭐️ミナ D-P2-1（6589367622）・❤️レイ P3-1: 確かめていない情報源の行からは「未確認」を消さない。"""
+        missing = brc.TEXT["upcoming_source_security_missing"]
+        unconfirmed = brc.TEXT["upcoming_source_security_unconfirmed"]
+        earnings_head = "決算の予定（🌅アサヒ）の情報源: "
+        # 9984 型: 経済指標だけ確認、決算は未確認 → 決算の行は「未確認」のまま。
+        notes = self._notes(_other_check_index(_sc("DATE_NOT_POSTED")))
+        self.assertTrue(notes)
+        self.assertTrue(notes[0].startswith(unconfirmed + earnings_head), notes[0])
+        self.assertFalse([n for n in notes if missing in n])
+        # 確認した情報源（経済指標）の行が出るときは、その行だけ言い分ける。決算の行は「未確認」のまま。
+        index = _other_check_index(_sc("DATE_NOT_POSTED"))
+        index["securities"]["9984"]["coverage"]["events:economic"].update(
+            {"status": "STALE", "coverage_confirmed": False, "security_confirmed": False})
+        notes = self._notes(index)
+        self.assertEqual(2, len(notes), notes)
+        self.assertTrue(notes[0].startswith(unconfirmed + earnings_head), notes[0])
+        self.assertTrue(notes[1].startswith(missing + "経済指標の予定の情報源: "), notes[1])
+        # 6524 型: 決算も確認 → 決算の行は何が無いのかを言う（「未確認」なし）。
+        notes = self._notes(_other_check_index(_sc("DATE_NOT_POSTED"), earnings=_sc("DATE_NOT_POSTED")))
+        self.assertTrue(notes[0].startswith(missing + earnings_head), notes[0])
+        self.assertFalse([n for n in notes if "未確認" in n])
         # 確認の1行が無いとき（結果が3つのどれでもない・キーが無い）は従来どおり。
         for check in (None, _sc("NO_EVENT")):
             with self.subTest(check=check):
                 view = self.run_core(_other_check_index(check), "9984")
                 self.assertEqual([], view["emptyUpcomingChecks"])
-                self.assertTrue(view["emptyUpcomingSources"][0].startswith("この銘柄の日程は未確認です。"))
+                self.assertTrue(view["emptyUpcomingSources"][0].startswith(unconfirmed))
 
     def test_other_source_note_and_url_are_text_and_only_https_is_a_link(self):
         index = _other_check_index(_sc("DATE_NOT_POSTED", note="<b>x</b>", url="javascript:alert(1)"))
