@@ -4060,6 +4060,252 @@ class FeedOnlySecurityTest(unittest.TestCase):
         self.assertEqual("銘柄コード 7777（名前は未登録）", view["feedOnlyHeading"])
 
 
+# ---------------------------------------------------------------- #1995 会社 IR の決算予定の確認結果（合成データのみ）
+
+def _earnings_row(check: dict | None = None, **over) -> dict:
+    row = {"status": "STALE", "path": "data/events/sources/earnings.json", "last_updated": "2026-12-11",
+           "note": "最終更新が 7 日より前", "coverage_confirmed": False, "security_confirmed": False}
+    row.update(over)
+    if check is not None:
+        row["security_check"] = check
+    return row
+
+
+def _sc(result: str, note=None, url: str = "https://example.com/ir/calendar",
+        checked_at: str = "2027-01-04T08:34:00Z") -> dict:
+    return {"result": result, "checked_at": checked_at, "source_url": url, "note": note}
+
+
+def _zero_with_check(check: dict | None) -> dict:
+    index = copy.deepcopy(INDEX)
+    sec = index["securities"]["285A"]
+    sec["upcoming"] = []
+    sec["coverage"]["events:earnings"] = _earnings_row(check)
+    return index
+
+
+def _check_only_index(check: dict | None = None, *, name=None, mark=True) -> dict:
+    """決算予定の確認の記録だけがある 6524 を足した合成 index。"""
+    index = copy.deepcopy(INDEX)
+    coverage = copy.deepcopy(INDEX["securities"]["285A"]["coverage"])
+    coverage["events:earnings"] = _earnings_row(check if check is not None else _sc("DATE_NOT_POSTED", "2月予定・日は未掲載"))
+    index["securities"]["6524"] = {
+        "security_code": "6524", "name": name, "direct": [], "indirect": [], "upcoming": [], "relations": [],
+        "coverage": coverage,
+        "research_scope": {"relations": {"status": "NOT_CURATED", "count": 0, "source_status": "OK"},
+                           "direct_by_source": {}, "feed_only": False, "check_only": mark},
+        "hypotheses": [], "discovery_records": [],
+    }
+    return index
+
+
+@unittest.skipUnless(NODE, "node is required to execute the page logic")
+class SecurityCheckDisplayTest(unittest.TestCase):
+    """#1995: 「次に決まること」0件の枠で会社 IR の確認結果を先に言い切り、確認の記録だけの銘柄も選べる。"""
+
+    run_core = CoreLogicTest.run_core
+    run_js = CoreLogicTest.run_js
+    render_texts = CoreLogicTest.render_texts
+
+    EXPECTED = {
+        "DATE_NOT_POSTED": ("決算の次の日付は、会社 IR にまだ載っていません（2027-01-04 17:34 JST に確認・出典）。", "出典"),
+        "UNREACHABLE": ("決算の次の日付は、会社 IR を開けず確かめられていません（2027-01-04 17:34 JST に試行・開こうとしたページ）。",
+                        "開こうとしたページ"),
+        "DATE_POSTED": ("会社 IR には日付が載っています（2027-01-04 17:34 JST に確認・出典）が、この画面の予定にはまだ届いていません。",
+                        "出典"),
+    }
+
+    def test_each_result_comes_first_in_the_zero_box_with_a_link(self):
+        for result, (line, link_text) in self.EXPECTED.items():
+            with self.subTest(result):
+                index = _zero_with_check(_sc(result))
+                self.assertEqual(line, self.run_core(index, "285A")["emptyUpcomingCheck"]["text"])
+                nodes = self.render_texts(index, "285A")
+                start = next(i for i, n in enumerate(nodes) if n["tag"] == "h3" and n["text"].startswith("次に決まること"))
+                box = next(i for i in range(start, len(nodes)) if nodes[i]["cls"] == "codex-alert")
+                paragraphs = [n for n in nodes[box + 1:box + 20] if n["tag"] == "p"]
+                # 枠の「0件」の直下にこの1行、その後に「予定は見つかっていません」、その後に情報源の行。
+                self.assertEqual(("strong", "0件"), (nodes[box + 1]["tag"], nodes[box + 1]["text"]))
+                self.assertEqual(line, paragraphs[0]["text"])
+                self.assertEqual("risk-check-security-check", paragraphs[0]["cls"])
+                self.assertEqual(brc.TEXT["no_upcoming"], paragraphs[1]["text"])
+                self.assertTrue(paragraphs[2]["text"].startswith("この銘柄の日程は未確認です。"), paragraphs[2]["text"])
+                self.assertEqual("risk-check-note", paragraphs[2]["cls"])
+                anchors = [n for n in nodes[box:box + 20] if n["tag"] == "a"]
+                self.assertEqual([("https://example.com/ir/calendar", link_text)],
+                                 [(a["href"], a["text"]) for a in anchors])
+
+    def test_without_a_check_the_output_is_unchanged(self):
+        base = copy.deepcopy(INDEX)
+        base["securities"]["285A"]["upcoming"] = []
+        base["securities"]["285A"]["coverage"]["events:earnings"] = _earnings_row()
+        without = self.render_texts(base, "285A")
+        self.assertEqual(without, self.render_texts(_zero_with_check(None), "285A"))
+        self.assertIsNone(self.run_core(base, "285A")["emptyUpcomingCheck"])
+        self.assertFalse([n for n in without if n["cls"] == "risk-check-security-check"])
+        # 結果が3つのどれでもない・形が違うときも今までどおり（行を出さない）。
+        for bad in (_sc("NO_EVENT"), "DATE_NOT_POSTED", {"result": None}):
+            with self.subTest(bad=bad):
+                self.assertEqual(without, self.render_texts(_zero_with_check(bad), "285A"))
+        # 既存の index（INDEX そのもの）の全銘柄の表示は変わらない。
+        for code in INDEX["securities"]:
+            with self.subTest(code=code):
+                self.assertIsNone(self.run_core(INDEX, code).get("emptyUpcomingCheck"))
+
+    def test_one_or_more_upcoming_shows_no_check_line(self):
+        index = copy.deepcopy(INDEX)
+        index["securities"]["9999"]["coverage"]["events:earnings"] = _earnings_row(_sc("DATE_NOT_POSTED"))
+        self.assertIsNone(self.run_core(index, "9999")["emptyUpcomingCheck"])
+        self.assertFalse([n for n in self.render_texts(index, "9999") if n["cls"] == "risk-check-security-check"])
+
+    def test_note_and_url_are_text_and_only_https_is_a_link(self):
+        index = _zero_with_check(_sc("DATE_NOT_POSTED", note="<script>alert(1)</script> 2月予定"))
+        nodes = self.render_texts(index, "285A")
+        line = next(n for n in nodes if n["cls"] == "risk-check-security-check")
+        self.assertTrue(line["text"].endswith("。補足: <script>alert(1)</script> 2月予定"), line["text"])
+        self.assertFalse([n for n in nodes if n["tag"] == "script"])
+        for url in ("http://example.com/ir", "javascript:alert(1)", "https://example.com/a b", None):
+            with self.subTest(url=url):
+                nodes = self.render_texts(_zero_with_check(_sc("DATE_NOT_POSTED", url=url)), "285A")
+                line = next(n for n in nodes if n["cls"] == "risk-check-security-check")
+                self.assertIn("に確認・出典不明）", line["text"])
+                self.assertFalse([n for n in nodes if n["tag"] == "a" and n["text"] in ("出典", "出典不明")])
+        # 文言に {source} が無いとき（差し替え）も文字が欠けず、文言そのまま（リンクなし）で出る（Amazon Q 5121272926）。
+        view = self.run_core(_zero_with_check(_sc("DATE_NOT_POSTED", note="2月予定")), "285A",
+                             text={"sc_date_not_posted": "会社 IR に未掲載（{at} に確認）。"})
+        line = view["emptyUpcomingCheck"]
+        self.assertEqual("会社 IR に未掲載（2027-01-04 17:34 JST に確認）。補足: 2月予定", line["text"])
+        self.assertFalse([part for part in line["parts"] if part.get("href")])
+        # 時刻が読めないときは書かれたまま、無いときは「時刻不明」。
+        view = self.run_core(_zero_with_check(_sc("UNREACHABLE", checked_at="")), "285A")
+        self.assertIn("（時刻不明 に試行・", view["emptyUpcomingCheck"]["text"])
+
+    def test_check_only_first_line_heading_and_upcoming_right_below(self):
+        view = self.run_core(_check_only_index(), "6524")
+        self.assertEqual("found", view["status"])
+        line = "決算予定を確かめた記録だけがあります。ほかの情報源の材料はまだ集めていません ↓"
+        self.assertEqual(line, view["checkOnlyNotice"])
+        self.assertEqual("銘柄コード 6524（名前は未登録）", view["checkOnlyHeading"])
+        self.assertIsNone(view["feedOnlyNotice"])
+        nodes = self.render_texts(_check_only_index(), "6524")
+        card = next(i for i, n in enumerate(nodes) if n["cls"] == "codex-summary-card")
+        tags = [(n["tag"], n["text"]) for n in nodes[card + 1:card + 6]]
+        self.assertEqual(("h2", "銘柄コード 6524（名前は未登録）"), tags[0])
+        self.assertTrue(tags[1][1].startswith("根拠データの基準日: "))
+        self.assertEqual([("p", line), ("strong", line)], tags[2:4])
+        self.assertEqual(("p", "別の銘柄を調べる"), tags[4])
+        prefix = brc.TEXT["summary_breakdown"].split("{items}")[0]
+        self.assertFalse(any(n["text"].startswith(prefix) for n in nodes), "根拠の内訳の段落は出さない")
+        # カードのすぐ後の最初の section が「次に決まること」（1つだけ）で、確認結果の1行を持つ。
+        sections = [i for i, n in enumerate(nodes) if n["tag"] == "section"]
+        upcoming = [i for i in sections if nodes[i + 1]["text"].startswith("次に決まること")]
+        self.assertEqual([sections[0]], upcoming)
+        self.assertIn("決算の次の日付は、会社 IR にまだ載っていません（2027-01-04 17:34 JST に確認・出典）。補足: 2月予定・日は未掲載",
+                      nodes[sections[0]]["text"])
+        h3 = [n["text"] for n in nodes if n["tag"] == "h3"]
+        self.assertEqual("織り込み", h3[-1])
+
+    def test_a_name_is_kept_when_the_index_has_one(self):
+        view = self.run_core(_check_only_index(name="合成名"), "6524")
+        self.assertIsNone(view["checkOnlyHeading"])
+        self.assertEqual("合成名", view["name"])
+        self.assertIsNotNone(view["checkOnlyNotice"])
+
+    def test_not_check_only_when_the_mark_or_the_data_says_otherwise(self):
+        cases = {"mark false": _check_only_index(mark=False)}
+        old = _check_only_index()
+        del old["securities"]["6524"]["research_scope"]["check_only"]
+        cases["old index"] = old
+        evidence = _check_only_index()
+        evidence["securities"]["6524"]["direct"] = copy.deepcopy(INDEX["securities"]["9999"]["direct"])
+        cases["has evidence"] = evidence
+        flashes = _check_only_index()
+        flashes["securities"]["6524"]["research_feed"] = [_rf_item("rf-a")]
+        cases["has a flash"] = flashes
+        for label, index in cases.items():
+            with self.subTest(label):
+                view = self.run_core(index, "6524")
+                self.assertIsNone(view["checkOnlyNotice"])
+                self.assertIsNone(view["checkOnlyHeading"])
+
+    def test_page_is_unchanged_for_securities_that_are_not_check_only(self):
+        with_check_only = _check_only_index()
+        for code in INDEX["securities"]:
+            with self.subTest(code):
+                self.assertEqual(self.render_texts(INDEX, code), self.render_texts(with_check_only, code))
+
+    def test_known_list_keeps_check_only_out_of_evidence(self):
+        groups = self.run_js("core.knownGroups(" + json.dumps(_check_only_index(), ensure_ascii=False) + ")")
+        self.assertNotIn("6524", [row["code"] for row in groups["evidence"]])
+        self.assertEqual(["6524"], [row["code"] for row in groups["checked"]])
+        self.assertTrue(groups["checked"][0]["checkOnly"])
+        self.assertEqual("予定の確認のみ・根拠未収録（1件）", groups["checkTitle"])
+        self.assertEqual("根拠未収録（1件）", groups["checkTitleTail"])
+        none = self.run_js("core.knownGroups(" + json.dumps(INDEX, ensure_ascii=False) + ")")
+        self.assertEqual(([], None), (none["checked"], none["checkTitle"]))
+        page = brc.page_content("2026-12-09")
+        self.assertIn('id="risk-check-known-check-group"', page)
+        self.assertIn("config.text.known_check_only", brc.SCRIPT)
+        self.assertEqual("（決算予定の確認のみ）", brc.TEXT["known_check_only"])
+
+    def test_check_only_from_another_event_source_stays_out_of_evidence(self):
+        """❤️レイ P2-1: 決算以外（events:economic）の確認だけで足された銘柄も「根拠あり」に混ぜない。"""
+        sys.path.insert(0, str(ROOT))
+        try:
+            from scripts.risk_check import build_security_risk_index as bsri
+        finally:
+            sys.path.remove(str(ROOT))
+        with tempfile.TemporaryDirectory() as tmp:
+            events = Path(tmp) / bsri.EVENTS_DIR
+            events.mkdir(parents=True)
+            (events / "economic.json").write_text(json.dumps({
+                "as_of": "2026-12-09", "events": [],
+                "security_checks": [{"code": "6524", "result": "DATE_NOT_POSTED",
+                                     "checked_at": "2026-12-09T17:34:00+09:00",
+                                     "source_url": "https://example.com/6524/ir"}],
+            }, ensure_ascii=False), encoding="utf-8")
+            index = bsri.build_index(Path(tmp), bsri.date(2026, 12, 9))
+        self.assertTrue(index["securities"]["6524"]["research_scope"]["check_only"])
+        self.assertIn("security_check", index["securities"]["6524"]["coverage"]["events:economic"])
+        view = self.run_core(index, "6524")
+        self.assertEqual(brc.TEXT["sc_only_title_other"], view["checkOnlyNotice"])
+        self.assertEqual("銘柄コード 6524（名前は未登録）", view["checkOnlyHeading"])
+        self.assertIsNone(view["emptyUpcomingCheck"])  # 1行に出すのは決算の確認結果だけ
+        groups = self.run_js("core.knownGroups(" + json.dumps(index, ensure_ascii=False) + ")")
+        self.assertEqual([], groups["evidence"])
+        self.assertEqual(["6524"], [row["code"] for row in groups["checked"]])
+        self.assertFalse(groups["checked"][0]["checkEarnings"])
+        # 決算の確認が使えない形（不明な result）でも印があれば同じ扱い。
+        view = self.run_core(_check_only_index(_sc("NO_EVENT")), "6524")
+        self.assertEqual(brc.TEXT["sc_only_title_other"], view["checkOnlyNotice"])
+        nodes = self.render_texts(index, "6524")
+        self.assertIn("銘柄コード 6524（名前は未登録）", [n["text"] for n in nodes if n["tag"] == "h2"])
+
+    def test_index_builder_output_is_read_as_check_only(self):
+        """index の生成側の実際の出力を画面が読む（合成ファイルのみ。6524 DATE_NOT_POSTED の1行）。"""
+        sys.path.insert(0, str(ROOT))
+        try:
+            from scripts.risk_check import build_security_risk_index as bsri
+        finally:
+            sys.path.remove(str(ROOT))
+        with tempfile.TemporaryDirectory() as tmp:
+            events = Path(tmp) / bsri.EVENTS_DIR
+            events.mkdir(parents=True)
+            (events / "earnings.json").write_text(json.dumps({
+                "as_of": "2026-12-09", "events": [],
+                "security_checks": [{"code": "6524", "result": "DATE_NOT_POSTED",
+                                     "checked_at": "2026-12-09T17:34:00+09:00",
+                                     "source_url": "https://example.com/6524/ir", "note": "2月予定・日は未掲載"}],
+            }, ensure_ascii=False), encoding="utf-8")
+            index = bsri.build_index(Path(tmp), bsri.date(2026, 12, 9))
+        self.assertTrue(index["securities"]["6524"]["research_scope"]["check_only"])
+        view = self.run_core(index, "6524")
+        self.assertEqual(brc.TEXT["sc_only_title"], view["checkOnlyNotice"])
+        self.assertEqual("銘柄コード 6524（名前は未登録）", view["checkOnlyHeading"])
+        self.assertEqual("決算の次の日付は、会社 IR にまだ載っていません（2026-12-09 17:34 JST に確認・出典）。補足: 2月予定・日は未掲載",
+                         view["emptyUpcomingCheck"]["text"])
+
+
 class ResearchFeedWorkflowTest(unittest.TestCase):
     """#1860 仕様5: 研究速報の step を index の生成より前に置き、同じ read model を渡す（step の順番と引数1つだけ）。"""
 

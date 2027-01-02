@@ -1738,10 +1738,103 @@ def test_security_not_listed_has_no_check_key(tmp_path: Path) -> None:
     assert all("security_check" not in s["coverage"]["events:earnings"] for s in empty["securities"].values())
 
 
-def test_check_does_not_add_a_security(tmp_path: Path, index: dict) -> None:
-    result = _checks_index(tmp_path, [_check("7777", "DATE_NOT_POSTED")])
-    assert set(result["securities"]) == set(index["securities"])
+# ---------------------------------------------------------------- #1995 check-only securities
+
+def _without_check_only(index: dict) -> dict:
+    """The index without the check-only securities and without the ``check_only`` key."""
+    copy = json.loads(json.dumps(index))
+    copy["securities"] = {code: row for code, row in copy["securities"].items()
+                          if not row["research_scope"]["check_only"]}
+    for row in copy["securities"].values():
+        row["research_scope"].pop("check_only")
+    return copy
+
+
+def test_check_only_security_is_added_and_marked(tmp_path: Path, index: dict) -> None:
+    # #1995 (replaces the #1967 "a check does not add a security"): a code named only by a valid
+    # security_checks row is added so that it can be looked up; nothing else is filled in.
+    assert "7777" not in index["securities"]
+    result = _checks_index(tmp_path, [_check("7777", "DATE_NOT_POSTED", note="2月予定・日は未掲載")])
+    assert set(result["securities"]) - set(index["securities"]) == {"7777"}
+    row = result["securities"]["7777"]
+    assert row["research_scope"]["check_only"] is True
+    assert row["research_scope"]["feed_only"] is False
+    assert row["name"] is None
+    for key in ("direct", "indirect", "upcoming", "relations", "hypotheses", "discovery_records"):
+        assert row[key] == [], key
+    assert set(row["coverage"]) == set(result["source_coverage"])
+    assert row["coverage"]["events:earnings"]["security_check"] == {
+        "result": "DATE_NOT_POSTED", "checked_at": "2026-12-08T10:00:00+09:00",
+        "source_url": "https://example.com/7777-ir-calendar", "note": "2月予定・日は未掲載",
+    }
     assert result["source_coverage"]["events:earnings"]["security_checks_valid"] == 1
+
+
+def test_check_only_is_false_for_a_security_named_by_another_source(tmp_path: Path, index: dict) -> None:
+    result = _checks_index(tmp_path, [_check("1001", "DATE_NOT_POSTED"), _check("7777", "UNREACHABLE")])
+    assert result["securities"]["1001"]["research_scope"]["check_only"] is False
+    assert all(row["research_scope"]["check_only"] is (code == "7777")
+               for code, row in result["securities"].items())
+    # Without checks every security has the key, false.
+    assert all(row["research_scope"]["check_only"] is False for row in index["securities"].values())
+
+
+def test_check_only_is_false_for_a_feed_only_security(tmp_path: Path) -> None:
+    # 7777 is already named by a research flash (feed_only); 6524 only by a check.
+    root = tmp_path / "root"
+    shutil.copytree(FIXTURE, root)
+    path = root / risk.EVENTS_DIR / "earnings.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["security_checks"] = [_check("7777", "DATE_NOT_POSTED"), _check("6524", "DATE_NOT_POSTED")]
+    path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    result = risk.build_index(root, AS_OF, _write_model(tmp_path, _read_model(FEED_ONLY_ITEMS)))
+    scope = result["securities"]["7777"]["research_scope"]
+    assert (scope["feed_only"], scope["check_only"]) == (True, False)
+    scope = result["securities"]["6524"]["research_scope"]
+    assert (scope["feed_only"], scope["check_only"]) == (False, True)
+    assert result["securities"]["6524"]["research_feed"] == []
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        _check("7777", "DATE_NOT_POSTED", "2027-06-01T10:00:00+09:00"),  # future checked_at (#1969)
+        {**_check("7777", "DATE_NOT_POSTED"), "source_url": "http://example.com/7777"},
+        {**_check("7777", "DATE_NOT_POSTED"), "code": "777a"},
+        {**_check("7777", "DATE_NOT_POSTED"), "code": "77777"},
+        {**_check("7777", "NO_EVENT")},
+    ],
+    ids=["future", "http", "letter_code", "five_digits", "unknown_result"],
+)
+def test_invalid_check_rows_add_no_security(tmp_path: Path, index: dict, bad: dict) -> None:
+    result = _checks_index(tmp_path, [bad])
+    assert set(result["securities"]) == set(index["securities"])
+    assert result["source_coverage"]["events:earnings"]["security_checks_invalid"] == 1
+
+
+def test_checks_on_an_unreadable_source_add_no_security(tmp_path: Path, index: dict) -> None:
+    root = tmp_path / "root"
+    shutil.copytree(FIXTURE, root)
+    (root / risk.EVENTS_DIR / "earnings.json").write_text(
+        json.dumps({"security_checks": [_check("7777", "DATE_NOT_POSTED")]}), encoding="utf-8")
+    result = risk.build_index(root, AS_OF)
+    assert result["source_coverage"]["events:earnings"]["status"] == "MISSING"
+    assert "7777" not in result["securities"]
+    # Checks that are not a list add nothing either.
+    assert "7777" not in _checks_index(tmp_path / "dict", {"7777": "DATE_NOT_POSTED"})["securities"]
+
+
+def test_check_only_keeps_every_existing_security_exactly_the_same(tmp_path: Path, index: dict) -> None:
+    # AC2: with and without security_checks, every security that was already there is the same
+    # (the #1967 keys and the check-only securities taken back out; as text: key order too).
+    result = _checks_index(tmp_path, [_check("7777", "DATE_NOT_POSTED"), _check("6524", "UNREACHABLE"),
+                                      _check("1001", "DATE_POSTED")])
+    assert set(result["securities"]) - set(index["securities"]) == {"6524", "7777"}
+    assert (json.dumps(_without_check_only(_without_checks(result)), ensure_ascii=False)
+            == json.dumps(_without_check_only(index), ensure_ascii=False))
+    # Counts, freshness and the source rows other than the #1967 counters do not move.
+    assert _without_checks(result)["source_coverage"] == index["source_coverage"]
+    assert result["dropped_without_evidence"] == index["dropped_without_evidence"]
 
 
 def test_newest_check_of_the_same_code_wins(tmp_path: Path) -> None:
@@ -1871,6 +1964,33 @@ def test_real_data_with_checks_only_adds_the_new_keys(tmp_path: Path) -> None:
     after = risk.build_index(root, AS_OF)
     assert after["securities"][code]["coverage"]["events:earnings"]["security_check"]["result"] == "DATE_NOT_POSTED"
     assert json.dumps(_without_checks(after), ensure_ascii=False) == json.dumps(before, ensure_ascii=False)
+
+
+def test_real_data_check_only_security_6524(tmp_path: Path) -> None:
+    # #1995 AC4 (read only; the copy is not committed): main's earnings.json has no security_checks, so
+    # nothing is check_only; a synthetic copy with a 6524 DATE_NOT_POSTED row adds 6524 as check_only
+    # when no other source names it, and every other security stays exactly the same.
+    root = tmp_path / "repo"
+    for rel in list(risk.SOURCE_PATHS.values()) + [risk.EVENTS_DIR, risk.HYPOTHESES_DIR,
+                                                   risk.HYPOTHESIS_LEDGER_PATH, risk.DISCOVERY_REGISTRY_PATH]:
+        src = REPO / rel
+        if src.is_dir():
+            shutil.copytree(src, root / rel)
+        elif src.is_file():
+            (root / rel).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src, root / rel)
+    before = risk.build_index(root, AS_OF)
+    assert not any(row["research_scope"]["check_only"] for row in before["securities"].values())
+    path = root / risk.EVENTS_DIR / "earnings.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    assert "security_checks" not in data
+    data["security_checks"] = [_check("6524", "DATE_NOT_POSTED", note="2月予定・日は未掲載")]
+    path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    after = risk.build_index(root, AS_OF)
+    assert after["securities"]["6524"]["research_scope"]["check_only"] is ("6524" not in before["securities"])
+    assert after["securities"]["6524"]["coverage"]["events:earnings"]["security_check"]["result"] == "DATE_NOT_POSTED"
+    assert (json.dumps(_without_check_only(_without_checks(after)), ensure_ascii=False)
+            == json.dumps(_without_check_only(before), ensure_ascii=False))
 
 
 # ---------------------------------------------------------------- #1969 future checked_at / fullmatch

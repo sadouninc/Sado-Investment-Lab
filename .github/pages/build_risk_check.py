@@ -140,6 +140,18 @@ S1 の read model（``scripts/risk_check/build_security_risk_index.py`` が作�
 * 名前が ``null`` の銘柄は見出しを「銘柄コード 4063（名前は未登録）」にする（推測で埋めない）。
 * 「調べられる銘柄」では「根拠あり」に混ぜず、「研究速報のみ・根拠未収録（N件）」の閉じた入れ子に分ける。
 * 速報は根拠ではないので、件数の要約・内訳・情報源の状態は変えない。``feed_only`` の無い古い index では何もしない。
+
+#1995（#1195 D7 続き）予定の情報源（``events:*``）の確認結果（``security_checks``、#1967）。画面に1行で出すのは
+決算（``coverage["events:earnings"].security_check``）の確認結果だけ:
+
+* 「次に決まること」が0件の枠で、確認結果があれば、枠の中の情報源の行より先（「0件」の直下）に1行で言い切る
+  （``DATE_NOT_POSTED``＝まだ載っていない／``UNREACHABLE``＝開けず確かめられていない／``DATE_POSTED``＝載っているが
+  この画面の予定には未着）。時刻は JST、出典は ``https://`` のリンク、``note`` は文字として出す。確認結果が無いときは今までどおり。
+* 確認の記録だけがある銘柄（``research_scope.check_only``。決算以外の ``events:*`` の確認だけの銘柄も含む）も検索で選べ、
+  見出しのカードに状態の1行を出し、
+  すぐ下に「次に決まること」の欄を続ける。名前が ``null`` なら「銘柄コード 6524（名前は未登録）」。
+  「調べられる銘柄」では「根拠あり」に混ぜず、「予定の確認のみ・根拠未収録（N件）」の閉じた入れ子に分ける。
+* 確認結果は根拠ではないので、件数の要約・内訳・情報源の状態は変えない。``check_only`` の無い古い index では何もしない。
 """
 
 from __future__ import annotations
@@ -484,6 +496,21 @@ TEXT = {
     "rf_only_heading": "銘柄コード {code}（名前は未登録）",
     "known_feed_only": "（研究速報のみ）",
     "known_feed_title": "研究速報のみ・根拠未収録（{count}件）",
+    # #1995: 会社 IR の決算予定の確認結果（security_check）。最終文言は⭐️ミナの Design Gate で決める。
+    "sc_date_not_posted": "決算の次の日付は、会社 IR にまだ載っていません（{at} に確認・{source}）。",
+    "sc_unreachable": "決算の次の日付は、会社 IR を開けず確かめられていません（{at} に試行・{source}）。",
+    "sc_date_posted": "会社 IR には日付が載っています（{at} に確認・{source}）が、この画面の予定にはまだ届いていません。",
+    "sc_source": "出典",
+    "sc_source_tried": "開こうとしたページ",
+    "sc_source_none": "出典不明",
+    "sc_time_unknown": "時刻不明",
+    "sc_note": "補足: {note}",
+    "sc_only_title": "決算予定を確かめた記録だけがあります。ほかの情報源の材料はまだ集めていません ↓",
+    # ❤️レイ P2-1: 決算以外の予定の情報源（events:*）の確認だけがある銘柄。
+    "sc_only_title_other": "予定の情報源の確認の記録だけがあります。ほかの情報源の材料はまだ集めていません ↓",
+    "known_check_only": "（決算予定の確認のみ）",
+    "known_check_only_other": "（予定の確認のみ）",
+    "known_check_title": "予定の確認のみ・根拠未収録（{count}件）",
     # #1860（#1647 S4）: 研究速報（レビュー前）。根拠の件数には数えない。最終文言は⭐️ミナの Design Gate で決める。
     "rf_title": "研究速報（レビュー前）",
     "rf_title_count": "研究速報（レビュー前）（{count}件）",
@@ -1477,6 +1504,52 @@ function riskCheckCore(config) {
       !objectItems(sec.hypotheses).length && !objectItems(sec.discovery_records).length;
   }
 
+  // #1995: 決算の予定の情報源にある、この銘柄の会社 IR の確認結果（security_check、#1967）の1行。
+  // 結果が3つのどれでもない・キーが無いときは null（行を出さない＝今までどおり）。出典は https:// だけをリンクにする。
+  // parts は文字（text）とリンク（href）の並び。text は parts をつないだ文（テスト・読み上げと同じ文字）。
+  var SECURITY_CHECK_TEXT = { DATE_NOT_POSTED: 'sc_date_not_posted', UNREACHABLE: 'sc_unreachable',
+    DATE_POSTED: 'sc_date_posted' };
+  function securityCheckLine(sec) {
+    var row = sec && sec.coverage ? sec.coverage['events:earnings'] : null;
+    var check = row && typeof row === 'object' ? row.security_check : null;
+    if (!check || typeof check !== 'object' ||
+        !Object.prototype.hasOwnProperty.call(SECURITY_CHECK_TEXT, check.result)) { return null; }
+    var t = config.text;
+    var template = fill(t[SECURITY_CHECK_TEXT[check.result]], { at: formatJst(check.checked_at) || t.sc_time_unknown });
+    var url = typeof check.source_url === 'string' && SAFE_HTTPS_RE.test(check.source_url) ? check.source_url : null;
+    var at = template.indexOf('{source}');
+    var parts;
+    if (at < 0) {
+      // 文言に {source} が無い（差し替えた文言など）: 確認の事実は隠さず、文言をそのまま文字で出す（リンクなし）。
+      parts = [{ text: template }];
+    } else {
+      parts = [{ text: template.slice(0, at) }];
+      if (url) {
+        parts.push({ text: check.result === 'UNREACHABLE' ? t.sc_source_tried : t.sc_source, href: url });
+      } else {
+        parts.push({ text: t.sc_source_none });
+      }
+      parts.push({ text: template.slice(at + '{source}'.length) });
+    }
+    if (typeof check.note === 'string' && check.note.trim()) {
+      parts.push({ text: fill(t.sc_note, { note: check.note.trim() }) });
+    }
+    parts = parts.filter(function (part) { return part.text !== ''; });
+    return { text: parts.map(function (part) { return part.text; }).join(''), parts: parts };
+  }
+
+  // #1995: 予定の情報源（events:*）の確認の記録だけがある銘柄か。index の印（check_only）に加えて、
+  // 根拠・仮説・発掘の記録・研究速報の各欄が本当に空のときだけ真にする（古い index・食い違いでは偽＝今までどおり）。
+  // 決算（events:earnings）以外の情報源の確認だけのときも真（❤️レイ P2-1: 「根拠あり」に混ぜない）。
+  // 文言を決算用にするかは checkIsEarnings で分ける。
+  function checkOnly(index, sec) {
+    var scope = sec && sec.research_scope;
+    if (!scope || scope.check_only !== true) { return false; }
+    return !objectItems(sec.direct).length && !objectItems(sec.indirect).length &&
+      !objectItems(sec.upcoming).length && !objectItems(sec.hypotheses).length &&
+      !objectItems(sec.discovery_records).length && !objectItems(sec.research_feed).length;
+  }
+
   // #1793: 30秒欄の「発掘研究あり・購入前の根拠は未収録」に足す1行。台帳の先頭の行の note を要約せずに出す。
   // note が無い・空・文字列でないときは null（行を出さない。「理由なし」等の文も出さない）。
   function discoveryReason(sec) {
@@ -1637,8 +1710,16 @@ function riskCheckCore(config) {
     var toView = function (item) { return itemView(item, securities); };
     var onlyDiscovered = discoveredOnly(index, sec);
     var onlyFeed = feedOnly(index, sec);
+    var onlyCheck = !onlyFeed && checkOnly(index, sec);
+    var checkLine = objectItems(sec.upcoming).length ? null : securityCheckLine(sec);
+    var checkText = securityCheckLine(sec) ? config.text.sc_only_title : config.text.sc_only_title_other;
     return {
       status: 'found',
+      // #1995: 決算予定の確認の記録だけがある銘柄。先頭の1行と、名前が無いときの見出し（無ければ null＝今までどおり）。
+      checkOnlyNotice: onlyCheck ? checkText : null,
+      checkOnlyHeading: onlyCheck && !sec.name ? fill(config.text.rf_only_heading, { code: code }) : null,
+      // #1995: 「次に決まること」0件の枠で、情報源の行より先に出す会社 IR の確認結果（無ければ null）。
+      emptyUpcomingCheck: checkLine,
       // #1877: 研究速報だけがある銘柄。先頭の1行と、名前が無いときの見出し（名前があれば null＝今までどおり）。
       feedOnlyNotice: onlyFeed ? fill(config.text.rf_only_title, { count: objectItems(sec.research_feed).length }) : null,
       feedOnlyHeading: onlyFeed && !sec.name ? fill(config.text.rf_only_heading, { code: code }) : null,
@@ -1681,8 +1762,9 @@ function riskCheckCore(config) {
     var securities = (index && index.securities) || {};
     return Object.keys(securities).sort().map(function (code) {
       var sec = securities[code] || {};
+      var onlyFeed = feedOnly(index, sec);
       return { code: code, name: sec.name || null, discoveredOnly: discoveredOnly(index, sec),
-        feedOnly: feedOnly(index, sec) };
+        feedOnly: onlyFeed, checkOnly: !onlyFeed && checkOnly(index, sec), checkEarnings: !!securityCheckLine(sec) };
     });
   }
 
@@ -1691,7 +1773,7 @@ function riskCheckCore(config) {
   // #1724: discoveredTitleTail は見出しの末尾の折り返さない部分（見出しがその文字で終わるときだけ）。
   function knownGroups(index) {
     var rows = knownSecurities(index);
-    var evidence = rows.filter(function (row) { return !row.discoveredOnly && !row.feedOnly; });
+    var evidence = rows.filter(function (row) { return !row.discoveredOnly && !row.feedOnly && !row.checkOnly; });
     var discovered = rows.filter(function (row) { return row.discoveredOnly; });
     // #1877: 研究速報だけがある銘柄は「根拠あり」に混ぜず、別の閉じた入れ子にする。
     var feed = rows.filter(function (row) { return row.feedOnly && !row.discoveredOnly; });
@@ -1699,6 +1781,10 @@ function riskCheckCore(config) {
     var tail = discoveredTitle ? fill(config.text.known_discovered_nowrap, { count: discovered.length }) : null;
     var feedTitle = feed.length ? fill(config.text.known_feed_title, { count: feed.length }) : null;
     var feedTail = feedTitle ? fill(config.text.known_discovered_nowrap, { count: feed.length }) : null;
+    // #1995: 決算予定の確認だけがある銘柄も「根拠あり」に混ぜず、別の閉じた入れ子にする。
+    var checked = rows.filter(function (row) { return row.checkOnly && !row.discoveredOnly; });
+    var checkTitle = checked.length ? fill(config.text.known_check_title, { count: checked.length }) : null;
+    var checkTail = checkTitle ? fill(config.text.known_discovered_nowrap, { count: checked.length }) : null;
     return {
       evidence: evidence,
       discovered: discovered,
@@ -1709,7 +1795,11 @@ function riskCheckCore(config) {
         discoveredTitle.slice(-tail.length) === tail ? tail : null,
       feedTitle: feedTitle,
       feedTitleTail: feedTail && feedTail.length < feedTitle.length &&
-        feedTitle.slice(-feedTail.length) === feedTail ? feedTail : null
+        feedTitle.slice(-feedTail.length) === feedTail ? feedTail : null,
+      checked: checked,
+      checkTitle: checkTitle,
+      checkTitleTail: checkTail && checkTail.length < checkTitle.length &&
+        checkTitle.slice(-checkTail.length) === checkTail ? checkTail : null
     };
   }
 
@@ -1736,6 +1826,9 @@ if (typeof document !== 'undefined') {
     var knownFeedGroup = document.getElementById('risk-check-known-feed-group');
     var knownFeedTitle = document.getElementById('risk-check-known-feed-title');
     var knownFeed = document.getElementById('risk-check-known-feed');
+    var knownCheckGroup = document.getElementById('risk-check-known-check-group');
+    var knownCheckTitle = document.getElementById('risk-check-known-check-title');
+    var knownCheck = document.getElementById('risk-check-known-check');
     var index = null;
     var loadError = false;
     // #1559: 読み込み完了前に「根拠を表示」が押されたか（完了時にその時点の入力欄の値で出す）。
@@ -1852,12 +1945,21 @@ if (typeof document !== 'undefined') {
     }
 
     // emptyNotes: 0件のとき、同じ枠の中に足す行（#1822、「次に決まること」の日程の情報源）。
-    function section(title, items, emptyText, rel, emptyNotes) {
+    // emptyLead: 0件のとき、枠の「0件」の直下（ほかの行より先）に出す1行（#1995、会社 IR の確認結果。parts の並び）。
+    function section(title, items, emptyText, rel, emptyNotes, emptyLead) {
       var sec = el('section', { 'class': 'risk-check-section' });
       sec.appendChild(el('h3', null, title + '（' + items.length + '件）'));
       if (rel) { relationsNode(sec, rel, items.length); }
       if (!items.length) {
-        var box = alertBox('unknown', '0件', emptyText);
+        var box = alertBox('unknown', '0件', emptyLead ? null : emptyText);
+        if (emptyLead) {
+          var lead = el('p', { 'class': 'risk-check-security-check' });
+          emptyLead.parts.forEach(function (part) {
+            lead.appendChild(part.href ? link(part.href, part.text) : document.createTextNode(part.text));
+          });
+          box.appendChild(lead);
+          if (emptyText) { box.appendChild(el('p', null, emptyText)); }
+        }
         (emptyNotes || []).forEach(function (text) { box.appendChild(el('p', { 'class': 'risk-check-note' }, text)); });
         sec.appendChild(box);
         return sec;
@@ -2183,14 +2285,16 @@ if (typeof document !== 'undefined') {
         return;
       }
       var head = el('div', { 'class': 'codex-summary-card' });
-      head.appendChild(el('h2', null, v.feedOnlyHeading || (v.code + ' ' + (v.name || '（銘柄名は根拠データにありません）'))));
+      head.appendChild(el('h2', null, v.feedOnlyHeading || v.checkOnlyHeading ||
+        (v.code + ' ' + (v.name || '（銘柄名は根拠データにありません）'))));
       head.appendChild(el('p', { 'class': 'codex-card-question' }, '根拠データの基準日: ' + (v.asOf || '不明')));
       if (v.relationSummary) { head.appendChild(el('p', { 'class': 'codex-card-question' }, v.relationSummary)); }
       // #1877（⭐️ミナ Design Gate 6537987602）: 研究速報だけがある銘柄は、根拠の内訳の段落の代わりに
       // 見出し・基準日の直下（「別の銘柄を調べる」の上）へ状態の1行を普通の段落（太字）で置く。
-      if (v.feedOnlyNotice) {
+      if (v.feedOnlyNotice || v.checkOnlyNotice) {
+        // #1995: 決算予定の確認だけがある銘柄も同じ形（太字の普通の段落）。
         var feedLine = el('p', null);
-        feedLine.appendChild(el('strong', null, v.feedOnlyNotice));
+        feedLine.appendChild(el('strong', null, v.feedOnlyNotice || v.checkOnlyNotice));
         head.appendChild(feedLine);
       } else if (v.directBreakdownParts) {
         var breakdownNode = el('p', { 'class': 'codex-card-question' });
@@ -2221,6 +2325,8 @@ if (typeof document !== 'undefined') {
       }
       // #1877: 研究速報だけがある銘柄は、見出しのカードの1行のすぐ下に研究速報の欄を出す。
       if (v.feedOnlyNotice && v.researchFeed) { result.appendChild(researchFeedNode(v.researchFeed)); }
+      // #1995: 決算予定の確認だけがある銘柄は、見出しのカードのすぐ下に「次に決まること」の欄を出す（下では出さない）。
+      if (v.checkOnlyNotice) { result.appendChild(checkOnlyUpcoming(v)); }
       // #1395 S-DR: 台帳にだけある銘柄は、0 件の欄より先に「未収録」と言う（「根拠0件」の枠と見た目を分ける）。
       if (v.discoveryNotice) {
         // #1793: 発掘の理由は見出しの直後に1行（文として出す。色だけに頼らない）。理由が無ければ従来と同じ枠。
@@ -2234,7 +2340,10 @@ if (typeof document !== 'undefined') {
       result.appendChild(section('間接の根拠（関係を1段たどる）', v.indirect, v.emptyIndirect, v.relations));
       result.appendChild(hypothesesNode(v.hypotheses));
       if (v.discovery) { result.appendChild(discoveryNode(v.discovery)); }
-      result.appendChild(section('次に決まること', v.upcoming, v.emptyUpcoming, null, v.emptyUpcomingSources));
+      if (!v.checkOnlyNotice) {
+        result.appendChild(section('次に決まること', v.upcoming, v.emptyUpcoming, null, v.emptyUpcomingSources,
+          v.emptyUpcomingCheck));
+      }
       if (v.researchFeed && !v.feedOnlyNotice) { result.appendChild(researchFeedNode(v.researchFeed)); }
       var priced = el('section', { 'class': 'risk-check-section' });
       priced.appendChild(el('h3', null, '織り込み'));
@@ -2247,7 +2356,8 @@ if (typeof document !== 'undefined') {
       container.textContent = '';
       rows.forEach(function (row) {
         var b = el('button', { type: 'button', 'class': 'codex-action codex-action--secondary' }, row.code + (row.name ? ' ' + row.name : '') +
-          (row.discoveredOnly ? config.text.known_discovered_only : row.feedOnly ? config.text.known_feed_only : ''));
+          (row.discoveredOnly ? config.text.known_discovered_only : row.feedOnly ? config.text.known_feed_only :
+            row.checkOnly ? (row.checkEarnings ? config.text.known_check_only : config.text.known_check_only_other) : ''));
         b.addEventListener('click', function () { input.value = row.code; requestRender(row.code); });
         container.appendChild(b);
       });
@@ -2288,6 +2398,19 @@ if (typeof document !== 'undefined') {
       if (feedTail) { knownFeedTitle.appendChild(el('span', { 'class': 'risk-check-nowrap' }, feedTail)); }
       knownFeedGroup.hidden = !groups.feedTitle;
       labelGroup(knownFeed, 'risk-check-known-feed-title', !!groups.feedTitle);
+      // #1995: 決算予定の確認のみの入れ子（研究速報のみと同じ作り）。
+      knownButtons(knownCheck, groups.checked);
+      var checkTitle = groups.checkTitle || '';
+      var checkTail = groups.checkTitleTail;
+      knownCheckTitle.textContent = checkTail ? checkTitle.slice(0, checkTitle.length - checkTail.length) : checkTitle;
+      if (checkTail) { knownCheckTitle.appendChild(el('span', { 'class': 'risk-check-nowrap' }, checkTail)); }
+      knownCheckGroup.hidden = !groups.checkTitle;
+      labelGroup(knownCheck, 'risk-check-known-check-title', !!groups.checkTitle);
+    }
+
+    // #1995: 決算予定の確認だけがある銘柄の「次に決まること」（ふつうの銘柄と同じ欄を、見出しのカードの直下に置く）。
+    function checkOnlyUpcoming(v) {
+      return section('次に決まること', v.upcoming, v.emptyUpcoming, null, v.emptyUpcomingSources, v.emptyUpcomingCheck);
     }
 
     form.addEventListener('submit', function (event) {
@@ -2350,7 +2473,8 @@ STYLE = """
 .risk-check-observations > li { min-width: 0; padding-left: var(--codex-space-2); border-left: 2px solid var(--codex-border-emphasis); }
 .risk-check-note { margin: .15rem 0 0 0; color: var(--codex-text-primary); white-space: pre-line; overflow-wrap: anywhere; }
 #risk-check .codex-evidence__meta { margin: .15rem 0; overflow-wrap: anywhere; }
-#risk-check-known .codex-action, #risk-check-known-discovered .codex-action, #risk-check-known-feed .codex-action { min-height: 2.4rem; font-size: .85rem; }
+#risk-check-known .codex-action, #risk-check-known-discovered .codex-action, #risk-check-known-feed .codex-action,
+#risk-check-known-check .codex-action { min-height: 2.4rem; font-size: .85rem; }
 .risk-check-known-discovered { margin: var(--codex-space-3) 0 0 0; }
 .risk-check-again-row { margin: 0; }
 .risk-check-again { display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0 var(--codex-space-1); margin-left: calc(-1 * var(--codex-space-1)); }
@@ -2408,6 +2532,10 @@ permalink: /risk-check/
     <details id="risk-check-known-feed-group" class="codex-disclosure risk-check-known-discovered" hidden>
       <summary id="risk-check-known-feed-title"></summary>
       <div class="codex-disclosure__body"><div id="risk-check-known-feed" class="codex-action-row"></div></div>
+    </details>
+    <details id="risk-check-known-check-group" class="codex-disclosure risk-check-known-discovered" hidden>
+      <summary id="risk-check-known-check-title"></summary>
+      <div class="codex-disclosure__body"><div id="risk-check-known-check" class="codex-action-row"></div></div>
     </details>
   </div>
 </details>
