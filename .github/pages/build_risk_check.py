@@ -141,14 +141,16 @@ S1 の read model（``scripts/risk_check/build_security_risk_index.py`` が作�
 * 「調べられる銘柄」では「根拠あり」に混ぜず、「研究速報のみ・根拠未収録（N件）」の閉じた入れ子に分ける。
 * 速報は根拠ではないので、件数の要約・内訳・情報源の状態は変えない。``feed_only`` の無い古い index では何もしない。
 
-#1995（#1195 D7 続き）会社 IR の決算予定の確認結果（``coverage["events:earnings"].security_check``、#1967）:
+#1995（#1195 D7 続き）予定の情報源（``events:*``）の確認結果（``security_checks``、#1967）。画面に1行で出すのは
+決算（``coverage["events:earnings"].security_check``）の確認結果だけ:
 
 * 「次に決まること」が0件の枠で、確認結果があれば、枠の中の情報源の行より先（「0件」の直下）に1行で言い切る
   （``DATE_NOT_POSTED``＝まだ載っていない／``UNREACHABLE``＝開けず確かめられていない／``DATE_POSTED``＝載っているが
   この画面の予定には未着）。時刻は JST、出典は ``https://`` のリンク、``note`` は文字として出す。確認結果が無いときは今までどおり。
-* 確認の記録だけがある銘柄（``research_scope.check_only``）も検索で選べ、見出しのカードに状態の1行を出し、
+* 確認の記録だけがある銘柄（``research_scope.check_only``。決算以外の ``events:*`` の確認だけの銘柄も含む）も検索で選べ、
+  見出しのカードに状態の1行を出し、
   すぐ下に「次に決まること」の欄を続ける。名前が ``null`` なら「銘柄コード 6524（名前は未登録）」。
-  「調べられる銘柄」では「根拠あり」に混ぜず、「決算予定の確認のみ・根拠未収録（N件）」の閉じた入れ子に分ける。
+  「調べられる銘柄」では「根拠あり」に混ぜず、「予定の確認のみ・根拠未収録（N件）」の閉じた入れ子に分ける。
 * 確認結果は根拠ではないので、件数の要約・内訳・情報源の状態は変えない。``check_only`` の無い古い index では何もしない。
 """
 
@@ -504,8 +506,11 @@ TEXT = {
     "sc_time_unknown": "時刻不明",
     "sc_note": "補足: {note}",
     "sc_only_title": "決算予定を確かめた記録だけがあります。ほかの情報源の材料はまだ集めていません ↓",
+    # ❤️レイ P2-1: 決算以外の予定の情報源（events:*）の確認だけがある銘柄。
+    "sc_only_title_other": "予定の情報源の確認の記録だけがあります。ほかの情報源の材料はまだ集めていません ↓",
     "known_check_only": "（決算予定の確認のみ）",
-    "known_check_title": "決算予定の確認のみ・根拠未収録（{count}件）",
+    "known_check_only_other": "（予定の確認のみ）",
+    "known_check_title": "予定の確認のみ・根拠未収録（{count}件）",
     # #1860（#1647 S4）: 研究速報（レビュー前）。根拠の件数には数えない。最終文言は⭐️ミナの Design Gate で決める。
     "rf_title": "研究速報（レビュー前）",
     "rf_title_count": "研究速報（レビュー前）（{count}件）",
@@ -1533,11 +1538,13 @@ function riskCheckCore(config) {
     return { text: parts.map(function (part) { return part.text; }).join(''), parts: parts };
   }
 
-  // #1995: 決算予定の確認の記録だけがある銘柄か。index の印（check_only）に加えて、確認結果の1行が出せ、
+  // #1995: 予定の情報源（events:*）の確認の記録だけがある銘柄か。index の印（check_only）に加えて、
   // 根拠・仮説・発掘の記録・研究速報の各欄が本当に空のときだけ真にする（古い index・食い違いでは偽＝今までどおり）。
+  // 決算（events:earnings）以外の情報源の確認だけのときも真（❤️レイ P2-1: 「根拠あり」に混ぜない）。
+  // 文言を決算用にするかは checkIsEarnings で分ける。
   function checkOnly(index, sec) {
     var scope = sec && sec.research_scope;
-    if (!scope || scope.check_only !== true || !securityCheckLine(sec)) { return false; }
+    if (!scope || scope.check_only !== true) { return false; }
     return !objectItems(sec.direct).length && !objectItems(sec.indirect).length &&
       !objectItems(sec.upcoming).length && !objectItems(sec.hypotheses).length &&
       !objectItems(sec.discovery_records).length && !objectItems(sec.research_feed).length;
@@ -1705,10 +1712,11 @@ function riskCheckCore(config) {
     var onlyFeed = feedOnly(index, sec);
     var onlyCheck = !onlyFeed && checkOnly(index, sec);
     var checkLine = objectItems(sec.upcoming).length ? null : securityCheckLine(sec);
+    var checkText = securityCheckLine(sec) ? config.text.sc_only_title : config.text.sc_only_title_other;
     return {
       status: 'found',
       // #1995: 決算予定の確認の記録だけがある銘柄。先頭の1行と、名前が無いときの見出し（無ければ null＝今までどおり）。
-      checkOnlyNotice: onlyCheck ? config.text.sc_only_title : null,
+      checkOnlyNotice: onlyCheck ? checkText : null,
       checkOnlyHeading: onlyCheck && !sec.name ? fill(config.text.rf_only_heading, { code: code }) : null,
       // #1995: 「次に決まること」0件の枠で、情報源の行より先に出す会社 IR の確認結果（無ければ null）。
       emptyUpcomingCheck: checkLine,
@@ -1756,7 +1764,7 @@ function riskCheckCore(config) {
       var sec = securities[code] || {};
       var onlyFeed = feedOnly(index, sec);
       return { code: code, name: sec.name || null, discoveredOnly: discoveredOnly(index, sec),
-        feedOnly: onlyFeed, checkOnly: !onlyFeed && checkOnly(index, sec) };
+        feedOnly: onlyFeed, checkOnly: !onlyFeed && checkOnly(index, sec), checkEarnings: !!securityCheckLine(sec) };
     });
   }
 
@@ -2349,7 +2357,7 @@ if (typeof document !== 'undefined') {
       rows.forEach(function (row) {
         var b = el('button', { type: 'button', 'class': 'codex-action codex-action--secondary' }, row.code + (row.name ? ' ' + row.name : '') +
           (row.discoveredOnly ? config.text.known_discovered_only : row.feedOnly ? config.text.known_feed_only :
-            row.checkOnly ? config.text.known_check_only : ''));
+            row.checkOnly ? (row.checkEarnings ? config.text.known_check_only : config.text.known_check_only_other) : ''));
         b.addEventListener('click', function () { input.value = row.code; requestRender(row.code); });
         container.appendChild(b);
       });

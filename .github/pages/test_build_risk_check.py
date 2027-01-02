@@ -4212,7 +4212,7 @@ class SecurityCheckDisplayTest(unittest.TestCase):
         self.assertIsNotNone(view["checkOnlyNotice"])
 
     def test_not_check_only_when_the_mark_or_the_data_says_otherwise(self):
-        cases = {"mark false": _check_only_index(mark=False), "no usable check": _check_only_index(_sc("NO_EVENT"))}
+        cases = {"mark false": _check_only_index(mark=False)}
         old = _check_only_index()
         del old["securities"]["6524"]["research_scope"]["check_only"]
         cases["old index"] = old
@@ -4239,7 +4239,7 @@ class SecurityCheckDisplayTest(unittest.TestCase):
         self.assertNotIn("6524", [row["code"] for row in groups["evidence"]])
         self.assertEqual(["6524"], [row["code"] for row in groups["checked"]])
         self.assertTrue(groups["checked"][0]["checkOnly"])
-        self.assertEqual("決算予定の確認のみ・根拠未収録（1件）", groups["checkTitle"])
+        self.assertEqual("予定の確認のみ・根拠未収録（1件）", groups["checkTitle"])
         self.assertEqual("根拠未収録（1件）", groups["checkTitleTail"])
         none = self.run_js("core.knownGroups(" + json.dumps(INDEX, ensure_ascii=False) + ")")
         self.assertEqual(([], None), (none["checked"], none["checkTitle"]))
@@ -4247,6 +4247,39 @@ class SecurityCheckDisplayTest(unittest.TestCase):
         self.assertIn('id="risk-check-known-check-group"', page)
         self.assertIn("config.text.known_check_only", brc.SCRIPT)
         self.assertEqual("（決算予定の確認のみ）", brc.TEXT["known_check_only"])
+
+    def test_check_only_from_another_event_source_stays_out_of_evidence(self):
+        """❤️レイ P2-1: 決算以外（events:economic）の確認だけで足された銘柄も「根拠あり」に混ぜない。"""
+        sys.path.insert(0, str(ROOT))
+        try:
+            from scripts.risk_check import build_security_risk_index as bsri
+        finally:
+            sys.path.remove(str(ROOT))
+        with tempfile.TemporaryDirectory() as tmp:
+            events = Path(tmp) / bsri.EVENTS_DIR
+            events.mkdir(parents=True)
+            (events / "economic.json").write_text(json.dumps({
+                "as_of": "2026-12-09", "events": [],
+                "security_checks": [{"code": "6524", "result": "DATE_NOT_POSTED",
+                                     "checked_at": "2026-12-09T17:34:00+09:00",
+                                     "source_url": "https://example.com/6524/ir"}],
+            }, ensure_ascii=False), encoding="utf-8")
+            index = bsri.build_index(Path(tmp), bsri.date(2026, 12, 9))
+        self.assertTrue(index["securities"]["6524"]["research_scope"]["check_only"])
+        self.assertIn("security_check", index["securities"]["6524"]["coverage"]["events:economic"])
+        view = self.run_core(index, "6524")
+        self.assertEqual(brc.TEXT["sc_only_title_other"], view["checkOnlyNotice"])
+        self.assertEqual("銘柄コード 6524（名前は未登録）", view["checkOnlyHeading"])
+        self.assertIsNone(view["emptyUpcomingCheck"])  # 1行に出すのは決算の確認結果だけ
+        groups = self.run_js("core.knownGroups(" + json.dumps(index, ensure_ascii=False) + ")")
+        self.assertEqual([], groups["evidence"])
+        self.assertEqual(["6524"], [row["code"] for row in groups["checked"]])
+        self.assertFalse(groups["checked"][0]["checkEarnings"])
+        # 決算の確認が使えない形（不明な result）でも印があれば同じ扱い。
+        view = self.run_core(_check_only_index(_sc("NO_EVENT")), "6524")
+        self.assertEqual(brc.TEXT["sc_only_title_other"], view["checkOnlyNotice"])
+        nodes = self.render_texts(index, "6524")
+        self.assertIn("銘柄コード 6524（名前は未登録）", [n["text"] for n in nodes if n["tag"] == "h2"])
 
     def test_index_builder_output_is_read_as_check_only(self):
         """index の生成側の実際の出力を画面が読む（合成ファイルのみ。6524 DATE_NOT_POSTED の1行）。"""
