@@ -1,0 +1,822 @@
+{
+  "note": "#1867。数は減らす一方にする（check で増加を失敗にする）。",
+  "pages": {
+    "/": {
+      "internal": 0,
+      "negation": 18,
+      "section": 0,
+      "status": 32
+    },
+    "/architecture/design-system-fixture/": {
+      "internal": 0,
+      "negation": 4,
+      "section": 0,
+      "status": 2
+    },
+    "/architecture/investment-decision-os-data-model/": {
+      "internal": 0,
+      "negation": 2,
+      "section": 0,
+      "status": 0
+    },
+    "/architecture/investor-dna-engine/": {
+      "internal": 0,
+      "negation": 5,
+      "section": 0,
+      "status": 4
+    },
+    "/architecture/openai-api-integration/": {
+      "internal": 1,
+      "negation": 0,
+      "section": 0,
+      "status": 2
+    },
+    "/architecture/sado-investment-codex-sitemap-view/": {
+      "internal": 0,
+      "negation": 4,
+      "section": 0,
+      "status": 0
+    },
+    "/architecture/sado-investment-os-runtime-view/": {
+      "internal": 0,
+      "negation": 5,
+      "section": 0,
+      "status": 1
+    },
+    "/companies/ai/6758-sony/": {
+      "internal": 0,
+      "negation": 0,
+      "section": 0,
+      "status": 11
+    },
+    "/companies/infrastructure/ai-dc-strong-watch/": {
+      "internal": 0,
+      "negation": 11,
+      "section": 0,
+      "status": 3
+    },
+    "/companies/mobility/6232-acsl-vs-278a-terra-drone/": {
+      "internal": 0,
+      "negation": 10,
+      "section": 0,
+      "status": 0
+    },
+    "/concepts/bear-base-bull-forward-per/": {
+      "internal": 0,
+      "negation": 1,
+      "section": 0,
+      "status": 3
+    },
+    "/concepts/hypothesis-must-happen-invalidation/": {
+      "internal": 0,
+      "negation": 1,
+      "section": 0,
+      "status": 3
+    },
+    "/concepts/investment-decision-cockpit/": {
+      "internal": 0,
+      "negation": 2,
+      "section": 0,
+      "status": 2
+    },
+    "/concepts/money-flow-candidate-discovery/": {
+      "internal": 0,
+      "negation": 1,
+      "section": 0,
+      "status": 3
+    },
+    "/concepts/pre-trade-what-if-portfolio-impact/": {
+      "internal": 0,
+      "negation": 0,
+      "section": 0,
+      "status": 3
+    },
+    "/decision-cockpit/daihen/": {
+      "internal": 24,
+      "negation": 20,
+      "section": 15,
+      "status": 25
+    },
+    "/framework/": {
+      "internal": 0,
+      "negation": 1,
+      "section": 0,
+      "status": 0
+    },
+    "/market-analysis/2026/2026-08-05/": {
+      "internal": 0,
+      "negation": 1,
+      "section": 0,
+      "status": 0
+    },
+    "/market-analysis/2026/money-flow-detector/": {
+      "internal": 0,
+      "negation": 4,
+      "section": 0,
+      "status": 0
+    },
+    "/market-analysis/2026/sector-rotation/": {
+      "internal": 0,
+      "negation": 8,
+      "section": 0,
+      "status": 0
+    },
+    "/market/intraday/": {
+      "internal": 0,
+      "negation": 1,
+      "section": 0,
+      "status": 0
+    },
+    "/ops/progress/": {
+      "internal": 0,
+      "negation": 17,
+      "section": 0,
+      "status": 15
+    },
+    "/reports/morning/": {
+      "internal": 0,
+      "negation": 0,
+      "section": 0,
+      "status": 1
+    },
+    "/reports/morning/2026-08-07/": {
+      "internal": 1,
+      "negation": 2,
+      "section": 0,
+      "status": 3
+    },
+    "/reports/morning/2026-08-10/": {
+      "internal": 1,
+      "negation": 2,
+      "section": 0,
+      "status": 7
+    },
+    "/reports/morning/2026-08-11/": {
+      "internal": 1,
+      "negation": 2,
+      "section": 0,
+      "status": 1
+    },
+    "/reports/morning/2026-08-12/": {
+      "internal": 1,
+      "negation": 1,
+      "section": 0,
+      "status": 2
+    },
+    "/reports/morning/2026-08-13/": {
+      "internal": 1,
+      "negation": 2,
+      "section": 0,
+      "status": 2
+    },
+    "/reports/morning/2026-08-14/": {
+      "internal": 1,
+      "negation": 2,
+      "section": 0,
+      "status": 7
+    },
+    "/reports/morning/2026-08-17/": {
+      "internal": 1,
+      "negation": 1,
+      "section": 0,
+      "status": 5
+    },
+    "/reports/morning/2026-08-18/": {
+      "internal": 1,
+      "negation": 1,
+      "section": 0,
+      "status": 6
+    },
+    "/reports/morning/2026-08-19/": {
+      "internal": 1,
+      "negation": 3,
+      "section": 0,
+      "status": 5
+    },
+    "/reports/morning/2026-08-20/": {
+      "internal": 1,
+      "negation": 1,
+      "section": 0,
+      "status": 7
+    },
+    "/reports/morning/2026-08-21/": {
+      "internal": 1,
+      "negation": 1,
+      "section": 0,
+      "status": 11
+    },
+    "/reports/morning/2026-08-24/": {
+      "internal": 1,
+      "negation": 3,
+      "section": 0,
+      "status": 8
+    },
+    "/reports/morning/2026-08-25/": {
+      "internal": 1,
+      "negation": 2,
+      "section": 0,
+      "status": 11
+    },
+    "/reports/morning/2026-08-26/": {
+      "internal": 1,
+      "negation": 2,
+      "section": 0,
+      "status": 11
+    },
+    "/reports/morning/2026-08-27/": {
+      "internal": 1,
+      "negation": 1,
+      "section": 0,
+      "status": 4
+    },
+    "/reports/morning/2026-08-28/": {
+      "internal": 1,
+      "negation": 3,
+      "section": 0,
+      "status": 10
+    },
+    "/reports/morning/2026-08-31/": {
+      "internal": 1,
+      "negation": 2,
+      "section": 0,
+      "status": 6
+    },
+    "/reports/morning/2026-09-01/": {
+      "internal": 1,
+      "negation": 1,
+      "section": 0,
+      "status": 8
+    },
+    "/reports/morning/2026-09-02/": {
+      "internal": 1,
+      "negation": 3,
+      "section": 0,
+      "status": 3
+    },
+    "/reports/morning/2026-09-03/": {
+      "internal": 1,
+      "negation": 2,
+      "section": 0,
+      "status": 4
+    },
+    "/reports/morning/2026-09-04/": {
+      "internal": 1,
+      "negation": 2,
+      "section": 0,
+      "status": 6
+    },
+    "/reports/morning/2026-09-07/": {
+      "internal": 1,
+      "negation": 1,
+      "section": 0,
+      "status": 12
+    },
+    "/reports/morning/2026-09-08/": {
+      "internal": 1,
+      "negation": 3,
+      "section": 0,
+      "status": 3
+    },
+    "/reports/morning/2026-09-09/": {
+      "internal": 1,
+      "negation": 2,
+      "section": 0,
+      "status": 5
+    },
+    "/reports/morning/2026-09-10/": {
+      "internal": 1,
+      "negation": 1,
+      "section": 0,
+      "status": 6
+    },
+    "/reports/morning/2026-09-11/": {
+      "internal": 1,
+      "negation": 2,
+      "section": 0,
+      "status": 10
+    },
+    "/reports/morning/2026-09-14/": {
+      "internal": 1,
+      "negation": 3,
+      "section": 0,
+      "status": 3
+    },
+    "/reports/morning/2026-09-15/": {
+      "internal": 1,
+      "negation": 1,
+      "section": 0,
+      "status": 6
+    },
+    "/reports/morning/2026-09-16/": {
+      "internal": 1,
+      "negation": 3,
+      "section": 0,
+      "status": 11
+    },
+    "/reports/morning/2026-09-18/": {
+      "internal": 1,
+      "negation": 1,
+      "section": 0,
+      "status": 5
+    },
+    "/reports/morning/2026-09-21/": {
+      "internal": 1,
+      "negation": 3,
+      "section": 0,
+      "status": 3
+    },
+    "/reports/morning/2026-09-22/": {
+      "internal": 1,
+      "negation": 3,
+      "section": 0,
+      "status": 10
+    },
+    "/reports/morning/2026-09-23/": {
+      "internal": 1,
+      "negation": 1,
+      "section": 0,
+      "status": 10
+    },
+    "/reports/morning/2026-09-24/": {
+      "internal": 1,
+      "negation": 4,
+      "section": 0,
+      "status": 11
+    },
+    "/reports/morning/2026-09-25/": {
+      "internal": 1,
+      "negation": 1,
+      "section": 0,
+      "status": 6
+    },
+    "/reports/morning/2026-09-28/": {
+      "internal": 1,
+      "negation": 2,
+      "section": 0,
+      "status": 5
+    },
+    "/reports/morning/2026-09-29/": {
+      "internal": 1,
+      "negation": 1,
+      "section": 0,
+      "status": 7
+    },
+    "/reports/morning/2026-09-30/": {
+      "internal": 1,
+      "negation": 3,
+      "section": 0,
+      "status": 4
+    },
+    "/reports/morning/2026-10-01/": {
+      "internal": 1,
+      "negation": 1,
+      "section": 0,
+      "status": 7
+    },
+    "/reports/morning/2026-10-02/": {
+      "internal": 1,
+      "negation": 2,
+      "section": 0,
+      "status": 5
+    },
+    "/reports/morning/2026-10-05/": {
+      "internal": 1,
+      "negation": 3,
+      "section": 0,
+      "status": 7
+    },
+    "/reports/morning/2026-10-06/": {
+      "internal": 1,
+      "negation": 3,
+      "section": 0,
+      "status": 14
+    },
+    "/reports/morning/2026-10-07/": {
+      "internal": 1,
+      "negation": 1,
+      "section": 0,
+      "status": 6
+    },
+    "/reports/morning/2026-10-08/": {
+      "internal": 1,
+      "negation": 2,
+      "section": 0,
+      "status": 3
+    },
+    "/reports/morning/2026-10-09/": {
+      "internal": 1,
+      "negation": 2,
+      "section": 0,
+      "status": 4
+    },
+    "/reports/morning/2026-10-12/": {
+      "internal": 1,
+      "negation": 4,
+      "section": 0,
+      "status": 7
+    },
+    "/reports/morning/2026-10-13/": {
+      "internal": 1,
+      "negation": 2,
+      "section": 0,
+      "status": 6
+    },
+    "/reports/morning/2026-10-14/": {
+      "internal": 1,
+      "negation": 3,
+      "section": 0,
+      "status": 9
+    },
+    "/reports/morning/2026-10-15/": {
+      "internal": 1,
+      "negation": 3,
+      "section": 0,
+      "status": 4
+    },
+    "/reports/morning/2026-10-16/": {
+      "internal": 1,
+      "negation": 2,
+      "section": 0,
+      "status": 7
+    },
+    "/reports/morning/2026-10-19/": {
+      "internal": 1,
+      "negation": 1,
+      "section": 0,
+      "status": 7
+    },
+    "/reports/morning/2026-10-20/": {
+      "internal": 1,
+      "negation": 2,
+      "section": 0,
+      "status": 2
+    },
+    "/reports/morning/2026-10-21/": {
+      "internal": 1,
+      "negation": 2,
+      "section": 0,
+      "status": 4
+    },
+    "/reports/morning/2026-10-22/": {
+      "internal": 1,
+      "negation": 2,
+      "section": 0,
+      "status": 4
+    },
+    "/reports/morning/2026-10-23/": {
+      "internal": 1,
+      "negation": 2,
+      "section": 0,
+      "status": 3
+    },
+    "/reports/morning/2026-10-26/": {
+      "internal": 1,
+      "negation": 1,
+      "section": 0,
+      "status": 11
+    },
+    "/reports/morning/2026-10-27/": {
+      "internal": 1,
+      "negation": 1,
+      "section": 0,
+      "status": 5
+    },
+    "/reports/morning/2026-10-28/": {
+      "internal": 1,
+      "negation": 2,
+      "section": 0,
+      "status": 10
+    },
+    "/reports/morning/2026-10-29/": {
+      "internal": 1,
+      "negation": 2,
+      "section": 0,
+      "status": 2
+    },
+    "/reports/morning/2026-10-30/": {
+      "internal": 1,
+      "negation": 2,
+      "section": 0,
+      "status": 5
+    },
+    "/reports/morning/2026-11-02/": {
+      "internal": 1,
+      "negation": 2,
+      "section": 0,
+      "status": 4
+    },
+    "/reports/morning/2026-11-03/": {
+      "internal": 1,
+      "negation": 1,
+      "section": 0,
+      "status": 6
+    },
+    "/reports/morning/2026-11-04/": {
+      "internal": 1,
+      "negation": 1,
+      "section": 0,
+      "status": 9
+    },
+    "/reports/morning/2026-11-05/": {
+      "internal": 1,
+      "negation": 2,
+      "section": 0,
+      "status": 9
+    },
+    "/reports/morning/2026-11-06/": {
+      "internal": 1,
+      "negation": 1,
+      "section": 0,
+      "status": 7
+    },
+    "/reports/morning/2026-11-09/": {
+      "internal": 1,
+      "negation": 2,
+      "section": 0,
+      "status": 7
+    },
+    "/reports/morning/2026-11-10/": {
+      "internal": 1,
+      "negation": 1,
+      "section": 0,
+      "status": 8
+    },
+    "/reports/morning/2026-11-11/": {
+      "internal": 1,
+      "negation": 2,
+      "section": 0,
+      "status": 15
+    },
+    "/reports/morning/2026-11-12/": {
+      "internal": 1,
+      "negation": 2,
+      "section": 0,
+      "status": 13
+    },
+    "/reports/morning/2026-11-13/": {
+      "internal": 1,
+      "negation": 2,
+      "section": 0,
+      "status": 9
+    },
+    "/reports/morning/2026-11-16/": {
+      "internal": 1,
+      "negation": 2,
+      "section": 0,
+      "status": 6
+    },
+    "/reports/morning/2026-11-17/": {
+      "internal": 1,
+      "negation": 2,
+      "section": 0,
+      "status": 16
+    },
+    "/reports/morning/2026-11-18/": {
+      "internal": 1,
+      "negation": 3,
+      "section": 0,
+      "status": 14
+    },
+    "/reports/morning/2026-11-19/": {
+      "internal": 1,
+      "negation": 3,
+      "section": 0,
+      "status": 11
+    },
+    "/reports/morning/2026-11-20/": {
+      "internal": 1,
+      "negation": 3,
+      "section": 0,
+      "status": 2
+    },
+    "/reports/morning/2026-11-23/": {
+      "internal": 1,
+      "negation": 3,
+      "section": 0,
+      "status": 8
+    },
+    "/reports/morning/2026-11-24/": {
+      "internal": 1,
+      "negation": 2,
+      "section": 0,
+      "status": 13
+    },
+    "/reports/morning/2026-11-25/": {
+      "internal": 1,
+      "negation": 2,
+      "section": 0,
+      "status": 14
+    },
+    "/reports/morning/2026-11-26/": {
+      "internal": 1,
+      "negation": 1,
+      "section": 0,
+      "status": 9
+    },
+    "/reports/morning/2026-11-27/": {
+      "internal": 1,
+      "negation": 2,
+      "section": 0,
+      "status": 13
+    },
+    "/reports/morning/2026-11-30/": {
+      "internal": 1,
+      "negation": 3,
+      "section": 0,
+      "status": 10
+    },
+    "/reports/morning/2026-12-01/": {
+      "internal": 1,
+      "negation": 1,
+      "section": 0,
+      "status": 13
+    },
+    "/reports/morning/2026-12-02/": {
+      "internal": 1,
+      "negation": 8,
+      "section": 0,
+      "status": 11
+    },
+    "/reports/morning/2026-12-03/": {
+      "internal": 1,
+      "negation": 2,
+      "section": 0,
+      "status": 8
+    },
+    "/reports/morning/2026-12-04/": {
+      "internal": 1,
+      "negation": 2,
+      "section": 0,
+      "status": 13
+    },
+    "/reports/morning/2026-12-07/": {
+      "internal": 1,
+      "negation": 2,
+      "section": 0,
+      "status": 10
+    },
+    "/reports/morning/2026-12-08/": {
+      "internal": 1,
+      "negation": 2,
+      "section": 0,
+      "status": 17
+    },
+    "/reports/morning/2026-12-09/": {
+      "internal": 1,
+      "negation": 2,
+      "section": 0,
+      "status": 12
+    },
+    "/reports/morning/2026-12-10/": {
+      "internal": 1,
+      "negation": 1,
+      "section": 0,
+      "status": 8
+    },
+    "/reports/morning/2026-12-11/": {
+      "internal": 1,
+      "negation": 4,
+      "section": 0,
+      "status": 1
+    },
+    "/reports/morning/2026-12-16/": {
+      "internal": 1,
+      "negation": 3,
+      "section": 0,
+      "status": 1
+    },
+    "/reports/morning/2026-12-17/": {
+      "internal": 1,
+      "negation": 1,
+      "section": 0,
+      "status": 1
+    },
+    "/reports/morning/2026-12-18/": {
+      "internal": 1,
+      "negation": 1,
+      "section": 0,
+      "status": 1
+    },
+    "/reports/morning/2026-12-21/": {
+      "internal": 1,
+      "negation": 1,
+      "section": 0,
+      "status": 1
+    },
+    "/reports/morning/2026-12-22/": {
+      "internal": 1,
+      "negation": 6,
+      "section": 0,
+      "status": 1
+    },
+    "/reports/morning/2026-12-23/": {
+      "internal": 1,
+      "negation": 1,
+      "section": 0,
+      "status": 1
+    },
+    "/reports/morning/2026-12-24/": {
+      "internal": 1,
+      "negation": 3,
+      "section": 0,
+      "status": 1
+    },
+    "/reports/morning/2026-12-25/": {
+      "internal": 1,
+      "negation": 1,
+      "section": 0,
+      "status": 1
+    },
+    "/reports/morning/2026-12-28/": {
+      "internal": 1,
+      "negation": 2,
+      "section": 0,
+      "status": 1
+    },
+    "/research-feed/": {
+      "internal": 0,
+      "negation": 1,
+      "section": 0,
+      "status": 8
+    },
+    "/research/ai-key-person-watch/": {
+      "internal": 0,
+      "negation": 0,
+      "section": 0,
+      "status": 2
+    },
+    "/research/ai-key-person-watch/2026/2026-12/": {
+      "internal": 0,
+      "negation": 0,
+      "section": 0,
+      "status": 4
+    },
+    "/research/developing-signals/": {
+      "internal": 0,
+      "negation": 2,
+      "section": 0,
+      "status": 0
+    },
+    "/research/investor-dna/": {
+      "internal": 0,
+      "negation": 1,
+      "section": 0,
+      "status": 45
+    },
+    "/research/market-compass/": {
+      "internal": 0,
+      "negation": 2,
+      "section": 0,
+      "status": 78
+    },
+    "/research/market-phase/ai-semiconductor/": {
+      "internal": 0,
+      "negation": 2,
+      "section": 0,
+      "status": 0
+    },
+    "/research/morning-dataset/": {
+      "internal": 0,
+      "negation": 71,
+      "section": 0,
+      "status": 132
+    },
+    "/risk-check/": {
+      "internal": 0,
+      "negation": 2,
+      "section": 0,
+      "status": 0
+    },
+    "/risk-preflight/": {
+      "internal": 0,
+      "negation": 15,
+      "section": 0,
+      "status": 8
+    },
+    "/trade-analysis/": {
+      "internal": 0,
+      "negation": 1,
+      "section": 0,
+      "status": 0
+    },
+    "/trade-journal/": {
+      "internal": 0,
+      "negation": 1,
+      "section": 0,
+      "status": 0
+    },
+    "/trade-journal/2026/08/2026-08-12/": {
+      "internal": 0,
+      "negation": 0,
+      "section": 0,
+      "status": 2
+    },
+    "/yume/": {
+      "internal": 0,
+      "negation": 3,
+      "section": 0,
+      "status": 0
+    }
+  },
+  "schema": "pages-readability-baseline-v1"
+}

@@ -277,6 +277,17 @@ jobs:
           source: ./site-src
           destination: ./_site
 
+      - name: Readability check (#1867)
+        # PR では、基準値より状態コード・内部ID・否定や言い訳の文・節番号の参照が増えたら失敗にする。
+        if: github.event_name == 'pull_request'
+        run: python3 scripts/pages_readability.py check _site
+
+      - name: Readability report (#1867)
+        # main への公開では止めず、数の一覧を実行の要約に書くだけにする。
+        if: github.event_name != 'pull_request'
+        continue-on-error: true
+        run: python3 scripts/pages_readability.py report _site >> "$GITHUB_STEP_SUMMARY"
+
       - name: Verify published routes
         shell: bash
         run: |
