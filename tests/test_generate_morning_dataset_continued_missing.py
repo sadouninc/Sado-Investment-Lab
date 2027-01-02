@@ -363,5 +363,69 @@ class ContinuedMissingWarningTest(unittest.TestCase):
         self.assertEqual(result["warnings"][:index] + result["warnings"][index + 1:], before[:index] + before[index + 1:])
 
 
+class ContinuedMissingNoteEdgeTest(unittest.TestCase):
+    """#1989 (#1987 review P3-1): unreadable rows are skipped; a missing date shows as ``?``.
+
+    These paths do not occur from today's caller; the tests pin the current behaviour only.
+    """
+
+    WTI_ROW = {"key": "wti", "symbol": "CL=F", "previous_as_of": "2026-12-31"}
+
+    # (a)
+    def test_unreadable_rows_are_skipped_and_the_readable_one_is_kept(self) -> None:
+        rows = [
+            {"symbol": "^SOX", "previous_as_of": "2026-12-31"},  # key missing
+            {"key": "sox", "symbol": "", "previous_as_of": "2026-12-31"},  # symbol empty
+            {"key": 7, "symbol": "^VIX", "previous_as_of": "2026-12-31"},  # key not a string
+            "vix(^VIX)",  # not a dict
+            None,
+            dict(self.WTI_ROW),
+        ]
+        self.assertEqual(
+            gen.continued_missing_note(rows),
+            "（前回の朝データ 2026-12-31 から続けて欠け: wti(CL=F)）",
+        )
+
+    # (b)
+    def test_all_rows_unreadable_is_none_and_warnings_are_unchanged(self) -> None:
+        rows = [
+            {"symbol": "CL=F", "previous_as_of": "2026-12-31"},
+            {"key": "wti", "symbol": "", "previous_as_of": "2026-12-31"},
+            {"key": ["wti"], "symbol": "CL=F"},
+            {"key": "", "symbol": "CL=F"},
+            "wti(CL=F)",
+            42,
+        ]
+        self.assertIsNone(gen.continued_missing_note(rows))
+        base = [MARKET_LINE] + OTHER_WARNINGS
+        payload = {"market": {"coverage": {"continued_missing": rows}}, "warnings": list(base)}
+        self.assertEqual(gen.append_continued_missing_to_warning(payload)["warnings"], base)
+
+    # (c)
+    def test_missing_empty_or_non_string_date_shows_question_mark(self) -> None:
+        for name, row in {
+            "previous_as_of missing": {"key": "wti", "symbol": "CL=F"},
+            "previous_as_of empty": {"key": "wti", "symbol": "CL=F", "previous_as_of": ""},
+            "previous_as_of a number": {"key": "wti", "symbol": "CL=F", "previous_as_of": 20261231},
+        }.items():
+            with self.subTest(name):
+                self.assertEqual(
+                    gen.continued_missing_note([row]),
+                    "（前回の朝データ ? から続けて欠け: wti(CL=F)）",
+                )
+
+    def test_question_mark_group_and_dated_group_are_joined(self) -> None:
+        rows = [
+            dict(self.WTI_ROW),
+            {"key": "sox", "symbol": "^SOX"},
+            {"key": "vix", "symbol": "^VIX", "previous_as_of": ""},
+        ]
+        self.assertEqual(
+            gen.continued_missing_note(rows),
+            "（前回の朝データ 2026-12-31 から続けて欠け: wti(CL=F)；"
+            "前回の朝データ ? から続けて欠け: sox(^SOX)、vix(^VIX)）",
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
