@@ -88,7 +88,7 @@
   },
   "research_feed_source": {
     "status": "OK",
-    "generated_at": "2027-01-02T06:57:48+00:00",
+    "generated_at": "2027-01-02T08:57:47+00:00",
     "reason": null,
     "skipped_tickers": 0
   },
@@ -204,7 +204,8 @@
           "status": "DISCOVERED_ONLY",
           "count": 1
         },
-        "feed_only": false
+        "feed_only": false,
+        "check_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -329,7 +330,8 @@
           "status": "DISCOVERED_ONLY",
           "count": 1
         },
-        "feed_only": false
+        "feed_only": false,
+        "check_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -454,7 +456,8 @@
           "status": "LISTED",
           "count": 1
         },
-        "feed_only": false
+        "feed_only": false,
+        "check_only": false
       },
       "hypotheses": [
         {
@@ -639,7 +642,8 @@
           "status": "DISCOVERED_ONLY",
           "count": 1
         },
-        "feed_only": false
+        "feed_only": false,
+        "check_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -804,7 +808,8 @@
           "status": "LISTED",
           "count": 1
         },
-        "feed_only": false
+        "feed_only": false,
+        "check_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -1067,7 +1072,8 @@
           "status": "NOT_LISTED",
           "count": 0
         },
-        "feed_only": false
+        "feed_only": false,
+        "check_only": false
       },
       "hypotheses": [],
       "discovery_records": [],
@@ -1184,7 +1190,8 @@
           "status": "DISCOVERED_ONLY",
           "count": 1
         },
-        "feed_only": false
+        "feed_only": false,
+        "check_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -1309,7 +1316,8 @@
           "status": "DISCOVERED_ONLY",
           "count": 1
         },
-        "feed_only": false
+        "feed_only": false,
+        "check_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -1454,7 +1462,8 @@
           "status": "NOT_LISTED",
           "count": 0
         },
-        "feed_only": false
+        "feed_only": false,
+        "check_only": false
       },
       "hypotheses": [],
       "discovery_records": [],
@@ -1571,7 +1580,8 @@
           "status": "LISTED",
           "count": 1
         },
-        "feed_only": false
+        "feed_only": false,
+        "check_only": false
       },
       "hypotheses": [
         {
@@ -1779,7 +1789,8 @@
           "status": "DISCOVERED_ONLY",
           "count": 1
         },
-        "feed_only": false
+        "feed_only": false,
+        "check_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -1922,7 +1933,8 @@
           "status": "NOT_LISTED",
           "count": 0
         },
-        "feed_only": false
+        "feed_only": false,
+        "check_only": false
       },
       "hypotheses": [],
       "discovery_records": [],
@@ -2095,7 +2107,8 @@
           "status": "LISTED",
           "count": 1
         },
-        "feed_only": false
+        "feed_only": false,
+        "check_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -2271,7 +2284,8 @@
           "status": "LISTED",
           "count": 1
         },
-        "feed_only": false
+        "feed_only": false,
+        "check_only": false
       },
       "hypotheses": [
         {
@@ -2456,7 +2470,8 @@
           "status": "DISCOVERED_ONLY",
           "count": 1
         },
-        "feed_only": false
+        "feed_only": false,
+        "check_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -2581,7 +2596,8 @@
           "status": "DISCOVERED_ONLY",
           "count": 1
         },
-        "feed_only": false
+        "feed_only": false,
+        "check_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -2706,7 +2722,8 @@
           "status": "DISCOVERED_ONLY",
           "count": 1
         },
-        "feed_only": false
+        "feed_only": false,
+        "check_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -2831,7 +2848,8 @@
           "status": "DISCOVERED_ONLY",
           "count": 1
         },
-        "feed_only": false
+        "feed_only": false,
+        "check_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -2956,7 +2974,8 @@
           "status": "DISCOVERED_ONLY",
           "count": 1
         },
-        "feed_only": false
+        "feed_only": false,
+        "check_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -3081,7 +3100,8 @@
           "status": "DISCOVERED_ONLY",
           "count": 1
         },
-        "feed_only": false
+        "feed_only": false,
+        "check_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -3206,7 +3226,8 @@
           "status": "DISCOVERED_ONLY",
           "count": 1
         },
-        "feed_only": false
+        "feed_only": false,
+        "check_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -3331,7 +3352,8 @@
           "status": "DISCOVERED_ONLY",
           "count": 1
         },
-        "feed_only": false
+        "feed_only": false,
+        "check_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -3456,7 +3478,8 @@
           "status": "DISCOVERED_ONLY",
           "count": 1
         },
-        "feed_only": false
+        "feed_only": false,
+        "check_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -3635,7 +3658,8 @@
           "status": "LISTED",
           "count": 1
         },
-        "feed_only": false
+        "feed_only": false,
+        "check_only": false
       },
       "hypotheses": [
         {
@@ -3894,7 +3918,8 @@
           "status": "LISTED",
           "count": 1
         },
-        "feed_only": false
+        "feed_only": false,
+        "check_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -4036,7 +4061,8 @@
           "status": "DISCOVERED_ONLY",
           "count": 1
         },
-        "feed_only": false
+        "feed_only": false,
+        "check_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -4177,7 +4203,8 @@
           "status": "LISTED",
           "count": 1
         },
-        "feed_only": false
+        "feed_only": false,
+        "check_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -4302,7 +4329,8 @@
           "status": "DISCOVERED_ONLY",
           "count": 1
         },
-        "feed_only": false
+        "feed_only": false,
+        "check_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -4427,7 +4455,8 @@
           "status": "DISCOVERED_ONLY",
           "count": 1
         },
-        "feed_only": false
+        "feed_only": false,
+        "check_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -4570,7 +4599,8 @@
           "status": "LISTED",
           "count": 1
         },
-        "feed_only": false
+        "feed_only": false,
+        "check_only": false
       },
       "hypotheses": [
         {
@@ -4794,7 +4824,8 @@
           "status": "NOT_LISTED",
           "count": 0
         },
-        "feed_only": true
+        "feed_only": true,
+        "check_only": false
       },
       "hypotheses": [],
       "discovery_records": [],
@@ -4945,7 +4976,8 @@
           "status": "LISTED",
           "count": 1
         },
-        "feed_only": false
+        "feed_only": false,
+        "check_only": false
       },
       "hypotheses": [
         {
@@ -5150,7 +5182,8 @@
           "status": "DISCOVERED_ONLY",
           "count": 1
         },
-        "feed_only": false
+        "feed_only": false,
+        "check_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -5275,7 +5308,8 @@
           "status": "DISCOVERED_ONLY",
           "count": 1
         },
-        "feed_only": false
+        "feed_only": false,
+        "check_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -5400,7 +5434,8 @@
           "status": "LISTED",
           "count": 1
         },
-        "feed_only": false
+        "feed_only": false,
+        "check_only": false
       },
       "hypotheses": [
         {
@@ -5587,7 +5622,8 @@
           "status": "DISCOVERED_ONLY",
           "count": 1
         },
-        "feed_only": false
+        "feed_only": false,
+        "check_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -5712,7 +5748,8 @@
           "status": "DISCOVERED_ONLY",
           "count": 1
         },
-        "feed_only": false
+        "feed_only": false,
+        "check_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -5837,7 +5874,8 @@
           "status": "DISCOVERED_ONLY",
           "count": 1
         },
-        "feed_only": false
+        "feed_only": false,
+        "check_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -5962,7 +6000,8 @@
           "status": "DISCOVERED_ONLY",
           "count": 1
         },
-        "feed_only": false
+        "feed_only": false,
+        "check_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -6087,7 +6126,8 @@
           "status": "DISCOVERED_ONLY",
           "count": 1
         },
-        "feed_only": false
+        "feed_only": false,
+        "check_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -6212,7 +6252,8 @@
           "status": "DISCOVERED_ONLY",
           "count": 1
         },
-        "feed_only": false
+        "feed_only": false,
+        "check_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -6337,7 +6378,8 @@
           "status": "DISCOVERED_ONLY",
           "count": 1
         },
-        "feed_only": false
+        "feed_only": false,
+        "check_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -6462,7 +6504,8 @@
           "status": "DISCOVERED_ONLY",
           "count": 1
         },
-        "feed_only": false
+        "feed_only": false,
+        "check_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -6624,7 +6667,8 @@
           "status": "LISTED",
           "count": 1
         },
-        "feed_only": false
+        "feed_only": false,
+        "check_only": false
       },
       "hypotheses": [
         {
@@ -6936,7 +6980,8 @@
           "status": "NOT_LISTED",
           "count": 0
         },
-        "feed_only": false
+        "feed_only": false,
+        "check_only": false
       },
       "hypotheses": [],
       "discovery_records": [],
@@ -7053,7 +7098,8 @@
           "status": "DISCOVERED_ONLY",
           "count": 1
         },
-        "feed_only": false
+        "feed_only": false,
+        "check_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -7196,7 +7242,8 @@
           "status": "DISCOVERED_ONLY",
           "count": 1
         },
-        "feed_only": false
+        "feed_only": false,
+        "check_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -7321,7 +7368,8 @@
           "status": "DISCOVERED_ONLY",
           "count": 1
         },
-        "feed_only": false
+        "feed_only": false,
+        "check_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -7446,7 +7494,8 @@
           "status": "DISCOVERED_ONLY",
           "count": 1
         },
-        "feed_only": false
+        "feed_only": false,
+        "check_only": false
       },
       "hypotheses": [],
       "discovery_records": [
@@ -7571,7 +7620,8 @@
           "status": "DISCOVERED_ONLY",
           "count": 1
         },
-        "feed_only": false
+        "feed_only": false,
+        "check_only": false
       },
       "hypotheses": [],
       "discovery_records": [
