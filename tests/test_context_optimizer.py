@@ -602,5 +602,61 @@ class MarketCoverageTest(unittest.TestCase):
         self.assertEqual({"coverage": {"available": 10}}, optimized["market"])
 
 
+class TruncatedMarketCoverageTest(unittest.TestCase):
+    """#1991: when the second pass replaces market by a preview, market.coverage is kept beside it."""
+
+    COVERAGE = MarketCoverageTest.FORWARDED
+
+    def _big_market(self, coverage=None) -> dict:
+        market = {"phase": "AI_BULL", "leaders": [{"code": str(i), "note": "x" * 1_000} for i in range(10)]}
+        if coverage is not None:
+            market["coverage"] = {**deepcopy(coverage), "failure_details": [{"series": "wti(CL=F)"}]}
+        return market
+
+    def test_truncated_market_keeps_the_forwarded_coverage(self) -> None:
+        optimized, diagnostics = optimize_dataset(
+            _dataset("OK", market=self._big_market(self.COVERAGE)), max_chars=8_000
+        )
+        market = optimized["market"]
+        self.assertEqual("TRUNCATED_BY_CONTEXT_OPTIMIZER", market["status"])
+        self.assertEqual(5_000, len(market["preview"]))
+        self.assertEqual(self.COVERAGE, market["coverage"])
+        self.assertEqual({"status", "preview", "coverage"}, set(market))
+        self.assertEqual("OK", diagnostics["status"])
+        self.assertNotIn("optimizer_warning", optimized)
+
+    def test_truncated_market_without_coverage_adds_no_key(self) -> None:
+        for coverage in (None, {}):
+            with self.subTest(coverage=coverage):
+                market = self._big_market()
+                if coverage is not None:
+                    market["coverage"] = coverage
+                optimized, _ = optimize_dataset(_dataset("OK", market=market), max_chars=8_000)
+                self.assertEqual({"status", "preview"}, set(optimized["market"]))
+
+    def test_coverage_survives_the_last_pass(self) -> None:
+        candidates = [{"code": str(i), "reason": "y" * 400} for i in range(10)]
+        for max_chars in (7_000, 1_000):
+            with self.subTest(max_chars=max_chars):
+                optimized, diagnostics = optimize_dataset(
+                    _dataset("OK", market=self._big_market(self.COVERAGE), candidates=candidates),
+                    max_chars=max_chars,
+                )
+                self.assertIn("optimizer_warning", optimized)
+                self.assertIsNone(optimized["watchlist"])
+                self.assertEqual(self.COVERAGE, optimized["market"]["coverage"])
+                chars = len(json.dumps(optimized, ensure_ascii=False, separators=(",", ":")))
+                self.assertEqual(chars, diagnostics["optimized_prompt_chars"])
+                self.assertEqual("OK" if chars <= max_chars else "OVER_LIMIT", diagnostics["status"])
+        self.assertEqual("OVER_LIMIT", diagnostics["status"])
+
+    def test_within_the_limit_market_is_not_truncated(self) -> None:
+        optimized, diagnostics = optimize_dataset(_dataset("OK", market=self._big_market(self.COVERAGE)))
+        self.assertEqual("AI_BULL", optimized["market"]["phase"])
+        self.assertNotIn("status", optimized["market"])
+        self.assertEqual(self.COVERAGE, optimized["market"]["coverage"])
+        self.assertEqual("OK", diagnostics["status"])
+
+
 if __name__ == "__main__":
     unittest.main()
