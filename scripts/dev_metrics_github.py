@@ -104,8 +104,11 @@ _HANDOFF_FIELD_NONE_RE = re.compile(r"^none(?![A-Za-z0-9_])(.*)$", re.IGNORECASE
 _READY_STATUS_RE = re.compile(
     r"^[ \t>*-]*\**Status\**[ \t]*[:：][ \t]*[*`]*(READY_FOR_IMPLEMENTATION|READY_AFTER_PREFLIGHT)\b", re.M
 )
+# A short ASCII qualifier may come before 判定 on the heading line (#2006):
+# ⭐️ミナ writes ``## Design / UX 判定: CHANGES_REQUIRED``.  A sentence such as
+# ``本判定が CHANGES_REQUIRED の間は…`` has no colon after 判定 and is not read.
 _VERDICT_RE = re.compile(
-    r"^\s*#*\s*(?:技術判定|判定|Verdict)\s*[:：]\s*[*`]*\s*(CHANGES_REQUIRED|CHANGES_REQUESTED|REQUEST_CHANGES)\b",
+    r"^\s*#*\s*(?:技術判定|(?:[A-Za-z][A-Za-z /&-]{0,30})?判定|Verdict)\s*[:：]\s*[*`]*\s*(CHANGES_REQUIRED|CHANGES_REQUESTED|REQUEST_CHANGES)\b",
     re.M | re.I,
 )
 # ``evidence=`` runs to the end of the line or up to `` by=`` (#1800), so an
