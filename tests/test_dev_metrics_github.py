@@ -49,8 +49,18 @@ class FakeTransport:
         return {route["list_key"]: chunk} if route.get("list_key") else chunk
 
 
+SEARCH_PATH = "/search/issues"
+
+
+def _add_q4_route(fx):
+    """Q4 (#2009) searches 🌊ナギ's Issues; the shared fixtures have none."""
+
+    fx["responses"].setdefault(SEARCH_PATH, {"json": {"total_count": 0, "incomplete_results": False, "items": []}})
+    return fx
+
+
 def load_fixture():
-    return json.loads(FIXTURE.read_text(encoding="utf-8"))
+    return _add_q4_route(json.loads(FIXTURE.read_text(encoding="utf-8")))
 
 
 def run(fixture=None, now=None, transport_cls=None, **kwargs):
@@ -136,7 +146,7 @@ class ContractTest(unittest.TestCase):
 
     def test_unknown_metrics_carry_reason_not_zero(self):
         report, _ = run()
-        for key in ("R2", "Q4"):
+        for key in ("R2",):
             metric = report["metrics"][key]
             self.assertEqual("UNKNOWN", metric["status"])
             self.assertTrue(metric["reason"])
@@ -275,10 +285,12 @@ class VolumeAndQualityTest(unittest.TestCase):
         self.assertEqual("UNKNOWN", q3["status"])
         self.assertIn("106", q3["reason"])
 
-    def test_q4_and_r2_unknown(self):
+    def test_r2_unknown_and_q4_measured_zero(self):
         metrics = run()[0]["metrics"]
         self.assertIn("#1144", metrics["R2"]["reason"])
-        self.assertIn("#1192", metrics["Q4"]["reason"])
+        # No 🌊ナギ registrations in the shared fixture: a measured zero.
+        self.assertEqual("MEASURED", metrics["Q4"]["status"])
+        self.assertEqual(0, metrics["Q4"]["value"])
 
 
 class FlowAndReachTest(unittest.TestCase):
@@ -781,7 +793,7 @@ HANDOFF_FIXTURE = Path(__file__).parent / "fixtures" / "dev_metrics" / "scenario
 
 
 def run_f1_handoff(mutate=None):
-    fx = json.loads(HANDOFF_FIXTURE.read_text(encoding="utf-8"))
+    fx = _add_q4_route(json.loads(HANDOFF_FIXTURE.read_text(encoding="utf-8")))
     if mutate:
         mutate(fx)
     reader = dm.Reader(FakeTransport(fx["responses"]), fx["repo"], per_page=fx["per_page"])
@@ -939,7 +951,7 @@ class Q3GateAuxTest(unittest.TestCase):
     """#1313 (M2.3): Q3 split into merge gate checks and Q3-aux."""
 
     def q3(self, *cases, mutate=None):
-        fx = json.loads(Q3_FIXTURE.read_text(encoding="utf-8"))
+        fx = _add_q4_route(json.loads(Q3_FIXTURE.read_text(encoding="utf-8")))
         if mutate:
             mutate(fx)
         reader = dm.Reader(FakeTransport(fx["responses"]), fx["repo"], per_page=fx["per_page"])
@@ -1478,3 +1490,170 @@ class HandoffIssueCommentWordTest(unittest.TestCase):
             found, state, detail = dm._declared_handoff(reader, self.pr(value))
             self.assertIsNone(found)
             self.assertEqual((dm.HANDOFF_FIELD_INVALID, "issue_mismatch"), (state, detail), value)
+
+
+# --------------------------------------------------------------------------
+# Q4 (#2009): 🌊ナギ's anomaly registrations
+# --------------------------------------------------------------------------
+
+NAGI = "From: 🌊ナギ [NAGI_SCHEDULED]"
+
+
+def _q4_issue(number, first_line, created, closed=None, body="", pr=False):
+    item = {
+        "number": number,
+        "created_at": created,
+        "closed_at": closed,
+        "state": "closed" if closed else "open",
+        "body": f"{first_line}\n{body}",
+    }
+    if pr:
+        item["pull_request"] = {"url": "x"}
+    return item
+
+
+def _q4_items():
+    # Fixture day 2026-12-02 JST = 2026-12-01T15:00Z .. 2026-12-02T15:00Z (as_of = end).
+    return [
+        _q4_issue(10, NAGI, "2026-11-30T00:00:00Z", body="種別: 異常の登録\n優先度の提案: P2（確定は🎐リン）"),
+        _q4_issue(11, NAGI + "（担当契約 #1192）", "2026-11-29T00:00:00Z", body="種別: 監視ログ（担当契約 #1192 の成果物）"),
+        _q4_issue(
+            12, NAGI, "2026-12-02T01:00:00Z", closed="2026-12-02T10:00:00Z",
+            body="種別: 本番異常 — 優先度の提案: **P0**（朝のデータが生成されない）",
+        ),
+        # Closed after as_of: still open at the cutoff, not closed on the day.
+        _q4_issue(
+            13, NAGI, "2026-12-01T00:00:00Z", closed="2026-12-02T16:00:00Z",
+            body="種別: 本番の異常\n優先度の提案: **高**（割当は🎐リン）",
+        ),
+        _q4_issue(14, "From: 🎐リン [RIN_CLAUDE_SCHEDULED]", "2026-12-02T02:00:00Z", body=f"CC: {NAGI}"),
+        _q4_issue(15, NAGI, "2026-12-02T03:00:00Z", body="優先度の提案: P1", pr=True),
+        # Leading blank lines; the heading form is not read (UNKNOWN, not guessed).
+        _q4_issue(16, "\n\n" + NAGI, "2026-12-02T05:00:00Z", body="種別: 本番の異常\n## 優先度の提案\nP1"),
+        # ``監視ログ`` only inside the parenthesis: an anomaly, not the log.
+        _q4_issue(
+            17, NAGI, "2026-11-20T00:00:00Z", closed="2026-11-25T00:00:00Z",
+            body="種別: 本番品質監視の異常登録（担当契約 #1192、監視ログ #1279）\n優先度の提案: P3",
+        ),
+        _q4_issue(18, NAGI, "2026-12-02T16:00:00Z", body="優先度の提案: P0"),  # after as_of
+    ]
+
+
+class SearchTransport(FakeTransport):
+    """Serves ``/search/issues`` page by page with ``total_count``."""
+
+    def __init__(self, responses, items=None, incomplete_page=None, fail_page=None, total=None, shape=None):
+        super().__init__(responses)
+        self.items = _q4_items() if items is None else items
+        self.incomplete_page = incomplete_page
+        self.fail_page = fail_page
+        self.total = total
+        self.shape = shape
+
+    def get(self, path, params):
+        if path != SEARCH_PATH:
+            return super().get(path, params)
+        self.calls.append(("GET", path, dict(params)))
+        page, size = params["page"], params["per_page"]
+        if page == self.fail_page:
+            raise dm.ApiError(502, path, "fixture error")
+        if self.shape is not None:
+            return self.shape
+        return {
+            "total_count": len(self.items) if self.total is None else self.total,
+            "incomplete_results": page == self.incomplete_page,
+            "items": self.items[(page - 1) * size : page * size],
+        }
+
+
+def run_q4(**kwargs):
+    fx = load_fixture()
+    del fx["responses"][SEARCH_PATH]
+    transport = SearchTransport(fx["responses"], **kwargs)
+    reader = dm.Reader(transport, fx["repo"], per_page=fx["per_page"])
+    report = dm.build_report(reader, date.fromisoformat(fx["date"]), now=dm.parse_ts(fx["now"]))
+    return report, transport
+
+
+class Q4NagiAnomalyTest(unittest.TestCase):
+    def test_targets_and_exclusions(self):
+        report, transport = run_q4()
+        q4 = report["metrics"]["Q4"]
+        self.assertEqual("MEASURED", q4["status"])
+        # Only 🌊ナギ's first-line Issues; #14 (other member) and #15 (PR) are not targets.
+        self.assertEqual([10, 13, 16], [e["number"] for e in q4["open_at_cutoff"]["issues"]])
+        self.assertEqual(3, q4["value"])
+        self.assertEqual([{"number": 11, "reason": "種別: 監視ログ"}], q4["excluded"])
+        self.assertEqual([12, 16], [e["number"] for e in q4["opened_on_day"]["issues"]])
+        self.assertEqual("UNKNOWN", q4["recurrence"])
+        self.assertIn("提案", q4["note"])
+        # Read-only search, every page requested until the last short page.
+        pages = [p["page"] for m, path, p in transport.calls if path == SEARCH_PATH]
+        self.assertEqual([1, 2, 3, 4, 5], pages)
+        self.assertTrue(all(m == "GET" for m, _, _ in transport.calls))
+        query = next(p["q"] for m, path, p in transport.calls if path == SEARCH_PATH)
+        self.assertEqual('repo:example/lab is:issue in:body "NAGI_SCHEDULED"', query)
+        self.assertEqual("complete", report["sources"][0]["coverage"])
+
+    def test_close_after_as_of_is_open_not_closed(self):
+        q4 = run_q4()[0]["metrics"]["Q4"]
+        closed = q4["closed_on_day"]["issues"]
+        self.assertEqual([{"number": 12, "priority": "P0", "hours_to_close": 9.0}], closed)
+        entry = next(e for e in q4["open_at_cutoff"]["issues"] if e["number"] == 13)
+        self.assertEqual(39.0, entry["open_hours"])  # 2026-12-01T00Z .. as_of 2026-12-02T15Z
+        self.assertEqual({"median": 39.0, "max": 63.0}, q4["open_hours"])
+
+    def test_proposed_priority(self):
+        q4 = run_q4()[0]["metrics"]["Q4"]
+        by_number = {e["number"]: e["priority"] for e in q4["open_at_cutoff"]["issues"]}
+        self.assertEqual({10: "P2", 13: "高", 16: "UNKNOWN"}, by_number)
+        self.assertEqual(
+            {"P0": 0, "P1": 0, "P2": 1, "P3": 0, "高": 1, "UNKNOWN": 1}, q4["proposed_priority_open"]
+        )
+        self.assertEqual("P0", dm._proposed_priority("優先度の提案: **P0**"))
+        self.assertEqual("P2", dm._proposed_priority("- 優先度の提案：P2（影響なし）"))
+        self.assertEqual("UNKNOWN", dm._proposed_priority("優先度案 P3"))
+        self.assertEqual("UNKNOWN", dm._proposed_priority("優先度の提案: P30"))
+        self.assertEqual("UNKNOWN", dm._proposed_priority(""))
+        # Bold closed before the colon; ``高い`` is prose, not the value (#2010 P3-1).
+        self.assertEqual("P2", dm._proposed_priority("**優先度の提案**: P2"))
+        self.assertEqual("P1", dm._proposed_priority("優先度の提案:** P1"))
+        self.assertEqual("高", dm._proposed_priority("優先度の提案: 高（確定は🎐リン）"))
+        self.assertEqual("UNKNOWN", dm._proposed_priority("優先度の提案: 高いとは言えない"))
+
+    def test_incomplete_results_is_unknown(self):
+        report, _ = run_q4(incomplete_page=2)
+        q4 = report["metrics"]["Q4"]
+        self.assertEqual("UNKNOWN", q4["status"])
+        self.assertNotIn("value", q4)
+        self.assertIn("incomplete_results", q4["reason"])
+        self.assertEqual("partial", report["sources"][0]["coverage"])
+
+    def test_page_failure_is_unknown(self):
+        report, _ = run_q4(fail_page=3)
+        q4 = report["metrics"]["Q4"]
+        self.assertEqual("UNKNOWN", q4["status"])
+        self.assertNotIn("open_at_cutoff", q4)
+        self.assertIn({"path": SEARCH_PATH, "status": 502}, report["sources"][0]["errors"])
+
+    def test_missing_pages_is_unknown(self):
+        # total_count says 12 but only 9 items are served.
+        q4 = run_q4(total=12)[0]["metrics"]["Q4"]
+        self.assertEqual("UNKNOWN", q4["status"])
+        self.assertIn("9/12", q4["reason"])
+
+    def test_unexpected_shape_is_unknown(self):
+        q4 = run_q4(shape={"items": "oops"})[0]["metrics"]["Q4"]
+        self.assertEqual("UNKNOWN", q4["status"])
+
+    def test_other_metrics_unchanged_by_q4(self):
+        base = run()[0]["metrics"]
+        with_q4 = run_q4()[0]["metrics"]
+        for key in base:
+            if key != "Q4":
+                self.assertEqual(base[key], with_q4[key], key)
+
+    def test_deterministic_order(self):
+        items = list(reversed(_q4_items()))
+        q4 = run_q4(items=items)[0]["metrics"]["Q4"]
+        self.assertEqual(run_q4()[0]["metrics"]["Q4"], q4)

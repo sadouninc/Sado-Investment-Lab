@@ -127,6 +127,17 @@ _PR_REFS_RE = re.compile(
     re.I,
 )
 _PR_REF_NUM_RE = re.compile(r"[#＃](\d+)")
+# Q4 (#2009): 🌊ナギ's anomaly registrations.  The first non-empty body line
+# starts with the marker; the first ``種別:`` says what the Issue is; the
+# proposed priority follows ``優先度の提案:`` (plain or bold, ``**優先度の提案**:``
+# too; ``高い`` is not read as ``高``).  ``in:body`` keeps comments that
+# merely mention the worker out of the search (1000-result cap, #2010 P3-2).  A heading such
+# as ``## 優先度の提案`` with the value on a later line is not read (UNKNOWN).
+Q4_MARKER_WORKER = "NAGI_SCHEDULED"
+Q4_MARKER = f"From: 🌊ナギ [{Q4_MARKER_WORKER}]"
+Q4_PRIORITIES = ("P0", "P1", "P2", "P3", "高", UNKNOWN)
+_Q4_KIND_RE = re.compile(r"種別[ \t]*[:：][ \t]*([^\n]+)")
+_Q4_PRIORITY_RE = re.compile(r"優先度の提案[*`]*[ \t]*[:：][ \t]*[*`]*[ \t]*(P[0-3](?![0-9])|高(?![いくかさ]))")
 
 
 # --------------------------------------------------------------------------
@@ -1394,8 +1405,139 @@ def metric_r2() -> dict[str, Any]:
     return unknown("#1144 の I1〜I5 は機械可読な一覧になっていない（件数は概数の表）。M4 以降で台帳化が必要")
 
 
-def metric_q4() -> dict[str, Any]:
-    return unknown("🌊ナギの異常登録（#1192）にラベル・marker などの機械可読な形式がまだない")
+def _first_nonempty_line(body: str) -> str:
+    for line in body.splitlines():
+        if line.strip():
+            return line.strip()
+    return ""
+
+
+def _is_monitor_log(body: str) -> bool:
+    """``種別:`` itself is 監視ログ (#1279).
+
+    Only the kind before any parenthesis is read: ``種別: 本番品質監視の異常登録
+    （担当契約 #1192、監視ログ #1279）`` is an anomaly that merely links the log.
+    """
+
+    match = _Q4_KIND_RE.search(body)
+    if match is None:
+        return False
+    kind = re.split(r"[（(]", match.group(1), maxsplit=1)[0]
+    return "監視ログ" in kind
+
+
+def _proposed_priority(body: str) -> str:
+    match = _Q4_PRIORITY_RE.search(body)
+    return match.group(1) if match else UNKNOWN
+
+
+def _fetch_q4_issues(reader: Reader) -> tuple[list[Mapping[str, Any]] | None, str | None]:
+    """Search-API issues mentioning NAGI_SCHEDULED; ``(None, reason)`` if incomplete."""
+
+    path = "/search/issues"
+    params = {"q": f'repo:{reader.repo} is:issue in:body "{Q4_MARKER_WORKER}"', "sort": "created", "order": "asc"}
+    items: dict[int, Mapping[str, Any]] = {}
+    total: int | None = None
+    for page in range(1, reader.max_pages + 1):
+        try:
+            payload = reader.get(path, {**params, "per_page": reader.per_page, "page": page})
+        except ApiError as exc:
+            return None, f"🌊ナギの登録 Issue を検索できない（{exc.status}）"
+        chunk = payload.get("items") if isinstance(payload, Mapping) else None
+        count = payload.get("total_count") if isinstance(payload, Mapping) else None
+        if not isinstance(chunk, list) or not isinstance(count, int) or isinstance(count, bool):
+            reader.errors.append({"path": path, "status": "unexpected_shape"})
+            return None, "🌊ナギの登録 Issue の検索結果の形が想定と違う"
+        if payload.get("incomplete_results") is not False:
+            reader.errors.append({"path": path, "status": "incomplete_results"})
+            return None, "🌊ナギの登録 Issue の検索結果が不完全（incomplete_results）"
+        if total is None:
+            total = count
+        elif count != total:
+            reader.errors.append({"path": path, "status": "total_count_changed"})
+            return None, "🌊ナギの登録 Issue の検索中に件数が変わった"
+        for item in chunk:
+            if isinstance(item, Mapping) and isinstance(item.get("number"), int):
+                items[item["number"]] = item
+        if len(chunk) < reader.per_page or len(items) >= total:
+            break
+    else:
+        reader.errors.append({"path": path, "status": "pagination_limit"})
+        return None, "🌊ナギの登録 Issue の検索がページ上限に達した"
+    if total is None or len(items) != total:
+        reader.errors.append({"path": path, "status": "pagination_incomplete"})
+        return None, f"🌊ナギの登録 Issue の検索のページングが不完全（{len(items)}/{total} 件）"
+    return [items[number] for number in sorted(items)], None
+
+
+def _median_max(values: list[float]) -> dict[str, float] | None:
+    if not values:
+        return None
+    return {"median": round(statistics.median(values), 2), "max": max(values)}
+
+
+def metric_q4(reader: Reader, start: datetime, end: datetime, as_of: datetime) -> dict[str, Any]:
+    """Q4 production anomalies from 🌊ナギ's registration Issues (#2009).
+
+    Target: an Issue (not a PR) whose first non-empty body line starts with
+    ``From: 🌊ナギ [NAGI_SCHEDULED]``, except the monitoring log (``種別:
+    監視ログ``).  Counts are as of ``as_of`` from the Issues' current
+    ``created_at`` / ``closed_at``; an Issue closed after ``as_of`` is still
+    open at the cutoff.
+    """
+
+    issues, reason = _fetch_q4_issues(reader)
+    if issues is None:
+        return unknown(reason or "🌊ナギの登録 Issue を取得できない")
+    day_end = min(end, as_of)
+    excluded: list[dict[str, Any]] = []
+    open_at_cutoff: list[dict[str, Any]] = []
+    opened_on_day: list[dict[str, Any]] = []
+    closed_on_day: list[dict[str, Any]] = []
+    for item in issues:
+        if "pull_request" in item:
+            continue
+        body = str(item.get("body") or "")
+        if not _first_nonempty_line(body).startswith(Q4_MARKER):
+            continue
+        created = parse_ts(item.get("created_at"))
+        if created is None or created > as_of:
+            continue
+        number = item["number"]
+        if _is_monitor_log(body):
+            excluded.append({"number": number, "reason": "種別: 監視ログ"})
+            continue
+        closed = parse_ts(item.get("closed_at"))
+        priority = _proposed_priority(body)
+        if closed is None or closed > as_of:
+            open_at_cutoff.append({"number": number, "priority": priority, "open_hours": hours(as_of - created)})
+        # The JST day is [start, end); a provisional run stops at as_of.
+        if start <= created < end and created <= day_end:
+            opened_on_day.append({"number": number, "priority": priority})
+        if closed is not None and start <= closed < end and closed <= day_end:
+            closed_on_day.append(
+                {"number": number, "priority": priority, "hours_to_close": hours(closed - created)}
+            )
+    priorities: dict[str, int] = {key: 0 for key in Q4_PRIORITIES}
+    for entry in open_at_cutoff:
+        priorities[entry["priority"]] += 1
+    return metric(
+        MEASURED,
+        value=len(open_at_cutoff),
+        open_at_cutoff={"count": len(open_at_cutoff), "issues": open_at_cutoff},
+        opened_on_day={"count": len(opened_on_day), "issues": opened_on_day},
+        closed_on_day={"count": len(closed_on_day), "issues": closed_on_day},
+        open_hours=_median_max([e["open_hours"] for e in open_at_cutoff]),
+        proposed_priority_open=priorities,
+        recurrence=UNKNOWN,
+        excluded=excluded,
+        note=(
+            "value は as_of 時点で未解消の🌊ナギ登録の異常の件数。優先度は🌊ナギの「優先度の提案:」の値で、"
+            "確定した重大度ではない（読めないものは UNKNOWN）。再発は機械可読な印がないので UNKNOWN。"
+            "件数の増加だけを品質悪化としない"
+        ),
+        dedup_unit="Issue 番号",
+    )
 
 
 # --------------------------------------------------------------------------
@@ -1444,7 +1586,7 @@ def build_report(
         extra_errors=filtered_errors,
     )
     metrics["R2"] = metric_r2()
-    metrics["Q4"] = metric_q4()
+    metrics["Q4"] = metric_q4(reader, start, end, as_of)
 
     if prs is None:
         coverage = "unknown"
